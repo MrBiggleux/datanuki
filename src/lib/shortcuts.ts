@@ -34,6 +34,8 @@ export interface Shortcut extends Combo {
 /** Raccourcis de l'application : une seule source pour les touches et leur affichage. */
 export const SHORTCUTS = {
   run: { mod: true, key: 'Enter' },
+  // Instruction sous le curseur, toutes les lignes (sans la limite des réglages).
+  runAll: { mod: true, alt: true, key: 'Enter' },
   runScript: { key: 'F5', mac: { mod: true, shift: true, key: 'Enter' } },
   explain: { key: 'F10', mac: { mod: true, key: 'E' } },
   analyze: { key: 'F6', mac: { mod: true, shift: true, key: 'E' } },
@@ -57,6 +59,11 @@ export const SHORTCUTS = {
   // Diagramme : table retirée ou relation supprimée ; table supprimée de la base.
   removeSelection: { key: 'Delete', mac: { key: 'Backspace' } },
   dropTable: { shift: true, key: 'Delete', mac: { mod: true, key: 'Backspace' } },
+  // Panneaux ancrables : affichés, ou leur zone repliée. Sur macOS, ⌥ change la lettre
+  // produite : ⌘⌃ à la place.
+  toggleObjects: { mod: true, alt: true, key: 'L', mac: { mod: true, ctrl: true, key: 'L' } },
+  toggleResults: { mod: true, alt: true, key: 'R', mac: { mod: true, ctrl: true, key: 'R' } },
+  toggleConsole: { mod: true, alt: true, key: 'O', mac: { mod: true, ctrl: true, key: 'O' } },
 } satisfies Record<string, Shortcut>;
 
 export type ShortcutName = keyof typeof SHORTCUTS;

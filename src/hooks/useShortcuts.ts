@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTabs } from '../store/tabs';
-import { hasMod } from '../lib/shortcuts';
+import { hasMod, matchesShortcut } from '../lib/shortcuts';
+import { useLayout } from '../store/layout';
 import { openSqlFiles } from '../lib/fileActions';
 import { closeSheet, saveSheet } from '../lib/worksheetActions';
 import { useUi } from '../store/ui';
@@ -9,7 +10,8 @@ import { useUi } from '../store/ui';
  * Raccourcis globaux (voir lib/shortcuts.ts ; « mod » = ⌘ sur macOS, Ctrl ailleurs) :
  * Ctrl+Tab / Ctrl+Maj+Tab (onglet suivant / précédent, Contrôle sur tous les systèmes),
  * mod+1…9 (onglet n), mod+T (nouvelle feuille), mod+W (fermer la feuille), mod+S / mod+Maj+S
- * (enregistrer la feuille / sous un autre nom), mod+O (ouvrir un fichier .sql), mod+, (réglages). Les raccourcis d'exécution
+ * (enregistrer la feuille / sous un autre nom), mod+O (ouvrir un fichier .sql), mod+, (réglages),
+ * panneaux ancrables (Ctrl+Alt+L, R, O ; ⌘⌃ sur macOS). Les raccourcis d'exécution
  * (mod+Entrée, F5, F10…) sont ceux de l'éditeur.
  */
 export function useShortcuts() {
@@ -19,6 +21,19 @@ export function useShortcuts() {
       const tabs = useTabs.getState();
       if (e.key === 'Tab' && e.ctrlKey && !e.metaKey && !e.altKey) {
         tabs.cycle(e.shiftKey ? -1 : 1);
+        e.preventDefault();
+        return;
+      }
+      // Panneaux : affichés, ou leur zone repliée s'ils sont déjà à l'écran.
+      const panel = matchesShortcut(e, 'toggleObjects')
+        ? 'objects'
+        : matchesShortcut(e, 'toggleResults')
+          ? 'results'
+          : matchesShortcut(e, 'toggleConsole')
+            ? 'console'
+            : null;
+      if (panel && tabs.activeId) {
+        useLayout.getState().toggle(panel);
         e.preventDefault();
         return;
       }

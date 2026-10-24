@@ -36,6 +36,21 @@ export const app: Messages['app'] = {
     nextTab: 'Next tab',
     home: 'Connections',
   },
+  layout: {
+    menu: 'Panels',
+    panels: 'Panels',
+    hide: 'Collapse the area',
+    reset: 'Default layout',
+    close: 'Close the panel',
+    collapse: 'Collapse the area',
+    tabHint: '{name}: drag to dock elsewhere, right-click for the menu',
+    dockHere: 'Dock the panel',
+    dock: {
+      left: 'Dock left',
+      right: 'Dock right',
+      bottom: 'Dock bottom',
+    },
+  },
   resize: 'Drag to resize, double-click to restore the default size',
   demo: 'Demo: databases simulated in the browser (SQLite in WebAssembly).',
 };

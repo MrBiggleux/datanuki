@@ -9,7 +9,10 @@ TypeScript (Vite) + moteur Rust. Windows, macOS et Linux. Voir docs/ARCHITECTURE
   l'application : long à la première compilation) derrière le trait `Driver` (`driver.rs`) ; sessions et résultats paginés
   (`session.rs`), plans d'exécution normalisés et analysés (`plan.rs`), export CSV / Excel
   (`export.rs`). Commandes Tauri, connexions enregistrées et trousseau : `src-tauri/src/`.
-- Interface : `src/` (zustand, CodeMirror 6, @tanstack/react-virtual, motion, lucide-react). Le
+- Interface : `src/` (zustand, CodeMirror 6, @tanstack/react-virtual, motion, lucide-react).
+  Panneaux ancrables façon Visual Studio (repris de Makeneko) : `lib/docking.ts` (testé),
+  `store/layout.ts`, `components/workspace/Dock.tsx` ; nouveau panneau : `TOOL_PANELS`,
+  `PANEL_INFO` (`dockMenu.tsx`), son contenu dans `Workspace` (`DockContent`). Le
   contrat interface ↔ moteur est `src/lib/backend/index.ts` + `src/lib/types.ts` ; garder
   `tauri.ts`, `demo.ts` et les commandes Rust (`src-tauri/src/commands.rs`) alignés. Les types
   Rust sont sérialisés en camelCase (énumérations en kebab-case).

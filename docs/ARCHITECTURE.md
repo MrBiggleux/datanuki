@@ -4,9 +4,9 @@
 ┌─────────────────────────── Interface (src/) ───────────────────────────┐
 │ App ─ TabStrip (onglets de session)                                    │
 │     ├ Home (connexions par dossier)                                    │
-│     ├ Workspace ─ ObjectTree · SheetBar · SqlEditor (CodeMirror) ·     │
-│     │             ResultsPanel (ResultGrid, Console, PlanView,         │
-│     │             Historique) · DiagramView (diagrammes)               │
+│     ├ Workspace ─ SheetBar · SqlEditor (CodeMirror) · DiagramView ;    │
+│     │             DockZone (panneaux ancrables : ObjectTree, feuilles, │
+│     │             diagrammes, ResultGrid, console, plan, historique)    │
 │     └ Dialogs (connexion, mot de passe, réglages, confirmation,        │
 │               conception de tables / vues, routines, EDMX)             │
 │ store/ (zustand) : connections, tabs (feuilles, mémorisés), sessions,  │
@@ -76,6 +76,12 @@
 
 ## Interface
 
+- **Auto-complétion** (`components/workspace/SqlEditor.tsx`, `lib/sql/complete.ts`, testé) :
+  après un point, colonnes de la table ou de l'alias (`dotCompletion`) ; ailleurs, la clause
+  sous le curseur (`clauseCompletion` : lexèmes sans chaînes ni commentaires, parenthèses
+  suivies) propose les colonnes des tables de l'instruction (SELECT, WHERE, SET, ON, GROUP /
+  ORDER BY, RETURNING ; table visée par INSERT INTO t ( … ) ou les tables (FROM, JOIN,
+  UPDATE, INTO), devant les mots-clés de lang-sql.
 - **Onglets et feuilles mémorisés** (`store/tabs.ts`) : enregistrement différé (pas à chaque
   frappe) dans le stockage local ; la session est rouverte à l'affichage de l'onglet.
 - **Feuilles enregistrées** (`lib/worksheetActions.ts`, `store/worksheets.ts`) : rangées par le
@@ -152,6 +158,16 @@
   (un déplacement compte pour une étape, au lâcher) ; une table supprimée de la base est
   retirée de toutes les étapes. Les touches du diagramme sont écoutées sur la fenêtre tant
   qu'il est affiché (hors saisie et dialogues).
+- **Panneaux ancrables** (`lib/docking.ts`, testé ; `store/layout.ts`, `store/dockDrag.ts`,
+  `components/workspace/Dock.tsx` et `dockMenu.tsx`, repris de Makeneko) : chaque panneau est
+  dans une zone (gauche, droite, bas) ; une zone est un groupe d'onglets, repliable sans perdre
+  ses panneaux. Opérations immuables (`movePanel`, `showPanel`, `togglePanel`…) ; la
+  disposition (zones, onglets affichés, panneaux fermés, tailles) est enregistrée et relue par
+  `normalizeDocking` (panneaux ajoutés depuis : à leur place d'origine). `Workspace` fournit
+  le contenu de chaque panneau (`DockContent`) ; les panneaux des requêtes (`SQL_PANELS`)
+  sont indisponibles quand un diagramme est affiché. Glisser un onglet (évènements du pointeur,
+  comme l'arborescence) : surfaces `data-dock-surface` (barres d'onglets, guides de bord et
+  boussole), aperçu de la zone visée.
 - **Glisser-déposer depuis l'arborescence** (`store/objectDrag.ts`, `components/DragGhost.tsx`) :
   aux évènements du pointeur, car le glisser-déposer HTML5 est capté sous Windows par celui de
   Tauri (fichiers déposés). Une cible porte `data-drop-target` et se déclare avec
@@ -193,7 +209,12 @@
   une à une ; console, historique et résultats sont mis à jour au fil de l'eau. Une
   instruction qui renvoie plusieurs jeux de résultats (lot ou procédure SQL Server, CALL
   MySQL / MariaDB : `more` de `StatementResult` et d'`ExecOutcome`, chaque jeu gardé à part
-  par le moteur) donne un résultat par jeu (`set` du `Run`). MySQL : `next` de mysql_async
+  par le moteur) donne un résultat par jeu (`set` du `Run`). Chaque résultat est un onglet
+  (`store/results.ts`, testé) : au début d'une exécution, les jeux de résultats précédents
+  restent (`keptRuns`), la même requête d'une exécution précédente est remplacée à sa place
+  (`withRun`), au plus `MAX_RUNS` ; les résultats retirés sont libérés dans le moteur. Une
+  simple lecture (`isQuery`) garde sa requête (`query`) : « Toutes les lignes »
+  (`fetchAllRows`) et l'export complet l'exécutent de nouveau avec `ALL_ROWS` comme limite. MySQL : `next` de mysql_async
   lit le jeu courant puis passe au suivant, jusqu'à `is_empty` ; sans jeu, les lignes
   modifiées du dernier paquet OK. SQL Server : un lot qui commence par DECLARE, BEGIN, IF,
   WHILE ou SET est lu comme une requête (`simple_query`) pour ne perdre aucun jeu, sans le

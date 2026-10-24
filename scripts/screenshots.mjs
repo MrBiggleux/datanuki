@@ -253,7 +253,7 @@ ORDER BY prix_moyen DESC;`);
   await page.keyboard.press('Escape');
 
   // Table glissée depuis l'arborescence sur le diagramme (relâchée hors de la capture).
-  await page.locator('.page:not([hidden]) .sidebar-switch-item', { hasText: 'Objets' }).click();
+  await page.locator('.page:not([hidden]) .dock-tab[data-panel-tab="objects"]').click();
   const row = await page
     .locator('.page:not([hidden]) .tree-object', { hasText: /^audit_log/ })
     .first()

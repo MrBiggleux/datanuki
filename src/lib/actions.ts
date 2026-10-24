@@ -6,7 +6,15 @@ import { t } from '../i18n';
 import { isEngineError } from '../i18n/errors';
 import { connectionById } from '../store/connections';
 import { useHistory } from '../store/history';
-import { nextId, resultsOf, useResults, type ConsoleLine, type Run } from '../store/results';
+import { useLayout } from '../store/layout';
+import {
+  keptRuns,
+  nextId,
+  resultsOf,
+  useResults,
+  type ConsoleLine,
+  type Run,
+} from '../store/results';
 import { sessionOf, useSessions } from '../store/sessions';
 import { useSettings } from '../store/settings';
 import { tabById, useTabs } from '../store/tabs';
@@ -40,13 +48,32 @@ import type { BindVariable, DbObject, ExecOutcome, ExportFormat } from './types'
 /** Lignes lues par appel quand la suite d'un résultat est chargée en arrière-plan. */
 const PAGE = 2000;
 
-/** Résultats encore gardés par le moteur, par feuille (libérés à la prochaine exécution). */
-const liveResults = new Map<string, string[]>();
+/**
+ * Lignes lues au plus par « Toutes les lignes » : sans limite (le moteur compare le nombre de
+ * lignes lues à ce maximum, qui reste un entier exact en JavaScript).
+ */
+export const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
-function releaseResults(sheetId: string) {
-  for (const id of liveResults.get(sheetId) ?? [])
-    void backend.releaseResult(id).catch(() => undefined);
-  liveResults.delete(sheetId);
+/** Résultats des onglets fermés : libérés dans le moteur. */
+function release(runs: Run[]) {
+  for (const run of runs) {
+    const id = run.outcome?.resultId;
+    if (id) void backend.releaseResult(id).catch(() => undefined);
+  }
+}
+
+/** Ajoute l'onglet de résultats d'une instruction ; les onglets remplacés sont libérés. */
+const addRun = (sheetId: string, run: Run) => release(useResults.getState().addRun(sheetId, run));
+
+/**
+ * Simple lecture, qu'on peut exécuter de nouveau pour lire toutes ses lignes (SELECT, WITH
+ * sans modification, VALUES, TABLE, SHOW, PRAGMA).
+ */
+export function isQuery(sql: string) {
+  const text = sql.replace(/^(?:\s+|--[^\n]*|\/\*[\s\S]*?\*\/|\()*/, '');
+  const first = /^[a-z]+/i.exec(text)?.[0].toLowerCase();
+  if (first === 'with') return !/\b(insert|update|delete|merge)\b/i.test(text);
+  return ['select', 'values', 'table', 'show', 'pragma'].includes(first ?? '');
 }
 
 const isCancelled = (error: unknown) => isEngineError(error) && error.code === 'cancelled';
@@ -259,13 +286,19 @@ interface Pending {
  * Oracle : les commandes SQL*Plus sont traitées ici (`parseSqlPlus`), un script appelé
  * (@fichier, @@fichier, START) est lu et ses instructions exécutées à la suite.
  */
-export async function runStatements(tabId: string, sheetId: string, statements: string[]) {
+export async function runStatements(
+  tabId: string,
+  sheetId: string,
+  statements: string[],
+  /** `all` : toutes les lignes des résultats, sans la limite des réglages. */
+  options: { all?: boolean } = {},
+) {
   if (statements.length === 0 || resultsOf(sheetId).running) return;
   const tab = tabById(tabId);
   const connectionId = tab?.connectionId;
   const info = await useSessions.getState().ensure(tabId);
   if (!tab || !connectionId || !info) return;
-  const { maxRows } = useSettings.getState();
+  const maxRows = options.all ? ALL_ROWS : useSettings.getState().maxRows;
   let { stopOnError } = useSettings.getState();
   const store = useResults.getState();
   /** Ligne de la console, recopiée dans le fichier de SPOOL s'il y en a un. */
@@ -287,13 +320,13 @@ export async function runStatements(tabId: string, sheetId: string, statements: 
   // Démonstration : les fichiers ne sont connus que par leur nom (`readSqlFile`).
   const sheetDir = (sheetFile && directoryOf(sheetFile)) || (backend.filesByPath ? null : '.');
 
-  releaseResults(sheetId);
-  store.patch(sheetId, {
-    runs: [],
-    activeRun: 0,
-    running: true,
-    panel: script ? 'console' : 'results',
-  });
+  // Jeux de résultats des exécutions précédentes gardés en onglets ; le reste est retiré.
+  const kept = keptRuns(resultsOf(sheetId).runs);
+  release(kept.removed);
+  const batch = nextId();
+  store.patch(sheetId, { runs: kept.runs, running: true });
+  // Script : la console suit son déroulement ; une instruction : son résultat.
+  useLayout.getState().show(script ? 'console' : 'results');
   if (script)
     log(
       {
@@ -537,6 +570,7 @@ export async function runStatements(tabId: string, sheetId: string, statements: 
           if (spool) spool.lines.push(await resultText(outcome, text));
           const printed: Run = {
             id: nextId(),
+            batch,
             index: count,
             sql,
             status: 'done',
@@ -544,17 +578,7 @@ export async function runStatements(tabId: string, sheetId: string, statements: 
             rows: outcome.firstRows,
             startedAt: Date.now(),
           };
-          useResults.setState((st) => {
-            const current = st.bySheet[sheetId];
-            return {
-              bySheet: {
-                ...st.bySheet,
-                [sheetId]: { ...current, runs: [...current.runs, printed] },
-              },
-            };
-          });
-          if (outcome.resultId)
-            liveResults.set(sheetId, [...(liveResults.get(sheetId) ?? []), outcome.resultId]);
+          addRun(sheetId, printed);
           log(
             {
               level: 'ok',
@@ -684,25 +708,19 @@ export async function runStatements(tabId: string, sheetId: string, statements: 
       }
       continue;
     }
+    const executed = command?.kind === 'exec' ? command.sql : sql;
     const run: Run = {
       id: nextId(),
+      batch,
       index: count,
       sql,
       status: 'running',
       rows: [],
       startedAt: Date.now(),
+      ...(!command && isQuery(executed) ? { query: executed } : {}),
     };
-    useResults.setState((s) => {
-      const current = s.bySheet[sheetId];
-      return {
-        bySheet: {
-          ...s.bySheet,
-          [sheetId]: { ...current, runs: [...current.runs, run], activeRun: run.id },
-        },
-      };
-    });
+    addRun(sheetId, run);
     try {
-      const executed = command?.kind === 'exec' ? command.sql : sql;
       const declared = oracle ? [...binds.values()].map(({ cursor: _, ...b }) => b) : [];
       const outcome = await backend.execute(
         info.sessionId,
@@ -728,8 +746,6 @@ export async function runStatements(tabId: string, sheetId: string, statements: 
         }
       }
       const more = outcome.more ?? [];
-      for (const o of [outcome, ...more])
-        if (o.resultId) liveResults.set(sheetId, [...(liveResults.get(sheetId) ?? []), o.resultId]);
       const done: Run = {
         ...run,
         status: 'done',
@@ -746,13 +762,7 @@ export async function runStatements(tabId: string, sheetId: string, statements: 
         outcome: set,
         rows: set.firstRows,
       }));
-      if (sets.length)
-        useResults.setState((s) => {
-          const current = s.bySheet[sheetId];
-          return {
-            bySheet: { ...s.bySheet, [sheetId]: { ...current, runs: [...current.runs, ...sets] } },
-          };
-        });
+      for (const set of sets) addRun(sheetId, set);
       ok++;
       const summary = outcome.resultId
         ? t('workspace.console.rows', { count: outcome.rowCount })
@@ -820,11 +830,12 @@ export async function runStatements(tabId: string, sheetId: string, statements: 
   void refreshTransaction(tabId);
   const runs = resultsOf(sheetId).runs;
   // Après un script : le dernier résultat avec des lignes, s'il y en a un.
-  const withRows = runs.filter((r) => r.outcome?.resultId).at(-1);
+  const withRows = runs.filter((r) => r.batch === batch && r.outcome?.resultId).at(-1);
   store.patch(sheetId, {
     running: false,
-    ...(script && withRows ? { activeRun: withRows.id, panel: 'results' } : {}),
+    ...(script && withRows ? { activeRun: withRows.id } : {}),
   });
+  if (script && withRows) useLayout.getState().show('results');
 }
 
 export async function cancelRun(tabId: string) {
@@ -841,7 +852,8 @@ export async function explain(tabId: string, sheetId: string, sql: string, analy
   const info = await useSessions.getState().ensure(tabId);
   if (!info || !sql.trim()) return;
   const store = useResults.getState();
-  store.patch(sheetId, { panel: 'plan', plan: { status: 'loading', sql, analyze } });
+  store.patch(sheetId, { plan: { status: 'loading', sql, analyze } });
+  useLayout.getState().show('plan');
   try {
     const plan = await backend.explain(info.sessionId, sql, analyze);
     store.patch(sheetId, { plan: { status: 'done', sql, analyze, plan } });
@@ -850,9 +862,93 @@ export async function explain(tabId: string, sheetId: string, sql: string, analy
   }
 }
 
-export async function exportRun(run: Run, format: ExportFormat, name: string) {
-  const resultId = run.outcome?.resultId;
-  if (!resultId) return;
+/**
+ * Exécute de nouveau la requête d'un onglet, sans limite de lignes. Plusieurs jeux de
+ * résultats (SQL Server…) : celui de l'onglet ; les autres sont libérés.
+ */
+async function executeAll(sessionId: string, query: string, set = 1) {
+  // Variables de liaison de la session (Oracle, VARIABLE), comme à la première exécution.
+  const declared = [...(bindings.get(sessionId)?.values() ?? [])].map(({ cursor: _, ...b }) => b);
+  const outcome = await backend.execute(
+    sessionId,
+    query,
+    ALL_ROWS,
+    declared.length ? declared : undefined,
+  );
+  const sets = [outcome, ...(outcome.more ?? [])];
+  const wanted = sets[set - 1] ?? outcome;
+  for (const other of sets)
+    if (other !== wanted && other.resultId)
+      void backend.releaseResult(other.resultId).catch(() => undefined);
+  return wanted;
+}
+
+/**
+ * Toutes les lignes d'un résultat limité par les réglages : la requête est exécutée de
+ * nouveau sans limite, son onglet reçoit le nouveau résultat (lignes lues en arrière-plan).
+ */
+export async function fetchAllRows(tabId: string, sheetId: string, runId: number) {
+  const run = resultsOf(sheetId).runs.find((r) => r.id === runId);
+  if (!run?.query || run.fetching || resultsOf(sheetId).running) return;
+  const info = await useSessions.getState().ensure(tabId);
+  if (!info) return;
+  const store = useResults.getState();
+  store.patch(sheetId, { running: true });
+  store.patchRun(sheetId, runId, { fetching: true });
+  try {
+    const outcome = await executeAll(info.sessionId, run.query, run.set);
+    const current = resultsOf(sheetId).runs.find((r) => r.id === runId);
+    if (!current) {
+      // Onglet fermé pendant la lecture.
+      if (outcome.resultId) void backend.releaseResult(outcome.resultId).catch(() => undefined);
+      return;
+    }
+    release([current]);
+    const done: Run = {
+      ...current,
+      outcome: { ...outcome, more: [], messages: [], affected: null },
+      rows: outcome.firstRows,
+      fetching: false,
+    };
+    store.patchRun(sheetId, runId, done);
+    store.log(sheetId, {
+      level: 'ok',
+      text: `${t('workspace.console.allRows', { count: outcome.rowCount })} · ${formatDuration(outcome.elapsedMs)}`,
+      sql: run.query,
+    });
+    void loadRemaining(sheetId, done);
+  } catch (error) {
+    store.patchRun(sheetId, runId, { fetching: false });
+    if (!isCancelled(error)) notify.error(t('workspace.results.fetchAll'), error);
+  } finally {
+    store.patch(sheetId, { running: false });
+  }
+}
+
+/** Ferme des onglets de résultats (et libère leurs résultats dans le moteur). */
+export function closeRuns(sheetId: string, close: (run: Run) => boolean) {
+  // Un onglet en cours d'exécution reste ouvert (son instruction n'est pas finie).
+  release(
+    useResults
+      .getState()
+      .removeRuns(sheetId, (r) => r.status !== 'running' && !r.fetching && close(r)),
+  );
+}
+
+/**
+ * Exporte un résultat. `all` : toutes les lignes, la requête étant exécutée de nouveau sans
+ * limite pour l'export seulement (les lignes ne passent pas par la grille).
+ */
+export async function exportRun(
+  run: Run,
+  format: ExportFormat,
+  name: string,
+  all?: { tabId: string },
+) {
+  if (!run.outcome?.resultId) return;
+  const query = all && run.query;
+  const session = query ? await useSessions.getState().ensure(all.tabId) : null;
+  if (query && !session) return;
   const safe = name.replace(/[\\/:*?"<>|#]+/g, '_').trim() || 'resultats';
   const path = await backend.pickSavePath(
     t('workspace.results.exportTitle'),
@@ -863,7 +959,13 @@ export async function exportRun(run: Run, format: ExportFormat, name: string) {
   const toast = useToasts
     .getState()
     .push({ kind: 'progress', title: t('workspace.results.export'), progress: null });
+  let resultId = run.outcome.resultId;
+  let temporary: string | undefined;
   try {
+    if (query && session) {
+      temporary = (await executeAll(session.sessionId, query, run.set)).resultId ?? undefined;
+      resultId = temporary ?? resultId;
+    }
     const { csvDelimiter } = useSettings.getState();
     const count = await backend.exportResult(resultId, path, {
       format,
@@ -878,6 +980,8 @@ export async function exportRun(run: Run, format: ExportFormat, name: string) {
     const detail = errorText(error);
     useToasts.getState().update(toast, { kind: 'error', title: t('errors.export'), detail }, 8000);
     record('error', t('errors.export'), detail, error);
+  } finally {
+    if (temporary) void backend.releaseResult(temporary).catch(() => undefined);
   }
 }
 
@@ -915,9 +1019,10 @@ export async function showData(tabId: string, object: DbObject, count = false) {
   const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
   if (!tab || !connection) return;
   const table = qualifiedName(connection.provider, object);
+  const limit = Math.min(useSettings.getState().maxRows, 1000);
   const sql = count
     ? `SELECT COUNT(*) FROM ${table}`
-    : selectTop(connection.provider, table, Math.min(useSettings.getState().maxRows, 1000));
+    : selectTop(connection.provider, table, limit);
   const active = tab.sheets.find((s) => s.id === tab.activeSheet);
   const reuse = active && !active.sql.trim() && !active.source;
   const sheetId = reuse
@@ -925,6 +1030,13 @@ export async function showData(tabId: string, object: DbObject, count = false) {
     : useTabs.getState().addSheet(tabId, { title: count ? '' : object.name });
   useTabs.getState().updateSheet(tabId, sheetId, { sql, selection: [0, 0] });
   await runStatements(tabId, sheetId, [sql]);
+  // Lignes limitées par la requête elle-même : « Toutes les lignes » lit la table entière.
+  const run = resultsOf(sheetId).runs.find((r) => r.id === resultsOf(sheetId).activeRun);
+  if (!count && run?.sql === sql && run.outcome && run.outcome.rowCount >= limit)
+    useResults.getState().patchRun(sheetId, run.id, {
+      query: `SELECT * FROM ${table}`,
+      outcome: { ...run.outcome, truncated: true },
+    });
 }
 
 /**

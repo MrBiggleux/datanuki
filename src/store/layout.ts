@@ -1,20 +1,49 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import {
+  DEFAULT_DOCKING,
+  hidePanel,
+  movePanel,
+  normalizeDocking,
+  setCollapsed,
+  showPanel,
+  togglePanel,
+  type Docking,
+  type ToolPanel,
+  zoneOf,
+  type Zone,
+} from '../lib/docking';
 
-/** Panneaux redimensionnables et leurs tailles, en px (bornes : `PANELS`). */
+/** Zones d'ancrage redimensionnables et leurs tailles, en px (bornes : `PANELS`). */
 export const PANELS = {
-  // Arborescence de la base, à gauche de l'espace de travail.
-  tree: { initial: 290, min: 190, max: 640 },
-  // Panneau des résultats, sous l'éditeur (la place restante va à l'éditeur).
-  results: { initial: 330, min: 120, max: 10_000 },
-} as const;
+  // Zone de gauche (base de données, feuilles, diagrammes à l'origine).
+  left: { initial: 290, min: 190, max: 720 },
+  // Zone de droite (vide à l'origine).
+  right: { initial: 340, min: 200, max: 720 },
+  // Zone du bas, sous l'éditeur (résultats à l'origine ; la place restante va à l'éditeur).
+  bottom: { initial: 330, min: 120, max: 10_000 },
+} as const satisfies Record<Zone, unknown>;
 
-export type Panel = keyof typeof PANELS;
+export type Panel = Zone;
 
 interface LayoutState {
-  sizes: Record<Panel, number>;
-  resize: (panel: Panel, size: number) => void;
-  reset: (panel: Panel) => void;
+  sizes: Record<Zone, number>;
+  /** Panneaux dans les zones, onglets affichés, panneaux fermés, zones repliées. */
+  docking: Docking;
+  /** Raccourci d'un panneau : l'affiche, ou replie sa zone s'il est déjà à l'écran. */
+  toggle: (panel: ToolPanel) => void;
+  /** Affiche un panneau (rouvert, zone dépliée, onglet au premier plan). */
+  show: (panel: ToolPanel) => void;
+  hide: (panel: ToolPanel) => void;
+  /** Ancre un panneau dans une zone, à la position `index` de ses onglets. */
+  move: (panel: ToolPanel, zone: Zone, index?: number) => void;
+  collapse: (zone: Zone) => void;
+  /** Déplie la zone d'un panneau sans changer son onglet affiché. */
+  expand: (panel: ToolPanel) => void;
+  /** Disposition d'origine : panneaux à leur place, tous affichés, tailles initiales. */
+  resetLayout: () => void;
+  resize: (zone: Zone, size: number) => void;
+  reset: (zone: Zone) => void;
 }
 
 export const clampSize = (panel: Panel, size: number) =>
@@ -28,18 +57,47 @@ export const useLayout = create<LayoutState>()(
   persist(
     (set) => ({
       sizes: initial,
+      docking: DEFAULT_DOCKING,
+      toggle: (panel) => set((s) => ({ docking: togglePanel(s.docking, panel) })),
+      show: (panel) => set((s) => ({ docking: showPanel(s.docking, panel) })),
+      hide: (panel) => set((s) => ({ docking: hidePanel(s.docking, panel) })),
+      move: (panel, zone, index) =>
+        set((s) => ({ docking: movePanel(s.docking, panel, zone, index) })),
+      collapse: (zone) => set((s) => ({ docking: setCollapsed(s.docking, zone, true) })),
+      expand: (panel) =>
+        set((s) => ({ docking: setCollapsed(s.docking, zoneOf(s.docking, panel), false) })),
+      resetLayout: () => set({ sizes: initial, docking: DEFAULT_DOCKING }),
       resize: (panel, size) =>
         set((s) => ({ sizes: { ...s.sizes, [panel]: clampSize(panel, size) } })),
       reset: (panel) => set((s) => ({ sizes: { ...s.sizes, [panel]: PANELS[panel].initial } })),
     }),
     {
       name: 'datanuki.layout',
-      version: 1,
-      // Panneaux ajoutés depuis l'enregistrement : taille initiale.
-      merge: (saved, current) => ({
-        ...current,
-        sizes: { ...current.sizes, ...((saved as Partial<LayoutState>)?.sizes ?? {}) },
-      }),
+      version: 2,
+      // Version 1 : arborescence (`tree`) et résultats (`results`), sans ancrage.
+      migrate: (saved, version) => {
+        const old = (saved ?? {}) as { sizes?: Record<string, number> } & Record<string, unknown>;
+        if (version >= 2) return old as never;
+        return {
+          ...old,
+          sizes: {
+            left: old.sizes?.tree ?? PANELS.left.initial,
+            right: PANELS.right.initial,
+            bottom: old.sizes?.results ?? PANELS.bottom.initial,
+          },
+          docking: DEFAULT_DOCKING,
+        } as never;
+      },
+      // Zones et panneaux ajoutés depuis l'enregistrement : à leur place d'origine.
+      merge: (saved, current) => {
+        const stored = saved as Partial<LayoutState> | undefined;
+        return {
+          ...current,
+          sizes: { ...current.sizes, ...(stored?.sizes ?? {}) },
+          docking: normalizeDocking(stored?.docking),
+        };
+      },
+      partialize: (s) => ({ sizes: s.sizes, docking: s.docking }),
     },
   ),
 );

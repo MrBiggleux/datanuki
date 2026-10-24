@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ChevronsDown,
   CircleCheck,
   CircleStop,
+  Copy,
   Download,
   FileSpreadsheet,
   FileText,
   History as HistoryIcon,
-  Network,
   Play,
   Rows3,
   Search,
@@ -14,141 +15,175 @@ import {
   TextCursorInput,
   Trash2,
   TriangleAlert,
+  X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useT } from '../../i18n';
-import { cancelRun, exportRun } from '../../lib/actions';
+import { useT, type Translate } from '../../i18n';
+import { cancelRun, closeRuns, exportRun, fetchAllRows } from '../../lib/actions';
 import { formatDuration, relativeTime } from '../../lib/format';
+import { withShortcut } from '../../lib/shortcuts';
 import { useHistory } from '../../store/history';
-import {
-  EMPTY_RESULTS,
-  useResults,
-  type ResultsPanel as Panel,
-  type Run,
-} from '../../store/results';
+import { EMPTY_RESULTS, useResults, type Run } from '../../store/results';
 import { useSettings } from '../../store/settings';
-import { errorText } from '../../store/toasts';
-import { openMenuBelow } from '../Menu';
+import { errorText, notify } from '../../store/toasts';
+import { openMenu, openMenuBelow } from '../Menu';
 import { Empty, Spinner } from '../ui';
-import { PlanView } from './PlanView';
 import { ResultGrid } from './ResultGrid';
 
-const TABS: { id: Panel; icon: typeof Rows3 }[] = [
-  { id: 'results', icon: Rows3 },
-  { id: 'console', icon: SquareTerminal },
-  { id: 'plan', icon: Network },
-  { id: 'history', icon: HistoryIcon },
-];
+/**
+ * Panneaux d'une feuille SQL (résultats, console, plan, historique), ancrables
+ * (`Dock.tsx`) : `Workspace` les place dans les zones et leur passe la feuille affichée.
+ */
 
 /** Nom de table probable d'une requête (titre d'export, « Copier en INSERT »). */
 function tableOf(sql: string) {
   return /\bfrom\s+([\w."[\]]+)/i.exec(sql)?.[1]?.replace(/["[\]]/g, '') ?? 'table';
 }
 
-export function ResultsPanel({
-  tabId,
-  sheetId,
-  connectionId,
-  sheetTitle,
-  onRerun,
-  onInsert,
-}: {
-  tabId: string;
-  sheetId: string;
-  connectionId: string;
-  sheetTitle: string;
-  onRerun: (sql: string) => void;
-  onInsert: (sql: string) => void;
-}) {
-  const t = useT();
-  const results = useResults((s) => s.bySheet[sheetId] ?? EMPTY_RESULTS);
-  const run = results.runs.find((r) => r.id === results.activeRun) ?? results.runs.at(-1);
-  const errors = results.console.filter((l) => l.level === 'error').length;
-  const setPanel = (panel: Panel) => useResults.getState().patch(sheetId, { panel });
+/** Libellé de l'onglet d'un résultat : table lue (ou numéro de l'instruction), jeu. */
+function runLabel(run: Run, t: Translate) {
+  const table = /\bfrom\s+([\w."[\]]+)/i.exec(run.sql)?.[1]?.replace(/["[\]]/g, '');
+  const name = table?.split('.').at(-1) || t('workspace.results.statement', { n: run.index });
+  return run.set ? `${name} · ${t('workspace.results.set', { n: run.set })}` : name;
+}
 
+/** Résultat affiché d'une feuille : celui choisi, sinon le dernier. */
+const activeRun = (sheetId: string) => (s: ReturnType<typeof useResults.getState>) => {
+  const results = s.bySheet[sheetId] ?? EMPTY_RESULTS;
+  return results.runs.find((r) => r.id === results.activeRun) ?? results.runs.at(-1);
+};
+
+/**
+ * Panneau « Résultats » : un onglet par résultat (les exécutions précédentes restent
+ * ouvertes : on revient à un SELECT sans l'exécuter de nouveau), puis la grille.
+ */
+export function ResultsView({ tabId, sheetId }: { tabId: string; sheetId: string }) {
+  const runs = useResults((s) => (s.bySheet[sheetId] ?? EMPTY_RESULTS).runs);
+  const run = useResults(activeRun(sheetId));
   return (
-    <div className="results-panel">
-      <div className="results-tabs" role="tablist">
-        {TABS.map(({ id, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={results.panel === id}
-            className={`results-tab${results.panel === id ? ' active' : ''}`}
-            onClick={() => setPanel(id)}
-          >
-            {results.panel === id && (
-              // Astuce React (motion) : `layoutDependency` limite la mesure de la pastille au
-              // changement d'onglet ; sinon, redimensionner le panneau la déplace et motion
-              // anime ce déplacement après coup.
-              <motion.span
-                layoutId={`results-pill-${sheetId}`}
-                layoutDependency={results.panel}
-                className="results-pill"
-              />
-            )}
-            <Icon size={14} />
-            <span>{t(`workspace.results.tabs.${id}`)}</span>
-            {id === 'console' && errors > 0 && (
-              <span className="results-badge error">{errors}</span>
-            )}
-            {id === 'plan' && results.plan?.status === 'loading' && <Spinner size={10} />}
-          </button>
-        ))}
-        <span className="grow" />
-        {results.panel === 'results' && run && (
-          <RunInfo run={run} sheetTitle={sheetTitle} tabId={tabId} />
-        )}
-      </div>
-
-      <div className="results-body">
-        {results.panel === 'results' && (
-          <>
-            {results.runs.length > 1 && (
-              <div className="run-chips">
-                {results.runs.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    className={`run-chip ${r.status}${r.id === run?.id ? ' active' : ''}`}
-                    onClick={() => useResults.getState().patch(sheetId, { activeRun: r.id })}
-                    title={r.sql}
-                  >
-                    {r.status === 'running' ? (
-                      <Spinner size={10} />
-                    ) : r.status === 'error' ? (
-                      <TriangleAlert size={11} />
-                    ) : r.outcome?.resultId ? (
-                      <Rows3 size={11} />
-                    ) : (
-                      <CircleCheck size={11} />
-                    )}
-                    {t('workspace.results.statement', { n: r.index })}
-                    {r.set && (
-                      <span className="faint">· {t('workspace.results.set', { n: r.set })}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-            <RunView run={run} tabId={tabId} />
-          </>
-        )}
-        {results.panel === 'console' && <ConsoleView sheetId={sheetId} />}
-        {results.panel === 'plan' && <PlanView state={results.plan} />}
-        {results.panel === 'history' && (
-          <HistoryView connectionId={connectionId} onRerun={onRerun} onInsert={onInsert} />
-        )}
-      </div>
+    <div className="results-body">
+      {runs.length > 1 && <RunTabs sheetId={sheetId} runs={runs} active={run?.id} />}
+      <RunView run={run} tabId={tabId} />
     </div>
   );
 }
 
-function RunInfo({ run, sheetTitle, tabId }: { run: Run; sheetTitle: string; tabId: string }) {
+/** Onglets des résultats : clic pour afficher, × ou clic du milieu pour fermer, menu. */
+function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; active?: number }) {
+  const t = useT();
+  const close = (run: Run) => closeRuns(sheetId, (r) => r.id === run.id);
+  const menu = (e: React.MouseEvent, run: Run) =>
+    openMenu(e, [
+      {
+        label: t('workspace.results.copySql'),
+        icon: <Copy size={15} />,
+        onClick: () => {
+          void navigator.clipboard.writeText(run.sql);
+          notify.flash(t('common.copied', { what: 'SQL' }));
+        },
+      },
+      '-',
+      {
+        label: t('workspace.results.close'),
+        icon: <X size={15} />,
+        onClick: () => close(run),
+      },
+      {
+        label: t('workspace.results.closeOthers'),
+        onClick: () => closeRuns(sheetId, (r) => r.id !== run.id),
+      },
+      { label: t('workspace.results.closeAll'), onClick: () => closeRuns(sheetId, () => true) },
+    ]);
+  return (
+    <div className="run-chips" role="tablist">
+      <AnimatePresence initial={false}>
+        {runs.map((r) => (
+          <motion.div
+            key={r.id}
+            layout="position"
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            transition={{ duration: 0.14 }}
+            role="tab"
+            aria-selected={r.id === active}
+            className={`run-chip ${r.status}${r.id === active ? ' active' : ''}`}
+            onClick={() => useResults.getState().patch(sheetId, { activeRun: r.id })}
+            onAuxClick={(e) => e.button === 1 && close(r)}
+            onContextMenu={(e) => menu(e, r)}
+            title={r.sql}
+          >
+            {r.status === 'running' || r.fetching ? (
+              <Spinner size={10} />
+            ) : r.status === 'error' ? (
+              <TriangleAlert size={11} />
+            ) : r.outcome?.resultId ? (
+              <Rows3 size={11} />
+            ) : (
+              <CircleCheck size={11} />
+            )}
+            <span className="ellipsis">{runLabel(r, t)}</span>
+            {r.status !== 'running' && !r.fetching && (
+              <button
+                type="button"
+                className="run-chip-close"
+                aria-label={t('workspace.results.close')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  close(r);
+                }}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Boutons du panneau « Résultats » : nombre de lignes, toutes les lignes, export. */
+export function ResultsActions({
+  tabId,
+  sheetId,
+  sheetTitle,
+}: {
+  tabId: string;
+  sheetId: string;
+  sheetTitle: string;
+}) {
+  const run = useResults(activeRun(sheetId));
+  return run ? <RunInfo run={run} sheetId={sheetId} sheetTitle={sheetTitle} tabId={tabId} /> : null;
+}
+
+/** Pastilles des onglets : erreurs de la console, plan en cours de calcul. */
+export function ConsoleBadge({ sheetId }: { sheetId: string }) {
+  const errors = useResults(
+    (s) => (s.bySheet[sheetId] ?? EMPTY_RESULTS).console.filter((l) => l.level === 'error').length,
+  );
+  return errors > 0 ? <span className="results-badge error">{errors}</span> : null;
+}
+
+export function PlanBadge({ sheetId }: { sheetId: string }) {
+  const loading = useResults((s) => s.bySheet[sheetId]?.plan?.status === 'loading');
+  return loading ? <Spinner size={10} /> : null;
+}
+
+function RunInfo({
+  run,
+  sheetId,
+  sheetTitle,
+  tabId,
+}: {
+  run: Run;
+  sheetId: string;
+  sheetTitle: string;
+  tabId: string;
+}) {
   const t = useT();
   const outcome = run.outcome;
-  if (run.status === 'running')
+  if (run.status === 'running' || run.fetching)
     return (
       <button
         type="button"
@@ -160,10 +195,12 @@ function RunInfo({ run, sheetTitle, tabId }: { run: Run; sheetTitle: string; tab
     );
   if (!outcome) return null;
   const name = sheetTitle.startsWith('#') ? tableOf(run.sql) : sheetTitle;
+  // Résultat limité qu'on peut relire en entier (simple lecture).
+  const partial = outcome.truncated && !!run.query;
   return (
     <div className="run-info">
       {outcome.resultId && (
-        <span className="mono">
+        <span className="mono run-count">
           {t('common.rows', { count: outcome.rowCount })}
           {outcome.truncated && (
             <span className="badge warn">
@@ -172,6 +209,16 @@ function RunInfo({ run, sheetTitle, tabId }: { run: Run; sheetTitle: string; tab
           )}
         </span>
       )}
+      {partial && (
+        <button
+          type="button"
+          className="btn small ghost"
+          title={withShortcut(t('workspace.results.fetchAllHint'), 'runAll', t)}
+          onClick={() => void fetchAllRows(tabId, sheetId, run.id)}
+        >
+          <ChevronsDown size={14} /> {t('workspace.results.fetchAll')}
+        </button>
+      )}
       <span className="faint mono">{formatDuration(outcome.elapsedMs)}</span>
       {outcome.resultId && (
         <button
@@ -179,6 +226,7 @@ function RunInfo({ run, sheetTitle, tabId }: { run: Run; sheetTitle: string; tab
           className="btn small ghost"
           onClick={(e) =>
             openMenuBelow(e.currentTarget, [
+              partial && `#${t('workspace.results.exportShown', { count: outcome.rowCount })}`,
               {
                 label: t('workspace.results.exportXlsx'),
                 icon: <FileSpreadsheet size={15} />,
@@ -189,6 +237,22 @@ function RunInfo({ run, sheetTitle, tabId }: { run: Run; sheetTitle: string; tab
                 icon: <FileText size={15} />,
                 onClick: () => void exportRun(run, 'csv', name),
               },
+              ...(partial
+                ? [
+                    '-' as const,
+                    `#${t('workspace.results.exportAll')}` as const,
+                    {
+                      label: t('workspace.results.exportXlsx'),
+                      icon: <FileSpreadsheet size={15} />,
+                      onClick: () => void exportRun(run, 'xlsx', name, { tabId }),
+                    },
+                    {
+                      label: t('workspace.results.exportCsv'),
+                      icon: <FileText size={15} />,
+                      onClick: () => void exportRun(run, 'csv', name, { tabId }),
+                    },
+                  ]
+                : []),
             ])
           }
         >
@@ -202,9 +266,12 @@ function RunInfo({ run, sheetTitle, tabId }: { run: Run; sheetTitle: string; tab
 function RunView({ run, tabId }: { run?: Run; tabId: string }) {
   const t = useT();
   if (!run) return <Empty icon={<Play size={26} />} title={t('workspace.results.empty')} />;
-  if (run.status === 'running')
+  if (run.status === 'running' || run.fetching)
     return (
-      <Empty icon={<Spinner size={22} />} title={t('workspace.results.running')}>
+      <Empty
+        icon={<Spinner size={22} />}
+        title={t(run.fetching ? 'workspace.results.fetching' : 'workspace.results.running')}
+      >
         <button type="button" className="btn small" onClick={() => void cancelRun(tabId)}>
           <CircleStop size={14} /> {t('workspace.toolbar.cancel')}
         </button>
@@ -248,7 +315,7 @@ function RunView({ run, tabId }: { run?: Run; tabId: string }) {
   return <ResultGrid columns={outcome.columns} rows={run.rows} tableName={tableOf(run.sql)} />;
 }
 
-function ConsoleView({ sheetId }: { sheetId: string }) {
+export function ConsoleView({ sheetId }: { sheetId: string }) {
   const t = useT();
   const lines = useResults((s) => s.bySheet[sheetId]?.console ?? EMPTY_RESULTS.console);
   if (lines.length === 0)
@@ -286,7 +353,7 @@ function ConsoleView({ sheetId }: { sheetId: string }) {
   );
 }
 
-function HistoryView({
+export function HistoryView({
   connectionId,
   onRerun,
   onInsert,

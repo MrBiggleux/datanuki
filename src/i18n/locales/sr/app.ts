@@ -36,6 +36,21 @@ export const app: Messages['app'] = {
     nextTab: 'Sledeća kartica',
     home: 'Veze',
   },
+  layout: {
+    menu: 'Paneli',
+    panels: 'Paneli',
+    hide: 'Skupi oblast',
+    reset: 'Podrazumevani raspored',
+    close: 'Zatvori panel',
+    collapse: 'Skupi oblast',
+    tabHint: '{name}: prevucite da usidrite drugde, desni klik za meni',
+    dockHere: 'Usidri panel',
+    dock: {
+      left: 'Usidri levo',
+      right: 'Usidri desno',
+      bottom: 'Usidri dole',
+    },
+  },
   resize: 'Prevucite za promenu veličine, dvoklik za vraćanje podrazumevane veličine',
   demo: 'Demo: baze simulirane u pregledaču (SQLite u WebAssembly-ju).',
 };

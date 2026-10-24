@@ -77,7 +77,16 @@
   résultats. Code compilé et exécuté sur SQL Server, PostgreSQL et MySQL par
   `tools/efcore-check`.
 - **Éditeur SQL** (CodeMirror 6) : coloration selon le dialecte, **auto-complétion** des tables
-  et colonnes du schéma courant (Tab ou Entrée pour valider), surlignage de l'instruction que Ctrl+Entrée exécutera.
+  et colonnes du schéma courant (Tab ou Entrée pour valider) **selon la clause** : colonnes de
+  la table mise à jour après `UPDATE t SET`, des tables de l'instruction après `SELECT`,
+  `WHERE`, `ON`, `ORDER BY`, de la table visée dans `INSERT INTO t (…)`, tables après `FROM`,
+  `JOIN`, `UPDATE`, `INTO` ; surlignage de l'instruction que Ctrl+Entrée exécutera.
+- **Panneaux ancrables**, façon Visual Studio : objets de la base, feuilles, diagrammes,
+  résultats, console, plan et historique, dans trois zones (gauche, droite, bas) en groupes
+  d'onglets ; glisser l'onglet d'un panneau affiche des guides (bords et boussole) pour
+  l'ancrer ailleurs, clic droit pour l'ancrer, le fermer ou replier sa zone ; bouton
+  « Panneaux » de la barre d'outils, raccourcis Ctrl+Alt+L (objets), Ctrl+Alt+R (résultats),
+  Ctrl+Alt+O (console) ; ⌘⌃L, ⌘⌃R, ⌘⌃O sur macOS ; disposition retenue.
 - **Exécution** : instruction sous le curseur (Ctrl+Entrée), sélection seule, script complet (F5) avec console
   (lignes lues ou modifiées, durées, NOTICE / DBMS_OUTPUT, erreurs), annulation (Ctrl+.),
   historique par connexion ; scripts Oracle avec leurs **commandes SQL\*Plus** (PROMPT affiché,
@@ -106,7 +115,11 @@
   **journal en fichiers** (`datanuki.log`, sans mots de passe) ouvrable depuis le panneau ou
   les réglages.
 - **Résultats** dans une grille virtualisée : tri, colonnes redimensionnables, copie (valeur,
-  ligne, colonne, tout, en INSERT), **export Excel (.xlsx) et CSV**.
+  ligne, colonne, tout, en INSERT), **export Excel (.xlsx) et CSV**. Un **onglet par
+  résultat** : ceux des exécutions précédentes restent ouverts (20 au plus), réexécuter la même
+  requête met son onglet à jour ; fermeture par ×, clic du milieu ou menu. Résultat limité par
+  les réglages : **« Toutes les lignes »** relit la requête sans limite (aussi
+  Ctrl+Alt+Entrée, ou clic droit sur « Exécuter »), et l'export propose toutes les lignes.
 - **Plans d'exécution** (F10) et **plans réels** (F6, requête exécutée puis annulée) : arbre des
   opérations avec coûts, lignes estimées et réelles, temps, et **points d'attention** expliqués
   (parcours complets, points chauds, estimations erronées, débords sur disque).

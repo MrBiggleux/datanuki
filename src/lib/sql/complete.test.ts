@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { TableColumns } from '../types';
-import { afterDot, dotCompletion, tableAliases } from './complete';
+import {
+  afterDot,
+  clauseCompletion,
+  dotCompletion,
+  statementTables,
+  tableAliases,
+} from './complete';
 
 const tables: TableColumns[] = [
   { table: 'EMPLOYEES', kind: 'table', columns: ['EMPLOYEE_ID', 'FIRST_NAME'] },
@@ -59,5 +65,81 @@ describe('complétion après un point', () => {
     expect(complete('SELECT inconnue.')).toBeNull();
     expect(afterDot('SELECT e.fi')).toBe(true);
     expect(afterDot('SELECT fi')).toBe(false);
+  });
+});
+
+describe('complétion selon la clause', () => {
+  const at = (sql: string, marker = '|') => {
+    const i = sql.indexOf(marker);
+    const text = sql.replace(marker, '');
+    return clauseCompletion(text.slice(0, i), text, tables, 'HR');
+  };
+  const columns = (sql: string) => {
+    const found = at(sql);
+    return found?.kind === 'columns' ? found.columns.map((c) => c.name) : found;
+  };
+
+  it('UPDATE … SET : colonnes de la table mise à jour', () => {
+    expect(columns('UPDATE employees SET |')).toEqual(['EMPLOYEE_ID', 'FIRST_NAME']);
+    expect(columns('UPDATE hr.employees e SET e.first_name = 1, fi|')).toEqual([
+      'EMPLOYEE_ID',
+      'FIRST_NAME',
+    ]);
+    expect(columns("UPDATE employees SET first_name = 'x' WHERE |")).toEqual([
+      'EMPLOYEE_ID',
+      'FIRST_NAME',
+    ]);
+  });
+
+  it('SELECT, WHERE, ON, ORDER BY : colonnes de toutes les tables, FROM écrit après', () => {
+    const found = at('SELECT | FROM employees e JOIN departments d ON 1 = 1');
+    expect(found).toMatchObject({ kind: 'columns' });
+    expect(found?.kind === 'columns' && found.columns).toEqual([
+      { name: 'EMPLOYEE_ID', table: 'EMPLOYEES' },
+      { name: 'FIRST_NAME', table: 'EMPLOYEES' },
+      { name: 'DEPARTMENT_ID', table: 'DEPARTMENTS' },
+      { name: 'NAME', table: 'DEPARTMENTS' },
+    ]);
+    expect(columns('SELECT * FROM departments ORDER BY |')).toEqual(['DEPARTMENT_ID', 'NAME']);
+    expect(columns('SELECT * FROM "Order Lines" o WHERE o.qty > 1 AND |')).toEqual(['Qty']);
+  });
+
+  it('FROM, JOIN, INTO, liste après une virgule : tables', () => {
+    expect(at('SELECT * FROM |')).toMatchObject({ kind: 'tables' });
+    expect(at('SELECT * FROM employees e JOIN em|')).toMatchObject({ kind: 'tables' });
+    expect(at('SELECT * FROM employees e, |')).toMatchObject({ kind: 'tables' });
+    expect(at('DELETE FROM |')).toMatchObject({ kind: 'tables' });
+    // Alias en cours d'écriture : ni tables ni colonnes.
+    expect(at('SELECT * FROM employees |')).toBeNull();
+  });
+
+  it('INSERT INTO t ( … : colonnes de la table ; VALUES : rien', () => {
+    expect(columns('INSERT INTO departments (|')).toEqual(['DEPARTMENT_ID', 'NAME']);
+    expect(columns('INSERT INTO departments (name, |) VALUES (1, 2)')).toEqual([
+      'DEPARTMENT_ID',
+      'NAME',
+    ]);
+    expect(at('INSERT INTO departments (name) VALUES (|')).toBeNull();
+  });
+
+  it('sous-requête, chaînes et commentaires', () => {
+    expect(
+      columns('SELECT * FROM employees WHERE employee_id IN (SELECT | FROM departments)'),
+    ).toEqual(['EMPLOYEE_ID', 'FIRST_NAME', 'DEPARTMENT_ID', 'NAME']);
+    expect(at("SELECT 'FROM ' || -- FROM\n |")).toBeNull();
+    expect(at("SELECT * FROM employees WHERE x = '(' AND |")).toMatchObject({ kind: 'columns' });
+    // Table inconnue : rien à proposer.
+    expect(at('UPDATE inconnue SET |')).toBeNull();
+  });
+
+  it('tables nommées et alias', () => {
+    expect(
+      statementTables('SELECT * FROM hr.employees AS e LEFT JOIN departments ON 1 = 1'),
+    ).toEqual([{ path: ['hr', 'employees'], alias: 'e' }, { path: ['departments'] }]);
+    expect(statementTables('SELECT * FROM a x, b y WHERE 1 = 1')).toEqual([
+      { path: ['a'], alias: 'x' },
+      { path: ['b'], alias: 'y' },
+    ]);
+    expect(statementTables('UPDATE ONLY t SET a = 1')).toEqual([{ path: ['t'] }]);
   });
 });

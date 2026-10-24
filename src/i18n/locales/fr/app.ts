@@ -34,6 +34,21 @@ export const app = {
     nextTab: 'Onglet suivant',
     home: 'Connexions',
   },
+  layout: {
+    menu: 'Panneaux',
+    panels: 'Panneaux',
+    hide: 'Replier la zone',
+    reset: 'Disposition d’origine',
+    close: 'Fermer le panneau',
+    collapse: 'Replier la zone',
+    tabHint: '{name} : glisser pour ancrer ailleurs, clic droit pour le menu',
+    dockHere: 'Ancrer le panneau',
+    dock: {
+      left: 'Ancrer à gauche',
+      right: 'Ancrer à droite',
+      bottom: 'Ancrer en bas',
+    },
+  },
   resize: 'Glisser pour redimensionner, double-clic pour revenir à la taille par défaut',
   demo: 'Démonstration : bases simulées dans le navigateur (SQLite en WebAssembly).',
 };

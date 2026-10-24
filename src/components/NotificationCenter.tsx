@@ -28,7 +28,7 @@ import {
 } from '../lib/notifications';
 import { useConnections } from '../store/connections';
 import { useNotifications } from '../store/notifications';
-import { useResults } from '../store/results';
+import { useLayout } from '../store/layout';
 import { useTabs } from '../store/tabs';
 import { notify } from '../store/toasts';
 import { Segmented } from './ui';
@@ -50,7 +50,7 @@ function goTo(source: NotificationSource) {
   if (tab && source.sheetId && tab.sheets.some((sheet) => sheet.id === source.sheetId)) {
     tabs.activate(tab.id);
     tabs.activateSheet(tab.id, source.sheetId);
-    useResults.getState().patch(source.sheetId, { panel: 'console' });
+    useLayout.getState().show('console');
   } else {
     tabs.open(source.connectionId);
   }

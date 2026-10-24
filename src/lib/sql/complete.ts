@@ -88,3 +88,212 @@ export function dotCompletion(
 
 /** Le curseur suit-il un point (« t. », « t.co ») ? Les mots-clés n'y ont pas leur place. */
 export const afterDot = (before: string) => /\.[\p{L}\p{N}_$#]*$/u.test(before);
+
+/* Complétion selon la clause : colonnes après SET, WHERE, SELECT…, tables après FROM… */
+
+/** Lexème utile à l'analyse : mot, identifiant entre guillemets, valeur, ponctuation. */
+interface Token {
+  kind: 'word' | 'quoted' | 'literal' | 'punct';
+  text: string;
+}
+
+/** Ce qui est sauté (blancs, commentaires) ou lu comme un lexème, dans cet ordre. */
+const LEXEMES: [RegExp, Token['kind'] | null][] = [
+  [/\s+/y, null],
+  [/--[^\n]*/y, null],
+  [/\/\*[\s\S]*?(?:\*\/|$)/y, null],
+  [/'(?:[^']|'')*'?/y, 'literal'],
+  [/"(?:[^"]|"")*"?|\[[^\]]*\]?|`[^`]*`?/y, 'quoted'],
+  [/[\p{L}_$#@][\p{L}\p{N}_$#@]*/uy, 'word'],
+  [/\d+(?:\.\d*)?/y, 'literal'],
+];
+
+function tokenize(sql: string): Token[] {
+  const tokens: Token[] = [];
+  let at = 0;
+  while (at < sql.length) {
+    let matched = false;
+    for (const [re, kind] of LEXEMES) {
+      re.lastIndex = at;
+      const m = re.exec(sql);
+      if (!m || m[0].length === 0) continue;
+      if (kind) tokens.push({ kind, text: m[0] });
+      at += m[0].length;
+      matched = true;
+      break;
+    }
+    if (!matched) tokens.push({ kind: 'punct', text: sql[at++] });
+  }
+  return tokens;
+}
+
+/**
+ * Clause en cours : `tables` (FROM, JOIN, UPDATE, INTO, TABLE), `columns` (SELECT, WHERE,
+ * SET, ON, HAVING, GROUP / ORDER BY, RETURNING), `insert` (liste des colonnes d'un INSERT),
+ * `other` (VALUES, LIMIT…). Les autres mots (AND, CASE, AS, LEFT…) ne la changent pas.
+ */
+type Clause = 'tables' | 'columns' | 'insert' | 'other';
+
+const CLAUSES = new Map<string, Clause>(
+  Object.entries({
+    from: 'tables',
+    join: 'tables',
+    update: 'tables',
+    into: 'tables',
+    table: 'tables',
+    select: 'columns',
+    where: 'columns',
+    set: 'columns',
+    on: 'columns',
+    having: 'columns',
+    by: 'columns',
+    returning: 'columns',
+    values: 'other',
+    limit: 'other',
+    offset: 'other',
+    fetch: 'other',
+    union: 'other',
+    intersect: 'other',
+    except: 'other',
+    minus: 'other',
+    with: 'other',
+    insert: 'other',
+    delete: 'other',
+    merge: 'other',
+    create: 'other',
+    alter: 'other',
+    drop: 'other',
+    truncate: 'other',
+    begin: 'other',
+    declare: 'other',
+  } satisfies Record<string, Clause>),
+);
+
+/** Mots possibles entre FROM (ou UPDATE…) et le nom de la table. */
+const BEFORE_TABLE = new Set(['only', 'lateral']);
+
+/** Table nommée dans l'instruction (chemin schéma.table) et son alias. */
+export interface StatementTable {
+  path: string[];
+  alias?: string;
+}
+
+interface Frame {
+  clause: Clause;
+  /** Clause de tables : le prochain identifiant est un nom de table. */
+  expectTable: boolean;
+  /** Dernière table lue dans cette clause (liste des colonnes d'un INSERT). */
+  last?: string[];
+  /** INSERT INTO t ( … : la table dont on écrit les colonnes. */
+  insertInto?: string[];
+}
+
+/** Parcourt l'instruction : tables nommées et clause en cours à la fin du texte. */
+function analyze(sql: string): { tables: StatementTable[]; frame: Frame } {
+  const tokens = tokenize(sql);
+  const tables: StatementTable[] = [];
+  const stack: Frame[] = [{ clause: 'other', expectTable: false }];
+  const identifier = (tok?: Token) => tok?.kind === 'word' || tok?.kind === 'quoted';
+  for (let i = 0; i < tokens.length; i++) {
+    const frame = stack[stack.length - 1];
+    const tok = tokens[i];
+    if (tok.kind === 'punct') {
+      if (tok.text === '(') {
+        // Sous-requête, appel de fonction, liste : même clause, sauf INSERT INTO t (…).
+        const insert = frame.clause === 'tables' && !frame.expectTable && frame.last;
+        stack.push(
+          insert
+            ? { clause: 'insert', expectTable: false, insertInto: frame.last }
+            : { clause: frame.clause, expectTable: false },
+        );
+      } else if (tok.text === ')') {
+        if (stack.length > 1) stack.pop();
+      } else if (tok.text === ',' && frame.clause === 'tables') {
+        frame.expectTable = true;
+      } else if (tok.text === ';') {
+        stack.length = 1;
+        Object.assign(stack[0], { clause: 'other', expectTable: false });
+      }
+      continue;
+    }
+    const lower = tok.kind === 'word' ? tok.text.toLowerCase() : '';
+    if (frame.expectTable && identifier(tok) && !BEFORE_TABLE.has(lower) && !CLAUSES.has(lower)) {
+      // Chemin schéma.table, puis alias éventuel (avec ou sans AS).
+      const path = [tok.text];
+      while (tokens[i + 1]?.text === '.' && identifier(tokens[i + 2])) {
+        path.push(tokens[i + 2].text);
+        i += 2;
+      }
+      let alias: string | undefined;
+      let next = i + 1;
+      if (tokens[next]?.kind === 'word' && tokens[next].text.toLowerCase() === 'as') next++;
+      const candidate = tokens[next];
+      if (
+        identifier(candidate) &&
+        !(candidate.kind === 'word' && NOT_ALIAS.has(candidate.text.toLowerCase())) &&
+        !(candidate.kind === 'word' && CLAUSES.has(candidate.text.toLowerCase()))
+      ) {
+        alias = candidate.text;
+        i = next;
+      }
+      tables.push(alias ? { path, alias } : { path });
+      frame.expectTable = false;
+      frame.last = path;
+      continue;
+    }
+    const clause = CLAUSES.get(lower);
+    if (clause) {
+      frame.clause = clause;
+      frame.expectTable = clause === 'tables';
+      frame.last = undefined;
+    }
+  }
+  return { tables, frame: stack[stack.length - 1] };
+}
+
+/** Tables nommées dans l'instruction (FROM, JOIN, UPDATE, INTO…), avec leur alias. */
+export const statementTables = (statement: string) => analyze(statement).tables;
+
+export type ClauseCompletion =
+  | { kind: 'tables'; names: string[] }
+  | { kind: 'columns'; columns: { name: string; table: string }[] };
+
+/**
+ * Complétion selon la clause où se trouve le curseur (`before` : de l'instruction jusqu'au
+ * curseur, mot commencé compris) : tables après FROM, JOIN, UPDATE, INTO ; colonnes des
+ * tables de l'instruction après SELECT, WHERE, SET, ON, GROUP / ORDER BY ; colonnes de la
+ * table visée dans INSERT INTO t ( … ). `null` ailleurs (VALUES…) ou sans table connue.
+ */
+export function clauseCompletion(
+  before: string,
+  statement: string,
+  tables: TableColumns[],
+  defaultSchema?: string,
+): ClauseCompletion | null {
+  // Le mot commencé ne compte pas (« UPDATE t SE » est encore dans la clause UPDATE).
+  const { frame } = analyze(before.replace(/[\p{L}\p{N}_$#@]+$/u, ''));
+  if (frame.expectTable) return { kind: 'tables', names: tables.map((t) => t.table) };
+  const resolve = (path: string[]) => {
+    if (path.length > 2) return undefined;
+    if (path.length === 2 && !(defaultSchema && sameName(path[0], defaultSchema))) return undefined;
+    return tables.find((t) => sameName(path[path.length - 1], t.table));
+  };
+  let targets: TableColumns[];
+  if (frame.clause === 'insert' && frame.insertInto) {
+    const table = resolve(frame.insertInto);
+    targets = table ? [table] : [];
+  } else if (frame.clause === 'columns') {
+    targets = [];
+    for (const { path } of statementTables(statement)) {
+      const table = resolve(path);
+      if (table && !targets.includes(table)) targets.push(table);
+    }
+  } else {
+    return null;
+  }
+  if (targets.length === 0) return null;
+  return {
+    kind: 'columns',
+    columns: targets.flatMap((t) => t.columns.map((name) => ({ name, table: t.table }))),
+  };
+}

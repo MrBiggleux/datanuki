@@ -27,7 +27,13 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, RangeSetBuilder, type Extension } from '@codemirror/state';
+import {
+  Compartment,
+  EditorState,
+  RangeSetBuilder,
+  type Extension,
+  type Text,
+} from '@codemirror/state';
 import {
   Decoration,
   drawSelection,
@@ -48,7 +54,7 @@ import { shortcutText } from '../../lib/shortcuts';
 import { registerEditor, statementsToRun } from '../../lib/editors';
 import { splitStatements, statementAt, type Statement } from '../../lib/sql/split';
 import type { Dialect } from '../../lib/sql/dialect';
-import { dotCompletion } from '../../lib/sql/complete';
+import { clauseCompletion, dotCompletion } from '../../lib/sql/complete';
 import type { TableColumns } from '../../lib/types';
 import { registerDropTarget } from '../../store/objectDrag';
 import { useSettings } from '../../store/settings';
@@ -188,7 +194,8 @@ function currentStatement(dialect: Dialect): Extension {
 }
 
 export interface EditorActions {
-  run: (statements: Statement[], view: EditorView) => void;
+  /** `allRows` : toutes les lignes des résultats, sans la limite des réglages. */
+  run: (statements: Statement[], allRows?: boolean) => void;
   explain: (sql: string, analyze: boolean) => void;
   cancel: () => void;
   /** Valider, annuler la transaction (F11, F12). */
@@ -248,18 +255,28 @@ export function SqlEditor({
     };
     // Comme `sql()` de lang-sql, mais après un point (« table. », « alias. », « schéma. »)
     // seule `columnsAfterDot` répond : casse indifférente, alias de l'instruction, et ni
-    // mots-clés ni doublons.
+    // mots-clés ni doublons. Ailleurs, `columnsForClause` suit la clause : colonnes des tables
+    // de l'instruction après SET, WHERE, SELECT…, tables après FROM, JOIN, UPDATE…, devant
+    // les mots-clés.
     const schemaSource = schemaCompletionSource(config);
     const keywords = keywordCompletionSource(sqlDialect, uppercaseKeywords);
     const unlessAfterDot =
       (source: CompletionSource): CompletionSource =>
       (context) =>
         context.matchBefore(/\.[\p{L}\p{N}_$#]*$/u) ? null : source(context);
+    // Après FROM… les tables viennent de `columnsForClause` (mises en avant), pas en double.
+    const unlessTableClause =
+      (source: CompletionSource): CompletionSource =>
+      (context) =>
+        clauseAt(context.state.doc, context.pos, tables, dialect, defaultSchema)?.kind === 'tables'
+          ? null
+          : source(context);
     const data = sqlDialect.language.data;
     return [
       new LanguageSupport(sqlDialect.language, [
         data.of({ autocomplete: columnsAfterDot(tables, dialect, defaultSchema) }),
-        data.of({ autocomplete: unlessAfterDot(schemaSource) }),
+        data.of({ autocomplete: unlessAfterDot(columnsForClause(tables, dialect, defaultSchema)) }),
+        data.of({ autocomplete: unlessAfterDot(unlessTableClause(schemaSource)) }),
         data.of({ autocomplete: unlessAfterDot(keywords) }),
       ]),
       highlightStatement ? currentStatement(dialect) : [],
@@ -272,11 +289,13 @@ export function SqlEditor({
 
   useEffect(() => {
     if (!host.current) return;
-    const run = (all: boolean) => (v: EditorView) => {
-      const statements = statementsToRun(v, latest.current.dialect, all);
-      if (statements.length) latest.current.actions.run(statements, v);
-      return true;
-    };
+    const run =
+      (all: boolean, allRows = false) =>
+      (v: EditorView) => {
+        const statements = statementsToRun(v, latest.current.dialect, all);
+        if (statements.length) latest.current.actions.run(statements, allRows);
+        return true;
+      };
     const explain = (analyze: boolean) => (v: EditorView) => {
       const [statement] = statementsToRun(v, latest.current.dialect, false);
       if (statement) latest.current.actions.explain(statement.text, analyze);
@@ -290,6 +309,7 @@ export function SqlEditor({
       extensions: [
         keymap.of([
           { key: 'Mod-Enter', run: run(false), preventDefault: true },
+          { key: 'Mod-Alt-Enter', run: run(false, true), preventDefault: true },
           { key: 'Shift-Enter', run: run(false), preventDefault: true },
           { key: 'F5', run: run(true), preventDefault: true },
           { key: 'Mod-Shift-Enter', run: run(true), preventDefault: true },
@@ -399,6 +419,29 @@ export function SqlEditor({
   return <div className="sql-editor" ref={host} data-drop-target={`editor:${sheetId}`} />;
 }
 
+/** Bornes de l'instruction sous le curseur, gardées pour les sources de complétion. */
+const bounds = new WeakMap<Text, { pos: number; start: number; end: number }>();
+
+function statementBounds(doc: Text, pos: number, dialect: Dialect) {
+  const cached = bounds.get(doc);
+  if (cached?.pos === pos) return cached;
+  const text = doc.toString();
+  const statement = statementAt(splitStatements(text, dialect), text, pos);
+  const start = statement && statement.from <= pos ? statement.from : 0;
+  const end = statement ? Math.max(statement.to, pos) : text.length;
+  const found = { pos, start, end };
+  bounds.set(doc, found);
+  return found;
+}
+
+/** Nom proposé : entre guillemets (crochets, accents graves) s'il n'est pas un nom simple. */
+function quoted(name: string, dialect: Dialect) {
+  if (/^[\p{L}_][\p{L}\p{N}_$#]*$/u.test(name)) return undefined;
+  if (dialect === 'tsql') return `[${name.replace(/]/g, ']]')}]`;
+  if (dialect === 'mysql') return `\`${name.replace(/`/g, '``')}\``;
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
 /**
  * Colonnes après « table. », « alias. » ou « schéma.table. », tables après « schéma. » :
  * l'instruction sous le curseur donne les alias (`lib/sql/complete.ts`).
@@ -409,13 +452,11 @@ function columnsAfterDot(
   defaultSchema?: string,
 ): CompletionSource {
   return (context) => {
-    const doc = context.state.doc.toString();
-    const statement = statementAt(splitStatements(doc, dialect), doc, context.pos);
-    const start = statement && statement.from <= context.pos ? statement.from : 0;
-    const end = statement ? Math.max(statement.to, context.pos) : doc.length;
+    const doc = context.state.doc;
+    const { start, end } = statementBounds(doc, context.pos, dialect);
     const found = dotCompletion(
-      doc.slice(start, context.pos),
-      doc.slice(start, end),
+      doc.sliceString(start, context.pos),
+      doc.sliceString(start, end),
       tables,
       defaultSchema,
     );
@@ -425,7 +466,63 @@ function columnsAfterDot(
       options: found.names.map((label) => ({
         label,
         type: found.kind === 'columns' ? 'property' : 'type',
+        apply: quoted(label, dialect),
       })),
+      validFor: /^[\p{L}\p{N}_$#]*$/u,
+    };
+  };
+}
+
+/** Clause sous le curseur et ce qu'elle attend (`lib/sql/complete.ts`). */
+function clauseAt(
+  doc: Text,
+  pos: number,
+  tables: TableColumns[],
+  dialect: Dialect,
+  defaultSchema?: string,
+) {
+  const { start, end } = statementBounds(doc, pos, dialect);
+  return clauseCompletion(
+    doc.sliceString(start, pos),
+    doc.sliceString(start, end),
+    tables,
+    defaultSchema,
+  );
+}
+
+/**
+ * Complétion selon la clause : colonnes des tables de l'instruction (UPDATE t SET …, WHERE,
+ * SELECT … FROM t, INSERT INTO t (…), avec leur table en détail) ou tables (FROM, JOIN,
+ * UPDATE…), placées avant les mots-clés (le score de CodeMirror pénalise les noms longs de
+ * quelques points : la priorité doit être nettement plus forte).
+ */
+function columnsForClause(
+  tables: TableColumns[],
+  dialect: Dialect,
+  defaultSchema?: string,
+): CompletionSource {
+  return (context) => {
+    const word = context.matchBefore(/[\p{L}\p{N}_$#]+$/u);
+    if (!word && !context.explicit) return null;
+    const found = clauseAt(context.state.doc, context.pos, tables, dialect, defaultSchema);
+    if (!found) return null;
+    return {
+      from: word?.from ?? context.pos,
+      options:
+        found.kind === 'columns'
+          ? found.columns.map(({ name, table }) => ({
+              label: name,
+              detail: table,
+              type: 'property',
+              apply: quoted(name, dialect),
+              boost: 50,
+            }))
+          : found.names.map((name) => ({
+              label: name,
+              type: 'type',
+              apply: quoted(name, dialect),
+              boost: 30,
+            })),
       validFor: /^[\p{L}\p{N}_$#]*$/u,
     };
   };

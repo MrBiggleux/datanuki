@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Braces,
   CheckCheck,
+  ChevronsDown,
   CircleStop,
   Copy,
   Database,
@@ -12,6 +13,7 @@ import {
   Hand,
   ListVideo,
   Network,
+  PanelsTopLeft,
   Pencil,
   Play,
   Plug,
@@ -44,7 +46,8 @@ import { applyRename, closeSheet, isDirty, saveSheet } from '../../lib/worksheet
 import { commitTransaction, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
 import type { SavedConnection } from '../../lib/types';
 import { useConnections } from '../../store/connections';
-import { useLayout } from '../../store/layout';
+import { SQL_PANELS } from '../../lib/docking';
+import { PANELS } from '../../store/layout';
 import { useSettings } from '../../store/settings';
 import { EMPTY_RESULTS, useResults } from '../../store/results';
 import { sheetTitle, useSessions } from '../../store/sessions';
@@ -53,12 +56,21 @@ import { errorText } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
 import { useUi } from '../../store/ui';
 import { useWorksheets } from '../../store/worksheets';
-import { openMenu } from '../Menu';
+import { openMenu, openMenuBelow } from '../Menu';
 import { connectionColor, ObjectIcon, ProviderBadge } from '../objectIcons';
-import { Splitter } from '../Splitter';
 import { Spinner } from '../ui';
 import { ObjectTree } from './ObjectTree';
-import { ResultsPanel } from './ResultsPanel';
+import {
+  ConsoleBadge,
+  ConsoleView,
+  HistoryView,
+  PlanBadge,
+  ResultsActions,
+  ResultsView,
+} from './ResultsPanel';
+import { PlanView } from './PlanView';
+import { DockGuides, DockZone, type DockContent } from './Dock';
+import { dockMenu } from './dockMenu';
 import { SqlEditor, type EditorActions } from './SqlEditor';
 import { WorksheetList } from './WorksheetList';
 import { DiagramList } from './DiagramList';
@@ -77,15 +89,15 @@ export function Workspace({ tab, active }: { tab: SessionTab; active: boolean })
   );
 }
 
-/** Espace de travail d'une connexion : arborescence, feuilles SQL, résultats. */
+/**
+ * Espace de travail d'une connexion : feuilles SQL (ou diagrammes) au centre ; panneaux
+ * ancrables à gauche, à droite et sous l'éditeur, façon Visual Studio (base de données,
+ * feuilles, diagrammes, résultats, console, plan, historique : voir `Dock.tsx`).
+ */
 function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean }) {
-  const t = useT();
   const connection = useConnections((s) => s.list.find((c) => c.id === tab.connectionId));
   const session = useSessions((s) => s.byTab[tab.id]);
-  const treeWidth = useLayout((s) => s.sizes.tree);
-  const resultsHeight = useLayout((s) => s.sizes.results);
   const mainRef = useRef<HTMLDivElement>(null);
-  const [sidebarView, setSidebarView] = useState<SidebarView>('objects');
   const [mainHeight, setMainHeight] = useState(800);
 
   // Connexion à l'affichage de l'onglet (sessions restaurées au lancement comprises).
@@ -97,7 +109,7 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
     }
   }, [active, connection, session, tab.id]);
 
-  // Le panneau des résultats laisse toujours un peu de place à l'éditeur.
+  // La zone du bas laisse toujours un peu de place à l'éditeur.
   useLayoutEffect(() => {
     const element = mainRef.current;
     if (!element) return;
@@ -107,52 +119,70 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
   }, []);
 
   if (!connection) return null;
-  const maxResults = Math.max(120, mainHeight - 170);
-  const shownResults = Math.min(resultsHeight, maxResults);
+  const maxBottom = Math.max(PANELS.bottom.min, mainHeight - 170);
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   const color = connectionColor(connection.color);
+
+  // Panneaux ancrables : contenu, boutons et pastilles, quelle que soit leur zone.
+  const content: DockContent = {
+    // Diagramme : pas de résultats, toute la place pour le plan.
+    available: (panel) => !sheet.diagramId || !SQL_PANELS.includes(panel),
+    body: (panel) => {
+      switch (panel) {
+        case 'objects':
+          return <ObjectsPanel tab={tab} connection={connection} />;
+        case 'worksheets':
+          return <WorksheetList tab={tab} />;
+        case 'diagrams':
+          return <DiagramList tab={tab} />;
+        case 'results':
+          return <ResultsView tabId={tab.id} sheetId={sheet.id} />;
+        case 'console':
+          return (
+            <div className="results-body">
+              <ConsoleView sheetId={sheet.id} />
+            </div>
+          );
+        case 'plan':
+          return (
+            <div className="results-body">
+              <SheetPlan sheetId={sheet.id} />
+            </div>
+          );
+        case 'history':
+          return (
+            <div className="results-body">
+              <HistoryView
+                connectionId={connection.id}
+                onRerun={(sql) => void runStatements(tab.id, sheet.id, [sql])}
+                onInsert={(sql) => insertIntoSheet(tab.id, sql)}
+              />
+            </div>
+          );
+      }
+    },
+    actions: (panel) =>
+      panel === 'results' ? (
+        <ResultsActions tabId={tab.id} sheetId={sheet.id} sheetTitle={sheet.title} />
+      ) : null,
+    badge: (panel) =>
+      panel === 'worksheets' ? (
+        <WorksheetCount connectionId={connection.id} />
+      ) : panel === 'diagrams' ? (
+        <DiagramCount connectionId={connection.id} />
+      ) : panel === 'console' ? (
+        <ConsoleBadge sheetId={sheet.id} />
+      ) : panel === 'plan' ? (
+        <PlanBadge sheetId={sheet.id} />
+      ) : null,
+  };
 
   return (
     <div
       className="workspace"
       style={color ? ({ '--conn': color } as React.CSSProperties) : undefined}
     >
-      <aside className="ws-sidebar" style={{ width: treeWidth }}>
-        <div className="ws-connection">
-          <ProviderBadge provider={connection.provider} size={30} />
-          <div className="grow">
-            <div className="ws-connection-name ellipsis">{connection.name}</div>
-            <div
-              className="ws-connection-version faint ellipsis"
-              title={session?.info?.server.version}
-            >
-              {session?.info?.server.version ?? t(`app.status.${session?.status ?? 'idle'}`)}
-            </div>
-          </div>
-        </div>
-        <SidebarSwitch tab={tab} view={sidebarView} onChange={setSidebarView} />
-        {sidebarView === 'worksheets' ? (
-          <WorksheetList tab={tab} />
-        ) : sidebarView === 'diagrams' ? (
-          <DiagramList tab={tab} />
-        ) : session?.status === 'connected' ? (
-          <ObjectTree tabId={tab.id} provider={connection.provider} />
-        ) : (
-          <div className="ws-tree-placeholder">
-            {session?.status === 'connecting' && <Spinner size={16} />}
-            {session?.status === 'disconnected' && (
-              <button
-                type="button"
-                className="btn small"
-                onClick={() => void useSessions.getState().ensure(tab.id)}
-              >
-                <Plug size={14} /> {t('workspace.status.reconnect')}
-              </button>
-            )}
-          </div>
-        )}
-      </aside>
-      <Splitter panel="tree" edge="end" />
+      <DockZone tabId={tab.id} zone="left" content={content} />
       <section className="ws-main" ref={mainRef}>
         <SheetBar tab={tab} connection={connection} />
         <DisconnectedBanner tab={tab} connection={connection} />
@@ -181,85 +211,67 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
           )}
           <ConnectionOverlay tab={tab} connection={connection} />
         </div>
-        {/* Diagramme : pas de résultats, toute la hauteur pour le plan. */}
-        {!sheet.diagramId && (
-          <>
-            <Splitter
-              panel="results"
-              edge="start"
-              orientation="horizontal"
-              max={maxResults}
-              current={shownResults}
-            />
-            <div className="ws-results" style={{ height: shownResults }}>
-              <ResultsPanel
-                tabId={tab.id}
-                sheetId={sheet.id}
-                connectionId={connection.id}
-                sheetTitle={sheet.title}
-                onRerun={(sql) => void runStatements(tab.id, sheet.id, [sql])}
-                onInsert={(sql) => insertIntoSheet(tab.id, sql)}
-              />
-            </div>
-          </>
-        )}
+        <DockZone tabId={tab.id} zone="bottom" maxHeight={maxBottom} content={content} />
       </section>
+      <DockZone tabId={tab.id} zone="right" content={content} />
+      <DockGuides tabId={tab.id} active={active} />
     </div>
   );
 }
 
-type SidebarView = 'objects' | 'worksheets' | 'diagrams';
-
-/** Bascule de la barre latérale : arborescence des objets ou feuilles enregistrées. */
-function SidebarSwitch({
-  tab,
-  view,
-  onChange,
-}: {
-  tab: SessionTab;
-  view: SidebarView;
-  onChange: (view: SidebarView) => void;
-}) {
+/** Panneau « Objets » : la connexion (serveur, version) et l'arborescence de la base. */
+function ObjectsPanel({ tab, connection }: { tab: SessionTab; connection: SavedConnection }) {
   const t = useT();
-  const count = useWorksheets(
-    (s) => s.list.filter((w) => w.connectionId === tab.connectionId).length,
-  );
-  const diagrams = useDiagrams(
-    (s) => s.list.filter((d) => d.connectionId === tab.connectionId).length,
-  );
+  const session = useSessions((s) => s.byTab[tab.id]);
   return (
-    <div className="sidebar-switch" role="tablist">
-      {(['objects', 'worksheets', 'diagrams'] as const).map((id) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          aria-selected={view === id}
-          className={`sidebar-switch-item${view === id ? ' active' : ''}`}
-          onClick={() => onChange(id)}
-        >
-          {/* Astuce React : un `layoutId` propre à l'onglet, sinon les pastilles des onglets cachés s'animeraient aussi. */}
-          {view === id && (
-            <motion.span
-              layoutId={`sidebar-pill-${tab.id}`}
-              layoutDependency={view}
-              className="sidebar-pill"
-            />
+    <div className="objects-panel">
+      <div className="ws-connection">
+        <ProviderBadge provider={connection.provider} size={30} />
+        <div className="grow">
+          <div className="ws-connection-name ellipsis">{connection.name}</div>
+          <div
+            className="ws-connection-version faint ellipsis"
+            title={session?.info?.server.version}
+          >
+            {session?.info?.server.version ?? t(`app.status.${session?.status ?? 'idle'}`)}
+          </div>
+        </div>
+      </div>
+      {session?.status === 'connected' ? (
+        <ObjectTree tabId={tab.id} provider={connection.provider} />
+      ) : (
+        <div className="ws-tree-placeholder">
+          {session?.status === 'connecting' && <Spinner size={16} />}
+          {session?.status === 'disconnected' && (
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => void useSessions.getState().ensure(tab.id)}
+            >
+              <Plug size={14} /> {t('workspace.status.reconnect')}
+            </button>
           )}
-          {id === 'objects' ? (
-            <Database size={13} />
-          ) : id === 'worksheets' ? (
-            <FileCode2 size={13} />
-          ) : (
-            <Network size={13} />
-          )}
-          <span>{t(`worksheets.views.${id}`)}</span>
-          {id === 'worksheets' && count > 0 && <span className="tree-count">{count}</span>}
-          {id === 'diagrams' && diagrams > 0 && <span className="tree-count">{diagrams}</span>}
-        </button>
-      ))}
+        </div>
+      )}
     </div>
   );
+}
+
+/** Plan d'exécution de la feuille affichée. */
+function SheetPlan({ sheetId }: { sheetId: string }) {
+  const plan = useResults((s) => s.bySheet[sheetId]?.plan);
+  return <PlanView state={plan} />;
+}
+
+/** Nombre de feuilles et de diagrammes enregistrés de la connexion (onglets des panneaux). */
+function WorksheetCount({ connectionId }: { connectionId: string }) {
+  const count = useWorksheets((s) => s.list.filter((w) => w.connectionId === connectionId).length);
+  return count > 0 ? <span className="tree-count">{count}</span> : null;
+}
+
+function DiagramCount({ connectionId }: { connectionId: string }) {
+  const count = useDiagrams((s) => s.list.filter((d) => d.connectionId === connectionId).length);
+  return count > 0 ? <span className="tree-count">{count}</span> : null;
 }
 
 /**
@@ -451,14 +463,16 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
   });
   const schemas = useTree((s) => (s.byTab[tab.id] ?? EMPTY_TREE).schemas?.items ?? NO_SCHEMAS);
 
-  const run = (all: boolean) => {
+  /** `script` : toutes les instructions ; `allRows` : sans la limite de lignes. */
+  const run = (script: boolean, allRows = false) => {
     const view = editorOf(sheet.id);
     if (!view) return;
-    const statements = statementsToRun(view, PROVIDER_DIALECTS[connection.provider], all);
+    const statements = statementsToRun(view, PROVIDER_DIALECTS[connection.provider], script);
     void runStatements(
       tab.id,
       sheet.id,
       statements.map((s) => s.text),
+      { all: allRows },
     );
   };
   const plan = (analyze: boolean) => {
@@ -480,6 +494,28 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
               className="btn small primary run-btn"
               disabled={!connected || running}
               onClick={() => run(false)}
+              onContextMenu={(e) =>
+                openMenu(e, [
+                  {
+                    label: t('workspace.toolbar.run'),
+                    icon: <Play size={15} />,
+                    shortcut: shortcutText('run', t),
+                    onClick: () => run(false),
+                  },
+                  {
+                    label: t('workspace.toolbar.runAll'),
+                    icon: <ChevronsDown size={15} />,
+                    shortcut: shortcutText('runAll', t),
+                    onClick: () => run(false, true),
+                  },
+                  {
+                    label: t('workspace.toolbar.runScript'),
+                    icon: <ListVideo size={15} />,
+                    shortcut: shortcutText('runScript', t),
+                    onClick: () => run(true),
+                  },
+                ])
+              }
               title={withShortcut(t('workspace.toolbar.run'), 'run', t)}
             >
               <Play size={14} /> <span className="toolbar-label">{t('workspace.toolbar.run')}</span>
@@ -552,6 +588,15 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
             </select>
           </label>
         )}
+        <button
+          type="button"
+          className="icon-btn"
+          title={t('app.layout.menu')}
+          aria-label={t('app.layout.menu')}
+          onClick={(e) => openMenuBelow(e.currentTarget, dockMenu(t))}
+        >
+          <PanelsTopLeft size={16} />
+        </button>
       </div>
     </div>
   );
@@ -643,11 +688,12 @@ function SheetEditor({
   const attach = () => void attachToConnection(tab.id, sheet.id);
   const actions: EditorActions = tab.connectionId
     ? {
-        run: (statements) =>
+        run: (statements, allRows) =>
           void runStatements(
             tab.id,
             sheet.id,
             statements.map((s) => s.text),
+            { all: allRows },
           ),
         explain: (sql, analyze) => void explain(tab.id, sheet.id, sql, analyze),
         cancel: () => void cancelRun(tab.id),
