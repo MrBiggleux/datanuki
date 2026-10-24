@@ -1,0 +1,26 @@
+import type { Messages } from '../../index';
+
+export const worksheets: Messages['worksheets'] = {
+  views: { objects: 'Objekti', worksheets: 'Radni listovi', diagrams: 'Dijagrami' },
+  save: 'Sačuvaj radni list',
+  saveAs: 'Sačuvaj kao…',
+  name: 'Naziv radnog lista',
+  copyName: '{name} (kopija)',
+  saved: 'Radni list sačuvan',
+  open: 'Otvori',
+  rename: 'Preimenuj',
+  duplicate: 'Dupliraj u novi radni list',
+  confirmDelete: 'Obrisati sačuvani radni list?',
+  confirmDeleteBody: '„{name}” biće obrisan. Otvoreni radni list zadržava svoj tekst.',
+  deleted: 'Radni list obrisan',
+  closeDirty: 'Nesačuvane izmene',
+  closeDirtyBody: '„{name}” ima nesačuvane izmene ({keys} da ih sačuvate).',
+  closeAnyway: 'Zatvori bez čuvanja',
+  unsaved: 'Nesačuvane izmene',
+  empty: 'Nema sačuvanih radnih listova',
+  emptyHint: 'čuva tekući radni list, vezan za ovu vezu.',
+  filter: 'Filtriraj radne listove…',
+  modified: 'Izmenjen {when}',
+  isOpen: 'otvoren',
+  count: { one: '{count} radni list', few: '{count} radna lista', other: '{count} radnih listova' },
+};

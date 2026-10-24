@@ -1,0 +1,315 @@
+import { create } from 'zustand';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import type { Dialect } from '../lib/sql/dialect';
+import type { FileEncoding } from '../lib/types';
+
+/** Fichier .sql lié à une feuille (Ctrl+S l'écrit sur le disque). */
+export interface SheetFile {
+  path: string;
+  name: string;
+  encoding: FileEncoding;
+  /** Date de modification connue (ms) : une date plus récente signale un changement ailleurs. */
+  modified: number;
+}
+
+/** Feuille SQL d'un onglet : texte et position du curseur, mémorisés automatiquement. */
+export interface Sheet {
+  id: string;
+  title: string;
+  sql: string;
+  /** Feuille ouverte depuis l'arborescence (source d'un objet). */
+  source?: { schema: string; name: string; kind: string };
+  /** Feuille enregistrée liée (Ctrl+S met à jour la même feuille). */
+  savedId?: string;
+  /** Fichier .sql lié, à la place d'une feuille enregistrée. */
+  file?: SheetFile;
+  /** Texte au dernier enregistrement : une différence signale des modifications. */
+  savedSql?: string;
+  /** Sélection (ancre, tête) restaurée à la réouverture. */
+  selection?: [number, number];
+  /** Dialecte d'une feuille sans connexion (sinon celui de la base). */
+  dialect?: Dialect;
+  /** Feuille qui affiche un diagramme (à la place de l'éditeur SQL). */
+  diagramId?: string;
+}
+
+/**
+ * Onglet : une session sur une connexion, avec ses feuilles ; ou, sans connexion
+ * (`connectionId` nul), l'onglet « Fichiers » des scripts ouverts pour eux-mêmes.
+ */
+export interface SessionTab {
+  id: string;
+  connectionId: string | null;
+  sheets: Sheet[];
+  activeSheet: string;
+  /** Numéro de la prochaine « Feuille n ». */
+  sheetCounter: number;
+  /** Schéma courant choisi dans la barre d'outils (auto-complétion, arborescence). */
+  schema?: string;
+}
+
+interface TabsState {
+  tabs: SessionTab[];
+  /** Onglet affiché ; `null` : l'accueil (liste des connexions). */
+  activeId: string | null;
+  /** Ouvre une session sur la connexion (ou active l'onglet existant, sauf `fresh`). */
+  open: (connectionId: string, fresh?: boolean) => string;
+  /** Onglet « Fichiers » (sans connexion), créé si besoin et affiché. */
+  openFilesTab: () => string;
+  /** Déplace une feuille vers un autre onglet (fichier associé à une connexion). */
+  moveSheet: (fromTabId: string, sheetId: string, toTabId: string) => void;
+  close: (id: string) => void;
+  closeOthers: (id: string) => void;
+  closeConnection: (connectionId: string) => void;
+  activate: (id: string | null) => void;
+  /** Onglet suivant / précédent (Ctrl+Tab), accueil compris. */
+  cycle: (step: 1 | -1) => void;
+  move: (id: string, beforeId: string | null) => void;
+  addSheet: (tabId: string, sheet?: Partial<Sheet>) => string;
+  closeSheet: (tabId: string, sheetId: string) => void;
+  closeOtherSheets: (tabId: string, sheetId: string) => void;
+  activateSheet: (tabId: string, sheetId: string) => void;
+  updateSheet: (tabId: string, sheetId: string, patch: Partial<Sheet>) => void;
+  setSchema: (tabId: string, schema: string) => void;
+}
+
+const uid = (prefix: string) =>
+  `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+const newSheet = (n: number, patch?: Partial<Sheet>): Sheet => ({
+  id: uid('s'),
+  title: '',
+  sql: '',
+  ...patch,
+  // Titre vide : « Feuille n », traduit à l'affichage.
+  ...(patch?.title ? {} : { title: `#${n}` }),
+});
+
+const mapTab = (tabs: SessionTab[], id: string, f: (tab: SessionTab) => SessionTab) =>
+  tabs.map((tab) => (tab.id === id ? f(tab) : tab));
+
+/**
+ * Enregistrement différé : le texte des feuilles change à chaque frappe, on n'écrit qu'après
+ * une courte pause (et à la fermeture de la fenêtre).
+ */
+function throttledStorage(delay: number): StateStorage {
+  const pending = new Map<string, string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    timer = undefined;
+    for (const [key, value] of pending) {
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        // Stockage plein ou indisponible : la session reste en mémoire.
+      }
+    }
+    pending.clear();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('beforeunload', flush);
+  return {
+    getItem: (key) => pending.get(key) ?? localStorage.getItem(key),
+    setItem: (key, value) => {
+      pending.set(key, value);
+      if (!timer) timer = setTimeout(flush, delay);
+    },
+    removeItem: (key) => {
+      pending.delete(key);
+      localStorage.removeItem(key);
+    },
+  };
+}
+
+export const useTabs = create<TabsState>()(
+  persist(
+    (set, get) => ({
+      tabs: [],
+      activeId: null,
+
+      open(connectionId, fresh = false) {
+        const existing = !fresh && get().tabs.find((t) => t.connectionId === connectionId);
+        if (existing) {
+          set({ activeId: existing.id });
+          return existing.id;
+        }
+        const sheet = newSheet(1);
+        const tab: SessionTab = {
+          id: uid('t'),
+          connectionId,
+          sheets: [sheet],
+          activeSheet: sheet.id,
+          sheetCounter: 2,
+        };
+        set((s) => {
+          // Nouvel onglet juste après l'onglet actif, sinon à la fin.
+          const index = s.tabs.findIndex((t) => t.id === s.activeId);
+          const tabs = s.tabs.slice();
+          tabs.splice(index < 0 ? tabs.length : index + 1, 0, tab);
+          return { tabs, activeId: tab.id };
+        });
+        return tab.id;
+      },
+
+      openFilesTab() {
+        const existing = get().tabs.find((t) => t.connectionId === null);
+        if (existing) {
+          set({ activeId: existing.id });
+          return existing.id;
+        }
+        const sheet = newSheet(1, { dialect: 'sql' });
+        const tab: SessionTab = {
+          id: uid('t'),
+          connectionId: null,
+          sheets: [sheet],
+          activeSheet: sheet.id,
+          sheetCounter: 2,
+        };
+        // Toujours en tête : il ne dépend d'aucune base.
+        set((s) => ({ tabs: [tab, ...s.tabs], activeId: tab.id }));
+        return tab.id;
+      },
+
+      moveSheet(fromTabId, sheetId, toTabId) {
+        const sheet = get()
+          .tabs.find((t) => t.id === fromTabId)
+          ?.sheets.find((s) => s.id === sheetId);
+        if (!sheet || fromTabId === toTabId) return;
+        set((s) => ({
+          tabs: mapTab(
+            mapTab(s.tabs, toTabId, (t) => {
+              // La feuille vide d'un onglet tout juste ouvert est remplacée.
+              const blank =
+                t.sheets.length === 1 &&
+                !t.sheets[0].sql.trim() &&
+                !t.sheets[0].file &&
+                !t.sheets[0].savedId;
+              const sheets = blank ? [] : t.sheets.slice();
+              const index = sheets.findIndex((x) => x.id === t.activeSheet);
+              sheets.splice(index + 1, 0, sheet);
+              return { ...t, sheets, activeSheet: sheet.id };
+            }),
+            fromTabId,
+            (t) => {
+              const index = t.sheets.findIndex((x) => x.id === sheetId);
+              const sheets = t.sheets.filter((x) => x.id !== sheetId);
+              if (sheets.length === 0)
+                sheets.push(newSheet(1, t.connectionId ? undefined : { dialect: 'sql' }));
+              const activeSheet =
+                t.activeSheet === sheetId
+                  ? (sheets[index] ?? sheets[index - 1] ?? sheets[0]).id
+                  : t.activeSheet;
+              return { ...t, sheets, activeSheet };
+            },
+          ),
+          activeId: toTabId,
+        }));
+      },
+
+      close(id) {
+        set((s) => {
+          const index = s.tabs.findIndex((t) => t.id === id);
+          if (index < 0) return s;
+          const tabs = s.tabs.filter((t) => t.id !== id);
+          const activeId =
+            s.activeId === id ? (tabs[index]?.id ?? tabs[index - 1]?.id ?? null) : s.activeId;
+          return { tabs, activeId };
+        });
+      },
+
+      closeOthers: (id) => set((s) => ({ tabs: s.tabs.filter((t) => t.id === id), activeId: id })),
+
+      closeConnection(connectionId) {
+        for (const tab of get().tabs.filter((t) => t.connectionId === connectionId)) {
+          get().close(tab.id);
+        }
+      },
+
+      activate: (activeId) => set({ activeId }),
+
+      cycle(step) {
+        const { tabs, activeId } = get();
+        const order: (string | null)[] = [null, ...tabs.map((t) => t.id)];
+        const index = order.indexOf(activeId);
+        set({ activeId: order[(index + step + order.length) % order.length] });
+      },
+
+      move: (id, beforeId) =>
+        set((s) => {
+          const tab = s.tabs.find((t) => t.id === id);
+          if (!tab || id === beforeId) return s;
+          const rest = s.tabs.filter((t) => t.id !== id);
+          const index = beforeId === null ? rest.length : rest.findIndex((t) => t.id === beforeId);
+          rest.splice(index < 0 ? rest.length : index, 0, tab);
+          return { tabs: rest };
+        }),
+
+      addSheet(tabId, patch) {
+        const tab = get().tabs.find((t) => t.id === tabId);
+        if (!tab) return '';
+        // Feuille de l'onglet « Fichiers » : SQL standard tant qu'on ne choisit pas.
+        const sheet = newSheet(
+          tab.sheetCounter,
+          tab.connectionId ? patch : { dialect: 'sql', ...patch },
+        );
+        set((s) => ({
+          tabs: mapTab(s.tabs, tabId, (t) => {
+            // Nouvelle feuille juste après la feuille active.
+            const index = t.sheets.findIndex((x) => x.id === t.activeSheet);
+            const sheets = t.sheets.slice();
+            sheets.splice(index + 1, 0, sheet);
+            return { ...t, sheets, activeSheet: sheet.id, sheetCounter: t.sheetCounter + 1 };
+          }),
+        }));
+        return sheet.id;
+      },
+
+      closeSheet: (tabId, sheetId) =>
+        set((s) => ({
+          tabs: mapTab(s.tabs, tabId, (t) => {
+            const index = t.sheets.findIndex((x) => x.id === sheetId);
+            let sheets = t.sheets.filter((x) => x.id !== sheetId);
+            let counter = t.sheetCounter;
+            // Toujours au moins une feuille.
+            if (sheets.length === 0)
+              sheets = [newSheet((counter = 1), t.connectionId ? undefined : { dialect: 'sql' })];
+            if (sheets.length === 1 && !sheets[0].sql && !sheets[0].source) counter = 2;
+            const activeSheet =
+              t.activeSheet === sheetId
+                ? (sheets[index] ?? sheets[index - 1] ?? sheets[0]).id
+                : t.activeSheet;
+            return { ...t, sheets, activeSheet, sheetCounter: Math.max(counter, 2) };
+          }),
+        })),
+
+      closeOtherSheets: (tabId, sheetId) =>
+        set((s) => ({
+          tabs: mapTab(s.tabs, tabId, (t) => ({
+            ...t,
+            sheets: t.sheets.filter((x) => x.id === sheetId),
+            activeSheet: sheetId,
+          })),
+        })),
+
+      activateSheet: (tabId, sheetId) =>
+        set((s) => ({ tabs: mapTab(s.tabs, tabId, (t) => ({ ...t, activeSheet: sheetId })) })),
+
+      updateSheet: (tabId, sheetId, patch) =>
+        set((s) => ({
+          tabs: mapTab(s.tabs, tabId, (t) => ({
+            ...t,
+            sheets: t.sheets.map((x) => (x.id === sheetId ? { ...x, ...patch } : x)),
+          })),
+        })),
+
+      setSchema: (tabId, schema) =>
+        set((s) => ({ tabs: mapTab(s.tabs, tabId, (t) => ({ ...t, schema })) })),
+    }),
+    {
+      name: 'datanuki.tabs',
+      version: 1,
+      storage: createJSONStorage(() => throttledStorage(400)),
+    },
+  ),
+);
+
+export const tabById = (id: string) => useTabs.getState().tabs.find((t) => t.id === id);

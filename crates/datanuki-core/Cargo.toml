@@ -1,0 +1,45 @@
+[package]
+name = "datanuki-core"
+version = "0.1.0"
+description = "Moteur de Datanuki : pilotes de bases de données, sessions, résultats, plans d'exécution, export"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+async-trait = "0.1"
+futures-util = "0.3"
+# SQLite compilé avec l'application : rien à installer.
+rusqlite = { version = "0.40", features = ["bundled", "column_decltype"] }
+# PostgreSQL et SQL Server en Rust pur, TLS par rustls (pas d'OpenSSL à installer).
+tokio-postgres = "0.7"
+tokio-postgres-rustls = { version = "0.14", features = ["ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-roots = "1"
+tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "chrono", "rust_decimal", "sql-browser-tokio"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+# Oracle par ODPI-C (compilé avec l'application) ; le client Oracle (Instant Client) est
+# chargé à l'exécution, seulement pour les connexions Oracle.
+oracle = "0.6"
+# MySQL et MariaDB en Rust pur (même protocole), TLS par rustls.
+mysql_async = { version = "0.37", default-features = false, features = ["default-rustls-ring"] }
+# DuckDB (base analytique dans un fichier local), compilé avec l'application.
+duckdb = { version = "1.4", features = ["bundled"] }
+# Export des résultats et lecture des plans SQL Server (XML).
+csv = "1.4"
+rust_xlsxwriter = "0.101"
+roxmltree = "0.21"
+
+# Authentification Windows (compte de la session) pour SQL Server.
+[target.'cfg(windows)'.dependencies]
+tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "chrono", "rust_decimal", "sql-browser-tokio", "winauth"] }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      npm:
+        patterns: ['*']
+    ignore:
+      # TypeScript 7 (réécriture native) n'a plus l'API JavaScript dont dépend
+      # typescript-eslint (qui exige typescript < 6.1) : à retirer quand il le supportera.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      cargo:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    # Une seule PR par mois pour toutes les actions.
+    groups:
+      actions:
+        patterns: ['*']

@@ -1,0 +1,52 @@
+import type { Messages } from '../../index';
+
+export const files: Messages['files'] = {
+  open: 'Open a .sql file…',
+  openTitle: 'Open SQL files',
+  saveToFile: 'Save to a .sql file…',
+  saveTitle: 'Save SQL file',
+  toFile: '.sql file…',
+  saved: 'File saved',
+  opened: { one: '{count} file opened', other: '{count} files opened' },
+  tab: 'Files',
+  tabHint: 'Scripts opened without a connection',
+  newFile: 'New script',
+  attach: 'Attach to a connection…',
+  attachTitle: 'Attach to a connection',
+  attachBody:
+    '“{name}” will move to the chosen connection’s tab, to be run. The link to the file is kept.',
+  detach: 'Open without a connection',
+  noConnectionHint: 'No connection: highlighting and saving only.',
+  run: 'Run on a connection…',
+  noConnection: 'Create a connection first.',
+  lines: { one: '{count} line', other: '{count} lines' },
+  dialect: 'Dialect',
+  dialects: {
+    sql: 'Standard SQL',
+    plsql: 'PL/SQL (Oracle)',
+    tsql: 'T-SQL (SQL Server)',
+    postgres: 'PostgreSQL',
+    mysql: 'MySQL / MariaDB',
+    sqlite: 'SQLite',
+  },
+  recent: 'Recent files',
+  changedTitle: 'File changed on disk',
+  changedBody:
+    '“{name}” was changed by another application. Reloading it replaces the worksheet’s changes.',
+  reload: 'Reload',
+  reloaded: 'File reloaded',
+  overwriteTitle: 'The file changed on disk',
+  overwriteBody:
+    '“{name}” was changed by another application since it was opened. Saving will replace those changes.',
+  overwrite: 'Replace',
+  missing: 'File not found',
+  linked: 'File: {path} ({encoding})',
+  dropHint: 'Drop .sql files to open them',
+  encodings: {
+    'utf-8': 'UTF-8',
+    'utf-8-bom': 'UTF-8 with BOM',
+    'utf-16le': 'UTF-16 LE',
+    'utf-16be': 'UTF-16 BE',
+    'windows-1252': 'Windows-1252',
+  },
+};

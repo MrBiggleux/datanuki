@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { qualifiedName, quoteIdent, selectTop } from './ident';
+
+describe('quoteIdent', () => {
+  it('guillemets seulement si nécessaire', () => {
+    expect(quoteIdent('postgres', 'orders')).toBe('orders');
+    expect(quoteIdent('postgres', 'Orders')).toBe('"Orders"');
+    expect(quoteIdent('oracle', 'EMPLOYEES')).toBe('EMPLOYEES');
+    expect(quoteIdent('oracle', 'Employees')).toBe('"Employees"');
+    expect(quoteIdent('sql-server', 'Order Details')).toBe('[Order Details]');
+    expect(quoteIdent('sqlite', 'a"b')).toBe('"a""b"');
+    expect(quoteIdent('mysql', 'order details')).toBe('`order details`');
+    expect(quoteIdent('mariadb', 'a`b')).toBe('`a``b`');
+    expect(quoteIdent('mysql', 'Orders')).toBe('Orders');
+  });
+
+  it('noms qualifiés et SELECT limités', () => {
+    expect(qualifiedName('sqlite', { schema: 'main', name: 'orders' })).toBe('orders');
+    expect(qualifiedName('duckdb', { schema: 'main', name: 'ventes' })).toBe('ventes');
+    expect(qualifiedName('mysql', { schema: 'boutique', name: 'orders' })).toBe('boutique.orders');
+    expect(selectTop('mysql', 'boutique.orders', 10)).toBe(
+      'SELECT *\nFROM boutique.orders\nLIMIT 10',
+    );
+    expect(qualifiedName('sql-server', { schema: 'dbo', name: 'Orders' })).toBe('dbo.Orders');
+    expect(selectTop('sql-server', 'dbo.Orders', 100)).toBe('SELECT TOP 100 *\nFROM dbo.Orders');
+    expect(selectTop('oracle', 'HR.EMPLOYEES', 5)).toContain('FETCH FIRST 5 ROWS ONLY');
+  });
+});

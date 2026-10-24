@@ -1,0 +1,49 @@
+[package]
+name = "datanuki"
+version = "0.1.0"
+description = "Client de bases de données de bureau : SQL Server, PostgreSQL, Oracle, SQLite"
+authors = ["MrBiggleux"]
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+# staticlib/cdylib sont requis par Tauri pour les builds mobiles.
+name = "datanuki_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+datanuki-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+# Journal de l'application en fichiers (`applog.rs`).
+tauri-plugin-log = "2"
+log = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+keyring = "3"
+# Encodage des fichiers .sql (UTF-16 des scripts SSMS, Windows-1252 des anciens scripts).
+encoding_rs = "0.8"
+
+# Trousseau du système : Gestionnaire d'identification (Windows), Trousseau (macOS),
+# Secret Service (Linux : GNOME Keyring, KWallet…), avec cache noyau.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+# « Quitter » du Dock : méthode ajoutée au délégué de tao (`terminate.rs`), même version que tao.
+objc2 = "0.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }
+
+[dev-dependencies]
+tempfile.workspace = true

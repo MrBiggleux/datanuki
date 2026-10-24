@@ -1,0 +1,35 @@
+export const home = {
+  title: 'Connexions',
+  subtitle:
+    'Vos bases SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite et DuckDB, à un clic.',
+  new: 'Nouvelle connexion',
+  openFile: 'Ouvrir un fichier',
+  search: 'Filtrer les connexions…',
+  noFolder: 'Autres connexions',
+  empty: 'Aucune connexion',
+  emptyBody: 'Ajoutez une première connexion pour explorer une base et écrire des requêtes.',
+  noMatch: 'Aucune connexion ne correspond à « {query} ».',
+  open: 'Ouvrir',
+  duplicate: 'Dupliquer',
+  copyName: '{name} (copie)',
+  lastUsed: 'Utilisée {when}',
+  never: 'Jamais ouverte',
+  confirmDelete: 'Supprimer la connexion ?',
+  confirmDeleteBody:
+    '« {name} », son mot de passe et ses feuilles enregistrées seront supprimés. Les feuilles ouvertes sur cette connexion seront fermées.',
+  deleted: 'Connexion supprimée',
+  tips: {
+    title: 'Raccourcis',
+    run: 'exécuter l’instruction sous le curseur',
+    script: 'exécuter tout le script',
+    explain: 'plan d’exécution',
+    complete: 'auto-complétion',
+    open: 'ouvrir un fichier .sql',
+  },
+  ago: {
+    now: 'à l’instant',
+    minutes: { one: 'il y a {count} minute', other: 'il y a {count} minutes' },
+    hours: { one: 'il y a {count} heure', other: 'il y a {count} heures' },
+    days: { one: 'il y a {count} jour', other: 'il y a {count} jours' },
+  },
+};

@@ -1,0 +1,122 @@
+import type { Messages } from '../../index';
+
+export const designer: Messages['designer'] = {
+  script: 'SQL script',
+  execute: 'Run',
+  toSheet: 'Copy to worksheet',
+  running: 'Running…',
+  loading: 'Loading…',
+  failed: 'Statement {n} failed',
+  noChange: 'No changes to apply.',
+  schema: 'Schema',
+  warnings: {
+    'sqlite-alter-column':
+      'SQLite cannot change an existing column (type, NULL, default value): the table must be recreated.',
+    'primary-key':
+      'The existing primary key is left unchanged: change it by hand (its constraint name is needed).',
+    'table-constraints':
+      'SQLite and DuckDB cannot add or drop a foreign key or constraint on an existing table: the table must be recreated.',
+    'identity-change':
+      'This database does not change the auto-increment of an existing column: recreate the table, or add a new column.',
+  },
+  table: {
+    new: 'New table',
+    edit: 'Edit table {name}',
+    name: 'Table name',
+    column: 'Column',
+    type: 'Type',
+    nullable: 'NULL',
+    key: 'Key',
+    auto: 'Auto',
+    autoIncrement: 'Auto-increment (value assigned by the database on insert)',
+    autoIncrementHint:
+      'Auto-increment: value assigned by the database on insert (IDENTITY, AUTO_INCREMENT, rowid)',
+    autoIncrementDuckdb:
+      "DuckDB has no auto-increment: use a sequence as the default value (nextval('…'))",
+    default: 'Default value',
+    add: 'Add a column',
+    remove: 'Remove column',
+    up: 'Move up',
+    down: 'Move down',
+    invalid: 'Every column needs a (unique) name and a type.',
+    created: 'Table created',
+    updated: 'Table updated',
+    tabs: {
+      columns: 'Columns',
+      indexes: 'Indexes',
+      foreignKeys: 'Foreign keys',
+      checks: 'CHECK constraints',
+    },
+    invalidConstraints:
+      'Every index, foreign key or constraint needs a unique name and must be complete.',
+  },
+  index: {
+    name: 'Index name',
+    columns: 'Columns',
+    unique: 'Unique',
+    constraint: 'UNIQUE constraint',
+    add: 'Add an index',
+    remove: 'Remove index',
+    addColumn: 'Column…',
+    order: 'Ascending or descending order',
+    removeColumn: 'Remove column',
+    none: 'No index (besides the primary key).',
+  },
+  foreignKey: {
+    name: 'Key name',
+    columns: 'Columns',
+    references: 'References',
+    pickTable: 'Table…',
+    onDelete: 'On delete',
+    onUpdate: 'On update',
+    add: 'Add a foreign key',
+    remove: 'Remove foreign key',
+    mismatch: 'The same number of columns on each side.',
+    none: 'No foreign key.',
+    actions: {
+      'no-action': 'No action',
+      restrict: 'Restrict',
+      cascade: 'Cascade',
+      'set-null': 'Set NULL',
+      'set-default': 'Set default',
+    },
+  },
+  check: {
+    name: 'Constraint name',
+    expression: 'Condition',
+    placeholder: 'price >= 0',
+    add: 'Add a constraint',
+    remove: 'Remove constraint',
+    none: 'No CHECK constraint.',
+  },
+  view: {
+    new: 'New view',
+    edit: 'Edit view {name}',
+    name: 'View name',
+    query: 'View query',
+    saved: 'View saved',
+  },
+  routine: {
+    title: 'Run {name}',
+    parameters: 'Parameters',
+    none: 'No parameters.',
+    unsupported: 'Parameters not available: complete the call in the worksheet.',
+    trigger:
+      'Trigger function: PostgreSQL calls it itself on each change to the table; it cannot be run directly.',
+    value: 'Value',
+    null: 'NULL',
+    expression: 'SQL expression',
+    expressionHelp:
+      'Checked: the value is written as is (now(), DATE …), otherwise quoted unless it is a number.',
+    returns: 'Returns {type}',
+    modes: { in: 'in', out: 'out', 'in-out': 'in / out', return: 'return' },
+    toSheet: 'Open in a worksheet',
+  },
+  menu: {
+    newTable: 'New table…',
+    editTable: 'Edit table…',
+    newView: 'New view…',
+    editView: 'Edit view…',
+    run: 'Run…',
+  },
+};

@@ -1,0 +1,122 @@
+import type { Messages } from '../../index';
+
+export const designer: Messages['designer'] = {
+  script: 'SQL skripta',
+  execute: 'Izvrši',
+  toSheet: 'Kopiraj u radni list',
+  running: 'Izvršavanje…',
+  loading: 'Učitavanje…',
+  failed: 'Naredba {n} nije uspela',
+  noChange: 'Nema izmena za primenu.',
+  schema: 'Šema',
+  warnings: {
+    'sqlite-alter-column':
+      'SQLite ne menja postojeću kolonu (tip, NULL, podrazumevana vrednost): tabelu treba napraviti ponovo.',
+    'primary-key':
+      'Postojeći primarni ključ se ne menja: uradite to ručno (potreban je naziv njegovog ograničenja).',
+    'table-constraints':
+      'SQLite i DuckDB ne dodaju niti uklanjaju strani ključ ili ograničenje na postojećoj tabeli: tabelu treba napraviti ponovo.',
+    'identity-change':
+      'Ova baza ne menja auto-inkrement postojeće kolone: napravite tabelu ponovo ili dodajte novu kolonu.',
+  },
+  table: {
+    new: 'Nova tabela',
+    edit: 'Izmena tabele {name}',
+    name: 'Naziv tabele',
+    column: 'Kolona',
+    type: 'Tip',
+    nullable: 'NULL',
+    key: 'Ključ',
+    auto: 'Auto',
+    autoIncrement: 'Auto-inkrement (vrednost koju baza dodeljuje pri unosu)',
+    autoIncrementHint:
+      'Auto-inkrement: vrednost koju baza dodeljuje pri unosu (IDENTITY, AUTO_INCREMENT, rowid)',
+    autoIncrementDuckdb:
+      "DuckDB nema auto-inkrement: koristite sekvencu kao podrazumevanu vrednost (nextval('…'))",
+    default: 'Podrazumevana vrednost',
+    add: 'Dodaj kolonu',
+    remove: 'Ukloni kolonu',
+    up: 'Pomeri gore',
+    down: 'Pomeri dole',
+    invalid: 'Svaka kolona mora imati (jedinstven) naziv i tip.',
+    created: 'Tabela je napravljena',
+    updated: 'Tabela je izmenjena',
+    tabs: {
+      columns: 'Kolone',
+      indexes: 'Indeksi',
+      foreignKeys: 'Strani ključevi',
+      checks: 'CHECK ograničenja',
+    },
+    invalidConstraints:
+      'Svaki indeks, strani ključ ili ograničenje mora imati jedinstven naziv i biti potpun.',
+  },
+  index: {
+    name: 'Naziv indeksa',
+    columns: 'Kolone',
+    unique: 'Jedinstven',
+    constraint: 'UNIQUE ograničenje',
+    add: 'Dodaj indeks',
+    remove: 'Ukloni indeks',
+    addColumn: 'Kolona…',
+    order: 'Rastući ili opadajući redosled',
+    removeColumn: 'Ukloni kolonu',
+    none: 'Nema indeksa (osim primarnog ključa).',
+  },
+  foreignKey: {
+    name: 'Naziv ključa',
+    columns: 'Kolone',
+    references: 'Referenca',
+    pickTable: 'Tabela…',
+    onDelete: 'Pri brisanju',
+    onUpdate: 'Pri izmeni',
+    add: 'Dodaj strani ključ',
+    remove: 'Ukloni strani ključ',
+    mismatch: 'Isti broj kolona sa obe strane.',
+    none: 'Nema stranih ključeva.',
+    actions: {
+      'no-action': 'Bez akcije',
+      restrict: 'Zabrani (RESTRICT)',
+      cascade: 'Kaskadno',
+      'set-null': 'Postavi NULL',
+      'set-default': 'Podrazumevana vrednost',
+    },
+  },
+  check: {
+    name: 'Naziv ograničenja',
+    expression: 'Uslov',
+    placeholder: 'cena >= 0',
+    add: 'Dodaj ograničenje',
+    remove: 'Ukloni ograničenje',
+    none: 'Nema CHECK ograničenja.',
+  },
+  view: {
+    new: 'Novi pogled',
+    edit: 'Izmena pogleda {name}',
+    name: 'Naziv pogleda',
+    query: 'Upit pogleda',
+    saved: 'Pogled je sačuvan',
+  },
+  routine: {
+    title: 'Izvrši {name}',
+    parameters: 'Parametri',
+    none: 'Nema parametara.',
+    unsupported: 'Parametri nisu dostupni: dopunite poziv u radnom listu.',
+    trigger:
+      'Funkcija okidača: PostgreSQL je sam poziva pri svakoj izmeni tabele, ne može se izvršiti direktno.',
+    value: 'Vrednost',
+    null: 'NULL',
+    expression: 'SQL izraz',
+    expressionHelp:
+      'Označeno: vrednost se piše kakva jeste (now(), DATE …), inače pod navodnicima ako nije broj.',
+    returns: 'Vraća {type}',
+    modes: { in: 'ulaz', out: 'izlaz', 'in-out': 'ulaz / izlaz', return: 'povratna' },
+    toSheet: 'Otvori u radnom listu',
+  },
+  menu: {
+    newTable: 'Nova tabela…',
+    editTable: 'Izmeni tabelu…',
+    newView: 'Novi pogled…',
+    editView: 'Izmeni pogled…',
+    run: 'Izvrši…',
+  },
+};

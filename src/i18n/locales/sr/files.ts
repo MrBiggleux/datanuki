@@ -1,0 +1,56 @@
+import type { Messages } from '../../index';
+
+export const files: Messages['files'] = {
+  open: 'Otvori .sql fajl…',
+  openTitle: 'Otvori SQL fajlove',
+  saveToFile: 'Sačuvaj u .sql fajl…',
+  saveTitle: 'Sačuvaj SQL fajl',
+  toFile: '.sql fajl…',
+  saved: 'Fajl je sačuvan',
+  opened: {
+    one: 'Otvoren je {count} fajl',
+    few: 'Otvorena su {count} fajla',
+    other: 'Otvoreno je {count} fajlova',
+  },
+  tab: 'Fajlovi',
+  tabHint: 'Skripte otvorene bez konekcije',
+  newFile: 'Nova skripta',
+  attach: 'Poveži sa konekcijom…',
+  attachTitle: 'Poveži sa konekcijom',
+  attachBody:
+    '„{name}” će preći u karticu izabrane konekcije, da bi se izvršio. Veza sa fajlom ostaje.',
+  detach: 'Otvori bez konekcije',
+  noConnectionHint: 'Bez konekcije: samo bojenje sintakse i čuvanje.',
+  run: 'Izvrši na konekciji…',
+  noConnection: 'Najpre napravite konekciju.',
+  lines: { one: '{count} red', few: '{count} reda', other: '{count} redova' },
+  dialect: 'Dijalekt',
+  dialects: {
+    sql: 'Standardni SQL',
+    plsql: 'PL/SQL (Oracle)',
+    tsql: 'T-SQL (SQL Server)',
+    postgres: 'PostgreSQL',
+    mysql: 'MySQL / MariaDB',
+    sqlite: 'SQLite',
+  },
+  recent: 'Nedavni fajlovi',
+  changedTitle: 'Fajl je izmenjen na disku',
+  changedBody:
+    'Druga aplikacija je izmenila „{name}”. Ponovno učitavanje zamenjuje izmene radnog lista.',
+  reload: 'Učitaj ponovo',
+  reloaded: 'Fajl je ponovo učitan',
+  overwriteTitle: 'Fajl se promenio na disku',
+  overwriteBody:
+    'Druga aplikacija je izmenila „{name}” otkako je otvoren. Čuvanje će zameniti te izmene.',
+  overwrite: 'Zameni',
+  missing: 'Fajl nije pronađen',
+  linked: 'Fajl: {path} ({encoding})',
+  dropHint: 'Prevucite .sql fajlove da biste ih otvorili',
+  encodings: {
+    'utf-8': 'UTF-8',
+    'utf-8-bom': 'UTF-8 sa BOM-om',
+    'utf-16le': 'UTF-16 LE',
+    'utf-16be': 'UTF-16 BE',
+    'windows-1252': 'Windows-1252',
+  },
+};

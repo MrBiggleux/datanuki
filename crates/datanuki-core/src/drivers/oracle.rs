@@ -1,0 +1,1392 @@
+//! Oracle (crate `oracle`, ODPI-C compilé avec l'application). Le client Oracle (Instant
+//! Client) est chargé à la première connexion : s'il manque, l'erreur le dit clairement.
+//! Les messages DBMS_OUTPUT sont relevés après chaque instruction.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use oracle::sql_type::OracleType;
+use oracle::{Connection, SqlValue};
+
+use crate::driver::{first_keyword, missing, Canceller, Driver};
+use crate::plan::{self, OraclePlanRow, Plan};
+use crate::types::*;
+use crate::{err, Error, ErrorCode, Result};
+
+pub struct OracleDriver {
+    conn: Arc<Connection>,
+    /// Colonnes d'identité (GENERATED … AS IDENTITY) : Oracle 12c et suivants.
+    identity_columns: bool,
+    /// Validation manuelle. OCI reste toujours sans validation automatique (la connexion,
+    /// partagée avec l'annulation, ne peut plus en changer) : en automatique, le pilote
+    /// valide lui-même après chaque modification.
+    manual: bool,
+}
+
+/// Transaction ouverte dans la session.
+fn transaction_open(conn: &Connection) -> Result<bool> {
+    let id: Option<String> = conn
+        .query_row_as(
+            "SELECT dbms_transaction.local_transaction_id FROM dual",
+            &[],
+        )
+        .map_err(sql_error)?;
+    Ok(id.is_some())
+}
+
+/// Lignes DBMS_OUTPUT relevées au plus après une instruction.
+const MAX_OUTPUT_LINES: usize = 10_000;
+
+impl OracleDriver {
+    pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
+        if config.host.trim().is_empty() {
+            return Err(missing("host"));
+        }
+        // EZConnect : //hôte:port/service.
+        let connect_string = format!(
+            "//{}:{}/{}",
+            config.host.trim(),
+            config.port.unwrap_or(1521),
+            config.database.trim()
+        );
+        let (user, password) = (config.username.trim().to_string(), password.to_string());
+        let conn = blocking(move || {
+            let conn =
+                Connection::connect(user, password, connect_string).map_err(connect_error)?;
+            // Messages de DBMS_OUTPUT.PUT_LINE, relevés après chaque instruction.
+            conn.execute("BEGIN DBMS_OUTPUT.ENABLE(NULL); END;", &[])
+                .map_err(sql_error)?;
+            Ok(conn)
+        })
+        .await?;
+        let identity_columns = conn
+            .server_version()
+            .map(|(version, _)| version.major() >= 12)
+            .unwrap_or(false);
+        Ok(Self {
+            conn: Arc::new(conn),
+            identity_columns,
+            manual: false,
+        })
+    }
+
+    /// Colonne d'identité (YES / NO) : `identity_column` n'existe pas avant Oracle 12c.
+    fn identity_expr(&self) -> &'static str {
+        if self.identity_columns {
+            "c.identity_column"
+        } else {
+            "'NO'"
+        }
+    }
+
+    async fn with<T, F>(&self, work: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+    {
+        let conn = self.conn.clone();
+        blocking(move || work(&conn)).await
+    }
+
+    /// Lignes d'une requête de métadonnées, chaque colonne en texte.
+    async fn rows(
+        &self,
+        sql: impl Into<String>,
+        params: Vec<String>,
+    ) -> Result<Vec<Vec<Option<String>>>> {
+        let sql: String = sql.into();
+        self.with(move |conn| {
+            let binds: Vec<&dyn oracle::sql_type::ToSql> = params
+                .iter()
+                .map(|p| p as &dyn oracle::sql_type::ToSql)
+                .collect();
+            let rows = conn.query(&sql, &binds).map_err(sql_error)?;
+            let mut out = Vec::new();
+            for row in rows {
+                let row = row.map_err(sql_error)?;
+                out.push(
+                    row.sql_values()
+                        .iter()
+                        .map(|v| v.get::<Option<String>>().ok().flatten())
+                        .collect(),
+                );
+            }
+            Ok(out)
+        })
+        .await
+    }
+}
+
+async fn blocking<T, F>(work: F) -> Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T> + Send + 'static,
+{
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| err!(Task).detail(e))?
+}
+
+fn connect_error(e: oracle::Error) -> Error {
+    // DPI-1047 : bibliothèque du client Oracle introuvable.
+    if e.dpi_code() == Some(1047) || e.to_string().contains("DPI-1047") {
+        return err!(OracleClientMissing).detail(e);
+    }
+    let code = match e.oci_code() {
+        Some(1017) => ErrorCode::AuthFailed,
+        Some(12514 | 12505) => ErrorCode::DatabaseNotFound,
+        Some(12154 | 12541 | 12543 | 12545 | 12170) => ErrorCode::Unreachable,
+        _ => ErrorCode::Sql,
+    };
+    Error::new(code).detail(e)
+}
+
+fn sql_error(e: oracle::Error) -> Error {
+    match e.oci_code() {
+        Some(1013) => err!(Cancelled),
+        _ => err!(Sql).detail(
+            e.db_error()
+                .map_or_else(|| e.to_string(), |db| db.message().to_string()),
+        ),
+    }
+}
+
+/// Commande SQL*Plus d'un script (une ligne, sans `;`). L'interface les traite elle-même
+/// (`parseSqlPlus` de `src/lib/sql/sqlplus.ts` : scripts appelés, messages traduits) ; le
+/// pilote, si on les lui envoie, affiche PROMPT, exécute EXEC et ignore les autres plutôt
+/// que de les soumettre à Oracle (ORA-00900). Même liste que `sqlplusCommand` de
+/// `src/lib/sql/split.ts`.
+#[derive(Debug, PartialEq)]
+enum SqlPlus {
+    /// PROMPT : texte affiché dans la console.
+    Prompt(String),
+    /// EXEC procédure(…) : bloc PL/SQL.
+    Exec(String),
+    /// @script, REM, SET, SPOOL, EXIT… : sans effet ici.
+    Ignored,
+}
+
+fn sqlplus(sql: &str) -> Option<SqlPlus> {
+    let line = sql.trim();
+    if line.starts_with('@') {
+        return Some(SqlPlus::Ignored);
+    }
+    let (word, rest) = line
+        .split_once(char::is_whitespace)
+        .map_or((line, ""), |(w, r)| (w, r.trim()));
+    let next = rest
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match word.to_ascii_lowercase().as_str() {
+        "prompt" | "pro" => Some(SqlPlus::Prompt(rest.to_string())),
+        "exec" | "execute" => Some(SqlPlus::Exec(format!(
+            "BEGIN {}; END;",
+            rest.trim_end_matches(';').trim_end()
+        ))),
+        // SET TRANSACTION, SET ROLE, SET CONSTRAINTS : du SQL.
+        "set"
+            if matches!(
+                next.as_str(),
+                "transaction" | "role" | "constraint" | "constraints"
+            ) =>
+        {
+            None
+        }
+        "rem" | "remark" | "set" | "spool" | "spo" | "show" | "sho" | "define" | "def"
+        | "undefine" | "undef" | "whenever" | "column" | "col" | "ttitle" | "btitle" | "break"
+        | "compute" | "clear" | "cl" | "pause" | "host" | "connect" | "conn" | "disconnect"
+        | "disc" | "accept" | "acc" | "variable" | "var" | "print" | "timing" | "start" | "sta"
+        | "exit" | "quit" => Some(SqlPlus::Ignored),
+        _ => None,
+    }
+}
+
+/// Objet PL/SQL ou vue créé par l'instruction : propriétaire (s'il est nommé), nom et type
+/// tels que les écrit `ALL_ERRORS`.
+fn compiled_object(sql: &str) -> Option<(Option<String>, String, String)> {
+    let mut words = sql.split_whitespace().peekable();
+    if !words.next()?.eq_ignore_ascii_case("create") {
+        return None;
+    }
+    let mut kind = String::new();
+    for word in words.by_ref() {
+        let lower = word.to_ascii_lowercase();
+        match lower.as_str() {
+            "or" | "replace" | "editionable" | "noneditionable" | "editioning" | "force"
+            | "noforce" | "and" | "compile" => continue,
+            "procedure" | "function" | "trigger" | "view" | "package" | "type" => {
+                kind = lower.to_uppercase();
+                break;
+            }
+            _ => return None,
+        }
+    }
+    if kind.is_empty() {
+        return None;
+    }
+    if (kind == "PACKAGE" || kind == "TYPE")
+        && words.peek().is_some_and(|w| w.eq_ignore_ascii_case("body"))
+    {
+        words.next();
+        kind.push_str(" BODY");
+    }
+    // Nom, éventuellement qualifié et entre guillemets, jusqu'à une parenthèse ou un espace.
+    let rest: String = words.collect::<Vec<_>>().join(" ");
+    let mut parts: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut was_quoted = false;
+    for c in rest.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                was_quoted = true;
+            }
+            '.' if !quoted => {
+                parts.push(name_part(&current, was_quoted));
+                current.clear();
+                was_quoted = false;
+            }
+            c if !quoted && (c.is_whitespace() || c == '(' || c == ';') => break,
+            c => current.push(c),
+        }
+    }
+    parts.push(name_part(&current, was_quoted));
+    let name = parts.pop().filter(|n| !n.is_empty())?;
+    Some((parts.pop(), name, kind))
+}
+
+/// Nom Oracle : en majuscules sauf entre guillemets.
+fn name_part(text: &str, quoted: bool) -> String {
+    if quoted {
+        text.to_string()
+    } else {
+        text.to_uppercase()
+    }
+}
+
+/// Erreurs de compilation de l'objet créé par `sql` (ORA-24344), comme SHOW ERRORS de
+/// SQL*Plus : « ligne/colonne message ».
+fn compilation_error(conn: &Connection, sql: &str, warning: &oracle::Error) -> Error {
+    let message = warning
+        .db_error()
+        .map_or_else(|| warning.to_string(), |db| db.message().to_string());
+    let Some((owner, name, kind)) = compiled_object(sql) else {
+        return err!(Sql).detail(message);
+    };
+    let owner = owner.unwrap_or_default();
+    let lines: Vec<String> = conn
+        .query_as::<(i64, i64, String)>(
+            "SELECT line, position, text FROM all_errors
+             WHERE owner = NVL(:1, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'))
+               AND name = :2 AND type = :3
+             ORDER BY sequence",
+            &[&owner, &name, &kind],
+        )
+        .map(|rows| {
+            rows.filter_map(|r| r.ok())
+                .map(|(line, position, text)| format!("{line}/{position} {}", text.trim()))
+                .collect()
+        })
+        .unwrap_or_default();
+    err!(Sql).detail(if lines.is_empty() {
+        message
+    } else {
+        format!("{message}\n{kind} {name}:\n{}", lines.join("\n"))
+    })
+}
+
+/// Type Oracle d'une variable de liaison (texte sans longueur : 4000).
+fn bind_type(bind: &BindVariable) -> OracleType {
+    let size = bind.size.unwrap_or(4000);
+    match bind.kind {
+        BindKind::Number => OracleType::Number(0, -127),
+        BindKind::BinaryFloat => OracleType::BinaryFloat,
+        BindKind::BinaryDouble => OracleType::BinaryDouble,
+        BindKind::Varchar2 => OracleType::Varchar2(size),
+        BindKind::Nvarchar2 => OracleType::NVarchar2(size),
+        BindKind::Char => OracleType::Char(size),
+        BindKind::Nchar => OracleType::NChar(size),
+        BindKind::Clob => OracleType::CLOB,
+        BindKind::Nclob => OracleType::NCLOB,
+        BindKind::Refcursor => OracleType::RefCursor,
+    }
+}
+
+/// Instruction avec variables de liaison : celles qu'elle cite (`bind_names`) sont liées
+/// avec leur valeur, puis relues après l'exécution ; un REFCURSOR ouvert est lu (au plus
+/// `max_rows` lignes), comme le ferait PRINT de SQL*Plus.
+fn execute_bound(
+    conn: &Connection,
+    sql: &str,
+    max_rows: usize,
+    binds: &[BindVariable],
+    auto: bool,
+) -> Result<StatementResult> {
+    let mut stmt = conn
+        .statement(sql)
+        .fetch_array_size(500)
+        .build()
+        .map_err(sql_error)?;
+    let names: Vec<String> = stmt.bind_names().iter().map(|n| n.to_uppercase()).collect();
+    let used: Vec<&BindVariable> = binds
+        .iter()
+        .filter(|b| names.contains(&b.name.to_uppercase()))
+        .collect();
+    for bind in &used {
+        let ty = bind_type(bind);
+        let name = bind.name.as_str();
+        match &bind.value {
+            Some(value) if bind.kind != BindKind::Refcursor => {
+                stmt.bind(name, &(&value.as_str(), &ty))
+            }
+            _ => stmt.bind(name, &ty),
+        }
+        .map_err(sql_error)?;
+    }
+    let mut result = StatementResult::default();
+    let commit = auto && (!stmt.is_query() || sql.to_ascii_lowercase().contains(" for update"));
+    if stmt.is_query() {
+        let rows = stmt.query(&[]).map_err(sql_error)?;
+        let columns = columns_of(&rows);
+        result.columns = column_metas(&columns);
+        let types: Vec<OracleType> = columns.into_iter().map(|(_, ty)| ty).collect();
+        fetch(rows, &types, max_rows, &mut result).map_err(sql_error)?;
+    } else {
+        stmt.execute(&[]).map_err(sql_error)?;
+        if stmt.is_dml() {
+            result.affected = Some(stmt.row_count().map_err(sql_error)?);
+        }
+        if let Some(warning) = conn.last_warning() {
+            if warning.oci_code() == Some(24344) {
+                return Err(compilation_error(conn, sql, &warning));
+            }
+        }
+        for bind in &used {
+            let name = bind.name.as_str();
+            let mut bound = BoundValue {
+                name: bind.name.clone(),
+                ..BoundValue::default()
+            };
+            if bind.kind == BindKind::Refcursor {
+                // Curseur non ouvert par l'instruction : rien à lire.
+                if let Ok(Some(mut cursor)) =
+                    stmt.bind_value::<_, Option<oracle::sql_type::RefCursor>>(name)
+                {
+                    let mut set = StatementResult::default();
+                    let rows = cursor.query().map_err(sql_error)?;
+                    let columns = columns_of(&rows);
+                    set.columns = column_metas(&columns);
+                    let types: Vec<OracleType> = columns.into_iter().map(|(_, ty)| ty).collect();
+                    fetch(rows, &types, max_rows, &mut set).map_err(sql_error)?;
+                    bound.cursor = Some(Box::new(set));
+                }
+            } else {
+                bound.value = stmt
+                    .bind_value::<_, Option<String>>(name)
+                    .map_err(sql_error)?;
+            }
+            result.binds.push(bound);
+        }
+    }
+    if commit {
+        conn.commit().map_err(sql_error)?;
+    }
+    result.messages = output_lines(conn);
+    Ok(result)
+}
+
+/// Bloc PL/SQL (gardé tel quel) ou instruction SQL (sans `;` final, refusé par Oracle).
+fn normalize(sql: &str) -> String {
+    let trimmed = sql.trim().trim_end_matches('/').trim_end();
+    let keyword = first_keyword(trimmed);
+    let upper = trimmed.to_uppercase();
+    let plsql = matches!(keyword.as_str(), "begin" | "declare")
+        || (keyword == "create"
+            && [
+                "PROCEDURE",
+                "FUNCTION",
+                "PACKAGE",
+                "TRIGGER",
+                "TYPE BODY",
+                "TYPE ",
+            ]
+            .iter()
+            .any(|k| {
+                upper
+                    .split_whitespace()
+                    .take(6)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains(k.trim())
+            }));
+    if plsql {
+        trimmed.to_string()
+    } else {
+        trimmed.trim_end_matches(';').trim_end().to_string()
+    }
+}
+
+fn kind_of(ty: &OracleType) -> ValueKind {
+    match ty {
+        OracleType::Number(_, _)
+        | OracleType::Float(_)
+        | OracleType::BinaryFloat
+        | OracleType::BinaryDouble
+        | OracleType::Int64
+        | OracleType::UInt64 => ValueKind::Number,
+        OracleType::Date
+        | OracleType::Timestamp(_)
+        | OracleType::TimestampTZ(_)
+        | OracleType::TimestampLTZ(_)
+        | OracleType::IntervalDS(_, _)
+        | OracleType::IntervalYM(_) => ValueKind::Date,
+        OracleType::Varchar2(_)
+        | OracleType::NVarchar2(_)
+        | OracleType::Char(_)
+        | OracleType::NChar(_)
+        | OracleType::CLOB
+        | OracleType::NCLOB
+        | OracleType::Long
+        | OracleType::Rowid => ValueKind::Text,
+        OracleType::Raw(_) | OracleType::BLOB | OracleType::LongRaw | OracleType::BFILE => {
+            ValueKind::Binary
+        }
+        OracleType::Boolean => ValueKind::Bool,
+        OracleType::Json => ValueKind::Json,
+        _ => ValueKind::Other,
+    }
+}
+
+fn value(ty: &OracleType, v: &SqlValue) -> Value {
+    if v.is_null().unwrap_or(false) {
+        return Value::Null;
+    }
+    let text = || {
+        v.get::<String>()
+            .map(Value::Text)
+            .unwrap_or_else(|e| Value::Text(format!("<{e}>")))
+    };
+    match ty {
+        OracleType::Number(p, 0) if *p > 0 && *p <= 18 => {
+            v.get::<i64>().map(Value::Int).unwrap_or_else(|_| text())
+        }
+        OracleType::BinaryFloat | OracleType::BinaryDouble => {
+            v.get::<f64>().map(Value::Float).unwrap_or_else(|_| text())
+        }
+        OracleType::Boolean => v.get::<bool>().map(Value::Bool).unwrap_or_else(|_| text()),
+        OracleType::Raw(_) | OracleType::BLOB | OracleType::LongRaw => v
+            .get::<Vec<u8>>()
+            .map(|b| Value::Text(super::hex_preview(&b)))
+            .unwrap_or_else(|_| text()),
+        OracleType::Date => v
+            .get::<oracle::sql_type::Timestamp>()
+            .map(|t| {
+                Value::Text(format!(
+                    "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                    t.year(),
+                    t.month(),
+                    t.day(),
+                    t.hour(),
+                    t.minute(),
+                    t.second()
+                ))
+            })
+            .unwrap_or_else(|_| text()),
+        _ => text(),
+    }
+}
+
+type Columns = Vec<(String, OracleType)>;
+
+fn columns_of(rows: &oracle::ResultSet<'_, oracle::Row>) -> Columns {
+    rows.column_info()
+        .iter()
+        .map(|c| (c.name().to_string(), c.oracle_type().clone()))
+        .collect()
+}
+
+fn column_metas(columns: &Columns) -> Vec<ColumnMeta> {
+    columns
+        .iter()
+        .map(|(name, ty)| ColumnMeta::new(name, ty.to_string(), kind_of(ty)))
+        .collect()
+}
+
+/// Résultat d'une requête. ORA-01805 : le client Oracle ne sait pas convertir une heure avec
+/// fuseau (fichiers de fuseaux horaires du client et du serveur de versions différentes) ;
+/// relancée avec ces colonnes converties en texte par le serveur.
+fn query(
+    conn: &Connection,
+    sql: &str,
+    max_rows: usize,
+    result: &mut StatementResult,
+) -> Result<()> {
+    let mut columns = Columns::new();
+    match run_query(conn, sql, max_rows, result, &mut columns) {
+        Err(e) if e.oci_code() == Some(1805) => {
+            // Erreur dès l'exécution : colonnes décrites sans ramener de ligne.
+            if columns.is_empty() {
+                let mut stmt = conn
+                    .statement(&format!("SELECT * FROM ({sql}) q WHERE 1 = 0"))
+                    .build()
+                    .map_err(sql_error)?;
+                columns = columns_of(&stmt.query(&[]).map_err(sql_error)?);
+            }
+            let Some(retry) = zoned_as_text(sql, &columns) else {
+                return Err(sql_error(e));
+            };
+            result.rows.clear();
+            result.truncated = false;
+            run_query(conn, &retry, max_rows, result, &mut Columns::new()).map_err(sql_error)?;
+            // Types d'origine affichés (TIMESTAMP WITH TIME ZONE…), valeurs en texte.
+            result.columns = column_metas(&columns);
+            Ok(())
+        }
+        other => other.map_err(sql_error),
+    }
+}
+
+fn run_query(
+    conn: &Connection,
+    sql: &str,
+    max_rows: usize,
+    result: &mut StatementResult,
+    columns: &mut Columns,
+) -> std::result::Result<(), oracle::Error> {
+    let mut stmt = conn.statement(sql).fetch_array_size(500).build()?;
+    let rows = stmt.query(&[])?;
+    *columns = columns_of(&rows);
+    result.columns = column_metas(columns);
+    let types: Vec<OracleType> = columns.iter().map(|(_, ty)| ty.clone()).collect();
+    fetch(rows, &types, max_rows, result)
+}
+
+/// Lignes d'une requête, au plus `max_rows` (au-delà : `truncated`).
+fn fetch(
+    rows: oracle::ResultSet<'_, oracle::Row>,
+    types: &[OracleType],
+    max_rows: usize,
+    result: &mut StatementResult,
+) -> std::result::Result<(), oracle::Error> {
+    for row in rows {
+        if result.rows.len() >= max_rows {
+            result.truncated = true;
+            break;
+        }
+        let row = row?;
+        result.rows.push(
+            row.sql_values()
+                .iter()
+                .zip(types)
+                .map(|(v, ty)| value(ty, v))
+                .collect(),
+        );
+    }
+    Ok(())
+}
+
+/// Requête relancée avec ses colonnes TIMESTAMP WITH (LOCAL) TIME ZONE converties en texte
+/// par le serveur (TO_CHAR), qui connaît ses propres fuseaux horaires. `None` sans telle
+/// colonne, ou si des colonnes portent le même nom (impossibles à désigner).
+fn zoned_as_text(sql: &str, columns: &Columns) -> Option<String> {
+    let zoned =
+        |ty: &OracleType| matches!(ty, OracleType::TimestampTZ(_) | OracleType::TimestampLTZ(_));
+    if !columns.iter().any(|(_, ty)| zoned(ty)) {
+        return None;
+    }
+    let mut names = std::collections::HashSet::new();
+    if !columns.iter().all(|(name, _)| names.insert(name.as_str())) {
+        return None;
+    }
+    let list: Vec<String> = columns
+        .iter()
+        .map(|(name, ty)| {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let format = match ty {
+                OracleType::TimestampTZ(_) => "YYYY-MM-DD HH24:MI:SS.FF TZR",
+                OracleType::TimestampLTZ(_) => "YYYY-MM-DD HH24:MI:SS.FF",
+                _ => return format!("q.{quoted}"),
+            };
+            format!("TO_CHAR(q.{quoted}, '{format}') AS {quoted}")
+        })
+        .collect();
+    Some(format!("SELECT {} FROM ({sql}) q", list.join(", ")))
+}
+
+/// Lignes écrites par DBMS_OUTPUT.PUT_LINE depuis le dernier relevé.
+fn output_lines(conn: &Connection) -> Vec<String> {
+    let mut lines = Vec::new();
+    let Ok(mut stmt) = conn
+        .statement("BEGIN DBMS_OUTPUT.GET_LINE(:1, :2); END;")
+        .build()
+    else {
+        return lines;
+    };
+    while lines.len() < MAX_OUTPUT_LINES {
+        let ok = stmt.bind(1, &OracleType::Varchar2(32767)).is_ok()
+            && stmt.bind(2, &OracleType::Number(0, 0)).is_ok()
+            && stmt.execute(&[]).is_ok();
+        if !ok || stmt.bind_value::<_, i32>(2).unwrap_or(1) != 0 {
+            break;
+        }
+        lines.push(
+            stmt.bind_value::<_, Option<String>>(1)
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        );
+    }
+    lines
+}
+
+const OBJECT_TYPES: &[(ObjectKind, &str)] = &[
+    (ObjectKind::Table, "TABLE"),
+    (ObjectKind::View, "VIEW"),
+    (ObjectKind::MaterializedView, "MATERIALIZED VIEW"),
+    (ObjectKind::Package, "PACKAGE"),
+    (ObjectKind::Procedure, "PROCEDURE"),
+    (ObjectKind::Function, "FUNCTION"),
+    (ObjectKind::Trigger, "TRIGGER"),
+    (ObjectKind::Sequence, "SEQUENCE"),
+    (ObjectKind::Synonym, "SYNONYM"),
+    (ObjectKind::Type, "TYPE"),
+    (ObjectKind::Index, "INDEX"),
+];
+
+fn object_type(kind: ObjectKind) -> Option<&'static str> {
+    OBJECT_TYPES
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, t)| *t)
+}
+
+#[async_trait]
+impl Driver for OracleDriver {
+    fn provider(&self) -> Provider {
+        Provider::Oracle
+    }
+
+    async fn server_info(&mut self) -> Result<ServerInfo> {
+        self.with(|conn| {
+            let (version, banner) = conn.server_version().map_err(sql_error)?;
+            let schema = conn.current_schema().map_err(sql_error)?;
+            let edition = banner.lines().next().unwrap_or_default().to_string();
+            Ok(ServerInfo {
+                version: if edition.is_empty() {
+                    format!("Oracle {version}")
+                } else {
+                    edition
+                },
+                default_schema: schema,
+                database: String::new(),
+            })
+        })
+        .await
+    }
+
+    async fn execute(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
+        let sql = match sqlplus(sql) {
+            Some(SqlPlus::Prompt(text)) => {
+                return Ok(StatementResult {
+                    messages: vec![text],
+                    ..StatementResult::default()
+                })
+            }
+            Some(SqlPlus::Ignored) => return Ok(StatementResult::default()),
+            Some(SqlPlus::Exec(block)) => block,
+            None => normalize(sql),
+        };
+        let auto = !self.manual;
+        self.with(move |conn| {
+            let mut stmt = conn
+                .statement(&sql)
+                .fetch_array_size(500)
+                .build()
+                .map_err(sql_error)?;
+            let mut result = StatementResult::default();
+            // Validation automatique : après une modification, un bloc PL/SQL ou un SELECT …
+            // FOR UPDATE (verrous) ; une simple requête n'ouvre pas de transaction.
+            let commit =
+                auto && (!stmt.is_query() || sql.to_ascii_lowercase().contains(" for update"));
+            if stmt.is_query() {
+                drop(stmt);
+                query(conn, &sql, max_rows, &mut result)?;
+            } else {
+                stmt.execute(&[]).map_err(sql_error)?;
+                if stmt.is_dml() {
+                    result.affected = Some(stmt.row_count().map_err(sql_error)?);
+                }
+                // Créé avec des erreurs de compilation (objet INVALID) : signalé comme une
+                // erreur, avec celles d'ALL_ERRORS.
+                if let Some(warning) = conn.last_warning() {
+                    if warning.oci_code() == Some(24344) {
+                        return Err(compilation_error(conn, &sql, &warning));
+                    }
+                }
+            }
+            if commit {
+                conn.commit().map_err(sql_error)?;
+            }
+            result.messages = output_lines(conn);
+            Ok(result)
+        })
+        .await
+    }
+
+    async fn execute_binds(
+        &mut self,
+        sql: &str,
+        max_rows: usize,
+        binds: &[BindVariable],
+    ) -> Result<StatementResult> {
+        let sql = match sqlplus(sql) {
+            Some(SqlPlus::Exec(block)) if !binds.is_empty() => block,
+            None if !binds.is_empty() => normalize(sql),
+            _ => return self.execute(sql, max_rows).await,
+        };
+        let binds = binds.to_vec();
+        let auto = !self.manual;
+        self.with(move |conn| execute_bound(conn, &sql, max_rows, &binds, auto))
+            .await
+    }
+
+    async fn explain(&mut self, sql: &str, _analyze: bool) -> Result<Plan> {
+        let sql = normalize(sql);
+        let id = format!("dnk-{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
+        let auto = !self.manual;
+        self.with(move |conn| {
+            // EXPLAIN PLAN écrit dans PLAN_TABLE : validé ensuite, sauf dans une transaction
+            // ouverte par l'utilisateur en validation manuelle (lignes supprimées à la fin).
+            let commit = auto || !transaction_open(conn)?;
+            conn.execute(&format!("EXPLAIN PLAN SET STATEMENT_ID = '{id}' FOR {sql}"), &[])
+                .map_err(sql_error)?;
+            let rows = conn
+                .query(
+                    "SELECT id, parent_id, operation, options, object_owner, object_name, cost,
+                            cardinality, access_predicates, filter_predicates
+                     FROM plan_table WHERE statement_id = :1 ORDER BY id",
+                    &[&id],
+                )
+                .map_err(sql_error)?;
+            let mut plan_rows = Vec::new();
+            for row in rows {
+                let row = row.map_err(sql_error)?;
+                plan_rows.push(OraclePlanRow {
+                    id: row.get(0).map_err(sql_error)?,
+                    parent_id: row.get(1).map_err(sql_error)?,
+                    operation: row.get::<_, Option<String>>(2).map_err(sql_error)?.unwrap_or_default(),
+                    options: row.get(3).map_err(sql_error)?,
+                    object_owner: row.get(4).map_err(sql_error)?,
+                    object_name: row.get(5).map_err(sql_error)?,
+                    cost: row.get(6).map_err(sql_error)?,
+                    cardinality: row.get(7).map_err(sql_error)?,
+                    access_predicates: row.get(8).map_err(sql_error)?,
+                    filter_predicates: row.get(9).map_err(sql_error)?,
+                });
+            }
+            // Plan au format texte de DBMS_XPLAN, pour copie.
+            let raw = conn
+                .query(
+                    "SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE', :1, 'TYPICAL'))",
+                    &[&id],
+                )
+                .map(|rows| {
+                    rows.filter_map(|r| r.ok().and_then(|r| r.get::<_, Option<String>>(0).ok().flatten()))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default();
+            let _ = conn.execute("DELETE FROM plan_table WHERE statement_id = :1", &[&id]);
+            if commit {
+                conn.commit().map_err(sql_error)?;
+            }
+            plan::from_oracle_rows(&plan_rows, raw)
+        })
+        .await
+    }
+
+    async fn schemas(&mut self) -> Result<Vec<SchemaInfo>> {
+        let current = self
+            .with(|conn| conn.current_schema().map_err(sql_error))
+            .await?;
+        let rows = match self
+            .rows(
+                "SELECT username, oracle_maintained FROM all_users ORDER BY username",
+                vec![],
+            )
+            .await
+        {
+            Ok(rows) => rows,
+            // Avant 12c : pas de colonne oracle_maintained.
+            Err(_) => {
+                self.rows(
+                    "SELECT username, 'N' FROM all_users ORDER BY username",
+                    vec![],
+                )
+                .await?
+            }
+        };
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let name = r[0].clone().unwrap_or_default();
+                SchemaInfo {
+                    is_default: name == current,
+                    is_system: r[1].as_deref() == Some("Y"),
+                    name,
+                }
+            })
+            .collect())
+    }
+
+    async fn objects(&mut self, schema: &str, kind: ObjectKind) -> Result<Vec<DbObject>> {
+        let Some(object_type) = object_type(kind) else {
+            return Ok(Vec::new());
+        };
+        let sql = match kind {
+            ObjectKind::Trigger => {
+                "SELECT o.object_name, o.status, t.table_name FROM all_objects o
+                 JOIN all_triggers t ON t.owner = o.owner AND t.trigger_name = o.object_name
+                 WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+            }
+            ObjectKind::Index => {
+                "SELECT o.object_name, o.status, i.table_name FROM all_objects o
+                 JOIN all_indexes i ON i.owner = o.owner AND i.index_name = o.object_name
+                 WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+            }
+            ObjectKind::Synonym => {
+                "SELECT o.object_name, o.status, s.table_owner || '.' || s.table_name FROM all_objects o
+                 JOIN all_synonyms s ON s.owner = o.owner AND s.synonym_name = o.object_name
+                 WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+            }
+            _ => {
+                "SELECT object_name, status, NULL FROM all_objects
+                 WHERE owner = :1 AND object_type = :2 AND object_name NOT LIKE 'BIN$%'
+                 ORDER BY object_name"
+            }
+        };
+        let rows = self
+            .rows(sql, vec![schema.into(), object_type.into()])
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let mut object = DbObject::new(schema, r[0].clone().unwrap_or_default(), kind);
+                object.invalid = r[1].as_deref() == Some("INVALID");
+                let extra = r[2].clone().unwrap_or_default();
+                if matches!(kind, ObjectKind::Trigger | ObjectKind::Index) {
+                    object.parent(extra)
+                } else {
+                    object.detail(extra)
+                }
+            })
+            .collect())
+    }
+
+    async fn columns(&mut self, schema: &str, table: &str) -> Result<Vec<ColumnInfo>> {
+        let rows = self
+            .rows(
+                format!(
+                    "SELECT c.column_name,
+                   c.data_type || CASE
+                     WHEN c.data_type IN ('VARCHAR2', 'NVARCHAR2', 'CHAR', 'NCHAR', 'RAW')
+                       THEN '(' || c.char_length || ')'
+                     WHEN c.data_type = 'NUMBER' AND c.data_precision IS NOT NULL
+                       THEN '(' || c.data_precision || ',' || c.data_scale || ')'
+                     ELSE '' END,
+                   c.nullable,
+                   CASE WHEN EXISTS (SELECT 1 FROM all_constraints k
+                     JOIN all_cons_columns kc ON kc.owner = k.owner AND kc.constraint_name = k.constraint_name
+                     WHERE k.owner = c.owner AND k.table_name = c.table_name AND k.constraint_type = 'P'
+                       AND kc.column_name = c.column_name) THEN 'Y' ELSE 'N' END,
+                   {}
+                 FROM all_tab_columns c WHERE c.owner = :1 AND c.table_name = :2
+                 ORDER BY c.column_id",
+                    self.identity_expr()
+                ),
+                vec![schema.into(), table.into()],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| ColumnInfo {
+                name: r[0].clone().unwrap_or_default(),
+                data_type: r[1].clone().unwrap_or_default(),
+                nullable: r[2].as_deref() == Some("Y"),
+                primary_key: r[3].as_deref() == Some("Y"),
+                default: None,
+                auto_increment: r[4].as_deref() == Some("YES"),
+            })
+            .collect())
+    }
+
+    async fn schema_columns(&mut self, schema: &str) -> Result<Vec<TableColumnInfo>> {
+        // Colonnes des clés primaires lues une fois pour le schéma (jointure), pas par colonne.
+        let rows = self
+            .rows(
+                format!(
+                    "SELECT c.table_name, c.column_name,
+                   c.data_type || CASE
+                     WHEN c.data_type IN ('VARCHAR2', 'NVARCHAR2', 'CHAR', 'NCHAR', 'RAW')
+                       THEN '(' || c.char_length || ')'
+                     WHEN c.data_type = 'NUMBER' AND c.data_precision IS NOT NULL
+                       THEN '(' || c.data_precision || ',' || c.data_scale || ')'
+                     ELSE '' END,
+                   c.nullable,
+                   CASE WHEN pk.column_name IS NULL THEN 'N' ELSE 'Y' END,
+                   {}
+                 FROM all_tab_columns c
+                 LEFT JOIN (SELECT kc.table_name, kc.column_name FROM all_constraints k
+                   JOIN all_cons_columns kc ON kc.owner = k.owner AND kc.constraint_name = k.constraint_name
+                   WHERE k.owner = :1 AND k.constraint_type = 'P') pk
+                   ON pk.table_name = c.table_name AND pk.column_name = c.column_name
+                 WHERE c.owner = :2 AND c.table_name NOT LIKE 'BIN$%'
+                 ORDER BY c.table_name, c.column_id",
+                    self.identity_expr()
+                ),
+                vec![schema.into(), schema.into()],
+            )
+            .await?;
+        Ok(super::group_table_columns(rows.into_iter().map(|r| {
+            (
+                r[0].clone().unwrap_or_default(),
+                ColumnInfo {
+                    name: r[1].clone().unwrap_or_default(),
+                    data_type: r[2].clone().unwrap_or_default(),
+                    nullable: r[3].as_deref() == Some("Y"),
+                    primary_key: r[4].as_deref() == Some("Y"),
+                    default: None,
+                    auto_increment: r[5].as_deref() == Some("YES"),
+                },
+            )
+        })))
+    }
+
+    async fn table_objects(
+        &mut self,
+        schema: &str,
+        table: &str,
+        kind: ObjectKind,
+    ) -> Result<Vec<DbObject>> {
+        let sql = match kind {
+            ObjectKind::Index => {
+                "SELECT i.index_name,
+                   CASE WHEN EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.owner
+                     AND k.index_name = i.index_name AND k.constraint_type = 'P') THEN 'P'
+                   WHEN i.uniqueness = 'UNIQUE' THEN 'U' ELSE 'N' END,
+                   (SELECT LISTAGG(ic.column_name, ', ') WITHIN GROUP (ORDER BY ic.column_position)
+                    FROM all_ind_columns ic WHERE ic.index_owner = i.owner AND ic.index_name = i.index_name)
+                 FROM all_indexes i WHERE i.table_owner = :1 AND i.table_name = :2
+                 ORDER BY 2, i.index_name"
+            }
+            ObjectKind::ForeignKey => {
+                "SELECT k.constraint_name, 'N', r.owner || '.' || r.table_name
+                 FROM all_constraints k JOIN all_constraints r
+                   ON r.owner = k.r_owner AND r.constraint_name = k.r_constraint_name
+                 WHERE k.owner = :1 AND k.table_name = :2 AND k.constraint_type = 'R'
+                 ORDER BY k.constraint_name"
+            }
+            ObjectKind::Constraint => {
+                "SELECT constraint_name, constraint_type, NULL FROM all_constraints
+                 WHERE owner = :1 AND table_name = :2 AND constraint_type IN ('C', 'U')
+                   AND constraint_name NOT LIKE 'SYS_C%' ORDER BY constraint_name"
+            }
+            ObjectKind::Trigger => {
+                "SELECT trigger_name, 'N', triggering_event FROM all_triggers
+                 WHERE table_owner = :1 AND table_name = :2 ORDER BY trigger_name"
+            }
+            _ => return Ok(Vec::new()),
+        };
+        let rows = self.rows(sql, vec![schema.into(), table.into()]).await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let flag = r[1].clone().unwrap_or_default();
+                let extra = r[2].clone().unwrap_or_default();
+                let object_kind = if kind == ObjectKind::Index && flag == "P" {
+                    ObjectKind::PrimaryKey
+                } else {
+                    kind
+                };
+                let detail = match kind {
+                    ObjectKind::Index if flag == "U" => format!("UNIQUE ({extra})"),
+                    ObjectKind::Index => format!("({extra})"),
+                    ObjectKind::ForeignKey => format!("→ {extra}"),
+                    ObjectKind::Constraint if flag == "U" => "UNIQUE".into(),
+                    ObjectKind::Constraint => "CHECK".into(),
+                    _ => extra,
+                };
+                DbObject::new(schema, r[0].clone().unwrap_or_default(), object_kind)
+                    .parent(table)
+                    .detail(detail)
+            })
+            .collect())
+    }
+
+    async fn completion(&mut self, schema: &str) -> Result<Vec<TableColumns>> {
+        let rows = self
+            .rows(
+                "SELECT c.table_name, o.object_type, c.column_name FROM all_tab_columns c
+                 JOIN all_objects o ON o.owner = c.owner AND o.object_name = c.table_name
+                   AND o.object_type IN ('TABLE', 'VIEW')
+                 WHERE c.owner = :1 ORDER BY c.table_name, c.column_id",
+                vec![schema.into()],
+            )
+            .await?;
+        Ok(super::group_columns(rows.into_iter().map(|r| {
+            let kind = if r[1].as_deref() == Some("VIEW") {
+                ObjectKind::View
+            } else {
+                ObjectKind::Table
+            };
+            (
+                r[0].clone().unwrap_or_default(),
+                kind,
+                r[2].clone().unwrap_or_default(),
+            )
+        })))
+    }
+
+    async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
+        let params = vec![schema.to_string(), table.to_string()];
+        let text =
+            |r: &Vec<Option<String>>, i: usize| r.get(i).cloned().flatten().unwrap_or_default();
+        // Hors index de la clé primaire ; ceux d'une contrainte UNIQUE se suppriment avec elle.
+        let rows = self
+            .rows(
+                "SELECT i.index_name, ic.column_name, i.uniqueness,
+                   CASE WHEN EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner
+                     AND k.table_name = i.table_name AND k.index_name = i.index_name
+                     AND k.constraint_type = 'U') THEN 'Y' ELSE 'N' END, ic.descend
+                 FROM all_indexes i
+                 JOIN all_ind_columns ic ON ic.index_owner = i.owner
+                   AND ic.index_name = i.index_name
+                 WHERE i.table_owner = :1 AND i.table_name = :2 AND i.index_type <> 'LOB'
+                   AND NOT EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner
+                     AND k.table_name = i.table_name AND k.index_name = i.index_name
+                     AND k.constraint_type = 'P')
+                 ORDER BY i.index_name, ic.column_position",
+                params.clone(),
+            )
+            .await?;
+        let indexes = super::group_indexes(rows.iter().map(|r| {
+            let column = if text(r, 4) == "DESC" {
+                format!("{} DESC", text(r, 1))
+            } else {
+                text(r, 1)
+            };
+            (
+                text(r, 0),
+                column,
+                text(r, 2) == "UNIQUE",
+                text(r, 3) == "Y",
+            )
+        }));
+        // Oracle n'a pas d'action à la modification (ON UPDATE).
+        let rows = self
+            .rows(
+                "SELECT c.constraint_name, cc.column_name, r.owner, r.table_name, rc.column_name,
+                   c.delete_rule, 'NO ACTION'
+                 FROM all_constraints c
+                 JOIN all_cons_columns cc ON cc.owner = c.owner
+                   AND cc.constraint_name = c.constraint_name
+                 JOIN all_constraints r ON r.owner = c.r_owner
+                   AND r.constraint_name = c.r_constraint_name
+                 JOIN all_cons_columns rc ON rc.owner = r.owner
+                   AND rc.constraint_name = r.constraint_name AND rc.position = cc.position
+                 WHERE c.constraint_type = 'R' AND c.owner = :1 AND c.table_name = :2
+                 ORDER BY c.constraint_name, cc.position",
+                params.clone(),
+            )
+            .await?;
+        let foreign_keys =
+            super::group_foreign_keys(rows.iter().map(|r| std::array::from_fn(|i| text(r, i))));
+        // search_condition est un LONG ; les NOT NULL nommés par le système sont des colonnes.
+        let rows = self
+            .rows(
+                "SELECT constraint_name, search_condition, generated FROM all_constraints
+                 WHERE constraint_type = 'C' AND owner = :1 AND table_name = :2
+                 ORDER BY constraint_name",
+                params,
+            )
+            .await?;
+        let checks = rows
+            .iter()
+            .filter(|r| {
+                !(text(r, 2) == "GENERATED NAME"
+                    && text(r, 1)
+                        .trim_end()
+                        .to_ascii_uppercase()
+                        .ends_with("IS NOT NULL"))
+            })
+            .map(|r| CheckInfo {
+                name: text(r, 0),
+                expression: text(r, 1),
+            })
+            .collect();
+        Ok(TableDesign {
+            indexes,
+            foreign_keys,
+            checks,
+        })
+    }
+
+    async fn relations(&mut self, schema: &str) -> Result<Vec<Relation>> {
+        let rows = self
+            .rows(
+                "SELECT c.constraint_name, c.owner, c.table_name, cc.column_name,
+                   r.owner, r.table_name, rc.column_name
+                 FROM all_constraints c
+                 JOIN all_cons_columns cc ON cc.owner = c.owner
+                   AND cc.constraint_name = c.constraint_name
+                 JOIN all_constraints r ON r.owner = c.r_owner
+                   AND r.constraint_name = c.r_constraint_name
+                 JOIN all_cons_columns rc ON rc.owner = r.owner
+                   AND rc.constraint_name = r.constraint_name AND rc.position = cc.position
+                 WHERE c.constraint_type = 'R' AND c.owner = :1
+                 ORDER BY c.table_name, c.constraint_name, cc.position",
+                vec![schema.to_string()],
+            )
+            .await?;
+        Ok(super::group_relations(rows.into_iter().map(|r| {
+            std::array::from_fn(|i| r.get(i).cloned().flatten().unwrap_or_default())
+        })))
+    }
+
+    async fn parameters(&mut self, object: &DbObject) -> Result<Vec<RoutineParameter>> {
+        // Première surcharge seulement ; une procédure sans paramètre a une ligne sans type.
+        let rows = self
+            .rows(
+                "SELECT argument_name, data_type, in_out FROM all_arguments
+                 WHERE owner = :1 AND object_name = :2 AND package_name IS NULL
+                   AND data_level = 0 AND data_type IS NOT NULL
+                   AND NVL(overload, '0') = (SELECT NVL(MIN(overload), '0') FROM all_arguments
+                     WHERE owner = :3 AND object_name = :4 AND package_name IS NULL)
+                 ORDER BY position",
+                vec![
+                    object.schema.clone(),
+                    object.name.clone(),
+                    object.schema.clone(),
+                    object.name.clone(),
+                ],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let name = r.first().cloned().flatten().unwrap_or_default();
+                let mode = r.get(2).cloned().flatten().unwrap_or_default();
+                RoutineParameter {
+                    mode: if name.is_empty() {
+                        ParameterMode::Return
+                    } else {
+                        match mode.as_str() {
+                            "OUT" => ParameterMode::Out,
+                            "IN/OUT" => ParameterMode::InOut,
+                            _ => ParameterMode::In,
+                        }
+                    },
+                    name,
+                    data_type: r.get(1).cloned().flatten().unwrap_or_default(),
+                }
+            })
+            .collect())
+    }
+
+    async fn source(&mut self, object: &DbObject) -> Result<String> {
+        let (schema, name) = (object.schema.clone(), object.name.clone());
+        // Code PL/SQL : ALL_SOURCE (lisible sans privilège particulier) ; un package est
+        // affiché avec sa spécification et son corps.
+        let source_types: &[&str] = match object.kind {
+            ObjectKind::Package => &["PACKAGE", "PACKAGE BODY"],
+            ObjectKind::Procedure => &["PROCEDURE"],
+            ObjectKind::Function => &["FUNCTION"],
+            ObjectKind::Trigger => &["TRIGGER"],
+            ObjectKind::Type => &["TYPE", "TYPE BODY"],
+            _ => &[],
+        };
+        if !source_types.is_empty() {
+            let types: Vec<String> = source_types.iter().map(|s| s.to_string()).collect();
+            return self
+                .with(move |conn| {
+                    let mut parts = Vec::new();
+                    for source_type in types {
+                        let rows = conn
+                            .query(
+                                "SELECT text FROM all_source WHERE owner = :1 AND name = :2
+                                 AND type = :3 ORDER BY line",
+                                &[&schema, &name, &source_type],
+                            )
+                            .map_err(sql_error)?;
+                        let text: String = rows
+                            .filter_map(|r| {
+                                r.ok()
+                                    .and_then(|r| r.get::<_, Option<String>>(0).ok().flatten())
+                            })
+                            .collect();
+                        if !text.is_empty() {
+                            parts.push(format!("CREATE OR REPLACE {}\n/\n", text.trim_end()));
+                        }
+                    }
+                    if parts.is_empty() {
+                        return Err(err!(ObjectNotFound).subject(name));
+                    }
+                    Ok(parts.join("\n"))
+                })
+                .await;
+        }
+        let Some(object_type) =
+            object_type(object.kind).or((object.kind == ObjectKind::PrimaryKey).then_some("INDEX"))
+        else {
+            return Err(err!(Unsupported).subject(&object.name));
+        };
+        let object_type = object_type.replace(' ', "_");
+        self.with(move |conn| {
+            let ddl: Option<String> = conn
+                .query_row_as(
+                    "SELECT DBMS_METADATA.GET_DDL(:1, :2, :3) FROM dual",
+                    &[&object_type, &name, &schema],
+                )
+                .map_err(sql_error)?;
+            ddl.map(|d| format!("{};\n", d.trim().trim_end_matches(';')))
+                .ok_or_else(|| err!(ObjectNotFound).subject(name))
+        })
+        .await
+    }
+
+    async fn set_auto_commit(&mut self, on: bool) -> Result<()> {
+        self.manual = !on;
+        Ok(())
+    }
+
+    async fn in_transaction(&mut self) -> Result<bool> {
+        self.with(transaction_open).await
+    }
+
+    async fn commit(&mut self) -> Result<()> {
+        self.with(|conn| conn.commit().map_err(sql_error)).await
+    }
+
+    async fn rollback(&mut self) -> Result<()> {
+        self.with(|conn| conn.rollback().map_err(sql_error)).await
+    }
+
+    fn canceller(&self) -> Option<Arc<dyn Canceller>> {
+        Some(Arc::new(OracleCanceller(self.conn.clone())))
+    }
+}
+
+struct OracleCanceller(Arc<Connection>);
+
+#[async_trait]
+impl Canceller for OracleCanceller {
+    async fn cancel(&self) -> Result<()> {
+        let conn = self.0.clone();
+        blocking(move || conn.break_execution().map_err(sql_error)).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoned_columns_converted_by_the_server() {
+        let columns = vec![
+            ("ID".to_string(), OracleType::Number(10, 0)),
+            ("CREATED_AT".to_string(), OracleType::TimestampTZ(6)),
+            ("SEEN".to_string(), OracleType::TimestampLTZ(3)),
+        ];
+        assert_eq!(
+            zoned_as_text("SELECT * FROM events", &columns).as_deref(),
+            Some(
+                "SELECT q.\"ID\", \
+                 TO_CHAR(q.\"CREATED_AT\", 'YYYY-MM-DD HH24:MI:SS.FF TZR') AS \"CREATED_AT\", \
+                 TO_CHAR(q.\"SEEN\", 'YYYY-MM-DD HH24:MI:SS.FF') AS \"SEEN\" \
+                 FROM (SELECT * FROM events) q"
+            )
+        );
+        // Sans colonne à fuseau, ou noms en double : pas de nouvelle tentative.
+        assert_eq!(
+            zoned_as_text("SELECT 1 FROM dual", &columns[..1].to_vec()),
+            None
+        );
+        let twice = vec![columns[1].clone(), columns[1].clone()];
+        assert_eq!(zoned_as_text("SELECT a.d, b.d FROM a, b", &twice), None);
+    }
+
+    #[test]
+    fn sqlplus_commands() {
+        assert_eq!(
+            sqlplus("PROMPT Release AA.BB.CCCC"),
+            Some(SqlPlus::Prompt("Release AA.BB.CCCC".into()))
+        );
+        assert_eq!(sqlplus("prompt"), Some(SqlPlus::Prompt(String::new())));
+        assert_eq!(
+            sqlplus("EXEC hr.p(1, 'a');"),
+            Some(SqlPlus::Exec("BEGIN hr.p(1, 'a'); END;".into()))
+        );
+        for command in [
+            "SET DEFINE OFF",
+            "set serveroutput on",
+            "SHOW ERRORS",
+            "REM commentaire",
+            "@install.sql",
+            "@@sous/script",
+            "START install",
+            "EXIT",
+        ] {
+            assert_eq!(sqlplus(command), Some(SqlPlus::Ignored), "{command}");
+        }
+        assert_eq!(sqlplus("SET TRANSACTION READ ONLY"), None);
+        assert_eq!(sqlplus("SELECT 1 FROM dual"), None);
+        assert_eq!(
+            sqlplus("CREATE OR REPLACE PROCEDURE p IS BEGIN NULL; END;"),
+            None
+        );
+    }
+
+    #[test]
+    fn compiled_objects() {
+        let object = |o: Option<&str>, n: &str, k: &str| {
+            Some((o.map(str::to_string), n.to_string(), k.to_string()))
+        };
+        assert_eq!(
+            compiled_object(
+                "CREATE OR REPLACE PROCEDURE IHUB_RemoveOnboardingQueue (\n p IN INTEGER) IS"
+            ),
+            object(None, "IHUB_REMOVEONBOARDINGQUEUE", "PROCEDURE")
+        );
+        assert_eq!(
+            compiled_object("create or replace editionable package body hr.emp_pkg as"),
+            object(Some("HR"), "EMP_PKG", "PACKAGE BODY")
+        );
+        assert_eq!(
+            compiled_object("CREATE FUNCTION \"Hr\".\"Get Age\"(d DATE) RETURN NUMBER"),
+            object(Some("Hr"), "Get Age", "FUNCTION")
+        );
+        assert_eq!(
+            compiled_object("CREATE OR REPLACE FORCE VIEW v AS SELECT 1 FROM dual"),
+            object(None, "V", "VIEW")
+        );
+        assert_eq!(compiled_object("CREATE TABLE t (a INT)"), None);
+        assert_eq!(compiled_object("SELECT 1 FROM dual"), None);
+    }
+
+    #[test]
+    fn normalize_statements() {
+        assert_eq!(normalize("SELECT * FROM dual;"), "SELECT * FROM dual");
+        assert_eq!(normalize("BEGIN\n  NULL;\nEND;\n/"), "BEGIN\n  NULL;\nEND;");
+        assert_eq!(
+            normalize("CREATE OR REPLACE PROCEDURE p AS BEGIN NULL; END;"),
+            "CREATE OR REPLACE PROCEDURE p AS BEGIN NULL; END;"
+        );
+        assert_eq!(
+            normalize("create table t (a number);"),
+            "create table t (a number)"
+        );
+    }
+}

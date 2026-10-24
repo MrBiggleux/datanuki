@@ -1,0 +1,295 @@
+import { motion } from 'motion/react';
+import {
+  ArrowDownAZ,
+  ArrowUpDown,
+  ChevronRight,
+  Circle,
+  Copy,
+  Flame,
+  Gauge,
+  HardDrive,
+  Merge,
+  Network,
+  Sigma,
+  Table2,
+  Timer,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useT, type Translate } from '../../i18n';
+import { shortcutText } from '../../lib/shortcuts';
+import { formatCompact, formatDuration } from '../../lib/format';
+import type { Plan, PlanNode, WarningKind } from '../../lib/types';
+import type { PlanState } from '../../store/results';
+import { errorText, notify } from '../../store/toasts';
+import { useAnimations } from '../../hooks/useTheme';
+import { Empty, Spinner } from '../ui';
+
+/** Icône d'une opération selon sa famille (parcours, index, jointure, tri, agrégat…). */
+function operationIcon(operation: string): LucideIcon {
+  const op = operation.toLowerCase();
+  if (/join|nested|merge|hash match \(inner/.test(op)) return Merge;
+  if (/index|seek|search|unique scan|range scan/.test(op)) return ArrowDownAZ;
+  if (/scan|table access|full/.test(op)) return Table2;
+  if (/sort|order by/.test(op)) return ArrowUpDown;
+  if (/aggregate|group|count|hash match/.test(op)) return Sigma;
+  if (/statement|select|insert|update|delete|query plan/.test(op)) return Network;
+  return Circle;
+}
+
+const WARNING_ICONS: Record<WarningKind, LucideIcon> = {
+  'full-scan': Table2,
+  hotspot: Flame,
+  misestimate: Gauge,
+  spill: HardDrive,
+};
+
+interface FlatNode {
+  node: PlanNode;
+  depth: number;
+  hasChildren: boolean;
+}
+
+function flatten(node: PlanNode, collapsed: Set<number>, depth = 0, out: FlatNode[] = []) {
+  const children = node.children ?? [];
+  out.push({ node, depth, hasChildren: children.length > 0 });
+  if (!collapsed.has(node.id))
+    for (const child of children) flatten(child, collapsed, depth + 1, out);
+  return out;
+}
+
+function allNodes(node: PlanNode, out: PlanNode[] = []) {
+  out.push(node);
+  for (const child of node.children ?? []) allNodes(child, out);
+  return out;
+}
+
+const percent = (value: number) => `${Math.round(value * 100)} %`;
+
+/** Phrase de conseil pour un point d'attention. */
+function advice(t: Translate, node: PlanNode, kind: WarningKind, value?: number) {
+  return t(`plan.advice.${kind}`, {
+    object: node.object ?? node.operation,
+    operation: node.operation,
+    share: percent(value ?? node.share ?? 0),
+    value: value ?? 0,
+  });
+}
+
+export function PlanView({ state }: { state?: PlanState }) {
+  const t = useT();
+  if (!state)
+    return (
+      <Empty
+        icon={<Network size={28} />}
+        title={t('plan.empty', { keys: shortcutText('explain', t) })}
+      />
+    );
+  if (state.status === 'loading')
+    return (
+      <Empty icon={<Spinner size={22} />} title={t('plan.loading')}>
+        <code className="plan-sql">{state.sql.slice(0, 200)}</code>
+      </Empty>
+    );
+  if (state.status === 'error' || !state.plan)
+    return (
+      <div className="run-error">
+        <TriangleAlert size={16} />
+        <pre>{errorText(state.error)}</pre>
+      </div>
+    );
+  return <PlanDetails plan={state.plan} />;
+}
+
+function PlanDetails({ plan }: { plan: Plan }) {
+  const t = useT();
+  const animations = useAnimations();
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [showRaw, setShowRaw] = useState(false);
+  const nodes = useMemo(() => allNodes(plan.root), [plan]);
+  const rows = useMemo(() => flatten(plan.root, collapsed), [plan, collapsed]);
+  const issues = nodes.flatMap((node) => (node.warnings ?? []).map((w) => ({ node, warning: w })));
+  const rootCost = plan.root.cost;
+  const rootTime = plan.root.actualMs;
+
+  const toggle = (id: number) =>
+    setCollapsed((c) => {
+      const next = new Set(c);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  return (
+    <div className="plan-view">
+      <div className="plan-summary">
+        <div className={`plan-chip ${plan.analyzed ? 'actual' : ''}`}>
+          {plan.analyzed ? <Timer size={14} /> : <Gauge size={14} />}
+          {plan.analyzed ? t('plan.actual') : t('plan.estimated')}
+        </div>
+        {rootCost !== undefined && (
+          <div className="plan-stat">
+            <span>{t('plan.summary.cost')}</span>
+            <strong className="mono">{formatCompact(rootCost)}</strong>
+          </div>
+        )}
+        {plan.planningMs !== undefined && (
+          <div className="plan-stat">
+            <span>{t('plan.summary.planning')}</span>
+            <strong className="mono">{formatDuration(plan.planningMs)}</strong>
+          </div>
+        )}
+        {(plan.executionMs ?? rootTime) !== undefined && (
+          <div className="plan-stat">
+            <span>{t('plan.summary.execution')}</span>
+            <strong className="mono">{formatDuration((plan.executionMs ?? rootTime)!)}</strong>
+          </div>
+        )}
+        <div className="plan-stat">
+          <span>{t('plan.summary.nodes', { count: nodes.length })}</span>
+        </div>
+        <span className="grow" />
+        <button
+          type="button"
+          className={`btn small ghost${showRaw ? ' active' : ''}`}
+          onClick={() => setShowRaw(!showRaw)}
+        >
+          {t('plan.raw')}
+        </button>
+        <button
+          type="button"
+          className="icon-btn small"
+          title={t('plan.copyRaw')}
+          onClick={() => {
+            void navigator.clipboard.writeText(plan.raw);
+            notify.flash(t('common.copied', { what: t('plan.raw') }));
+          }}
+        >
+          <Copy size={14} />
+        </button>
+      </div>
+
+      {issues.length > 0 ? (
+        <ul className="plan-issues">
+          {issues.map(({ node, warning }, i) => {
+            const Icon = WARNING_ICONS[warning.kind];
+            return (
+              <motion.li
+                key={`${node.id}-${warning.kind}`}
+                className={`plan-issue ${warning.kind}`}
+                initial={animations ? { opacity: 0, x: -6 } : false}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: i * 0.04 }}
+              >
+                <Icon size={14} />
+                <span>{advice(t, node, warning.kind, warning.value)}</span>
+              </motion.li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="plan-ok">{t('plan.summary.noIssue')}</div>
+      )}
+
+      {showRaw ? (
+        <pre className="plan-raw">{plan.raw}</pre>
+      ) : (
+        <div className="plan-table" role="treegrid">
+          <div className="plan-row plan-head">
+            <span className="plan-op">{t('plan.columns.operation')}</span>
+            <span className="plan-num">{t('plan.columns.cost')}</span>
+            <span className="plan-num">{t('plan.columns.rows')}</span>
+            {plan.analyzed && <span className="plan-num">{t('plan.columns.actualRows')}</span>}
+            {plan.analyzed && <span className="plan-num">{t('plan.columns.time')}</span>}
+            <span className="plan-share">{t('plan.columns.share')}</span>
+          </div>
+          {rows.map(({ node, depth, hasChildren }, i) => {
+            const Icon = operationIcon(node.operation);
+            const share = node.share ?? 0;
+            const heat = share >= 0.3 ? 'hot' : share >= 0.1 ? 'warm' : '';
+            return (
+              <motion.div
+                key={node.id}
+                className={`plan-row${node.warnings?.length ? ' flagged' : ''}`}
+                initial={animations ? { opacity: 0, y: 4 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: Math.min(i, 20) * 0.015, duration: 0.15 }}
+              >
+                <span className="plan-op" style={{ paddingLeft: 6 + depth * 18 }}>
+                  {hasChildren ? (
+                    <button type="button" className="plan-toggle" onClick={() => toggle(node.id)}>
+                      <ChevronRight
+                        size={13}
+                        className={`tree-chevron${collapsed.has(node.id) ? '' : ' open'}`}
+                      />
+                    </button>
+                  ) : (
+                    <span className="tree-chevron-space" />
+                  )}
+                  <Icon size={14} className="plan-icon" />
+                  <span className="plan-operation">{node.operation}</span>
+                  {node.object && <span className="plan-object mono">{node.object}</span>}
+                  {node.warnings?.map((w) => {
+                    const WarningIcon = WARNING_ICONS[w.kind];
+                    return (
+                      <span
+                        key={w.kind}
+                        className={`plan-warning ${w.kind}`}
+                        title={advice(t, node, w.kind, w.value)}
+                      >
+                        <WarningIcon size={11} />
+                        {t(`plan.warnings.${w.kind}`, { value: w.value ?? 0 })}
+                      </span>
+                    );
+                  })}
+                  {node.loops !== undefined && node.loops > 1 && (
+                    <span className="plan-loops">{t('plan.loops', { count: node.loops })}</span>
+                  )}
+                  {node.details && node.details.length > 0 && (
+                    <span className="plan-details mono" title={node.details.join('\n')}>
+                      {node.details.join(' · ')}
+                    </span>
+                  )}
+                </span>
+                <span className="plan-num mono">
+                  {formatCompact(node.cost)}
+                  {rootCost !== undefined && node.cost !== undefined && (
+                    <span className="plan-bar">
+                      <span
+                        style={{
+                          width: `${Math.min(100, (node.cost / Math.max(rootCost, 1e-9)) * 100)}%`,
+                        }}
+                      />
+                    </span>
+                  )}
+                </span>
+                <span className="plan-num mono">{formatCompact(node.rows)}</span>
+                {plan.analyzed && (
+                  <span className="plan-num mono">{formatCompact(node.actualRows)}</span>
+                )}
+                {plan.analyzed && (
+                  <span className="plan-num mono">
+                    {node.actualMs !== undefined ? formatDuration(node.actualMs) : ''}
+                    {rootTime !== undefined && node.actualMs !== undefined && (
+                      <span className="plan-bar time">
+                        <span
+                          style={{
+                            width: `${Math.min(100, (node.actualMs / Math.max(rootTime, 1e-9)) * 100)}%`,
+                          }}
+                        />
+                      </span>
+                    )}
+                  </span>
+                )}
+                <span className={`plan-share ${heat}`}>
+                  {node.share !== undefined ? percent(share) : ''}
+                </span>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

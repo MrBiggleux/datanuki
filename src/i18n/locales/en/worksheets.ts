@@ -1,0 +1,26 @@
+import type { Messages } from '../../index';
+
+export const worksheets: Messages['worksheets'] = {
+  views: { objects: 'Objects', worksheets: 'Worksheets', diagrams: 'Diagrams' },
+  save: 'Save worksheet',
+  saveAs: 'Save as…',
+  name: 'Worksheet name',
+  copyName: '{name} (copy)',
+  saved: 'Worksheet saved',
+  open: 'Open',
+  rename: 'Rename',
+  duplicate: 'Duplicate into a new worksheet',
+  confirmDelete: 'Delete the saved worksheet?',
+  confirmDeleteBody: '“{name}” will be deleted. An open worksheet keeps its text.',
+  deleted: 'Worksheet deleted',
+  closeDirty: 'Unsaved changes',
+  closeDirtyBody: '“{name}” has unsaved changes ({keys} to save them).',
+  closeAnyway: 'Close without saving',
+  unsaved: 'Unsaved changes',
+  empty: 'No saved worksheet',
+  emptyHint: 'saves the current worksheet, linked to this connection.',
+  filter: 'Filter worksheets…',
+  modified: 'Modified {when}',
+  isOpen: 'open',
+  count: { one: '{count} worksheet', other: '{count} worksheets' },
+};

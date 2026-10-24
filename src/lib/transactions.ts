@@ -1,0 +1,185 @@
+// Transactions d'un onglet : validation automatique ou manuelle, valider (commit), annuler
+// (rollback), état relu après chaque exécution, et transaction ouverte réglée avant de
+// fermer l'onglet ou sa session (sinon la base l'annulerait sans prévenir).
+
+import { t } from '../i18n';
+import { useResults } from '../store/results';
+import { sessionOf, useSessions } from '../store/sessions';
+import { connectionById } from '../store/connections';
+import { tabById, useTabs } from '../store/tabs';
+import { notify } from '../store/toasts';
+import { askChoice } from '../store/ui';
+import { backend } from './backend';
+
+/** Relit l'état de la transaction de l'onglet (après une exécution). */
+export async function refreshTransaction(tabId: string) {
+  const info = sessionOf(tabId)?.info;
+  if (!info) return;
+  try {
+    const transaction = await backend.inTransaction(info.sessionId);
+    useSessions.getState().setTransaction(tabId, { transaction });
+  } catch {
+    // État inconnu (session perdue) : l'indicateur garde sa valeur.
+  }
+}
+
+/** Valide (`commit`) ou annule (`rollback`) la transaction ; message dans la console. */
+async function end(tabId: string, action: 'commit' | 'rollback', sheetId?: string) {
+  const info = sessionOf(tabId)?.info;
+  if (!info) return false;
+  const label = t(`workspace.transaction.${action}`);
+  try {
+    await backend[action](info.sessionId);
+    useSessions.getState().setTransaction(tabId, { transaction: false });
+    const sheet = sheetId ?? tabById(tabId)?.activeSheet;
+    if (sheet)
+      useResults.getState().log(sheet, {
+        level: action === 'commit' ? 'ok' : 'info',
+        text: t(`workspace.transaction.${action === 'commit' ? 'committed' : 'rolledBack'}`),
+      });
+    return true;
+  } catch (error) {
+    notify.error(label, error);
+    void refreshTransaction(tabId);
+    return false;
+  }
+}
+
+export const commitTransaction = (tabId: string, sheetId?: string) => end(tabId, 'commit', sheetId);
+export const rollbackTransaction = (tabId: string, sheetId?: string) =>
+  end(tabId, 'rollback', sheetId);
+
+/**
+ * Transaction ouverte : la valider, l'annuler, ou renoncer (`false`). `action` décrit ce qui
+ * attend (fermer l'onglet, se déconnecter, repasser en validation automatique).
+ */
+export async function settleTransaction(
+  tabId: string,
+  action: 'close' | 'disconnect' | 'autoCommit',
+): Promise<boolean> {
+  const session = sessionOf(tabId);
+  if (!session?.info) return true;
+  // État relu : une modification a pu ouvrir une transaction depuis la dernière lecture.
+  await refreshTransaction(tabId);
+  if (!sessionOf(tabId)?.transaction) return true;
+  const connectionId = tabById(tabId)?.connectionId;
+  const name = (connectionId && connectionById(connectionId)?.name) || '';
+  const choice = await askChoice({
+    title: t('workspace.transaction.pendingTitle'),
+    message: t(`workspace.transaction.pending.${action}`, { name }),
+    cancel: t(`workspace.transaction.keep.${action}`),
+    warning: true,
+    choices: [
+      {
+        value: 'commit',
+        label: t('workspace.transaction.commit'),
+        detail: t('workspace.transaction.commitDetail'),
+      },
+      {
+        value: 'rollback',
+        label: t('workspace.transaction.rollback'),
+        detail: t('workspace.transaction.rollbackDetail'),
+      },
+    ],
+  });
+  if (choice === 'commit') return commitTransaction(tabId);
+  if (choice === 'rollback') return rollbackTransaction(tabId);
+  return false;
+}
+
+/**
+ * Validation automatique ou manuelle pour l'onglet (bouton de la barre d'outils, SET
+ * AUTOCOMMIT d'un script Oracle) ; `false` si le changement n'a pas eu lieu. Repasser en automatique avec une
+ * transaction ouverte demande d'abord de la valider ou de l'annuler (MySQL la validerait
+ * d'office, Oracle à la prochaine modification).
+ */
+export async function setAutoCommit(tabId: string, on: boolean): Promise<boolean> {
+  const info = sessionOf(tabId)?.info;
+  if (!info) {
+    // Pas encore de session : le choix s'appliquera à l'ouverture.
+    useSessions.getState().setTransaction(tabId, { autoCommit: on });
+    return true;
+  }
+  if (on && !(await settleTransaction(tabId, 'autoCommit'))) return false;
+  try {
+    await backend.setAutoCommit(info.sessionId, on);
+    useSessions.getState().setTransaction(tabId, { autoCommit: on });
+    return true;
+  } catch (error) {
+    notify.error(t('workspace.transaction.autoCommit'), error);
+    return false;
+  }
+}
+
+/** Ferme l'onglet, après avoir réglé sa transaction ouverte. */
+export async function closeTab(tabId: string) {
+  if (await settleTransaction(tabId, 'close')) useTabs.getState().close(tabId);
+}
+
+/** Ferme les autres onglets, chacun après avoir réglé sa transaction ouverte. */
+export async function closeOtherTabs(tabId: string) {
+  for (const other of useTabs.getState().tabs.filter((tab) => tab.id !== tabId)) {
+    if (!(await settleTransaction(other.id, 'close'))) return;
+    useTabs.getState().close(other.id);
+  }
+  useTabs.getState().activate(tabId);
+}
+
+/**
+ * Ferme les onglets d'une connexion (supprimée), chacun après avoir réglé sa transaction
+ * ouverte ; `false` si l'utilisateur renonce.
+ */
+export async function closeConnectionTabs(connectionId: string) {
+  for (const tab of useTabs.getState().tabs.filter((x) => x.connectionId === connectionId)) {
+    if (!(await settleTransaction(tab.id, 'close'))) return false;
+    useTabs.getState().close(tab.id);
+  }
+  return true;
+}
+
+/** Onglets dont la session a une transaction ouverte (dernier état lu). */
+export const pendingTabs = () =>
+  useTabs.getState().tabs.filter((tab) => sessionOf(tab.id)?.transaction);
+
+/**
+ * Quitter l'application : transactions ouvertes de toutes les sessions validées ou annulées
+ * ensemble, ou fermeture abandonnée (`false`, aussi si une validation échoue).
+ */
+export async function confirmQuit(): Promise<boolean> {
+  const open = useTabs.getState().tabs.filter((tab) => sessionOf(tab.id)?.info);
+  await Promise.all(open.map((tab) => refreshTransaction(tab.id)));
+  const pending = pendingTabs();
+  if (!pending.length) return true;
+  const names = pending
+    .map((tab) => (tab.connectionId && connectionById(tab.connectionId)?.name) || '')
+    .join(', ');
+  const choice = await askChoice({
+    title: t('workspace.transaction.pendingTitle'),
+    message: t('workspace.transaction.pendingQuit', { count: pending.length, names }),
+    cancel: t('workspace.transaction.keep.quit'),
+    warning: true,
+    choices: [
+      {
+        value: 'commit',
+        label: t('workspace.transaction.commit'),
+        detail: t('workspace.transaction.commitDetail'),
+      },
+      {
+        value: 'rollback',
+        label: t('workspace.transaction.rollback'),
+        detail: t('workspace.transaction.rollbackDetail'),
+      },
+    ],
+  });
+  if (choice !== 'commit' && choice !== 'rollback') return false;
+  for (const tab of pending) {
+    // Échec (validation refusée par la base) : l'application reste ouverte, erreur affichée.
+    if (!(await end(tab.id, choice))) return false;
+  }
+  return true;
+}
+
+/** Ferme la session de l'onglet, après avoir réglé sa transaction ouverte. */
+export async function disconnectTab(tabId: string) {
+  if (await settleTransaction(tabId, 'disconnect')) await useSessions.getState().disconnect(tabId);
+}

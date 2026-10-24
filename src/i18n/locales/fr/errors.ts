@@ -1,0 +1,27 @@
+export const errors = {
+  authFailed: 'Identifiant ou mot de passe refusé par le serveur',
+  unreachable: 'Serveur injoignable',
+  tls: 'Échec du chiffrement de la connexion',
+  databaseNotFound: 'Base inconnue sur ce serveur',
+  fileNotFound: 'Fichier introuvable : {subject}',
+  oracleClientMissing:
+    'Client Oracle introuvable : installez Oracle Instant Client (64 bits) et ajoutez-le au PATH',
+  sessionNotFound: 'Session fermée : reconnectez-vous',
+  missingParameter: 'Paramètre manquant : {subject}',
+  sql: 'Erreur SQL',
+  cancelled: 'Requête annulée',
+  cancelUnsupported: 'Cette base ne permet pas d’annuler la requête en cours',
+  resultNotFound: 'Résultat expiré : exécutez la requête à nouveau',
+  explainUnsupported: 'Plan d’exécution indisponible pour cette instruction',
+  explainInTransaction:
+    'Plan réel impossible dans une transaction ouverte : validez-la ou annulez-la d’abord',
+  planParse: 'Plan d’exécution illisible',
+  objectNotFound: 'Objet introuvable : {subject}',
+  io: 'Erreur de lecture ou d’écriture',
+  export: 'Échec de l’export',
+  keyring: 'Trousseau du système indisponible',
+  task: 'Erreur interne',
+  unsupported: 'Opération non prise en charge',
+  unknown: 'Erreur inattendue',
+  withDetail: '{message} : {detail}',
+};

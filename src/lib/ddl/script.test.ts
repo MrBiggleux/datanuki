@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import type { ColumnInfo, TableDesign } from '../types';
+import { creationScript, creationStatements, type ScriptTable } from './script';
+
+const col = (name: string, dataType: string, extra: Partial<ColumnInfo> = {}): ColumnInfo => ({
+  name,
+  dataType,
+  nullable: true,
+  primaryKey: false,
+  ...extra,
+});
+const design = (extra: Partial<TableDesign> = {}): TableDesign => ({
+  indexes: [],
+  foreignKeys: [],
+  checks: [],
+  ...extra,
+});
+const fk = (name: string, column: string, refTable: string) => ({
+  name,
+  columns: [column],
+  refSchema: 's',
+  refTable,
+  refColumns: ['id'],
+  onDelete: 'cascade' as const,
+  onUpdate: 'no-action' as const,
+});
+// Commandes avant clients (ordre du diagramme), qui se référencent mutuellement.
+const tables: ScriptTable[] = [
+  {
+    schema: 's',
+    name: 'commandes',
+    columns: [
+      col('id', 'integer', { primaryKey: true, nullable: false }),
+      col('client_id', 'integer'),
+    ],
+    design: design({
+      foreignKeys: [fk('fk_commandes_clients', 'client_id', 'clients')],
+      indexes: [
+        { name: 'ix_commandes_client', columns: ['client_id'], unique: false, constraint: false },
+      ],
+    }),
+  },
+  {
+    schema: 's',
+    name: 'clients',
+    columns: [
+      col('id', 'integer', { primaryKey: true, nullable: false }),
+      col('nom', 'text', { nullable: false, default: "'?'" }),
+    ],
+    design: design({
+      checks: [{ name: 'ck_nom', expression: '(length(nom) > 0)' }],
+      indexes: [{ name: 'uq_clients_nom', columns: ['nom'], unique: true, constraint: true }],
+    }),
+  },
+];
+
+describe('script de création d’un diagramme', () => {
+  it('tables, puis clés étrangères, puis vues', () => {
+    const statements = creationStatements('postgres', tables, [
+      { schema: 's', name: 'v', source: 'CREATE OR REPLACE VIEW s.v AS SELECT 1;\n' },
+    ]);
+    expect(statements[0]).toMatch(/^CREATE TABLE s\.commandes \(/);
+    expect(statements[1]).toBe('CREATE INDEX ix_commandes_client ON s.commandes (client_id)');
+    expect(statements[2]).toMatch(/^CREATE TABLE s\.clients \(/);
+    expect(statements[2]).toContain("nom text DEFAULT '?' NOT NULL");
+    expect(statements[2]).toContain('CONSTRAINT ck_nom CHECK (length(nom) > 0)');
+    // Contrainte UNIQUE gardée comme contrainte, dans le CREATE TABLE (pas d'index à part).
+    expect(statements[2]).toContain('CONSTRAINT uq_clients_nom UNIQUE (nom)');
+    expect(statements[3]).toBe(
+      'ALTER TABLE s.commandes ADD CONSTRAINT fk_commandes_clients FOREIGN KEY (client_id) REFERENCES s.clients (id) ON DELETE CASCADE',
+    );
+    expect(statements[4]).toBe('CREATE OR REPLACE VIEW s.v AS SELECT 1');
+  });
+
+  it('SQLite : clés dans le CREATE TABLE, tables référencées d’abord', () => {
+    const autoindex = { name: 'sqlite_autoindex_clients_1', columns: ['nom'], unique: true };
+    const sqlite = tables.map((t) =>
+      t.name === 'clients'
+        ? { ...t, design: { ...t.design, indexes: [{ ...autoindex, constraint: true }] } }
+        : t,
+    );
+    const statements = creationStatements('sqlite', sqlite, []);
+    expect(statements[0]).toMatch(/^CREATE TABLE s\.clients/);
+    // Nom interne de SQLite (réservé) : contrainte sans nom.
+    expect(statements[0]).toContain('    UNIQUE (nom)');
+    expect(statements[0]).not.toContain('sqlite_autoindex');
+    expect(statements[1]).toMatch(/^CREATE TABLE s\.commandes[\s\S]*REFERENCES/);
+  });
+
+  it('SQL Server : lots séparés par GO ; Oracle : « / » final des vues retiré', () => {
+    const script = creationScript('sql-server', 'Diagramme', tables.slice(1), [
+      { schema: 's', name: 'v', source: 'CREATE VIEW s.v AS SELECT 1\nGO' },
+    ]);
+    expect(script.startsWith('-- Diagramme\n\nCREATE TABLE')).toBe(true);
+    expect(script).toContain(';\nGO\n\nCREATE VIEW s.v AS SELECT 1;\nGO\n');
+    expect(
+      creationStatements(
+        'oracle',
+        [],
+        [{ schema: 'S', name: 'V', source: 'CREATE VIEW V AS SELECT 1 FROM dual;\n/\n' }],
+      ),
+    ).toEqual(['CREATE VIEW V AS SELECT 1 FROM dual']);
+  });
+});
+
+describe('colonnes auto-incrémentées', () => {
+  const table = (dataType: string, extra: Partial<ColumnInfo> = {}): ScriptTable[] => [
+    {
+      schema: 's',
+      name: 't',
+      columns: [
+        col('id', dataType, { primaryKey: true, nullable: false, autoIncrement: true, ...extra }),
+        col('v', 'text'),
+      ],
+      design: design(),
+    },
+  ];
+  const first = (
+    provider: Parameters<typeof creationStatements>[0],
+    dataType: string,
+    extra = {},
+  ) => creationStatements(provider, table(dataType, extra), [])[0].split('\n')[1].trim();
+
+  it('dans la syntaxe de chaque base', () => {
+    // serial : la séquence n'existe pas ailleurs, la colonne devient une identité.
+    expect(first('postgres', 'integer', { default: "nextval('t_id_seq'::regclass)" })).toBe(
+      'id integer GENERATED BY DEFAULT AS IDENTITY NOT NULL,',
+    );
+    expect(first('sql-server', 'int')).toBe('id int IDENTITY(1,1) NOT NULL,');
+    expect(first('mysql', 'int')).toBe('id int NOT NULL AUTO_INCREMENT,');
+    expect(first('oracle', 'NUMBER', { default: '"S"."ISEQ$$_7"."NEXTVAL"' })).toBe(
+      '"id" NUMBER GENERATED BY DEFAULT AS IDENTITY NOT NULL,',
+    );
+    // SQLite : INTEGER PRIMARY KEY suffit (alias du rowid) ; DuckDB : séquence gardée.
+    expect(first('sqlite', 'INTEGER')).toBe('id INTEGER NOT NULL,');
+    expect(first('duckdb', 'INTEGER', { default: "nextval('seq')" })).toBe(
+      "id INTEGER DEFAULT nextval('seq') NOT NULL,",
+    );
+  });
+});
