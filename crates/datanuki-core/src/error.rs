@@ -25,8 +25,15 @@ pub enum ErrorCode {
     OracleClientMissing,
     /// Session fermée ou inconnue (application relancée, connexion perdue).
     SessionNotFound,
+    /// Connexion coupée pendant l'instruction (réseau, passerelle d'Azure SQL, bascule du
+    /// serveur) : elle est rouverte avant l'instruction suivante.
+    ConnectionLost,
+    /// Connexion coupée puis rouverte : la transaction ouverte a été annulée par le serveur.
+    TransactionLost,
     /// Paramètre de connexion manquant (hôte, fichier…).
     MissingParameter,
+    /// Chaîne de connexion illisible par le pilote (détail : son message).
+    InvalidConnectionString,
     /* Exécution */
     /// Erreur renvoyée par le serveur pour la requête (syntaxe, contrainte, droits…).
     Sql,
@@ -45,10 +52,39 @@ pub enum ErrorCode {
     PlanParse,
     /// Objet absent de la base (table supprimée entre-temps…).
     ObjectNotFound,
+    /* Aides IA (application : src-tauri/src/ai.rs) */
+    /// Fonctions IA désactivées sur ce poste (`DATANUKI_AI=off`) ou dans les réglages.
+    AiDisabled,
+    /// Aucune clé d'API enregistrée pour le fournisseur choisi.
+    AiKeyMissing,
+    /// Clé d'API refusée par le fournisseur.
+    AiKeyRejected,
+    /// Fournisseur saturé ou limite de requêtes atteinte.
+    AiBusy,
+    /// Le modèle a refusé de répondre (filtre de sécurité).
+    AiRefused,
+    /// Réponse inattendue du fournisseur (statut HTTP, flux illisible).
+    AiProvider,
+    /// Fournisseur injoignable (réseau, proxy).
+    AiNetwork,
+    /// Pas de réponse du fournisseur dans le délai.
+    AiTimeout,
+    /// Serveur de modèles local injoignable (arrêté, mauvaise adresse).
+    AiServerUnreachable,
+    /// Modèle absent du serveur local (non téléchargé, non chargé).
+    AiModelMissing,
+    /// Demande trop longue pour la fenêtre de contexte du modèle local.
+    AiContextExceeded,
+    /// GitHub Copilot CLI introuvable.
+    CopilotMissing,
+    /// GitHub Copilot CLI sans connexion valide (`copilot login`).
+    CopilotLogin,
     /* Génériques */
     Io,
     Export,
     Keyring,
+    /// Fichier chiffré : mot de passe faux, ou fichier abîmé.
+    WrongPassword,
     Task,
     Unsupported,
 }

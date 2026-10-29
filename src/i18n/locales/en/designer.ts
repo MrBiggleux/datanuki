@@ -9,6 +9,7 @@ export const designer: Messages['designer'] = {
   failed: 'Statement {n} failed',
   noChange: 'No changes to apply.',
   schema: 'Schema',
+  comment: 'Comment',
   warnings: {
     'sqlite-alter-column':
       'SQLite cannot change an existing column (type, NULL, default value): the table must be recreated.',
@@ -23,6 +24,9 @@ export const designer: Messages['designer'] = {
     new: 'New table',
     edit: 'Edit table {name}',
     name: 'Table name',
+    commentPlaceholder:
+      'What the table holds and what it is for (also helps AI understand the database)',
+    columnComment: 'Comment of column {name}',
     column: 'Column',
     type: 'Type',
     nullable: 'NULL',
@@ -93,6 +97,7 @@ export const designer: Messages['designer'] = {
     new: 'New view',
     edit: 'Edit view {name}',
     name: 'View name',
+    commentPlaceholder: 'What the view shows and what it is for',
     query: 'View query',
     saved: 'View saved',
   },

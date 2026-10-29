@@ -1,0 +1,486 @@
+// Aides IA de Datanuki : contexte d'une demande (base, schéma, structure des tables utiles),
+// explications d'une erreur, d'une requête ou d'un plan, pistes d'optimisation. Les réponses
+// vont au panneau « Assistant IA » de la feuille ; rien n'est exécuté sans l'utilisateur.
+// Modèles Entity Framework et diagrammes : objets choisis d'après une description, relecture
+// d'un modèle, changements d'une mise à jour expliqués.
+
+import { t } from '../i18n';
+import { connectionById } from '../store/connections';
+import { useAiAnswers, type AiAnswer, type AnswerTask } from '../store/aiAnswers';
+import { aiOptions, aiReady, openAiSettings, streamAi } from '../store/assist';
+import { useLayout } from '../store/layout';
+import { resultsOf, type Run } from '../store/results';
+import { sheetTitle, useSessions } from '../store/sessions';
+import { useSettings } from '../store/settings';
+import { tabById } from '../store/tabs';
+import { errorText, notify, record } from '../store/toasts';
+import {
+  focusTables,
+  planText,
+  schemaBudget,
+  schemaText,
+  withRelated,
+  type SchemaParts,
+} from './aiContext';
+import { forgetSchemaIndex, schemaIndex } from './schemaIndex';
+import { backend } from './backend';
+import { writeTarget } from './aiInsert';
+import { editorOf, statementsToRun } from './editors';
+import { PROVIDER_DIALECTS } from './sql/dialect';
+import { parseModelChanges, type ProposedChange } from './edmx/refactor';
+import { parseComments, type CommentProposal } from './aiComments';
+import type { DocumentedObject } from './ddl/documentation';
+import {
+  parsePick,
+  qualifiedParts,
+  routinesText,
+  type PickCandidate,
+  type PickResult,
+} from './aiModel';
+import type {
+  AiPickTarget,
+  AiSqlRequest,
+  AiSqlTask,
+  AiText,
+  DbObject,
+  Provider,
+  TableDesign,
+} from './types';
+
+/** Structure relue à la prochaine demande (commentaires ou tables changés). */
+export const forgetStructures = () => forgetSchemaIndex();
+
+/** Structure d'un schéma pour l'IA : son index, lu en arrière-plan (`lib/schemaIndex.ts`). */
+async function structure(tabId: string, sessionId: string, schema: string): Promise<SchemaParts> {
+  const parts = await schemaIndex(sessionId, schema);
+  if (parts.kinds) return parts;
+  // Nature des objets (vue…) : connue de l'auto-complétion, si elle est chargée.
+  const completion = useSessions.getState().byTab[tabId]?.completion[schema] ?? [];
+  return { ...parts, kinds: Object.fromEntries(completion.map((c) => [c.table, c.kind])) };
+}
+
+/** Base et version pour la consigne (« PostgreSQL 17.2 »). */
+function databaseLabel(provider: Provider, version: string) {
+  const name = t(`common.providers.${provider}`);
+  const text = version.trim().toLowerCase().includes(name.toLowerCase().split(' ')[0])
+    ? version.trim()
+    : `${name} ${version.trim()}`;
+  return text.slice(0, 160);
+}
+
+/**
+ * Contexte d'une demande : base, schéma courant et structure des tables (celles du SQL et de
+ * la consigne d'abord ; leurs index aussi pour une optimisation). `null` sans session.
+ */
+async function sqlContext(
+  tabId: string,
+  sql: string,
+  instruction: string,
+  withIndexes: boolean,
+): Promise<Pick<AiSqlRequest, 'database' | 'schema' | 'tables'> | null> {
+  const tab = tabById(tabId);
+  const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
+  const info = await useSessions.getState().ensure(tabId);
+  if (!tab || !connection || !info) return null;
+  const schema = tab.schema || info.server.defaultSchema;
+  const parts = await structure(tabId, info.sessionId, schema).catch((error: unknown) => {
+    // Demande envoyée quand même, mais l'IA devinera la structure : dit pourquoi.
+    record('error', t('assist.structureFailed', { schema }), errorText(error), error, {
+      connectionId: connection.id,
+    });
+    return { tables: [], relations: [] } as SchemaParts;
+  });
+  // Schéma sans table (compte applicatif dont les objets sont dans un autre schéma…).
+  if (parts.tables.length === 0) notify.flash(t('assist.noStructure', { schema }));
+  // Tables citées, puis celles qui leur sont liées par une clé étrangère (jointures).
+  const focus = withRelated(
+    focusTables(
+      parts.tables.map((tb) => tb.table),
+      sql,
+      instruction,
+    ),
+    parts.relations,
+  );
+  // Index des tables utiles, pour une optimisation seulement : pris dans l'index du schéma,
+  // lus ici s'il n'a pas pu les lire.
+  let designs: Record<string, TableDesign> | undefined;
+  if (withIndexes && parts.designs) {
+    const all = parts.designs;
+    designs = Object.fromEntries(
+      focus.filter((table) => all[table]).map((table) => [table, all[table]]),
+    );
+  } else if (withIndexes) {
+    designs = {};
+    const read = designs;
+    await Promise.all(
+      focus.slice(0, 8).map((table) =>
+        backend
+          .tableDesign(info.sessionId, schema, table)
+          .then((design) => (read[table] = design))
+          .catch(() => undefined),
+      ),
+    );
+  }
+  const soql = connection.provider === 'salesforce';
+  const context = { ...parts, designs, soql };
+  const local = useSettings.getState().aiProvider === 'local';
+  return {
+    database: databaseLabel(connection.provider, info.server.version),
+    // Salesforce : un seul « schéma » qui n'en est pas un ; les objets se nomment seuls.
+    schema: soql ? '' : schema,
+    tables: schemaText(context, focus, schemaBudget(local)),
+  };
+}
+
+/** Demande écrite dans l'éditeur (« Écrire avec l'IA ») : la requête du modèle. */
+export async function writeRequest(
+  tabId: string,
+  instruction: string,
+  current: string,
+): Promise<AiSqlRequest | null> {
+  const context = await sqlContext(tabId, current, instruction, false);
+  if (!context) return null;
+  return { ...aiOptions(), ...context, task: { kind: 'write', instruction, current } };
+}
+
+/**
+ * Pose une question au modèle (erreur, requête, plan, optimisation) : la réponse arrive au
+ * fil de l'eau dans le panneau « Assistant IA » de la feuille.
+ */
+export async function askAi(tabId: string, sheetId: string, task: AnswerTask) {
+  if (!(await aiReady())) return openAiSettings();
+  const tab = tabById(tabId);
+  const connectionId = tab?.connectionId;
+  if (!connectionId) return;
+  const store = useAiAnswers.getState();
+  const opId = crypto.randomUUID();
+  const title = tab.sheets.find((s) => s.id === sheetId)?.title;
+  const answer: AiAnswer = {
+    id: opId,
+    connectionId,
+    sheetId,
+    sheetTitle: title ? sheetTitle(title) : undefined,
+    kind: task.kind,
+    sql: task.sql,
+    task,
+    text: '',
+    model: aiOptions().model,
+    opId,
+    at: Date.now(),
+  };
+  store.add(answer);
+  void store.load(connectionId);
+  useLayout.getState().show('assistant');
+  try {
+    const context = await sqlContext(tabId, task.sql, '', task.kind === 'optimize');
+    if (!context) {
+      store.remove(connectionId, answer.id);
+      return;
+    }
+    const result = await streamAi(
+      (op) => backend.aiSql({ ...aiOptions(), ...context, task }, op),
+      (text) => store.patch(connectionId, answer.id, { text }),
+      opId,
+    );
+    store.patch(connectionId, answer.id, {
+      text: result.text,
+      opId: null,
+      cancelled: result.cancelled,
+    });
+    // Gardée dans l'historique de la connexion : relue sans la redemander.
+    store.keep(connectionId, answer.id);
+  } catch (error) {
+    store.remove(connectionId, answer.id);
+    notify.error(t('assist.panel.failed'), error);
+  }
+}
+
+/** Arrête une réponse en cours (le texte reçu est gardé). */
+export function stopAnswer(answer: AiAnswer) {
+  if (answer.opId) void backend.aiCancel(answer.opId);
+}
+
+/** Explique l'erreur d'une instruction (onglet de résultat en erreur). */
+export function explainError(tabId: string, sheetId: string, run: Run) {
+  return askAi(tabId, sheetId, {
+    kind: 'explain-error',
+    sql: run.sql,
+    error: errorText(run.error),
+  });
+}
+
+/** Instruction de la feuille : la sélection, sinon celle sous le curseur. */
+function currentStatement(tabId: string, sheetId: string): string | null {
+  const tab = tabById(tabId);
+  const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
+  const view = editorOf(sheetId);
+  if (!connection || !view) return null;
+  const statements = statementsToRun(view, PROVIDER_DIALECTS[connection.provider], false);
+  const sql = statements.map((s) => s.text.trim()).join(';\n\n');
+  if (!sql) {
+    notify.flash(t('assist.actions.noStatement'));
+    return null;
+  }
+  return sql;
+}
+
+const sameSql = (a: string, b: string) =>
+  a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
+/** Explique l'instruction sous le curseur (ou la sélection). */
+export function explainQuery(tabId: string, sheetId: string) {
+  const sql = currentStatement(tabId, sheetId);
+  if (sql) void askAi(tabId, sheetId, { kind: 'explain-query', sql });
+}
+
+/** Explique le plan d'exécution affiché de la feuille. */
+export function explainPlan(tabId: string, sheetId: string) {
+  const plan = resultsOf(sheetId).plan;
+  if (plan?.status !== 'done' || !plan.plan) return;
+  void askAi(tabId, sheetId, {
+    kind: 'explain-plan',
+    sql: plan.sql,
+    plan: planText(plan.plan),
+  });
+}
+
+/**
+ * Pistes d'optimisation de l'instruction sous le curseur (ou de `sql`), plan à l'appui : celui
+ * de la feuille s'il porte sur la même instruction, sinon un plan estimé lu pour l'occasion
+ * (jamais un plan réel : il exécuterait l'instruction).
+ */
+export async function optimizeQuery(tabId: string, sheetId: string, sql?: string) {
+  const statement = sql ?? currentStatement(tabId, sheetId);
+  if (!statement) return;
+  if (!(await aiReady())) return openAiSettings();
+  const current = resultsOf(sheetId).plan;
+  let plan: string | undefined;
+  if (current?.status === 'done' && current.plan && sameSql(current.sql, statement)) {
+    plan = planText(current.plan);
+  } else {
+    const info = await useSessions.getState().ensure(tabId);
+    if (info)
+      plan = await backend
+        .explain(info.sessionId, statement, false)
+        .then(planText)
+        .catch(() => undefined);
+  }
+  await askAi(tabId, sheetId, { kind: 'optimize', sql: statement, plan });
+}
+
+/** Dialecte d'une feuille de l'onglet (celui de sa connexion). */
+function dialectOf(tabId: string) {
+  const tab = tabById(tabId);
+  const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
+  return connection ? PROVIDER_DIALECTS[connection.provider] : 'sql';
+}
+
+/** Écrit `sql` dans l'éditeur entre `from` et `to`, sélectionné (prêt à être exécuté). */
+function place(
+  sheetId: string,
+  from: number,
+  to: number,
+  prefix: string,
+  sql: string,
+  suffix = '',
+) {
+  const view = editorOf(sheetId);
+  if (!view) return;
+  const start = from + prefix.length;
+  view.dispatch({
+    changes: { from, to, insert: `${prefix}${sql}${suffix}` },
+    selection: { anchor: start, head: start + sql.length },
+    scrollIntoView: true,
+  });
+  view.focus();
+}
+
+/** Insère le SQL d'une réponse à la suite de l'instruction sous le curseur. */
+export function insertSql(tabId: string, sheetId: string, sql: string) {
+  const view = editorOf(sheetId);
+  if (!view) return;
+  const { state } = view;
+  const { from, to, head } = state.selection.main;
+  const target = writeTarget(state.doc.toString(), dialectOf(tabId), { from, to, head }, 'new');
+  place(sheetId, target.from, target.to, target.prefix, sql, target.suffix);
+}
+
+/**
+ * Remplace l'instruction d'origine d'une réponse par sa version corrigée ; introuvable
+ * (modifiée depuis), le SQL est inséré à la suite de l'instruction sous le curseur.
+ */
+export function replaceSql(tabId: string, sheetId: string, original: string, sql: string) {
+  const view = editorOf(sheetId);
+  if (!view) return;
+  const at = view.state.doc.toString().indexOf(original.trim());
+  if (at < 0 || !original.trim()) {
+    notify.flash(t('assist.panel.notFound'));
+    insertSql(tabId, sheetId, sql);
+    return;
+  }
+  const end = at + original.trim().length;
+  // `;` d'origine gardé : la version proposée en a souvent un aussi.
+  const terminated = /;\s*$/.test(sql);
+  const next = view.state.doc.sliceString(end, end + 1) === ';' && terminated ? end + 1 : end;
+  place(sheetId, at, next, '', sql);
+  notify.flash(t('assist.panel.replaced'));
+}
+
+/* ── Modèles Entity Framework et diagrammes ──────────────────────────────── */
+
+/**
+ * Contexte des aides d'un modèle ou d'un diagramme : base, schéma courant et structure des
+ * tables et vues données, nommées avec leur schéma. `null` sans session.
+ */
+async function objectsContext(
+  tabId: string,
+  objects: { schema: string; name: string }[],
+): Promise<Pick<AiSqlRequest, 'database' | 'schema' | 'tables'> | null> {
+  const tab = tabById(tabId);
+  const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
+  const info = await useSessions.getState().ensure(tabId);
+  if (!tab || !connection || !info) return null;
+  const wanted = new Set(objects.map((o) => `${o.schema}.${o.name}`.toLowerCase()));
+  const bySchema = await Promise.all(
+    [...new Set(objects.map((o) => o.schema))].map(async (schema) => ({
+      schema,
+      parts: await structure(tabId, info.sessionId, schema).catch((): SchemaParts => ({
+        tables: [],
+        relations: [],
+      })),
+    })),
+  );
+  const parts = qualifiedParts(bySchema, (schema, table) =>
+    wanted.has(`${schema}.${table}`.toLowerCase()),
+  );
+  const local = useSettings.getState().aiProvider === 'local';
+  return {
+    database: databaseLabel(connection.provider, info.server.version),
+    schema: tab.schema || info.server.defaultSchema,
+    tables: schemaText(parts, [], schemaBudget(local)),
+  };
+}
+
+/** Objet proposé à la sélection par l'IA : table, vue, fonction ou procédure. */
+export type PickObject = PickCandidate & Pick<DbObject, 'kind' | 'detail'>;
+
+const isRoutine = (o: { kind: string }) => o.kind === 'function' || o.kind === 'procedure';
+
+/**
+ * Objets d'un modèle Entity Framework ou d'un diagramme choisis par l'IA d'après une
+ * description, parmi `candidates` (`current` : clés déjà cochées). Rien n'est coché ici :
+ * l'appelant applique la sélection. `null` sans session ; réponse illisible : une erreur.
+ */
+export async function pickObjects(
+  tabId: string,
+  args: {
+    instruction: string;
+    target: AiPickTarget;
+    candidates: PickObject[];
+    current: string[];
+  },
+  opId: string,
+): Promise<PickResult | null> {
+  const { instruction, target, candidates } = args;
+  const context = await objectsContext(
+    tabId,
+    candidates.filter((c) => !isRoutine(c)),
+  );
+  if (!context) return null;
+  const current = new Set(args.current);
+  const task: AiSqlTask = {
+    kind: 'pick-objects',
+    instruction,
+    target,
+    routines: routinesText(candidates.filter(isRoutine)),
+    current: candidates.filter((c) => current.has(c.key)).map((c) => `${c.schema}.${c.name}`),
+  };
+  const result = await streamAi(
+    (op) => backend.aiSql({ ...aiOptions(), ...context, task }, op),
+    () => undefined,
+    opId,
+  );
+  if (result.cancelled) return null;
+  const pick = parsePick(result.text, candidates);
+  if (!pick) throw new Error(t('assist.design.unreadable'));
+  return pick;
+}
+
+/**
+ * Relecture d'un modèle Entity Framework, ou explication des changements de sa mise à jour,
+ * avec la structure des tables qu'il représente : la réponse arrive au fil de l'eau.
+ */
+export async function modelAnswer(
+  tabId: string,
+  task: Extract<AiSqlTask, { kind: 'review-model' | 'explain-changes' }>,
+  tables: { schema: string; name: string }[],
+  onText: (text: string) => void,
+  opId: string,
+): Promise<AiText | null> {
+  const context = await objectsContext(tabId, tables);
+  if (!context) return null;
+  return streamAi((op) => backend.aiSql({ ...aiOptions(), ...context, task }, op), onText, opId);
+}
+
+/**
+ * Modifications du modèle conceptuel proposées par l'IA (renommages, concurrence), d'après son
+ * résumé, la demande du développeur et la relecture déjà faite ; rien n'est appliqué ici.
+ * `null` sans session ou si la demande est arrêtée ; réponse illisible : une erreur.
+ */
+export async function proposeModelChanges(
+  tabId: string,
+  args: {
+    model: string;
+    instruction: string;
+    review: string;
+    tables: { schema: string; name: string }[];
+  },
+  opId: string,
+): Promise<{ changes: ProposedChange[]; note?: string } | null> {
+  const context = await objectsContext(tabId, args.tables);
+  if (!context) return null;
+  const task: AiSqlTask = {
+    kind: 'propose-model-changes',
+    model: args.model,
+    instruction: args.instruction,
+    review: args.review,
+  };
+  const result = await streamAi(
+    (op) => backend.aiSql({ ...aiOptions(), ...context, task }, op),
+    () => undefined,
+    opId,
+  );
+  if (result.cancelled) return null;
+  const proposal = parseModelChanges(result.text);
+  if (!proposal) throw new Error(t('assist.design.unreadableChanges'));
+  return proposal;
+}
+
+/**
+ * Commentaires proposés par l'IA pour des tables et des vues (un lot), d'après leur structure
+ * et leurs commentaires existants ; rien n'est appliqué ici. `null` sans session ou si la
+ * demande est arrêtée ; réponse illisible : une erreur.
+ */
+export async function proposeComments(
+  tabId: string,
+  args: { objects: DocumentedObject[]; instruction: string; overwrite: boolean },
+  opId: string,
+): Promise<{ proposals: CommentProposal[]; unknown: number; note?: string } | null> {
+  const context = await objectsContext(tabId, args.objects);
+  if (!context) return null;
+  const task: AiSqlTask = {
+    kind: 'propose-comments',
+    targets: args.objects.map((o) => `${o.schema}.${o.name}`),
+    instruction: args.instruction,
+    overwrite: args.overwrite,
+  };
+  const result = await streamAi(
+    (op) => backend.aiSql({ ...aiOptions(), ...context, task }, op),
+    () => undefined,
+    opId,
+  );
+  if (result.cancelled) return null;
+  const read = parseComments(result.text, args.objects);
+  if (!read) throw new Error(t('assist.comments.unreadable'));
+  return read;
+}

@@ -16,6 +16,7 @@ import {
   type TableDraft,
 } from './table';
 import { viewQuery, viewStatements } from './view';
+import { commentStatement, sqlString } from './comment';
 
 const column = (name: string, type: string, extra: Partial<ColumnDraft> = {}): ColumnDraft => ({
   key: name,
@@ -480,7 +481,7 @@ describe('suppressions depuis un diagramme', () => {
       'ALTER TABLE public.commandes DROP FOREIGN KEY fk_commandes_clients',
     );
     expect(dropForeignKey('sql-server', rel('Order Lines', 'clients', 'FK OL'))).toBe(
-      'ALTER TABLE public.[Order Lines] DROP CONSTRAINT [FK OL]',
+      'ALTER TABLE [public].[Order Lines] DROP CONSTRAINT [FK OL]',
     );
     expect(dropForeignKey('sqlite', rel('commandes', 'clients'))).toBeNull();
   });
@@ -508,9 +509,10 @@ describe('suppressions depuis un diagramme', () => {
         relations,
       ),
     ).toEqual([
-      'ALTER TABLE public.commandes DROP CONSTRAINT fk_commandes_clients',
-      'DROP TABLE public.clients',
-      'DROP TABLE public.commandes',
+      // PUBLIC est un mot réservé de SQL Server : entre crochets.
+      'ALTER TABLE [public].commandes DROP CONSTRAINT fk_commandes_clients',
+      'DROP TABLE [public].clients',
+      'DROP TABLE [public].commandes',
     ]);
   });
 });
@@ -566,5 +568,161 @@ describe('auto-incrément d’une colonne existante', () => {
         columns: [column('id', 'int', { autoIncrement: true, nullable: false, primaryKey: true })],
       }),
     ).toContain('id int IDENTITY(1,1) NOT NULL');
+  });
+});
+
+describe('commentaires', () => {
+  const table = { schema: 'HR', name: 'EMPLOYEES', kind: 'table' as const };
+
+  it('une instruction par base ; vide : commentaire retiré', () => {
+    expect(commentStatement('oracle', table, undefined, "Salariés de l'entreprise", false)).toBe(
+      "COMMENT ON TABLE HR.EMPLOYEES IS 'Salariés de l''entreprise'",
+    );
+    expect(commentStatement('oracle', table, 'SALARY', '', true)).toBe(
+      "COMMENT ON COLUMN HR.EMPLOYEES.SALARY IS ''",
+    );
+    const pg = { schema: 'public', name: 'ventes', kind: 'view' as const };
+    expect(commentStatement('postgres', pg, undefined, 'Par mois', false)).toBe(
+      "COMMENT ON VIEW public.ventes IS 'Par mois'",
+    );
+    expect(commentStatement('duckdb', { ...pg, schema: 'main' }, 'total', '', true)).toBe(
+      'COMMENT ON COLUMN ventes.total IS NULL',
+    );
+    expect(
+      commentStatement('postgres', { ...pg, kind: 'materialized-view' }, undefined, 'x', false),
+    ).toBe("COMMENT ON MATERIALIZED VIEW public.ventes IS 'x'");
+  });
+
+  it('SQL Server : propriété étendue ajoutée, modifiée ou supprimée', () => {
+    const dbo = { schema: 'dbo', name: 'Orders', kind: 'table' as const };
+    expect(commentStatement('sql-server', dbo, 'Total', 'Montant TTC', false)).toBe(
+      "EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Montant TTC', " +
+        "@level0type = N'SCHEMA', @level0name = N'dbo', @level1type = N'TABLE', " +
+        "@level1name = N'Orders', @level2type = N'COLUMN', @level2name = N'Total'",
+    );
+    expect(commentStatement('sql-server', dbo, undefined, 'Commandes', true)).toMatch(
+      /^EXEC sys\.sp_updateextendedproperty @name = N'MS_Description', @value = N'Commandes'/,
+    );
+    expect(commentStatement('sql-server', dbo, undefined, '', true)).toBe(
+      "EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', " +
+        "@level0name = N'dbo', @level1type = N'TABLE', @level1name = N'Orders'",
+    );
+    expect(commentStatement('sql-server', dbo, undefined, '', false)).toBeNull();
+  });
+
+  it('MySQL : ALTER TABLE … COMMENT ; colonnes dans leur définition ; SQLite : rien', () => {
+    const shop = { schema: 'shop', name: 'orders', kind: 'table' as const };
+    expect(commentStatement('mysql', shop, undefined, 'C:\\data', false)).toBe(
+      "ALTER TABLE shop.orders COMMENT = 'C:\\\\data'",
+    );
+    expect(commentStatement('mysql', shop, 'total', 'x', false)).toBeNull();
+    expect(
+      commentStatement('sqlite', { ...shop, schema: 'main' }, undefined, 'x', false),
+    ).toBeNull();
+    expect(sqlString('sql-server', "l'été")).toBe("N'l''été'");
+  });
+
+  const draft: TableDraft = {
+    schema: 'public',
+    name: 'orders',
+    comment: 'Commandes',
+    columns: [
+      column('id', 'integer', { nullable: false, primaryKey: true }),
+      column('total', 'numeric(12,2)', { comment: 'Montant TTC' }),
+    ],
+  };
+
+  it('nouvelle table : commentaires après la création (MySQL : dans la définition)', () => {
+    expect(createStatements('postgres', draft).slice(-2)).toEqual([
+      "COMMENT ON TABLE public.orders IS 'Commandes'",
+      "COMMENT ON COLUMN public.orders.total IS 'Montant TTC'",
+    ]);
+    const mysql = createStatements('mysql', { ...draft, schema: 'shop' });
+    expect(mysql).toHaveLength(1);
+    expect(mysql[0]).toContain("total numeric(12,2) COMMENT 'Montant TTC'");
+    expect(mysql[0]).toMatch(/\n\) COMMENT = 'Commandes'$/);
+  });
+
+  it('table existante : commentaire changé, retiré ; MySQL redit la colonne', () => {
+    const before: TableDraft = { ...draft, columns: existing(draft.columns) };
+    const after: TableDraft = {
+      ...before,
+      comment: '',
+      columns: before.columns.map((c) =>
+        c.name === 'total' ? { ...c, comment: 'Montant hors taxes' } : c,
+      ),
+    };
+    expect(alterTable('postgres', before, after).statements).toEqual([
+      'COMMENT ON TABLE public.orders IS NULL',
+      "COMMENT ON COLUMN public.orders.total IS 'Montant hors taxes'",
+    ]);
+    expect(
+      alterTable('sql-server', { ...before, schema: 'dbo' }, { ...after, schema: 'dbo' })
+        .statements,
+    ).toEqual([
+      "EXEC sys.sp_dropextendedproperty @name = N'MS_Description', @level0type = N'SCHEMA', " +
+        "@level0name = N'dbo', @level1type = N'TABLE', @level1name = N'orders'",
+      "EXEC sys.sp_updateextendedproperty @name = N'MS_Description', @value = N'Montant hors taxes', " +
+        "@level0type = N'SCHEMA', @level0name = N'dbo', @level1type = N'TABLE', " +
+        "@level1name = N'orders', @level2type = N'COLUMN', @level2name = N'total'",
+    ]);
+    expect(
+      alterTable('mysql', { ...before, schema: 'shop' }, { ...after, schema: 'shop' }).statements,
+    ).toEqual([
+      "ALTER TABLE shop.orders MODIFY COLUMN total numeric(12,2) COMMENT 'Montant hors taxes'",
+      "ALTER TABLE shop.orders COMMENT = ''",
+    ]);
+    // Une autre modification MySQL garde le commentaire de la colonne.
+    const typed = {
+      ...before,
+      columns: before.columns.map((c) =>
+        c.name === 'total' ? { ...c, type: 'decimal(14,2)' } : c,
+      ),
+    };
+    expect(
+      alterTable('mysql', { ...before, schema: 'shop' }, { ...typed, schema: 'shop' }).statements,
+    ).toEqual(["ALTER TABLE shop.orders MODIFY COLUMN total decimal(14,2) COMMENT 'Montant TTC'"]);
+    // Sans changement : rien.
+    expect(alterTable('oracle', before, before).statements).toEqual([]);
+    // Colonne ajoutée avec un commentaire ; table renommée : commentée sous son nom.
+    const added = {
+      ...before,
+      name: 'commandes',
+      columns: [...before.columns, column('note', 'text', { comment: 'Remarque' })],
+    };
+    expect(alterTable('postgres', before, added).statements).toEqual([
+      'ALTER TABLE public.orders RENAME TO commandes',
+      'ALTER TABLE public.commandes ADD COLUMN note text',
+      "COMMENT ON COLUMN public.commandes.note IS 'Remarque'",
+    ]);
+  });
+
+  it('vues : commentaire posé, changé, redit après un remplacement (Oracle, DuckDB)', () => {
+    const view = { schema: 'public', name: 'ventes', query: 'SELECT 1', comment: 'Par mois' };
+    expect(viewStatements('postgres', view).at(-1)).toBe(
+      "COMMENT ON VIEW public.ventes IS 'Par mois'",
+    );
+    // Inchangé : PostgreSQL le garde ; Oracle le redit.
+    const previous = { schema: 'public', name: 'ventes', comment: 'Par mois' };
+    expect(viewStatements('postgres', view, previous)).toHaveLength(1);
+    expect(
+      viewStatements(
+        'oracle',
+        { ...view, schema: 'HR', name: 'VENTES' },
+        { ...previous, schema: 'HR', name: 'VENTES' },
+      ).at(-1),
+    ).toBe("COMMENT ON TABLE HR.VENTES IS 'Par mois'");
+    // Vue renommée sous SQL Server : nouvelle propriété sur la nouvelle vue.
+    expect(
+      viewStatements(
+        'sql-server',
+        { ...view, schema: 'dbo', name: 'ventes_mois' },
+        { ...previous, schema: 'dbo' },
+      ).at(-1),
+    ).toMatch(
+      /^EXEC sys\.sp_addextendedproperty .*@level1type = N'VIEW', @level1name = N'ventes_mois'$/,
+    );
+    // MySQL : pas de commentaire de vue.
+    expect(viewStatements('mysql', { ...view, schema: 'shop' })).toHaveLength(1);
   });
 });

@@ -9,9 +9,13 @@ use async_trait::async_trait;
 use mysql_async::consts::{ColumnFlags, ColumnType};
 use mysql_async::prelude::*;
 use mysql_async::{Column, Conn, Opts, OptsBuilder, SslOpts};
+use tokio::sync::mpsc::Sender;
 
 use super::tls;
-use crate::driver::{first_keyword, missing, opens_transaction, returns_rows, Canceller, Driver};
+use crate::driver::{
+    first_keyword, missing, opens_transaction, returns_rows, Canceller, Driver, ScanItem,
+    SCAN_BATCH,
+};
 use crate::plan::{self, Plan};
 use crate::types::*;
 use crate::{err, Error, ErrorCode, Result};
@@ -51,13 +55,60 @@ fn commits_implicitly(sql: &str) -> bool {
     )
 }
 
+/// Options d'après une URL gardée telle quelle (`mysql://compte@hôte:port/base?…`,
+/// `mariadb://` accepté) ; le mot de passe du trousseau remplace celui de l'URL.
+pub(crate) fn opts_from_string(text: &str, password: &str) -> Result<Opts> {
+    let url = match text.split_once("://") {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("mariadb") => format!("mysql://{rest}"),
+        _ => text.to_string(),
+    };
+    let opts = Opts::from_url(&url).map_err(|e| err!(InvalidConnectionString).detail(e))?;
+    let mut builder = OptsBuilder::from_opts(opts)
+        .prefer_socket(false)
+        .stmt_cache_size(0)
+        .init(vec!["SET NAMES utf8mb4"]);
+    if !password.is_empty() {
+        builder = builder.pass(Some(password));
+    }
+    Ok(builder.into())
+}
+
 impl MySqlDriver {
     pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
+        tls::ensure_provider();
+        let (mut conn, opts) = match config.raw_connection_string() {
+            Some(text) => {
+                let mut opts = opts_from_string(text, password)?;
+                // Compte absent de l'URL : celui des champs.
+                if opts.user().is_none() && !config.username.trim().is_empty() {
+                    opts = OptsBuilder::from_opts(opts)
+                        .user(Some(config.username.trim()))
+                        .into();
+                }
+                (Conn::new(opts.clone()).await.map_err(connect_error)?, opts)
+            }
+            None => Self::connect_fields(config, password).await?,
+        };
+        let version: Option<String> = conn
+            .query_first("SELECT VERSION()")
+            .await
+            .map_err(sql_error)?;
+        Ok(Self {
+            conn,
+            opts,
+            provider: config.provider,
+            mariadb: version.is_some_and(|v| v.to_ascii_lowercase().contains("mariadb")),
+            in_transaction: false,
+            manual: false,
+        })
+    }
+
+    /// Connexion d'après les champs (hôte, port, base, compte, TLS).
+    async fn connect_fields(config: &ConnectionConfig, password: &str) -> Result<(Conn, Opts)> {
         let host = config.host.trim();
         if host.is_empty() {
             return Err(missing("host"));
         }
-        tls::ensure_provider();
         let database = config.database.trim();
         let builder = || {
             OptsBuilder::default()
@@ -96,19 +147,7 @@ impl MySqlDriver {
             }
             Err(e) => return Err(connect_error(e)),
         };
-        let (mut conn, opts) = conn;
-        let version: Option<String> = conn
-            .query_first("SELECT VERSION()")
-            .await
-            .map_err(sql_error)?;
-        Ok(Self {
-            conn,
-            opts,
-            provider: config.provider,
-            mariadb: version.is_some_and(|v| v.to_ascii_lowercase().contains("mariadb")),
-            in_transaction: false,
-            manual: false,
-        })
+        Ok(conn)
     }
 
     /// Avertissements de la dernière instruction (SHOW WARNINGS), en messages.
@@ -359,10 +398,76 @@ fn quote(name: &str) -> String {
     format!("`{}`", name.replace('`', "``"))
 }
 
+/// Nature d'un objet telle qu'écrite dans les lignes de dépendances.
+fn mysql_kind(kind: ObjectKind) -> &'static str {
+    match kind {
+        ObjectKind::View => "view",
+        ObjectKind::Function => "function",
+        ObjectKind::Procedure => "procedure",
+        ObjectKind::Trigger => "trigger",
+        ObjectKind::Event => "event",
+        _ => "table",
+    }
+}
+
 #[async_trait]
 impl Driver for MySqlDriver {
     fn provider(&self) -> Provider {
         self.provider
+    }
+
+    async fn activity(&mut self) -> Result<Activity> {
+        // Sessions bloquées par des verrous InnoDB (schéma sys de MySQL ; sinon rien).
+        let waits = self
+            .strings(
+                "SELECT CAST(waiting_pid AS CHAR), CAST(blocking_pid AS CHAR)
+                 FROM sys.innodb_lock_waits",
+                vec![],
+            )
+            .await
+            .unwrap_or_default();
+        let rows = self
+            .strings(
+                "SELECT CAST(ID AS CHAR), '', USER, '', HOST, DB, COMMAND, INFO,
+                   CAST(TIME * 1000 AS CHAR), STATE, '',
+                   IF(ID = CONNECTION_ID(), '1', '0')
+                 FROM information_schema.PROCESSLIST WHERE COMMAND <> 'Daemon'
+                 ORDER BY COMMAND = 'Sleep', TIME DESC",
+                vec![],
+            )
+            .await?;
+        let rows = rows
+            .into_iter()
+            .map(|row| {
+                let mut row: Vec<Option<String>> = row
+                    .into_iter()
+                    .map(|v| (!v.is_empty()).then_some(v))
+                    .collect();
+                let id = row[0].clone().unwrap_or_default();
+                let blockers: Vec<&str> = waits
+                    .iter()
+                    .filter(|w| w[0] == id)
+                    .map(|w| w[1].as_str())
+                    .collect();
+                row[10] = (!blockers.is_empty()).then(|| blockers.join(","));
+                row
+            })
+            .collect();
+        Ok(Activity {
+            sessions: super::activity_rows(rows, |command| command != "Sleep"),
+            limited: false,
+        })
+    }
+
+    async fn end_session(&mut self, kill_id: &str, query_only: bool) -> Result<()> {
+        let id: u64 = kill_id
+            .parse()
+            .map_err(|_| err!(Unsupported).subject(kill_id))?;
+        let what = if query_only { "QUERY" } else { "CONNECTION" };
+        self.conn
+            .query_drop(format!("KILL {what} {id}"))
+            .await
+            .map_err(sql_error)
     }
 
     async fn server_info(&mut self) -> Result<ServerInfo> {
@@ -461,6 +566,43 @@ impl Driver for MySqlDriver {
             self.in_transaction = true;
         }
         Ok(result)
+    }
+
+    async fn scan(&mut self, sql: &str, tx: Sender<ScanItem>) -> Result<()> {
+        let mut query = self.conn.query_iter(sql).await.map_err(sql_error)?;
+        let columns = query.columns().unwrap_or_else(|| Arc::from(Vec::new()));
+        let kinds: Vec<ValueKind> = columns.iter().map(kind_of).collect();
+        let meta = columns
+            .iter()
+            .zip(&kinds)
+            .map(|(c, kind)| ColumnMeta::new(c.name_str(), type_name(c), *kind))
+            .collect();
+        let mut open = tx.send(ScanItem::Columns(meta)).await.is_ok();
+        let mut batch = Vec::with_capacity(SCAN_BATCH);
+        // Lignes lues jusqu'au bout même après une annulation : la connexion reste utilisable.
+        while let Some(row) = query.next().await.map_err(sql_error)? {
+            if !open {
+                continue;
+            }
+            batch.push(
+                row.unwrap()
+                    .into_iter()
+                    .zip(columns.iter().zip(&kinds))
+                    .map(|(raw, (column, kind))| value(column, *kind, raw))
+                    .collect(),
+            );
+            if batch.len() == SCAN_BATCH {
+                open = tx
+                    .send(ScanItem::Rows(std::mem::take(&mut batch)))
+                    .await
+                    .is_ok();
+            }
+        }
+        query.drop_result().await.map_err(sql_error)?;
+        if open && !batch.is_empty() {
+            let _ = tx.send(ScanItem::Rows(batch)).await;
+        }
+        Ok(())
     }
 
     async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
@@ -580,7 +722,10 @@ impl Driver for MySqlDriver {
                 if child && !r[1].is_empty() {
                     object = object.parent(&r[1]);
                 }
-                if !r[2].is_empty() {
+                // Tables : la troisième colonne est leur commentaire.
+                if kind == ObjectKind::Table {
+                    object = object.comment(Some(r[2].clone()));
+                } else if !r[2].is_empty() {
                     object = object.detail(&r[2]);
                 }
                 object
@@ -592,7 +737,7 @@ impl Driver for MySqlDriver {
         let rows = self
             .strings(
                 "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, \
-                 COALESCE(COLUMN_DEFAULT, ''), ISNULL(COLUMN_DEFAULT), EXTRA \
+                 COALESCE(COLUMN_DEFAULT, ''), ISNULL(COLUMN_DEFAULT), EXTRA, COLUMN_COMMENT \
                  FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? \
                  ORDER BY ORDINAL_POSITION",
                 vec![schema.to_string(), table.to_string()],
@@ -607,6 +752,7 @@ impl Driver for MySqlDriver {
                 primary_key: r[3] == "PRI",
                 default: (r[5] != "1").then(|| r[4].clone()),
                 auto_increment: r[6].to_ascii_lowercase().contains("auto_increment"),
+                comment: super::comment(Some(r[7].clone())),
             })
             .collect())
     }
@@ -614,16 +760,22 @@ impl Driver for MySqlDriver {
     async fn schema_columns(&mut self, schema: &str) -> Result<Vec<TableColumnInfo>> {
         let rows = self
             .strings(
-                "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, \
-                 COALESCE(COLUMN_DEFAULT, ''), ISNULL(COLUMN_DEFAULT), EXTRA \
-                 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? \
-                 ORDER BY TABLE_NAME, ORDINAL_POSITION",
+                "SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE, c.IS_NULLABLE, c.COLUMN_KEY, \
+                 COALESCE(c.COLUMN_DEFAULT, ''), ISNULL(c.COLUMN_DEFAULT), c.EXTRA, \
+                 c.COLUMN_COMMENT, \
+                 CASE WHEN t.TABLE_TYPE = 'VIEW' THEN '' ELSE COALESCE(t.TABLE_COMMENT, '') END \
+                 FROM information_schema.COLUMNS c \
+                 LEFT JOIN information_schema.TABLES t \
+                   ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME \
+                 WHERE c.TABLE_SCHEMA = ? \
+                 ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION",
                 vec![schema.to_string()],
             )
             .await?;
         Ok(super::group_table_columns(rows.into_iter().map(|r| {
             (
                 r[0].clone(),
+                super::comment(Some(r[9].clone())),
                 ColumnInfo {
                     name: r[1].clone(),
                     data_type: r[2].clone(),
@@ -631,6 +783,7 @@ impl Driver for MySqlDriver {
                     primary_key: r[4] == "PRI",
                     default: (r[6] != "1").then(|| r[5].clone()),
                     auto_increment: r[7].to_ascii_lowercase().contains("auto_increment"),
+                    comment: super::comment(Some(r[8].clone())),
                 },
             )
         })))
@@ -758,6 +911,187 @@ impl Driver for MySqlDriver {
         })))
     }
 
+    async fn dependencies(&mut self, object: &DbObject) -> Result<Dependencies> {
+        use crate::dependencies::mentions;
+        let (schema, name) = (object.schema.clone(), object.name.clone());
+        let pair = || vec![schema.clone(), name.clone()];
+        let mut rows: Vec<Vec<Option<String>>> = Vec::new();
+        let mut push = |row: Vec<String>| {
+            rows.push(
+                row.into_iter()
+                    .map(|v| (!v.is_empty()).then_some(v))
+                    .collect(),
+            );
+        };
+        // Clés étrangères et déclencheurs : dans le catalogue.
+        if object.kind == ObjectKind::Table {
+            for row in self
+                .strings(
+                    "SELECT DISTINCT 'used-by', TABLE_SCHEMA, TABLE_NAME, 'table', 'foreign-key',
+                       CONSTRAINT_NAME, '' FROM information_schema.KEY_COLUMN_USAGE
+                     WHERE REFERENCED_TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME = ?
+                       AND NOT (TABLE_SCHEMA = REFERENCED_TABLE_SCHEMA
+                                AND TABLE_NAME = REFERENCED_TABLE_NAME)
+                     UNION
+                     SELECT DISTINCT 'uses', REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME,
+                       'table', 'foreign-key', CONSTRAINT_NAME, ''
+                     FROM information_schema.KEY_COLUMN_USAGE
+                     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL
+                       AND NOT (TABLE_SCHEMA = REFERENCED_TABLE_SCHEMA
+                                AND TABLE_NAME = REFERENCED_TABLE_NAME)
+                     UNION
+                     SELECT 'used-by', TRIGGER_SCHEMA, TRIGGER_NAME, 'trigger', 'trigger', '',
+                       EVENT_OBJECT_TABLE FROM information_schema.TRIGGERS
+                     WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ?",
+                    [pair(), pair(), pair()].concat(),
+                )
+                .await?
+            {
+                push(row);
+            }
+        }
+        // Code qui nomme l'objet : vues (texte normalisé, `base`.`nom`), routines,
+        // déclencheurs, évènements ; nom seul accepté dans le même schéma.
+        let code = self
+            .strings(
+                "SELECT 'view', TABLE_SCHEMA, TABLE_NAME, VIEW_DEFINITION, ''
+                 FROM information_schema.VIEWS WHERE VIEW_DEFINITION LIKE CONCAT('%', ?, '%')
+                 UNION ALL
+                 SELECT LOWER(ROUTINE_TYPE), ROUTINE_SCHEMA, ROUTINE_NAME, ROUTINE_DEFINITION, ''
+                 FROM information_schema.ROUTINES WHERE ROUTINE_DEFINITION LIKE CONCAT('%', ?, '%')
+                 UNION ALL
+                 SELECT 'trigger', TRIGGER_SCHEMA, TRIGGER_NAME, ACTION_STATEMENT, EVENT_OBJECT_TABLE
+                 FROM information_schema.TRIGGERS WHERE ACTION_STATEMENT LIKE CONCAT('%', ?, '%')
+                 UNION ALL
+                 SELECT 'event', EVENT_SCHEMA, EVENT_NAME, EVENT_DEFINITION, ''
+                 FROM information_schema.EVENTS WHERE EVENT_DEFINITION LIKE CONCAT('%', ?, '%')",
+                vec![name.clone(), name.clone(), name.clone(), name.clone()],
+            )
+            .await?;
+        let named = |text: &str, in_schema: &str| {
+            mentions(text, &format!("`{schema}`.`{name}`"))
+                || mentions(text, &format!("{schema}.{name}"))
+                || (in_schema.eq_ignore_ascii_case(&schema) && mentions(text, &name))
+        };
+        let kind_text = mysql_kind(object.kind);
+        for row in code {
+            let [kind, owner, other, text, parent] = &row[..] else {
+                continue;
+            };
+            if kind == kind_text && owner == &schema && other == &name {
+                continue;
+            }
+            if named(text, owner) {
+                let via = if kind == "trigger" { "trigger" } else { "code" };
+                let already = kind == "trigger" && parent.eq_ignore_ascii_case(&name);
+                if !already {
+                    push(vec![
+                        "used-by".into(),
+                        owner.clone(),
+                        other.clone(),
+                        kind.clone(),
+                        via.into(),
+                        String::new(),
+                        parent.clone(),
+                    ]);
+                }
+            }
+        }
+        // Ce qu'emploie le code de l'objet : tables, vues et routines du schéma nommées.
+        let own = match object.kind {
+            ObjectKind::View => Some(
+                "SELECT VIEW_DEFINITION FROM information_schema.VIEWS
+                 WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
+            ),
+            ObjectKind::Function | ObjectKind::Procedure => Some(
+                "SELECT ROUTINE_DEFINITION FROM information_schema.ROUTINES
+                 WHERE ROUTINE_SCHEMA = ? AND ROUTINE_NAME = ?",
+            ),
+            ObjectKind::Trigger => Some(
+                "SELECT ACTION_STATEMENT FROM information_schema.TRIGGERS
+                 WHERE TRIGGER_SCHEMA = ? AND TRIGGER_NAME = ?",
+            ),
+            ObjectKind::Event => Some(
+                "SELECT EVENT_DEFINITION FROM information_schema.EVENTS
+                 WHERE EVENT_SCHEMA = ? AND EVENT_NAME = ?",
+            ),
+            _ => None,
+        };
+        if let Some(sql) = own {
+            let source = self.strings(sql, pair()).await?;
+            if let Some(text) = source.first().and_then(|r| r.first()) {
+                if let Some(parent) = object
+                    .parent
+                    .as_ref()
+                    .filter(|_| object.kind == ObjectKind::Trigger)
+                {
+                    push(vec![
+                        "uses".into(),
+                        schema.clone(),
+                        parent.clone(),
+                        "table".into(),
+                        "trigger".into(),
+                        String::new(),
+                        String::new(),
+                    ]);
+                }
+                for row in self
+                    .strings(
+                        "SELECT IF(TABLE_TYPE = 'VIEW', 'view', 'table'), TABLE_NAME
+                         FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?
+                         UNION ALL
+                         SELECT LOWER(ROUTINE_TYPE), ROUTINE_NAME
+                         FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ?",
+                        vec![schema.clone(), schema.clone()],
+                    )
+                    .await?
+                {
+                    let [kind, other] = &row[..] else { continue };
+                    if (kind == kind_text && other == &name) || !mentions(text, other) {
+                        continue;
+                    }
+                    push(vec![
+                        "uses".into(),
+                        schema.clone(),
+                        other.clone(),
+                        kind.clone(),
+                        "code".into(),
+                        String::new(),
+                        String::new(),
+                    ]);
+                }
+            }
+        }
+        Ok(crate::dependencies::dependency_rows(rows, |kind| {
+            Some(match kind {
+                "table" => ObjectKind::Table,
+                "view" => ObjectKind::View,
+                "function" => ObjectKind::Function,
+                "procedure" => ObjectKind::Procedure,
+                "trigger" => ObjectKind::Trigger,
+                "event" => ObjectKind::Event,
+                _ => return None,
+            })
+        }))
+    }
+
+    async fn comment(&mut self, object: &DbObject) -> Result<Option<String>> {
+        // Les vues n'ont pas de commentaire (TABLE_COMMENT vaut « VIEW »).
+        if object.kind != ObjectKind::Table {
+            return Ok(None);
+        }
+        let rows = self
+            .strings(
+                "SELECT TABLE_COMMENT FROM information_schema.TABLES \
+                 WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND TABLE_TYPE <> 'VIEW'",
+                vec![object.schema.clone(), object.name.clone()],
+            )
+            .await?;
+        Ok(super::comment(
+            rows.into_iter().next().and_then(|r| r.into_iter().next()),
+        ))
+    }
+
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
         let params = vec![schema.to_string(), table.to_string()];
         // Les index des clés étrangères (créés par MySQL) restent visibles : ils sont modifiables.
@@ -822,6 +1156,81 @@ impl Driver for MySqlDriver {
             foreign_keys,
             checks,
         })
+    }
+
+    async fn schema_design(
+        &mut self,
+        schema: &str,
+        tables: &[String],
+    ) -> Result<Vec<Option<TableDesign>>> {
+        // Mêmes requêtes que `table_design`, pour toutes les tables du schéma à la fois.
+        let params = vec![schema.to_string()];
+        let rows = self
+            .strings(
+                "SELECT TABLE_NAME, INDEX_NAME, COLUMN_NAME, NON_UNIQUE, COLLATION \
+                 FROM information_schema.STATISTICS \
+                 WHERE TABLE_SCHEMA = ? AND INDEX_NAME <> 'PRIMARY' \
+                 AND COLUMN_NAME IS NOT NULL ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX",
+                params.clone(),
+            )
+            .await?;
+        let indexes = super::by_table(rows.into_iter().map(|r| {
+            let column = if r[4] == "D" {
+                format!("{} DESC", r[2])
+            } else {
+                r[2].clone()
+            };
+            (r[0].clone(), (r[1].clone(), column, r[3] == "0", false))
+        }));
+        let rows = self
+            .strings(
+                "SELECT k.TABLE_NAME, k.CONSTRAINT_NAME, k.COLUMN_NAME, \
+                 k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, \
+                 r.DELETE_RULE, r.UPDATE_RULE \
+                 FROM information_schema.KEY_COLUMN_USAGE k \
+                 JOIN information_schema.REFERENTIAL_CONSTRAINTS r \
+                   ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA \
+                   AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME \
+                 WHERE k.TABLE_SCHEMA = ? \
+                 ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION",
+                params.clone(),
+            )
+            .await?;
+        let keys = super::by_table(rows.into_iter().map(|r| {
+            (
+                r.first().cloned().unwrap_or_default(),
+                std::array::from_fn(|i| r.get(i + 1).cloned().unwrap_or_default()),
+            )
+        }));
+        // CHECK : MySQL 8.0.16 et MariaDB 10.2 (avant : aucune, la table n'existe pas).
+        let sql = if self.mariadb {
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, CHECK_CLAUSE \
+             FROM information_schema.CHECK_CONSTRAINTS \
+             WHERE CONSTRAINT_SCHEMA = ? ORDER BY TABLE_NAME, CONSTRAINT_NAME"
+        } else {
+            "SELECT t.TABLE_NAME, c.CONSTRAINT_NAME, c.CHECK_CLAUSE \
+             FROM information_schema.CHECK_CONSTRAINTS c \
+             JOIN information_schema.TABLE_CONSTRAINTS t \
+               ON t.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA \
+               AND t.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND t.CONSTRAINT_TYPE = 'CHECK' \
+             WHERE t.TABLE_SCHEMA = ? ORDER BY t.TABLE_NAME, c.CONSTRAINT_NAME"
+        };
+        let checks = super::by_table(
+            self.strings(sql, params)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|r| {
+                    (
+                        r[0].clone(),
+                        CheckInfo {
+                            name: r[1].clone(),
+                            expression: r[2].clone(),
+                        },
+                    )
+                }),
+        );
+        Ok(super::designs(tables, indexes, keys, checks))
     }
 
     async fn relations(&mut self, schema: &str) -> Result<Vec<Relation>> {

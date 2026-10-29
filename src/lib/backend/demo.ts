@@ -2,6 +2,8 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import type { EngineError } from '../../i18n/errors';
 import type {
+  ActivitySession,
+  ReadOptions,
   BindOutcome,
   BindVariable,
   ColumnInfo,
@@ -15,6 +17,9 @@ import type {
   Row,
   SavedConnection,
   SavedWorksheet,
+  Snippet,
+  SavedAiAnswer,
+  EnvironmentSummary,
   Diagram,
   Relation,
   ReferentialAction,
@@ -23,9 +28,24 @@ import type {
   SchemaInfo,
   ValueKind,
 } from '../types';
+import { needsPassword } from '../types';
+import { textDependencies } from '../dependencies';
+import { DEMO_SNIPPETS } from './demoSnippets';
 import { DEMO_DATABASES, type DemoDatabase } from './demoData';
+import { COMMENTS } from '../ddl/comment';
+import { demoComment, interceptComment, seedComments } from './demoComments';
 import { demoPlan, type QueryPlanRow } from './demoPlan';
-import { procedureCall, registerFunctions, substitute, withFunctionCalls } from './demoRoutines';
+import {
+  procedureCall,
+  registerFunctions,
+  routineNames,
+  substitute,
+  withFunctionCalls,
+} from './demoRoutines';
+import { demoAi } from './demoAi';
+import { compareResultRows, demoSnapshot, matchRows } from './demoCompare';
+import { demoImportFile, demoImportSources } from './demoImport';
+import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import type { Backend } from './index';
 
 /**
@@ -69,6 +89,8 @@ const opensTransaction = (sql: string) =>
 
 const sessions = new Map<string, DemoSession>();
 const results = new Map<string, { columns: ColumnMeta[]; rows: Row[] }>();
+/** Comparaisons en cours (une comparaison retirée d'ici est annulée). */
+const comparing = new Set<string>();
 let counter = 0;
 
 const engineError = (code: string, detail?: string, subject?: string): EngineError => ({
@@ -157,6 +179,82 @@ function storeWorksheets(list: SavedWorksheet[]) {
   }
 }
 
+const SNIPPETS_KEY = 'datanuki.demo.snippets';
+
+function snippets(): Snippet[] {
+  try {
+    const stored = localStorage.getItem(SNIPPETS_KEY);
+    return stored === null ? DEMO_SNIPPETS : (JSON.parse(stored) as Snippet[]);
+  } catch {
+    return DEMO_SNIPPETS;
+  }
+}
+
+function storeSnippets(list: Snippet[]) {
+  try {
+    localStorage.setItem(SNIPPETS_KEY, JSON.stringify(list));
+  } catch {
+    // Stockage indisponible : snippets gardés le temps de la page.
+  }
+}
+
+const ANSWERS_KEY = 'datanuki.demo.aiAnswers';
+
+function aiAnswers(): SavedAiAnswer[] {
+  try {
+    return JSON.parse(localStorage.getItem(ANSWERS_KEY) ?? '[]') as SavedAiAnswer[];
+  } catch {
+    return [];
+  }
+}
+
+function storeAiAnswers(list: SavedAiAnswer[]) {
+  try {
+    localStorage.setItem(ANSWERS_KEY, JSON.stringify(list));
+  } catch {
+    // Stockage indisponible : historique gardé le temps de la page.
+  }
+}
+
+/** Environnement de la démonstration (même contenu que celui du moteur). */
+interface DemoEnvironment {
+  appVersion: string;
+  exportedAt: number;
+  connections: SavedConnection[];
+  passwords: Record<string, string>;
+  aiKeys: Record<string, string>;
+  worksheets: SavedWorksheet[];
+  snippets: Snippet[];
+  diagrams: Diagram[];
+  answers: SavedAiAnswer[];
+  ui: Record<string, string>;
+}
+
+/** Interrogations de l'autorisation Salesforce simulée. */
+let salesforcePolls = 0;
+
+/** Fichiers d'environnement exportés ou choisis pendant la session (chemin → texte). */
+const environmentFiles = new Map<string, string>();
+
+async function readEnvironment(path: string, password: string) {
+  const text = environmentFiles.get(path);
+  if (text === undefined) throw engineError('fileNotFound', undefined, path);
+  return openEnvironment<Partial<DemoEnvironment>>(text, password);
+}
+
+const environmentSummary = (env: Partial<DemoEnvironment>): EnvironmentSummary => ({
+  appVersion: env.appVersion ?? '',
+  exportedAt: env.exportedAt ?? 0,
+  connections: env.connections?.length ?? 0,
+  passwords: Object.keys(env.passwords ?? {}).length,
+  aiKeys: Object.keys(env.aiKeys ?? {}).length,
+  worksheets: env.worksheets?.length ?? 0,
+  snippets: env.snippets?.length ?? 0,
+  diagrams: env.diagrams?.length ?? 0,
+  answers: env.answers?.length ?? 0,
+  ui: Object.keys(env.ui ?? {}).length,
+});
+
 const DIAGRAMS_KEY = 'datanuki.demo.diagrams';
 
 function diagrams(): Diagram[] {
@@ -172,6 +270,34 @@ function storeDiagrams(list: Diagram[]) {
     localStorage.setItem(DIAGRAMS_KEY, JSON.stringify(list));
   } catch {
     // Stockage indisponible : diagrammes gardés le temps de la page.
+  }
+}
+
+const EDITED_KEY = 'datanuki.demo.edited';
+
+/** Connexions de démonstration modifiées (nom, couleur, schémas affichés…), par identifiant. */
+/** Connexions fournies modifiées (et mot de passe saisi ou non : `hasPassword`). */
+type EditedDemoConnection = ConnectionConfig & { hasPassword?: boolean };
+
+function editedDemoConnections(): Record<string, EditedDemoConnection> {
+  try {
+    return JSON.parse(localStorage.getItem(EDITED_KEY) ?? '{}') as Record<
+      string,
+      EditedDemoConnection
+    >;
+  } catch {
+    return {};
+  }
+}
+
+function saveEditedDemoConnection(config: EditedDemoConnection) {
+  try {
+    localStorage.setItem(
+      EDITED_KEY,
+      JSON.stringify({ ...editedDemoConnections(), [config.id]: config }),
+    );
+  } catch {
+    // Stockage indisponible : modification gardée le temps de la page.
   }
 }
 
@@ -293,6 +419,8 @@ function toSqlite(sql: string): string {
       .replace(/\b(sysdate|getdate\(\)|now\(\)|current_timestamp)\b/gi, "datetime('now')")
       // Littéraux DATE '…' et TIMESTAMP '…' (Oracle, PostgreSQL) : chaînes pour SQLite.
       .replace(/\b(?:date|timestamp)\s+('(?:[^']|'')*')/gi, '$1')
+      // Chaînes Unicode de SQL Server (N'…') : chaînes ordinaires pour SQLite.
+      .replace(/\bN('(?:[^']|'')*')/g, '$1')
       .replace(/\bnvl\s*\(/gi, 'ifnull(')
       .replace(/\bisnull\s*\(/gi, 'ifnull(')
       .replace(/\[([^\]]+)\]/g, '"$1"')
@@ -510,6 +638,142 @@ const openedFiles = new Map<string, SqlFile>();
 
 const isSqlName = (name: string) => /\.(sql|pls|pks|pkb|prc|fnc|trg|ddl)$/i.test(name);
 
+/** Activité de démonstration : sessions d'applications, dont une qui en bloque deux. */
+const demoStarted = Date.now();
+const endedSessions = new Set<string>();
+const demoActivity: ActivitySession[] = [
+  {
+    id: '52',
+    killId: '52',
+    user: 'app_ventes',
+    program: 'Ventes.Api',
+    host: 'web-01',
+    database: null,
+    state: 'running',
+    active: true,
+    query: "UPDATE orders SET status = 'shipped' WHERE created_at < '2026-01-01'",
+    elapsedMs: 94_000,
+    wait: null,
+    blockedBy: [],
+    current: false,
+  },
+  {
+    id: '61',
+    killId: '61',
+    user: 'app_ventes',
+    program: 'Ventes.Api',
+    host: 'web-02',
+    database: null,
+    state: 'suspended',
+    active: true,
+    query: 'SELECT * FROM orders WHERE id = 4182 FOR UPDATE',
+    elapsedMs: 41_000,
+    wait: 'LCK_M_U',
+    blockedBy: ['52'],
+    current: false,
+  },
+  {
+    id: '63',
+    killId: '63',
+    user: 'batch',
+    program: 'Facturation',
+    host: 'batch-01',
+    database: null,
+    state: 'suspended',
+    active: true,
+    query: 'DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE status = 0)',
+    elapsedMs: 12_000,
+    wait: 'LCK_M_X',
+    blockedBy: ['52'],
+    current: false,
+  },
+  {
+    id: '71',
+    killId: '71',
+    user: 'reporting',
+    program: 'Power BI',
+    host: 'bi-01',
+    database: null,
+    state: 'sleeping',
+    active: false,
+    query: null,
+    elapsedMs: 600_000,
+    wait: null,
+    blockedBy: [],
+    current: false,
+  },
+  {
+    id: '74',
+    killId: '74',
+    user: 'datanuki',
+    program: 'Datanuki',
+    host: 'poste-dev',
+    database: null,
+    state: 'running',
+    active: true,
+    query: 'SELECT … FROM sys.dm_exec_sessions',
+    elapsedMs: 0,
+    wait: null,
+    blockedBy: [],
+    current: true,
+  },
+];
+
+/** Fichiers choisis pour un import (démonstration : pas de chemin, le fichier lui-même). */
+const dataFiles = new Map<string, File>();
+const importing = new Set<string>();
+
+/** CSV de démonstration : séparateur reconnu (« ; », « , », tabulation), guillemets doublés. */
+async function readDataFile(options: ReadOptions) {
+  const file = dataFiles.get(options.path);
+  if (!file) throw engineError('fileNotFound', options.path);
+  const text = (await file.text()).replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/, 1)[0] ?? '';
+  const delimiter =
+    options.delimiter && options.delimiter !== ''
+      ? options.delimiter.replace('\\t', '\t')
+      : ([';', '\t', ','].find((d) => first.includes(d)) ?? ',');
+  const records: (string | null)[][] = [];
+  let row: (string | null)[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === delimiter) {
+      row.push(cell || null);
+      cell = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell || null);
+      if (row.some((v) => v)) records.push(row);
+      row = [];
+      cell = '';
+    } else cell += c;
+  }
+  row.push(cell || null);
+  if (row.some((v) => v)) records.push(row);
+  const width = Math.max(0, ...records.map((r) => r.length));
+  const header = options.header ? records.shift() : undefined;
+  const columns = Array.from({ length: width }, (_, i) => header?.[i]?.trim() || `#${i + 1}`);
+  return { columns, rows: records, delimiter: delimiter === '\t' ? '\\t' : delimiter };
+}
+
+/** Schémas d'une base de démonstration : le sien, puis ceux simulés à côté. */
+function demoSchemas(demo: (typeof DEMO_DATABASES)[number]): SchemaInfo[] {
+  const list: SchemaInfo[] = [
+    { name: demo.schema, isDefault: true, isSystem: false },
+    ...demo.otherSchemas.map((s) => ({ ...s, isDefault: false })),
+  ];
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export const demoBackend: Backend = {
   kind: 'demo',
   // Dans le navigateur, un fichier ne peut pas être relu par son chemin.
@@ -540,7 +804,7 @@ export const demoBackend: Backend = {
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = filter.extensions.map((e) => `.${e}`).join(',');
+      if (!filter.allFiles) input.accept = filter.extensions.map((e) => `.${e}`).join(',');
       input.hidden = true;
       document.body.append(input);
       const done = (file: SqlFile | null) => {
@@ -634,13 +898,18 @@ export const demoBackend: Backend = {
 
   async listConnections() {
     await latency(20);
-    return [...DEMO_DATABASES.map((d) => d.connection), ...userConnections()];
+    const edited = editedDemoConnections();
+    for (const demo of DEMO_DATABASES) Object.assign(demo.connection, edited[demo.connection.id]);
+    return [...DEMO_DATABASES.map((d) => ({ ...d.connection })), ...userConnections()];
   },
   async saveConnection(config, password) {
     const demo = DEMO_DATABASES.find((d) => d.connection.id === config.id);
     if (demo) {
       Object.assign(demo.connection, config);
-      return demo.connection;
+      if (password !== undefined) demo.connection.hasPassword = !!password;
+      saveEditedDemoConnection({ ...config, hasPassword: demo.connection.hasPassword });
+      // Nouvel objet : les composants qui lisent la connexion voient le changement.
+      return { ...demo.connection };
     }
     const list = userConnections();
     const saved: SavedConnection = {
@@ -682,8 +951,147 @@ export const demoBackend: Backend = {
     storeWorksheets(existing ? list.map((w) => (w.id === saved.id ? saved : w)) : [...list, saved]);
     return saved;
   },
+  async listSnippets() {
+    await latency(20);
+    return snippets();
+  },
+  async saveSnippet(snippet) {
+    const name = snippet.name.trim();
+    if (!name) throw engineError('missingParameter', undefined, 'name');
+    const list = snippets();
+    const now = Date.now();
+    const existing = list.find((s) => snippet.id && s.id === snippet.id);
+    const saved: Snippet = {
+      ...snippet,
+      name,
+      id: snippet.id || `sn-${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    storeSnippets(existing ? list.map((s) => (s.id === saved.id ? saved : s)) : [...list, saved]);
+    return saved;
+  },
+  async deleteSnippet(id) {
+    storeSnippets(snippets().filter((s) => s.id !== id));
+  },
+  // Démonstration : autorisation simulée, donnée à la troisième interrogation.
+  async salesforceDeviceStart(_host, clientId) {
+    if (!clientId.trim()) throw engineError('missingParameter', undefined, 'clientId');
+    await latency(200);
+    salesforcePolls = 0;
+    return {
+      userCode: 'DEMO-4821',
+      verificationUri: 'https://login.salesforce.com/setup/connect',
+      deviceCode: 'demo',
+      interval: 1,
+    };
+  },
+  async salesforceDevicePoll() {
+    await latency(100);
+    salesforcePolls += 1;
+    return salesforcePolls < 3
+      ? { status: 'pending' }
+      : { status: 'done', grant: 'salesforce-grant:demo', username: 'vous@exemple.com' };
+  },
+  pickEnvironmentFile: (title) =>
+    new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.datanuki,.json';
+      input.title = title;
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) return resolve(null);
+        void file.text().then((text) => {
+          const path = `demo:${file.name}`;
+          environmentFiles.set(path, text);
+          resolve(path);
+        });
+      };
+      input.oncancel = () => resolve(null);
+      input.click();
+    }),
+  async exportEnvironment(path, password, _secrets, ui) {
+    // La démonstration n'a ni mots de passe ni clés au trousseau.
+    const env: DemoEnvironment = {
+      appVersion: __APP_VERSION__,
+      exportedAt: Date.now(),
+      connections: userConnections(),
+      passwords: {},
+      aiKeys: {},
+      worksheets: worksheets(),
+      snippets: snippets(),
+      diagrams: diagrams(),
+      answers: aiAnswers(),
+      ui,
+    };
+    const text = await sealEnvironment(env, password);
+    const name = path.split(/[\\/]/).pop() || 'datanuki-environnement.datanuki';
+    environmentFiles.set(`demo:${name}`, text);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    return environmentSummary(env);
+  },
+  async inspectEnvironment(path, password) {
+    return environmentSummary(await readEnvironment(path, password));
+  },
+  async importEnvironment(path, password) {
+    const env = await readEnvironment(path, password);
+    const merge = <T extends { id: string }>(current: T[], added: T[]) => [
+      ...current.filter((x) => !added.some((a) => a.id === x.id)),
+      ...added,
+    ];
+    try {
+      localStorage.setItem(
+        STORE_KEY,
+        JSON.stringify(merge(userConnections(), env.connections ?? [])),
+      );
+    } catch {
+      // Stockage indisponible : rien à garder.
+    }
+    storeWorksheets(merge(worksheets(), env.worksheets ?? []));
+    storeSnippets(merge(snippets(), env.snippets ?? []));
+    storeDiagrams(merge(diagrams(), env.diagrams ?? []));
+    storeAiAnswers(merge(aiAnswers(), env.answers ?? []));
+    return { summary: environmentSummary(env), ui: env.ui ?? {} };
+  },
+  async listAiAnswers(connectionId) {
+    return aiAnswers()
+      .filter((a) => a.connectionId === connectionId)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+  async saveAiAnswer(answer) {
+    const list = aiAnswers();
+    const now = Date.now();
+    const existing = list.find((a) => a.id === answer.id);
+    const saved = { ...answer, createdAt: existing?.createdAt ?? now, updatedAt: now };
+    // 300 réponses au plus par connexion, comme le moteur.
+    const others = list.filter((a) => a.id !== answer.id);
+    const mine = [saved, ...others.filter((a) => a.connectionId === answer.connectionId)]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 300);
+    storeAiAnswers([...others.filter((a) => a.connectionId !== answer.connectionId), ...mine]);
+    return saved;
+  },
+  async deleteAiAnswer(id) {
+    storeAiAnswers(aiAnswers().filter((a) => a.id !== id));
+  },
+  async clearAiAnswers(connectionId) {
+    storeAiAnswers(aiAnswers().filter((a) => a.connectionId !== connectionId));
+  },
   async deleteWorksheet(id) {
     storeWorksheets(worksheets().filter((w) => w.id !== id));
+  },
+
+  // Démonstration : espace de travail dans le stockage local du navigateur.
+  async loadWorkspace() {
+    return localStorage.getItem('datanuki.demo.workspace');
+  },
+  async saveWorkspace(text) {
+    localStorage.setItem('datanuki.demo.workspace', text);
   },
 
   async listDiagrams(connectionId) {
@@ -710,6 +1118,42 @@ export const demoBackend: Backend = {
   async deleteDiagram(id) {
     storeDiagrams(diagrams().filter((d) => d.id !== id));
   },
+  async checkConnections(ids, onResult) {
+    const all = [...DEMO_DATABASES.map((d) => d.connection), ...userConnections()];
+    await Promise.all(
+      ids.map(async (id, i) => {
+        const c = all.find((x) => x.id === id);
+        if (!c) return;
+        const demo = DEMO_DATABASES.find((d) => d.connection.id === id);
+        if (needsPassword(c) && !c.hasPassword) {
+          await latency(60);
+          return onResult({ id, status: 'missing-password', ms: null, version: null, error: null });
+        }
+        // Démonstration : l'entrepôt ne répond pas (délai dépassé), les autres bases fournies
+        // répondent, une connexion ajoutée est injoignable.
+        const slow = id === 'demo-mariadb' || !demo;
+        const ms = slow ? 1800 + i * 40 : 40 + ((i * 37) % 160);
+        await latency(ms);
+        onResult(
+          slow
+            ? {
+                id,
+                status: 'failed',
+                ms,
+                version: null,
+                error: engineError('unreachable', demo ? '15 s' : `${c.host || c.file}`),
+              }
+            : { id, status: 'ok', ms, version: demo!.version, error: null },
+        );
+      }),
+    );
+  },
+  async connectionSchemas(config) {
+    await latency(200);
+    const demo = DEMO_DATABASES.find((d) => d.connection.id === config.id);
+    if (!demo) throw engineError('unreachable', 'Démonstration : connexion non joignable.');
+    return demoSchemas(demo);
+  },
   async testConnection(config: ConnectionConfig) {
     await latency(300);
     const demo = DEMO_DATABASES.find((d) => d.connection.id === config.id);
@@ -725,6 +1169,17 @@ export const demoBackend: Backend = {
     };
   },
 
+  async findImportSources() {
+    await latency(200);
+    return demoImportSources();
+  },
+  async readImportSource(path, key) {
+    await latency(80);
+    const file = demoImportFile(path, key);
+    if (!file) throw engineError('fileNotFound', undefined, path);
+    return file;
+  },
+
   async openSession(connectionId) {
     const demo = DEMO_DATABASES.find((d) => d.connection.id === connectionId);
     if (!demo) {
@@ -736,6 +1191,7 @@ export const demoBackend: Backend = {
     }
     await latency(150);
     const db = await createDatabase(demo);
+    if (demo.comments) seedComments(demo.connection.id, demo.comments);
     const sessionId = `s${++counter}`;
     sessions.set(sessionId, { demo, db, manual: false, open: false });
     return {
@@ -827,6 +1283,33 @@ export const demoBackend: Backend = {
         elapsedMs: performance.now() - started,
       } satisfies ExecOutcome;
     }
+    // Commentaires (COMMENT ON, MS_Description, COMMENT de MySQL) : gardés en mémoire.
+    const comment = interceptComment(demo.connection.id, provider, sql);
+    if (comment.handled)
+      return {
+        resultId: null,
+        columns: [],
+        firstRows: [],
+        rowCount: 0,
+        truncated: false,
+        affected: 0,
+        messages: [],
+        elapsedMs: performance.now() - started,
+      } satisfies ExecOutcome;
+    // Nom qualifié par le schéma de la démonstration (boutique.notes, stock.…) : la base
+    // SQLite n'a pas ce schéma.
+    if (/^\w+$/.test(demo.schema))
+      sql = comment.sql.replace(
+        new RegExp(`(^|[\\s(,])[\`"\\[]?${demo.schema}[\`"\\]]?\\.`, 'gi'),
+        '$1',
+      );
+    else sql = comment.sql;
+    // CREATE OR REPLACE / OR ALTER VIEW : SQLite supprime puis recrée la vue.
+    const replaced = /^\s*create\s+or\s+(?:replace|alter)\s+view\s+(\S+)/i.exec(sql);
+    if (replaced) {
+      db.exec(`DROP VIEW IF EXISTS ${toSqlite(replaced[1])}`);
+      sql = sql.replace(/\bor\s+(?:replace|alter)\s+/i, '');
+    }
     const fk = ADD_FOREIGN_KEY.exec(sql);
     if (fk) {
       const list = (n: string) => n.split(',').map(bareName);
@@ -907,6 +1390,20 @@ export const demoBackend: Backend = {
     if (!result) throw engineError('resultNotFound', undefined, resultId);
     return result.rows.slice(offset, offset + limit);
   },
+  async retainResult(resultId) {
+    const result = results.get(resultId);
+    if (!result) throw engineError('resultNotFound', undefined, resultId);
+    const id = crypto.randomUUID();
+    results.set(id, result);
+    return id;
+  },
+  async compareResults(resultA, resultB, key, maxDifferences) {
+    const a = results.get(resultA);
+    const b = results.get(resultB);
+    if (!a || !b) throw engineError('resultNotFound', undefined, a ? resultB : resultA);
+    await latency(30);
+    return compareResultRows(a, b, key, maxDifferences);
+  },
   async releaseResult(resultId) {
     results.delete(resultId);
   },
@@ -982,11 +1479,7 @@ export const demoBackend: Backend = {
   async schemas(sessionId) {
     const { demo } = session(sessionId);
     await latency(30);
-    const list: SchemaInfo[] = [
-      { name: demo.schema, isDefault: true, isSystem: false },
-      ...demo.otherSchemas.map((s) => ({ ...s, isDefault: false })),
-    ];
-    return list.sort((a, b) => a.name.localeCompare(b.name));
+    return demoSchemas(demo);
   },
   async objects(sessionId, schema, kind) {
     const { demo, db } = session(sessionId);
@@ -1008,6 +1501,11 @@ export const demoBackend: Backend = {
           name: upper(provider, name),
           kind,
           ...(kind === 'trigger' || kind === 'index' ? { parent: upper(provider, table) } : {}),
+          // Tables et vues : leur commentaire (pas sous SQLite, ni pour une vue MySQL).
+          ...((kind === 'table' || (kind === 'view' && COMMENTS[provider].view)) &&
+          COMMENTS[provider].table
+            ? { comment: demoComment(demo.connection.id, name) }
+            : {}),
         }))
       : [];
     const extra = demo.extra
@@ -1026,6 +1524,7 @@ export const demoBackend: Backend = {
         nullable: r[3] === 0,
         primaryKey: Number(r[5]) > 0,
         default: r[4] === null ? null : String(r[4]),
+        comment: demoComment(demo.connection.id, table, String(r[1])),
       })),
     );
   },
@@ -1036,6 +1535,7 @@ export const demoBackend: Backend = {
     const provider = demo.connection.provider;
     return [...sqliteObjects(db, 'table'), ...sqliteObjects(db, 'view')].map(({ name }) => ({
       table: upper(provider, name),
+      comment: demoComment(demo.connection.id, name),
       columns: withRowid(
         (db.exec(`PRAGMA table_info("${name}")`)[0]?.values ?? []).map((r) => ({
           name: upper(provider, String(r[1])),
@@ -1043,6 +1543,7 @@ export const demoBackend: Backend = {
           nullable: r[3] === 0,
           primaryKey: Number(r[5]) > 0,
           default: r[4] === null ? null : String(r[4]),
+          comment: demoComment(demo.connection.id, name, String(r[1])),
         })),
       ),
     }));
@@ -1102,6 +1603,11 @@ export const demoBackend: Backend = {
       ),
     }));
   },
+  async routines(sessionId, schema) {
+    const { demo } = session(sessionId);
+    await latency(60);
+    return routineNames(demo.extra.filter((o) => o.schema === schema));
+  },
   async objectSource(sessionId, object) {
     const { db, demo } = session(sessionId);
     await latency(40);
@@ -1144,6 +1650,15 @@ export const demoBackend: Backend = {
     return [...relations, ...(addedKeys.get(demo.connection.id) ?? [])].filter(
       kept(demo.connection.id),
     );
+  },
+  async objectComment(sessionId, object) {
+    const { demo } = session(sessionId);
+    await latency(15);
+    // SQLite n'a pas de commentaires ; MySQL, pas sur les vues.
+    const provider = demo.connection.provider;
+    if (provider === 'sqlite') return null;
+    if ((provider === 'mysql' || provider === 'mariadb') && object.kind !== 'table') return null;
+    return demoComment(demo.connection.id, object.name);
   },
   async tableDesign(sessionId, _schema, table) {
     const { db, demo } = session(sessionId);
@@ -1210,4 +1725,167 @@ export const demoBackend: Backend = {
     if (!extra?.params) throw engineError('unsupported', undefined, object.name);
     return extra.params;
   },
+  async compareSnapshot(sessionId, schema, options, opId, onStep) {
+    const { demo } = session(sessionId);
+    comparing.add(opId);
+    try {
+      return await demoSnapshot(
+        demoBackend,
+        sessionId,
+        demo.connection.provider,
+        schema,
+        options,
+        () => !comparing.has(opId),
+        onStep,
+      );
+    } catch (error) {
+      if ((error as EngineError)?.code === 'cancelled') throw engineError('cancelled');
+      throw error;
+    } finally {
+      comparing.delete(opId);
+    }
+  },
+  async compareData(request, opId, onProgress) {
+    if (request.sessionA === request.sessionB)
+      throw engineError('unsupported', undefined, request.sessionB);
+    const started = performance.now();
+    comparing.add(opId);
+    try {
+      // Toutes les lignes de chaque côté (bases de démonstration : quelques milliers).
+      const read = async (sessionId: string, sql: string) => {
+        const outcome = await demoBackend.execute(sessionId, sql, Number.MAX_SAFE_INTEGER);
+        const rest = outcome.resultId
+          ? await demoBackend.resultPage(
+              outcome.resultId,
+              outcome.firstRows.length,
+              outcome.rowCount,
+            )
+          : [];
+        if (outcome.resultId) await demoBackend.releaseResult(outcome.resultId);
+        return { columns: outcome.columns, rows: [...outcome.firstRows, ...rest] };
+      };
+      const a = await read(request.sessionA, request.sqlA);
+      onProgress({ rowsA: a.rows.length, rowsB: 0 });
+      const b = await read(request.sessionB, request.sqlB);
+      onProgress({ rowsA: a.rows.length, rowsB: b.rows.length });
+      if (!comparing.has(opId)) throw engineError('cancelled');
+      const diff = matchRows(
+        a.columns,
+        a.rows,
+        b.columns,
+        b.rows,
+        request.keyColumns,
+        request.maxDifferences,
+      );
+      return { ...diff, elapsed: Math.round(performance.now() - started) };
+    } finally {
+      comparing.delete(opId);
+    }
+  },
+  async compareCancel(opId) {
+    comparing.delete(opId);
+  },
+  // Activité : sessions simulées (une requête longue en bloque deux autres).
+  async dependencies(sessionId, object) {
+    // Relevé par le texte, comme le moteur pour SQLite (`by_text`).
+    await latency(40);
+    return textDependencies(object, {
+      relations: (schema) => demoBackend.relations(sessionId, schema),
+      objects: (schema, kind) => demoBackend.objects(sessionId, schema, kind),
+      source: (o) => demoBackend.objectSource(sessionId, o),
+    });
+  },
+  async activity(sessionId) {
+    const { demo } = session(sessionId);
+    await latency(80);
+    if (demo.connection.provider === 'sqlite') throw engineError('unsupported', 'activity');
+    const now = Date.now();
+    const db = demo.connection.database || demo.schema;
+    const sessions = demoActivity
+      .filter((s) => !endedSessions.has(s.id))
+      .map((s) => ({
+        ...s,
+        database: db,
+        elapsedMs: s.elapsedMs === null ? null : s.elapsedMs + (now - demoStarted),
+        blockedBy: s.blockedBy.filter((b) => !endedSessions.has(b)),
+        active: s.active || s.blockedBy.some((b) => !endedSessions.has(b)),
+      }));
+    return { sessions, limited: false };
+  },
+  async endSession(_sessionId, killId) {
+    await latency(120);
+    const target = demoActivity.find((s) => s.killId === killId);
+    if (target) endedSessions.add(target.id);
+  },
+  // Import de données : fichier choisi dans le navigateur, CSV seulement (pas de classeur).
+  pickDataFile: (title) =>
+    new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.csv,.tsv,.txt';
+      input.title = title;
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) return resolve(null);
+        const path = `demo:${file.name}`;
+        dataFiles.set(path, file);
+        resolve(path);
+      };
+      input.oncancel = () => resolve(null);
+      input.click();
+    }),
+  async previewDataFile(options) {
+    const { columns, rows, delimiter } = await readDataFile(options);
+    return {
+      sheets: [],
+      sheet: null,
+      delimiter,
+      encoding: 'utf-8',
+      columns,
+      rows: rows.slice(0, 50),
+      total: rows.length,
+    };
+  },
+  async importData(request, opId, onProgress) {
+    const { rows } = await readDataFile(request.read);
+    importing.add(opId);
+    const names = request.columns.map((c) => c.name).join(', ');
+    const value = (cell: string | null | undefined, kind: string) => {
+      if (cell === null || cell === undefined || (cell === '' && request.emptyAsNull))
+        return 'NULL';
+      const number = cell.replace(/[\s\u00a0]/g, '').replace(',', '.');
+      if (kind === 'number' && /^[-+]?\d*\.?\d+$/.test(number)) return number;
+      return `'${cell.replace(/'/g, "''")}'`;
+    };
+    try {
+      await demoBackend.execute(request.sessionId, 'BEGIN', 1);
+      if (request.truncate)
+        await demoBackend.execute(request.sessionId, `DELETE FROM ${request.table}`, 1);
+      let done = 0;
+      for (let i = 0; i < rows.length; i += 200) {
+        if (!importing.has(opId)) throw engineError('cancelled');
+        const batch = rows
+          .slice(i, i + 200)
+          .map((row) => `(${request.columns.map((c) => value(row[c.source], c.kind)).join(', ')})`);
+        await demoBackend.execute(
+          request.sessionId,
+          `INSERT INTO ${request.table} (${names}) VALUES ${batch.join(', ')}`,
+          1,
+        );
+        done += batch.length;
+        onProgress(done);
+      }
+      await demoBackend.execute(request.sessionId, 'COMMIT', 1);
+      return { rows: done };
+    } catch (error) {
+      await demoBackend.execute(request.sessionId, 'ROLLBACK', 1).catch(() => undefined);
+      throw error;
+    } finally {
+      importing.delete(opId);
+    }
+  },
+  async importCancel(opId) {
+    importing.delete(opId);
+  },
+  ...demoAi,
 };

@@ -1,7 +1,7 @@
 //! Plans d'exécution : un arbre commun à tous les pilotes (opération, objet, coût, lignes
 //! estimées et réelles, temps), lu depuis le format de chaque base (JSON de PostgreSQL,
 //! XML de SQL Server, lignes de PLAN_TABLE pour Oracle, EXPLAIN QUERY PLAN pour SQLite,
-//! arbre ou JSON de MySQL et MariaDB, JSON de DuckDB),
+//! arbre ou JSON de MySQL et MariaDB, JSON de DuckDB, *Query Plan* de Salesforce),
 //! puis analysé : part de chaque nœud dans le coût total et points d'attention (parcours
 //! complets, nœuds les plus coûteux, estimations très éloignées de la réalité).
 
@@ -29,6 +29,8 @@ pub enum WarningKind {
     Misestimate,
     /// Tri ou hachage écrit sur disque (mémoire de travail insuffisante).
     Spill,
+    /// Requête non sélective (Salesforce : coût relatif au-delà du seuil de l'optimiseur).
+    NonSelective,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,6 +74,9 @@ pub struct PlanNode {
     pub share: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<PlanWarning>,
+    /// Plan retenu par la base parmi des plans candidats (Salesforce).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chosen: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<PlanNode>,
 }
@@ -853,6 +858,112 @@ fn json_number(value: &Json) -> Option<f64> {
 
 /* ── DuckDB : EXPLAIN (FORMAT JSON), EXPLAIN (ANALYZE, FORMAT JSON) ──────── */
 
+/* ── Salesforce : GET /query?explain= ─────────────────────────────────────── */
+
+/// Coût relatif au-delà duquel Salesforce juge une requête non sélective.
+const SELECTIVITY_THRESHOLD: f64 = 1.0;
+
+/// *Query Plan* de Salesforce (`/query?explain=`) : plans candidats triés par coût relatif,
+/// le premier retenu. Chaque plan : opération de tête (`Index`, `TableScan`, `Sharing`,
+/// `Other`), objet et champs d'index, enregistrements attendus (`cardinality`) sur le total
+/// de l'objet (`sobjectCardinality`), coût relatif au seuil de sélectivité (au-delà de 1, la
+/// requête n'est pas sélective) et notes de l'optimiseur (filtres non retenus et pourquoi).
+pub fn parse_salesforce(raw: &str) -> Result<Plan> {
+    let json: Json = serde_json::from_str(raw).map_err(|e| err!(PlanParse).detail(e))?;
+    let plans = json
+        .get("plans")
+        .and_then(Json::as_array)
+        .filter(|plans| !plans.is_empty())
+        .ok_or_else(|| err!(PlanParse).detail("plans"))?;
+    let mut children: Vec<PlanNode> = plans.iter().map(salesforce_node).collect();
+    let chosen = &mut children[0];
+    chosen.chosen = true;
+    if chosen.cost.is_some_and(|cost| cost > SELECTIVITY_THRESHOLD) {
+        chosen.warnings.push(PlanWarning {
+            kind: WarningKind::NonSelective,
+            value: chosen.cost,
+        });
+    }
+    let total = plans[0].get("sobjectCardinality").and_then(json_number);
+    if chosen.operation.eq_ignore_ascii_case("TableScan")
+        && total.is_none_or(|rows| rows >= FULL_SCAN_MIN_ROWS)
+    {
+        chosen.warnings.push(PlanWarning {
+            kind: WarningKind::FullScan,
+            value: None,
+        });
+    }
+    let object = plans[0]
+        .get("sobjectType")
+        .and_then(Json::as_str)
+        .map(str::to_string);
+    let root = PlanNode {
+        operation: "Query Plan".into(),
+        object,
+        children,
+        ..PlanNode::default()
+    };
+    Ok(Plan::new(root, raw.to_string(), PlanFormat::Json, false))
+}
+
+fn salesforce_node(plan: &Json) -> PlanNode {
+    let text = |key: &str| plan.get(key).and_then(Json::as_str).unwrap_or_default();
+    let strings = |value: Option<&Json>| -> Vec<String> {
+        value
+            .and_then(Json::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Json::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let object = text("sobjectType");
+    let fields = strings(plan.get("fields"));
+    let mut details = Vec::new();
+    if let Some(total) = plan.get("sobjectCardinality").and_then(json_number) {
+        details.push(format!("sObject Cardinality: {total}"));
+    }
+    for note in plan
+        .get("notes")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let description = note
+            .get("description")
+            .and_then(Json::as_str)
+            .unwrap_or_default();
+        let table = note
+            .get("tableEnumOrId")
+            .and_then(Json::as_str)
+            .unwrap_or(object);
+        let fields = strings(note.get("fields"));
+        details.push(if fields.is_empty() {
+            format!("{description} ({table})")
+        } else {
+            format!("{description} ({table}.{})", fields.join(", "))
+        });
+    }
+    PlanNode {
+        operation: match text("leadingOperationType") {
+            "" => "Other".into(),
+            op => op.to_string(),
+        },
+        object: match (object, fields.is_empty()) {
+            ("", _) => None,
+            (object, true) => Some(object.to_string()),
+            (object, false) => Some(format!("{object} · {}", fields.join(", "))),
+        },
+        details,
+        cost: plan.get("relativeCost").and_then(json_number),
+        rows: plan.get("cardinality").and_then(json_number),
+        ..PlanNode::default()
+    }
+}
+
 /// Plan JSON de DuckDB : opérateurs (`name` ou `operator_name`), informations annexes
 /// (`extra_info` : table, filtres, cardinalité estimée) ; avec ANALYZE, temps propre de
 /// chaque opérateur (`operator_timing`, en secondes) et lignes produites.
@@ -1228,5 +1339,40 @@ mod tests {
         assert_eq!(children[2].object.as_deref(), Some("i · idx_items_order"));
         assert!(children[2].warnings.is_empty());
         assert_eq!(children[3].operation, "USE TEMP B-TREE FOR ORDER BY");
+    }
+
+    #[test]
+    fn salesforce_query_plan() {
+        let raw = r#"{"plans":[
+          {"cardinality":2843,"fields":[],"leadingOperationType":"TableScan",
+           "notes":[{"description":"Not considering filter for optimization because unindexed",
+                     "fields":["IsDeleted"],"tableEnumOrId":"Account"}],
+           "relativeCost":2.37,"sobjectCardinality":28430,"sobjectType":"Account"},
+          {"cardinality":1200,"fields":["CreatedDate"],"leadingOperationType":"Index",
+           "notes":[],"relativeCost":3.1,"sobjectCardinality":28430,"sobjectType":"Account"}
+        ],"sourceQuery":"SELECT Id FROM Account WHERE CreatedDate = LAST_N_DAYS:30"}"#;
+        let plan = parse_salesforce(raw).unwrap();
+        assert_eq!(plan.root.operation, "Query Plan");
+        assert_eq!(plan.root.object.as_deref(), Some("Account"));
+        let [scan, index] = &plan.root.children[..] else {
+            panic!("deux plans candidats");
+        };
+        assert!(scan.chosen && !index.chosen);
+        assert_eq!(scan.operation, "TableScan");
+        assert_eq!(scan.cost, Some(2.37));
+        assert_eq!(scan.rows, Some(2843.0));
+        assert_eq!(
+            scan.details,
+            [
+                "sObject Cardinality: 28430",
+                "Not considering filter for optimization because unindexed (Account.IsDeleted)"
+            ]
+        );
+        let kinds: Vec<_> = scan.warnings.iter().map(|w| w.kind).collect();
+        assert_eq!(kinds, [WarningKind::NonSelective, WarningKind::FullScan]);
+        assert_eq!(index.object.as_deref(), Some("Account · CreatedDate"));
+        // Plan candidat non retenu : rien à signaler.
+        assert!(index.warnings.is_empty());
+        assert!(parse_salesforce(r#"{"plans":[]}"#).is_err());
     }
 }

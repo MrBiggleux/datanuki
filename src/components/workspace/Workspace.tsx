@@ -11,6 +11,7 @@ import {
   FileText,
   Gauge,
   Hand,
+  MessageSquareText,
   ListVideo,
   Network,
   PanelsTopLeft,
@@ -21,6 +22,8 @@ import {
   RefreshCw,
   Save,
   SaveAll,
+  Sparkles,
+  TextSearch,
   Timer,
   TriangleAlert,
   Undo2,
@@ -28,12 +31,17 @@ import {
   Unplug,
   X,
   Zap,
+  LockOpen,
+  TextAlignStart,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
-import { cancelRun, explain, runStatements, switchSchema } from '../../lib/actions';
+import { cancelRun, explain, runStatements, switchSchema, unwrapSheet } from '../../lib/actions';
+import { isWrapped } from '../../lib/sql/unwrap';
 import { backend } from '../../lib/backend';
-import { editorOf, insertIntoSheet, statementsToRun } from '../../lib/editors';
+import { goToDefinition, knownDefinition, prefetchDefinitions } from '../../lib/definition';
+import { editorOf, formatInEditor, insertIntoSheet, statementsToRun } from '../../lib/editors';
+import { openEditorSearch } from './editorSearch';
 import {
   attachToConnection,
   detachFromConnection,
@@ -41,11 +49,12 @@ import {
   saveSheetToFile,
 } from '../../lib/fileActions';
 import { DIALECTS, PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
+import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import { shortcutText, withShortcut } from '../../lib/shortcuts';
 import { applyRename, closeSheet, isDirty, saveSheet } from '../../lib/worksheetActions';
 import { commitTransaction, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
-import type { SavedConnection } from '../../lib/types';
-import { useConnections } from '../../store/connections';
+import type { Relation, SavedConnection } from '../../lib/types';
+import { connectionById, useConnections } from '../../store/connections';
 import { SQL_PANELS } from '../../lib/docking';
 import { PANELS } from '../../store/layout';
 import { useSettings } from '../../store/settings';
@@ -71,12 +80,24 @@ import {
 import { PlanView } from './PlanView';
 import { DockGuides, DockZone, type DockContent } from './Dock';
 import { dockMenu } from './dockMenu';
+import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from './AssistantPanel';
+import { SqlAiPanel } from './SqlAiPanel';
+import { ParametersView } from './ParametersView';
+import { explainQuery, optimizeQuery, explainPlan as explainPlanAi } from '../../lib/aiActions';
+import { setAiWritePanel, useAiWritePanel, useAiWriting } from '../../store/aiAnswers';
+import { useAiEnabled } from '../../store/assist';
 import { SqlEditor, type EditorActions } from './SqlEditor';
 import { WorksheetList } from './WorksheetList';
+import { SnippetList } from './SnippetList';
+import { useSnippets } from '../../store/snippets';
+import { loadConstants } from '../../lib/constantActions';
+import { flaggedOf, useConstants } from '../../store/constants';
+import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
 import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
+import { Select } from '../Select';
 
 /** Espace de travail d'un onglet : celui d'une connexion, ou l'onglet « Fichiers ». */
 export function Workspace({ tab, active }: { tab: SessionTab; active: boolean }) {
@@ -98,7 +119,11 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
   const connection = useConnections((s) => s.list.find((c) => c.id === tab.connectionId));
   const session = useSessions((s) => s.byTab[tab.id]);
   const mainRef = useRef<HTMLDivElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const [mainHeight, setMainHeight] = useState(800);
+  const [workspaceHeight, setWorkspaceHeight] = useState(900);
+  const ai = useAiEnabled();
+  const writing = useAiWritePanel((s) => !!s.open[tab.activeSheet]);
 
   // Connexion à l'affichage de l'onglet (sessions restaurées au lancement comprises).
   useEffect(() => {
@@ -109,30 +134,42 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
     }
   }, [active, connection, session, tab.id]);
 
-  // La zone du bas laisse toujours un peu de place à l'éditeur.
+  // Les zones du bas laissent toujours un peu de place à l'éditeur.
   useLayoutEffect(() => {
-    const element = mainRef.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setMainHeight(entry.contentRect.height));
-    observer.observe(element);
+    const main = mainRef.current;
+    const workspace = workspaceRef.current;
+    if (!main || !workspace) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === main) setMainHeight(entry.contentRect.height);
+        else setWorkspaceHeight(entry.contentRect.height);
+      }
+    });
+    observer.observe(main);
+    observer.observe(workspace);
     return () => observer.disconnect();
-  }, []);
+  }, [connection?.id]);
 
   if (!connection) return null;
   const maxBottom = Math.max(PANELS.bottom.min, mainHeight - 170);
+  const maxFooter = Math.max(PANELS.footer.min, workspaceHeight - 240);
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   const color = connectionColor(connection.color);
 
   // Panneaux ancrables : contenu, boutons et pastilles, quelle que soit leur zone.
   const content: DockContent = {
-    // Diagramme : pas de résultats, toute la place pour le plan.
-    available: (panel) => !sheet.diagramId || !SQL_PANELS.includes(panel),
+    // Diagramme : pas de résultats, toute la place pour le plan. Assistant IA : seulement
+    // avec les fonctions IA activées.
+    available: (panel) =>
+      (panel !== 'assistant' || ai) && (!sheet.diagramId || !SQL_PANELS.includes(panel)),
     body: (panel) => {
       switch (panel) {
         case 'objects':
           return <ObjectsPanel tab={tab} connection={connection} />;
         case 'worksheets':
           return <WorksheetList tab={tab} />;
+        case 'snippets':
+          return <SnippetList tab={tab} connection={connection} />;
         case 'diagrams':
           return <DiagramList tab={tab} />;
         case 'results':
@@ -159,11 +196,31 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
               />
             </div>
           );
+        case 'parameters':
+          return (
+            <ParametersView
+              tabId={tab.id}
+              sheet={sheet}
+              dialect={PROVIDER_DIALECTS[connection.provider]}
+            />
+          );
+        case 'assistant':
+          return (
+            <AssistantView
+              tabId={tab.id}
+              sheetId={sheet.id}
+              dialect={PROVIDER_DIALECTS[connection.provider]}
+            />
+          );
       }
     },
     actions: (panel) =>
       panel === 'results' ? (
         <ResultsActions tabId={tab.id} sheetId={sheet.id} sheetTitle={sheet.title} />
+      ) : panel === 'plan' ? (
+        <PlanAiActions tabId={tab.id} sheetId={sheet.id} />
+      ) : panel === 'assistant' ? (
+        <AssistantActions connectionId={connection.id} sheetId={sheet.id} />
       ) : null,
     badge: (panel) =>
       panel === 'worksheets' ? (
@@ -174,46 +231,62 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
         <ConsoleBadge sheetId={sheet.id} />
       ) : panel === 'plan' ? (
         <PlanBadge sheetId={sheet.id} />
+      ) : panel === 'assistant' ? (
+        <AssistantBadge connectionId={connection.id} sheetId={sheet.id} />
       ) : null,
   };
 
   return (
     <div
-      className="workspace"
+      ref={workspaceRef}
+      className="workspace docked"
       style={color ? ({ '--conn': color } as React.CSSProperties) : undefined}
     >
-      <DockZone tabId={tab.id} zone="left" content={content} />
-      <section className="ws-main" ref={mainRef}>
-        <SheetBar tab={tab} connection={connection} />
-        <DisconnectedBanner tab={tab} connection={connection} />
-        <div className="ws-editors">
-          {tab.sheets.map((s) =>
-            s.diagramId ? (
-              // Astuce React : les diagrammes restent montés comme les éditeurs (structure
-              // chargée, position du plan gardée) ; seul l'affichage bascule.
-              <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
-                <DiagramView
+      <div className="ws-row">
+        <DockZone tabId={tab.id} zone="left" content={content} />
+        <section className="ws-main" ref={mainRef}>
+          <SheetBar tab={tab} connection={connection} />
+          <DisconnectedBanner tab={tab} connection={connection} />
+          <AnimatePresence>
+            {ai && writing && !sheet.diagramId && (
+              <SqlAiPanel
+                key={sheet.id}
+                tabId={tab.id}
+                sheetId={sheet.id}
+                dialect={PROVIDER_DIALECTS[connection.provider]}
+              />
+            )}
+          </AnimatePresence>
+          <div className="ws-editors">
+            {tab.sheets.map((s) =>
+              s.diagramId ? (
+                // Astuce React : les diagrammes restent montés comme les éditeurs (structure
+                // chargée, position du plan gardée) ; seul l'affichage bascule.
+                <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                  <DiagramView
+                    tab={tab}
+                    diagramId={s.diagramId}
+                    provider={connection.provider}
+                    visible={s.id === sheet.id && active}
+                  />
+                </div>
+              ) : (
+                <SheetEditor
+                  key={s.id}
                   tab={tab}
-                  diagramId={s.diagramId}
-                  provider={connection.provider}
+                  sheet={s}
+                  dialect={PROVIDER_DIALECTS[connection.provider]}
                   visible={s.id === sheet.id && active}
                 />
-              </div>
-            ) : (
-              <SheetEditor
-                key={s.id}
-                tab={tab}
-                sheet={s}
-                dialect={PROVIDER_DIALECTS[connection.provider]}
-                visible={s.id === sheet.id && active}
-              />
-            ),
-          )}
-          <ConnectionOverlay tab={tab} connection={connection} />
-        </div>
-        <DockZone tabId={tab.id} zone="bottom" maxHeight={maxBottom} content={content} />
-      </section>
-      <DockZone tabId={tab.id} zone="right" content={content} />
+              ),
+            )}
+            <ConnectionOverlay tab={tab} connection={connection} />
+          </div>
+          <DockZone tabId={tab.id} zone="bottom" maxHeight={maxBottom} content={content} />
+        </section>
+        <DockZone tabId={tab.id} zone="right" content={content} />
+      </div>
+      <DockZone tabId={tab.id} zone="footer" maxHeight={maxFooter} content={content} />
       <DockGuides tabId={tab.id} active={active} />
     </div>
   );
@@ -238,7 +311,7 @@ function ObjectsPanel({ tab, connection }: { tab: SessionTab; connection: SavedC
         </div>
       </div>
       {session?.status === 'connected' ? (
-        <ObjectTree tabId={tab.id} provider={connection.provider} />
+        <ObjectTree tabId={tab.id} provider={connection.provider} connectionId={connection.id} />
       ) : (
         <div className="ws-tree-placeholder">
           {session?.status === 'connecting' && <Spinner size={16} />}
@@ -462,7 +535,15 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
     return status === 'connected' || status === 'disconnected';
   });
   const schemas = useTree((s) => (s.byTab[tab.id] ?? EMPTY_TREE).schemas?.items ?? NO_SCHEMAS);
+  const ai = useAiEnabled();
+  const hasPlan = useResults((s) => s.bySheet[sheet.id]?.plan?.status === 'done');
 
+  // Texte sélectionné : c'est lui qui part (bouton et raccourci), le bouton le dit.
+  const selected = !!sheet.selection && sheet.selection[0] !== sheet.selection[1];
+  const runLabel = selected ? 'workspace.toolbar.runSelection' : 'workspace.toolbar.run';
+  const dialect = PROVIDER_DIALECTS[connection.provider];
+  // Code PL/SQL wrappé (source d'un objet Oracle) : bouton pour le déchiffrer.
+  const wrapped = useMemo(() => isWrapped(sheet.sql), [sheet.sql]);
   /** `script` : toutes les instructions ; `allRows` : sans la limite de lignes. */
   const run = (script: boolean, allRows = false) => {
     const view = editorOf(sheet.id);
@@ -516,9 +597,9 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
                   },
                 ])
               }
-              title={withShortcut(t('workspace.toolbar.run'), 'run', t)}
+              title={withShortcut(t(runLabel), 'run', t)}
             >
-              <Play size={14} /> <span className="toolbar-label">{t('workspace.toolbar.run')}</span>
+              <Play size={14} /> <span className="toolbar-label">{t(runLabel)}</span>
             </button>
             <button
               type="button"
@@ -555,6 +636,99 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
             >
               <Save size={16} />
             </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                const view = editorOf(sheet.id);
+                if (view) openEditorSearch(view);
+              }}
+              title={withShortcut(t('search.inScript'), 'find', t)}
+              aria-label={t('search.inScript')}
+            >
+              <TextSearch size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                const view = editorOf(sheet.id);
+                if (view) void formatInEditor(view, dialect);
+              }}
+              onContextMenu={(e) =>
+                openMenu(e, [
+                  {
+                    label: t('workspace.toolbar.format'),
+                    icon: <TextAlignStart size={15} />,
+                    shortcut: shortcutText('format', t),
+                    onClick: () => {
+                      const view = editorOf(sheet.id);
+                      if (view) void formatInEditor(view, dialect);
+                    },
+                  },
+                  {
+                    label: t('workspace.toolbar.formatScript'),
+                    icon: <TextAlignStart size={15} />,
+                    onClick: () => {
+                      const view = editorOf(sheet.id);
+                      if (view) void formatInEditor(view, dialect, true);
+                    },
+                  },
+                ])
+              }
+              title={withShortcut(t('workspace.toolbar.format'), 'format', t)}
+              aria-label={t('workspace.toolbar.format')}
+            >
+              <TextAlignStart size={16} />
+            </button>
+            {wrapped && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => void unwrapSheet(tab.id, sheet.id)}
+                title={t('workspace.toolbar.unwrap')}
+                aria-label={t('workspace.toolbar.unwrap')}
+              >
+                <LockOpen size={16} />
+              </button>
+            )}
+            {ai && (
+              <button
+                type="button"
+                className="icon-btn ai-toolbar"
+                title={t('assist.actions.menu')}
+                aria-label={t('assist.actions.menu')}
+                onClick={(e) =>
+                  openMenuBelow(e.currentTarget, [
+                    `#${t('assist.actions.menu')}`,
+                    {
+                      label: t('assist.actions.write'),
+                      icon: <Sparkles size={15} />,
+                      shortcut: shortcutText('aiWrite', t),
+                      onClick: () => setAiWritePanel(sheet.id, true),
+                    },
+                    {
+                      label: t('assist.actions.explainQuery'),
+                      icon: <MessageSquareText size={15} />,
+                      onClick: () => explainQuery(tab.id, sheet.id),
+                    },
+                    {
+                      label: t('assist.actions.optimize'),
+                      icon: <Gauge size={15} />,
+                      onClick: () => void optimizeQuery(tab.id, sheet.id),
+                    },
+                    {
+                      label: t('assist.actions.explainPlan'),
+                      icon: <Network size={15} />,
+                      disabled: !hasPlan,
+                      onClick: () => explainPlanAi(tab.id, sheet.id),
+                    },
+                  ])
+                }
+              >
+                <Sparkles size={16} />
+              </button>
+            )}
             <TransactionControls tabId={tab.id} sheetId={sheet.id} running={running} />
             <AnimatePresence>
               {running && (
@@ -574,26 +748,25 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
           </>
         )}
         {schemas.length > 0 && (
-          <label className="schema-select" title={t('workspace.toolbar.schema')}>
-            <Database size={13} />
-            <select
-              value={tab.schema ?? ''}
-              onChange={(e) => void switchSchema(tab.id, e.target.value)}
-            >
-              {schemas.map((s) => (
-                <option key={s.name} value={s.name}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            className="toolbar-select"
+            value={tab.schema ?? ''}
+            title={t('workspace.toolbar.schema')}
+            aria-label={t('workspace.toolbar.schema')}
+            onChange={(schema) => void switchSchema(tab.id, schema)}
+            options={shownSchemas(schemas, connectionFilter(connection), tab.schema).map((s) => ({
+              value: s.name,
+              label: s.name,
+              icon: <Database size={13} />,
+            }))}
+          />
         )}
         <button
           type="button"
           className="icon-btn"
           title={t('app.layout.menu')}
           aria-label={t('app.layout.menu')}
-          onClick={(e) => openMenuBelow(e.currentTarget, dockMenu(t))}
+          onClick={(e) => openMenuBelow(e.currentTarget, dockMenu(t, ai))}
         >
           <PanelsTopLeft size={16} />
         </button>
@@ -684,6 +857,31 @@ function SheetEditor({
   visible: boolean;
 }) {
   const tables = useSessions((s) => s.byTab[tab.id]?.completion[tab.schema ?? ''] ?? NO_TABLES);
+  const relations = useSessions(
+    (s) => s.byTab[tab.id]?.relations?.[tab.schema ?? ''] ?? NO_RELATIONS,
+  );
+  const routines = useSessions((s) => s.byTab[tab.id]?.routines?.[tab.schema ?? ''] ?? NO_ROUTINES);
+  // Packages de constantes lus pour la session de l'onglet (lus dès la connexion).
+  const sessionId = useSessions((s) => s.byTab[tab.id]?.info?.sessionId);
+  const loadedConstants = useConstants((s) => (sessionId ? s.loaded[sessionId] : undefined));
+  const flagged = useConstants((s) => flaggedOf(s, tab.connectionId));
+  const constants = useMemo(
+    () => (loadedConstants ? Object.values(loadedConstants) : NO_CONSTANTS),
+    [loadedConstants],
+  );
+  useEffect(() => {
+    if (sessionId && flagged.length) void loadConstants(tab.id);
+  }, [sessionId, flagged, tab.id]);
+  // Snippets proposés par l'auto-complétion : ceux de la connexion de l'onglet.
+  const allSnippets = useSnippets((s) => s.list);
+  const provider = tab.connectionId ? (connectionById(tab.connectionId)?.provider ?? null) : null;
+  const snippets = useMemo(
+    () => completionSnippets(allSnippets, { connectionId: tab.connectionId, provider }),
+    [allSnippets, tab.connectionId, provider],
+  );
+  // Rédaction par l'IA en cours dans cette feuille : éditeur en lecture seule.
+  const writing = useAiWriting((s) => !!s.sheets[sheet.id]);
+  const ai = useAiEnabled();
   // Sans connexion, exécuter (Ctrl+Entrée, F5…) propose d'associer le fichier à une connexion.
   const attach = () => void attachToConnection(tab.id, sheet.id);
   const actions: EditorActions = tab.connectionId
@@ -699,6 +897,12 @@ function SheetEditor({
         cancel: () => void cancelRun(tab.id),
         commit: () => void commitTransaction(tab.id, sheet.id),
         rollback: () => void rollbackTransaction(tab.id, sheet.id),
+        aiWrite: ai ? () => setAiWritePanel(sheet.id, true) : undefined,
+        definition: {
+          known: (candidates) => !!knownDefinition(tab.id, candidates),
+          prefetch: () => prefetchDefinitions(tab.id),
+          open: (candidates) => void goToDefinition(tab.id, candidates),
+        },
       }
     : { run: attach, explain: attach, cancel: () => undefined };
 
@@ -718,7 +922,12 @@ function SheetEditor({
         initialSelection={sheet.selection}
         dialect={dialect}
         tables={tables}
+        relations={relations}
+        snippets={snippets}
+        routines={routines}
+        constants={constants}
         defaultSchema={tab.schema}
+        readOnly={writing}
         actions={actions}
         onChange={(sql, selection) =>
           useTabs.getState().updateSheet(tab.id, sheet.id, { sql, selection })
@@ -744,23 +953,20 @@ function FilesWorkspace({ tab, active }: { tab: SessionTab; active: boolean }) {
         <div className="sheet-bar">
           <SheetTabs tab={tab} />
           <div className="sheet-toolbar">
-            <label className="schema-select dialect-select" title={t('files.dialect')}>
-              <Braces size={13} />
-              <select
-                value={dialect}
-                onChange={(e) =>
-                  useTabs
-                    .getState()
-                    .updateSheet(tab.id, sheet.id, { dialect: e.target.value as Dialect })
-                }
-              >
-                {DIALECTS.map((d) => (
-                  <option key={d} value={d}>
-                    {t(`files.dialects.${d}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select<Dialect>
+              className="toolbar-select dialect-select"
+              value={dialect}
+              title={t('files.dialect')}
+              aria-label={t('files.dialect')}
+              onChange={(next) =>
+                useTabs.getState().updateSheet(tab.id, sheet.id, { dialect: next })
+              }
+              options={DIALECTS.map((d) => ({
+                value: d,
+                label: t(`files.dialects.${d}`),
+                icon: <Braces size={13} />,
+              }))}
+            />
             <button
               type="button"
               className={`icon-btn${isDirty(sheet) ? ' dirty' : ''}`}
@@ -812,6 +1018,9 @@ function FilesWorkspace({ tab, active }: { tab: SessionTab; active: boolean }) {
 // Astuce React (zustand) : un sélecteur doit renvoyer la même référence si rien ne change ;
 // un `[]` créé à chaque appel ferait redessiner le composant sans fin.
 const NO_TABLES: never[] = [];
+const NO_ROUTINES: never[] = [];
+const NO_CONSTANTS: never[] = [];
+const NO_RELATIONS: Relation[] = [];
 const NO_SCHEMAS: never[] = [];
 
 /** Session fermée : bandeau discret, les feuilles restent modifiables. */

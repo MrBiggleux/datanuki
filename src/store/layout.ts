@@ -2,12 +2,15 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   DEFAULT_DOCKING,
+  hideGroup,
   hidePanel,
   movePanel,
   normalizeDocking,
+  resizeGroups,
   setCollapsed,
   showPanel,
   togglePanel,
+  type DockTarget,
   type Docking,
   type ToolPanel,
   zoneOf,
@@ -22,21 +25,28 @@ export const PANELS = {
   right: { initial: 340, min: 200, max: 720 },
   // Zone du bas, sous l'éditeur (résultats à l'origine ; la place restante va à l'éditeur).
   bottom: { initial: 330, min: 120, max: 10_000 },
+  // Zone tout en bas, sur toute la largeur (vide à l'origine ; l'espace de travail garde de
+  // la place au-dessus).
+  footer: { initial: 240, min: 100, max: 10_000 },
 } as const satisfies Record<Zone, unknown>;
 
 export type Panel = Zone;
 
 interface LayoutState {
   sizes: Record<Zone, number>;
-  /** Panneaux dans les zones, onglets affichés, panneaux fermés, zones repliées. */
+  /** Groupes d'onglets des zones, panneaux fermés, zones repliées. */
   docking: Docking;
   /** Raccourci d'un panneau : l'affiche, ou replie sa zone s'il est déjà à l'écran. */
   toggle: (panel: ToolPanel) => void;
   /** Affiche un panneau (rouvert, zone dépliée, onglet au premier plan). */
   show: (panel: ToolPanel) => void;
   hide: (panel: ToolPanel) => void;
-  /** Ancre un panneau dans une zone, à la position `index` de ses onglets. */
-  move: (panel: ToolPanel, zone: Zone, index?: number) => void;
+  /** Ferme les panneaux d'un groupe d'onglets. */
+  hideGroup: (group: string) => void;
+  /** Ancre un panneau : dans une zone, dans un groupe, ou dans un nouveau groupe à côté. */
+  move: (panel: ToolPanel, target: DockTarget) => void;
+  /** Parts des groupes d'une zone (poignée entre deux groupes). */
+  resizeGroups: (weights: Record<string, number>) => void;
   collapse: (zone: Zone) => void;
   /** Déplie la zone d'un panneau sans changer son onglet affiché. */
   expand: (panel: ToolPanel) => void;
@@ -61,8 +71,9 @@ export const useLayout = create<LayoutState>()(
       toggle: (panel) => set((s) => ({ docking: togglePanel(s.docking, panel) })),
       show: (panel) => set((s) => ({ docking: showPanel(s.docking, panel) })),
       hide: (panel) => set((s) => ({ docking: hidePanel(s.docking, panel) })),
-      move: (panel, zone, index) =>
-        set((s) => ({ docking: movePanel(s.docking, panel, zone, index) })),
+      hideGroup: (group) => set((s) => ({ docking: hideGroup(s.docking, group) })),
+      move: (panel, target) => set((s) => ({ docking: movePanel(s.docking, panel, target) })),
+      resizeGroups: (weights) => set((s) => ({ docking: resizeGroups(s.docking, weights) })),
       collapse: (zone) => set((s) => ({ docking: setCollapsed(s.docking, zone, true) })),
       expand: (panel) =>
         set((s) => ({ docking: setCollapsed(s.docking, zoneOf(s.docking, panel), false) })),
@@ -84,6 +95,7 @@ export const useLayout = create<LayoutState>()(
             left: old.sizes?.tree ?? PANELS.left.initial,
             right: PANELS.right.initial,
             bottom: old.sizes?.results ?? PANELS.bottom.initial,
+            footer: PANELS.footer.initial,
           },
           docking: DEFAULT_DOCKING,
         } as never;

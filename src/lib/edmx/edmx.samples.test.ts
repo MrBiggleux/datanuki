@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
 import type { ColumnInfo } from '../types';
 import { generateEdmx, updateEdmx, type EdmRoutine, type EdmTable, type EdmxOptions } from './edmx';
+import { applyModelChanges } from './refactor';
 
 const c = (name: string, dataType: string, extra: Partial<ColumnInfo> = {}): ColumnInfo => ({
   name,
@@ -246,5 +247,31 @@ describe.skipIf(!out)('exemples pour Entity Framework 6', () => {
     );
     writeFileSync(`${out}/postgres-updated.edmx`, updated.xml);
     writeFileSync(`${out}/postgres-updated.changes.json`, JSON.stringify(updated.changes, null, 1));
+    // Modifications du modèle conceptuel (aides IA) : noms C#, concurrence ; puis mise à jour.
+    const renamed = applyModelChanges(first, [
+      { kind: 'rename-entity', target: 'item', name: 'Item' },
+      { kind: 'rename-entity', target: 'line', name: 'OrderLine' },
+      { kind: 'rename-set', target: 'lines', name: 'OrderLines' },
+      { kind: 'rename-property', entity: 'item', target: 'id', name: 'Id' },
+      { kind: 'rename-property', entity: 'line', target: 'item_id', name: 'ItemId' },
+      { kind: 'rename-navigation', entity: 'line', target: 'item', name: 'Product' },
+      { kind: 'rename-navigation', entity: 'item', target: 'lines', name: 'OrderLines' },
+      { kind: 'rename-function', target: 'labels', name: 'Labels' },
+      { kind: 'concurrency', entity: 'line', target: 'qty' },
+    ]);
+    const failed = renamed.results.filter((r) => r.error);
+    if (failed.length) throw new Error(JSON.stringify(failed));
+    writeFileSync(`${out}/postgres-renamed.edmx`, renamed.xml);
+    writeFileSync(
+      `${out}/postgres-renamed-updated.edmx`,
+      updateEdmx(
+        renamed.xml,
+        [{ ...items, columns: [...items.columns, c('note', 'text')] }, lines, view],
+        relations,
+        options,
+        new Map(),
+        routines,
+      ).xml,
+    );
   });
 });

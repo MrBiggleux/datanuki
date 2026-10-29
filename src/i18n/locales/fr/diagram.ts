@@ -61,9 +61,47 @@ export const diagram = {
       one: '{count} colonne de la base absente de l’EDMX',
       other: '{count} colonnes de la base absentes de l’EDMX',
     },
-    select: 'Cliquer pour sélectionner les tables concernées',
+    select: 'Cliquer pour la liste des écarts',
+    panel: {
+      title: 'Écarts avec la base',
+      count: { one: '{count} écart', other: '{count} écarts' },
+      position: '{index} sur {count}',
+      previous: 'Écart précédent',
+      next: 'Écart suivant',
+      tableMissing: 'Table absente de la base',
+      columnsMissing: {
+        one: 'Colonne absente de la base : {columns}',
+        other: 'Colonnes absentes de la base : {columns}',
+      },
+      columnsAdded: {
+        one: 'Colonne de la base absente de l’EDMX : {columns}',
+        other: 'Colonnes de la base absentes de l’EDMX : {columns}',
+      },
+      hint: 'Clic ou ↑ ↓ : centrer la table',
+      selectAll: 'Sélectionner les tables',
+    },
     tableMissing: 'table de l’EDMX absente de la base',
     column: { missing: 'absente de la base', added: 'absente de l’EDMX' },
+  },
+  group: {
+    update: 'Mettre à jour depuis l’EDMX',
+    expand: 'Déplier',
+    collapse: 'Replier',
+    openAll: 'Ouvrir tous les diagrammes',
+    checked: {
+      one: '{count} diagramme de l’EDMX vérifié',
+      other: '{count} diagrammes de l’EDMX vérifiés',
+    },
+    updated: { one: '{count} mis à jour', other: '{count} mis à jour' },
+    created: {
+      one: '{count} diagramme créé pour un nouveau diagramme du concepteur',
+      other: '{count} diagrammes créés pour de nouveaux diagrammes du concepteur',
+    },
+    orphans: {
+      one: '{count} diagramme sans diagramme du concepteur correspondant',
+      other: '{count} diagrammes sans diagramme du concepteur correspondant',
+    },
+    refresh: 'Mise à jour des diagrammes de l’EDMX impossible',
   },
   edmxDiagrams: {
     message: 'Cet EDMX contient {count} diagrammes du concepteur. Lequel reprendre ?',

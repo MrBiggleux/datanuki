@@ -15,15 +15,19 @@ import {
   type ConsoleLine,
   type Run,
 } from '../store/results';
-import { sessionOf, useSessions } from '../store/sessions';
+import { sessionOf, sheetTitle, useSessions } from '../store/sessions';
 import { useSettings } from '../store/settings';
 import { tabById, useTabs } from '../store/tabs';
-import { askText } from '../store/ui';
+import { askParameters, askText } from '../store/ui';
 import { errorText, notify, record, useToasts } from '../store/toasts';
 import { backend } from './backend';
+import { withConstants } from './constantActions';
+import { useConstants } from '../store/constants';
 import { formatDuration } from './format';
+import { shortcutText } from './shortcuts';
 import { qualifiedName, quoteIdent, selectTop } from './sql/ident';
 import { splitStatements } from './sql/split';
+import { unwrapPlsql } from './sql/unwrap';
 import {
   columnFormat,
   formatTable,
@@ -42,8 +46,10 @@ import {
   type ShowSetting,
 } from './sql/sqlplus';
 import { newSubstitutions, substitute, type Substitutions } from './sql/substitution';
+import { applyParams, findParams, paramLiteral, paramNames } from './sql/params';
+import { PROVIDER_DIALECTS } from './sql/dialect';
 import { refreshTransaction, setAutoCommit } from './transactions';
-import type { BindVariable, DbObject, ExecOutcome, ExportFormat } from './types';
+import type { BindVariable, DbObject, ExecOutcome, ExportFormat, Provider } from './types';
 
 /** Lignes lues par appel quand la suite d'un résultat est chargée en arrière-plan. */
 const PAGE = 2000;
@@ -293,7 +299,62 @@ export async function runStatements(
   /** `all` : toutes les lignes des résultats, sans la limite des réglages. */
   options: { all?: boolean } = {},
 ) {
-  if (statements.length === 0 || resultsOf(sheetId).running) return;
+  if (statements.length === 0) return;
+  // Exécution déjà en cours sur la feuille : dit plutôt qu'ignoré en silence.
+  if (resultsOf(sheetId).running) {
+    notify.flash(t('workspace.results.stillRunning', { keys: shortcutText('cancel', t) }));
+    return;
+  }
+  try {
+    await executeStatements(tabId, sheetId, statements, options);
+  } catch (error) {
+    notify.error(t('workspace.console.failed'), error);
+  } finally {
+    // Quoi qu'il arrive (commande SQL*Plus, SPOOL, saisie d'une variable en échec…), la
+    // feuille n'est plus « en cours » : sinon plus aucune exécution n'y serait possible.
+    if (resultsOf(sheetId).running) useResults.getState().patch(sheetId, { running: false });
+  }
+}
+
+/**
+ * Instruction avec ses paramètres remplacés par leurs valeurs : celles gardées avec la feuille,
+ * demandées (puis gardées) si l'une manque ; `null` si l'utilisateur renonce.
+ */
+async function withParams(
+  tabId: string,
+  sheetId: string,
+  sql: string,
+  provider: Provider,
+  exclude: Set<string> | undefined,
+  log: Log,
+): Promise<string | null> {
+  const found = findParams(sql, PROVIDER_DIALECTS[provider], exclude);
+  if (found.length === 0) return sql;
+  const names = paramNames(found);
+  const stored = tabById(tabId)?.sheets.find((s) => s.id === sheetId)?.params ?? {};
+  let values = stored;
+  if (names.some((name) => !stored[name])) {
+    const known = Object.fromEntries(names.filter((n) => stored[n]).map((n) => [n, stored[n]]));
+    const answer = await askParameters({ sql, names, values: known });
+    if (!answer) return null;
+    values = { ...stored, ...answer };
+    useTabs.getState().updateSheet(tabId, sheetId, { params: values });
+  }
+  log({
+    level: 'info',
+    text: t('workspace.console.params', {
+      values: names.map((n) => `${n} = ${paramLiteral(provider, values[n])}`).join(', '),
+    }),
+  });
+  return applyParams(sql, found, values, provider);
+}
+
+async function executeStatements(
+  tabId: string,
+  sheetId: string,
+  statements: string[],
+  options: { all?: boolean },
+) {
   const tab = tabById(tabId);
   const connectionId = tab?.connectionId;
   const info = await useSessions.getState().ensure(tabId);
@@ -310,7 +371,8 @@ export async function runStatements(
       .get(info.sessionId)
       ?.lines.push(line.detail ? `${line.text}\n${line.detail}` : line.text);
   };
-  const oracle = connectionById(connectionId)?.provider === 'oracle';
+  const provider = connectionById(connectionId)?.provider ?? 'sqlite';
+  const oracle = provider === 'oracle';
   const sqlplus = (sql: string) => (oracle ? parseSqlPlus(sql) : null);
   // Une commande SQL*Plus (sauf EXEC) n'a pas de résultat : la console en rend compte.
   const script =
@@ -708,7 +770,22 @@ export async function runStatements(
       }
       continue;
     }
-    const executed = command?.kind === 'exec' ? command.sql : sql;
+    // Paramètres (`:id`, `@p0`, `?`, `$1`… d'une requête reprise d'un journal) : valeurs de
+    // la feuille, demandées si l'une manque. Les variables VARIABLE d'Oracle restent liées.
+    const withValues = await withParams(
+      tabId,
+      sheetId,
+      command?.kind === 'exec' ? command.sql : sql,
+      provider,
+      oracle ? new Set(binds.keys()) : undefined,
+      log,
+    );
+    if (withValues === null) {
+      log({ level: 'info', text: t('workspace.console.paramsCancelled') });
+      break;
+    }
+    // Constantes des packages marqués (`PKG.CONSTANTE`) : remplacées par leur valeur.
+    const executed = await withConstants(tabId, withValues, (text) => log({ level: 'info', text }));
     const run: Run = {
       id: nextId(),
       batch,
@@ -730,6 +807,8 @@ export async function runStatements(
       );
       const object = oracle ? compiledObject(executed) : null;
       if (object) compiled.set(info.sessionId, object);
+      // Package recompilé : ses constantes seront relues.
+      if (object && /^package/i.test(object.type)) useConstants.getState().forget(info.sessionId);
       const spool = spools.get(info.sessionId);
       if (spool && outcome.resultId) spool.lines.push(await resultText(outcome, text));
       if (oracle && outcome.resultId) await applyNewValues(outcome, text, variables);
@@ -806,7 +885,9 @@ export async function runStatements(
         await useSessions.getState().disconnect(tabId);
         break;
       }
-      if (cancelled || stopAfterError()) break;
+      // Transaction perdue (connexion rouverte) : la suite s'exécuterait hors d'elle.
+      const lost = isEngineError(error) && error.code === 'transactionLost';
+      if (cancelled || lost || stopAfterError()) break;
     }
   }
   if (script) {
@@ -1013,6 +1094,27 @@ export async function openSource(tabId: string, object: DbObject) {
   }
 }
 
+/**
+ * Code wrappé de la feuille (source d'un objet Oracle, script .plb) : déchiffré dans une
+ * nouvelle feuille, la feuille d'origine restant telle quelle.
+ */
+export async function unwrapSheet(tabId: string, sheetId: string) {
+  const sheet = tabById(tabId)?.sheets.find((s) => s.id === sheetId);
+  if (!sheet) return;
+  try {
+    const { text } = await unwrapPlsql(sheet.sql);
+    useTabs.getState().addSheet(tabId, {
+      title: t('workspace.editor.unwrappedTitle', { name: sheetTitle(sheet.title) }),
+      // Exécuté, ce code remplacerait l'objet wrappé par sa version lisible : dit en tête.
+      sql: `-- ${t('workspace.editor.unwrappedNote')}\n${text}`,
+      selection: [0, 0],
+      dialect: sheet.dialect,
+    });
+  } catch (error) {
+    notify.error(t('workspace.editor.unwrapFailed'), error);
+  }
+}
+
 /** Affiche les données d'une table ou d'une vue : SELECT limité, exécuté tout de suite. */
 export async function showData(tabId: string, object: DbObject, count = false) {
   const tab = tabById(tabId);
@@ -1021,7 +1123,9 @@ export async function showData(tabId: string, object: DbObject, count = false) {
   const table = qualifiedName(connection.provider, object);
   const limit = Math.min(useSettings.getState().maxRows, 1000);
   const sql = count
-    ? `SELECT COUNT(*) FROM ${table}`
+    ? connection.provider === 'salesforce'
+      ? `SELECT COUNT() FROM ${table}`
+      : `SELECT COUNT(*) FROM ${table}`
     : selectTop(connection.provider, table, limit);
   const active = tab.sheets.find((s) => s.id === tab.activeSheet);
   const reuse = active && !active.sql.trim() && !active.source;
@@ -1032,7 +1136,13 @@ export async function showData(tabId: string, object: DbObject, count = false) {
   await runStatements(tabId, sheetId, [sql]);
   // Lignes limitées par la requête elle-même : « Toutes les lignes » lit la table entière.
   const run = resultsOf(sheetId).runs.find((r) => r.id === resultsOf(sheetId).activeRun);
-  if (!count && run?.sql === sql && run.outcome && run.outcome.rowCount >= limit)
+  if (
+    !count &&
+    connection.provider !== 'salesforce' &&
+    run?.sql === sql &&
+    run.outcome &&
+    run.outcome.rowCount >= limit
+  )
     useResults.getState().patchRun(sheetId, run.id, {
       query: `SELECT * FROM ${table}`,
       outcome: { ...run.outcome, truncated: true },

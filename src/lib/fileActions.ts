@@ -214,6 +214,26 @@ async function writeSheet(tabId: string, sheetId: string, path: string, encoding
   }
 }
 
+/**
+ * Enregistrement automatique (lib/autoSave.ts) : fichier réécrit sans rien demander, sauf s'il
+ * a été modifié ailleurs depuis (la question est posée au retour sur la fenêtre).
+ * Renvoie `false` si le fichier n'a pas été écrit.
+ */
+export async function autoSaveFile(tabId: string, sheetId: string): Promise<boolean> {
+  const sheet = tabById(tabId)?.sheets.find((s) => s.id === sheetId);
+  const file = sheet?.file;
+  if (!sheet || !file || !backend.filesByPath) return false;
+  const modified = await backend.fileModified(file.path).catch(() => null);
+  if (modified && modified > file.modified) return false;
+  const text = sheet.sql;
+  const info = await backend.writeSqlFile(file.path, text, file.encoding);
+  useTabs.getState().updateSheet(tabId, sheetId, {
+    file: linkOf(info, file.encoding),
+    savedSql: text,
+  });
+  return true;
+}
+
 let checking = false;
 
 /**

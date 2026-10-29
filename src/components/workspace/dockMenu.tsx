@@ -1,5 +1,8 @@
 import {
+  ArrowDownToLine,
   Check,
+  Columns2,
+  Rows2,
   ChevronsDownUp,
   Database,
   FileCode2,
@@ -11,12 +14,23 @@ import {
   PanelRight,
   RotateCcw,
   Rows3,
+  Sparkles,
   SquareTerminal,
   X,
   type LucideIcon,
+  Variable,
+  Braces,
 } from 'lucide-react';
 import { type MessageKey, type Translate } from '../../i18n';
-import { zoneOf, zoneVisible, type ToolPanel, type Zone } from '../../lib/docking';
+import {
+  horizontal,
+  locate,
+  zoneOf,
+  zoneVisible,
+  ZONES,
+  type ToolPanel,
+  type Zone,
+} from '../../lib/docking';
 import { shortcutText, type ShortcutName } from '../../lib/shortcuts';
 import { useLayout } from '../../store/layout';
 import type { MenuItem } from '../Menu';
@@ -28,6 +42,7 @@ export const PANEL_INFO: Record<
 > = {
   objects: { icon: Database, label: 'worksheets.views.objects', shortcut: 'toggleObjects' },
   worksheets: { icon: FileCode2, label: 'worksheets.views.worksheets' },
+  snippets: { icon: Braces, label: 'snippets.panel' },
   diagrams: { icon: Network, label: 'worksheets.views.diagrams' },
   results: { icon: Rows3, label: 'workspace.results.tabs.results', shortcut: 'toggleResults' },
   console: {
@@ -37,29 +52,39 @@ export const PANEL_INFO: Record<
   },
   plan: { icon: Gauge, label: 'workspace.results.tabs.plan' },
   history: { icon: History, label: 'workspace.results.tabs.history' },
+  assistant: { icon: Sparkles, label: 'assist.panel.title' },
+  parameters: { icon: Variable, label: 'params.panel' },
 };
 
 export const ZONE_ICONS: Record<Zone, LucideIcon> = {
   left: PanelLeft,
   right: PanelRight,
   bottom: PanelBottom,
+  footer: ArrowDownToLine,
 };
 
 /** Menu d'un onglet de panneau : l'ancrer ailleurs, le fermer, replier sa zone. */
 export function panelMenu(t: Translate, panel: ToolPanel): MenuItem[] {
   const { docking, move, hide, collapse, resetLayout } = useLayout.getState();
-  const zone = zoneOf(docking, panel);
+  const { zone, group } = locate(docking, panel);
+  const Beside = horizontal(zone) ? Columns2 : Rows2;
   return [
     `#${t(PANEL_INFO[panel].label)}`,
-    ...(['left', 'right', 'bottom'] as const).map((z) => {
+    ...ZONES.map((z) => {
       const Icon = ZONE_ICONS[z];
       return {
         label: t(`app.layout.dock.${z}`),
         icon: z === zone ? <Check size={14} /> : <Icon size={14} />,
         disabled: z === zone,
-        onClick: () => move(panel, z),
+        onClick: () => move(panel, { zone: z }),
       };
     }),
+    {
+      label: t(horizontal(zone) ? 'app.layout.group.beside' : 'app.layout.group.below'),
+      icon: <Beside size={14} />,
+      disabled: group.panels.length < 2,
+      onClick: () => move(panel, { group: group.id, split: 'after' }),
+    },
     '-',
     { label: t('app.layout.close'), icon: <X size={14} />, onClick: () => hide(panel) },
     {
@@ -72,12 +97,16 @@ export function panelMenu(t: Translate, panel: ToolPanel): MenuItem[] {
   ];
 }
 
-/** Menu Affichage : un panneau par ligne (coché s'il est ouvert), disposition d'origine. */
-export function dockMenu(t: Translate): MenuItem[] {
+/**
+ * Menu Affichage : un panneau par ligne (coché s'il est ouvert), disposition d'origine.
+ * `ai` : fonctions IA activées (sinon pas d'assistant IA dans la liste).
+ */
+export function dockMenu(t: Translate, ai: boolean): MenuItem[] {
   const { docking, show, hide, resetLayout } = useLayout.getState();
+  const panels = (Object.keys(PANEL_INFO) as ToolPanel[]).filter((p) => ai || p !== 'assistant');
   return [
     `#${t('app.layout.panels')}`,
-    ...(Object.keys(PANEL_INFO) as ToolPanel[]).map((panel) => {
+    ...panels.map((panel) => {
       const { icon: Icon, label, shortcut } = PANEL_INFO[panel];
       const open = !docking.hidden.includes(panel) && zoneVisible(docking, zoneOf(docking, panel));
       return {

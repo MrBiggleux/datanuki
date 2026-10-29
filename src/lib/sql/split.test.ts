@@ -14,6 +14,12 @@ delete from t`),
     ).toEqual([`select 'a;b', "c;d" from t`, `update t set x = 'it''s;'`, 'delete from t']);
   });
 
+  it('SOQL : apostrophe échappée par une barre oblique inverse', () => {
+    expect(
+      texts("select Id from Account where Name = 'l\\'a;b'; select Id from Contact", 'soql'),
+    ).toEqual(["select Id from Account where Name = 'l\\'a;b'", 'select Id from Contact']);
+  });
+
   it('ignore les instructions vides ou faites de commentaires', () => {
     expect(texts('  ;\n-- rien\n;/* non */')).toEqual([]);
   });

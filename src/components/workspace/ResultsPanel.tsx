@@ -11,29 +11,70 @@ import {
   Play,
   Rows3,
   Search,
+  Sparkles,
   SquareTerminal,
   TextCursorInput,
   Trash2,
   TriangleAlert,
   X,
+  TextSearch,
+  Lock,
+  Plus,
+  Undo2,
+  Check,
+  GitCompareArrows,
+  ChartColumn,
+  Map as MapIcon,
+  Table2,
+  Pin,
+  PinOff,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { cancelRun, closeRuns, exportRun, fetchAllRows } from '../../lib/actions';
+import { explainError } from '../../lib/aiActions';
+import { isEngineError } from '../../i18n/errors';
+import { useAiEnabled } from '../../store/assist';
 import { formatDuration, relativeTime } from '../../lib/format';
 import { withShortcut } from '../../lib/shortcuts';
+import { requestGridSearch } from '../../store/gridSearch';
 import { useHistory } from '../../store/history';
 import { EMPTY_RESULTS, useResults, type Run } from '../../store/results';
 import { useSettings } from '../../store/settings';
 import { errorText, notify } from '../../store/toasts';
 import { openMenu, openMenuBelow } from '../Menu';
-import { Empty, Spinner } from '../ui';
+import { Empty, Segmented, Spinner } from '../ui';
 import { ResultGrid } from './ResultGrid';
+import {
+  changeCount,
+  editableColumn,
+  NO_CHANGES,
+  withInserted,
+  type EditTarget,
+  type GridChanges,
+} from '../../lib/gridEdit';
+import { applyGridChanges, loadEditTarget, pendingStatements } from '../../lib/gridEditActions';
+import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
+import { connectionById } from '../../store/connections';
+import { editKey, useGridEdits } from '../../store/gridEdits';
+import { tabById } from '../../store/tabs';
+import { confirm, useUi } from '../../store/ui';
+import { useResultCompare, type ComparedResult } from '../../store/resultCompare';
+import { useResultViews, type ResultView } from '../../store/resultViews';
+import { findGeo } from '../../lib/geo';
+
+// Astuce React : `lazy` découpe ces vues dans leur propre fichier, chargé au premier
+// affichage d'un graphique ou d'une carte (fond de carte compris) ; la grille n'en paie rien.
+const ResultChart = lazy(() => import('./ResultChart'));
+const ResultMap = lazy(() => import('./ResultMap'));
 
 /**
  * Panneaux d'une feuille SQL (résultats, console, plan, historique), ancrables
  * (`Dock.tsx`) : `Workspace` les place dans les zones et leur passe la feuille affichée.
  */
+
+/** Requête annulée par l'utilisateur : rien à expliquer. */
+const isCancelledError = (error: unknown) => isEngineError(error) && error.code === 'cancelled';
 
 /** Nom de table probable d'une requête (titre d'export, « Copier en INSERT »). */
 function tableOf(sql: string) {
@@ -63,7 +104,7 @@ export function ResultsView({ tabId, sheetId }: { tabId: string; sheetId: string
   return (
     <div className="results-body">
       {runs.length > 1 && <RunTabs sheetId={sheetId} runs={runs} active={run?.id} />}
-      <RunView run={run} tabId={tabId} />
+      <RunView run={run} tabId={tabId} sheetId={sheetId} />
     </div>
   );
 }
@@ -199,6 +240,7 @@ function RunInfo({
   const partial = outcome.truncated && !!run.query;
   return (
     <div className="run-info">
+      {outcome.resultId && !run.set && <EditBar run={run} tabId={tabId} sheetId={sheetId} />}
       {outcome.resultId && (
         <span className="mono run-count">
           {t('common.rows', { count: outcome.rowCount })}
@@ -220,6 +262,19 @@ function RunInfo({
         </button>
       )}
       <span className="faint mono">{formatDuration(outcome.elapsedMs)}</span>
+      {outcome.resultId && outcome.columns.length > 0 && (
+        <button
+          type="button"
+          className="icon-btn small"
+          title={withShortcut(t('search.inResults'), 'find', t)}
+          aria-label={t('search.inResults')}
+          onClick={() => requestGridSearch(`${sheetId}:${run.id}`)}
+        >
+          <TextSearch size={14} />
+        </button>
+      )}
+      {outcome.resultId && outcome.columns.length > 0 && <ViewSwitch run={run} sheetId={sheetId} />}
+      {outcome.resultId && <CompareButton run={run} tabId={tabId} />}
       {outcome.resultId && (
         <button
           type="button"
@@ -263,8 +318,98 @@ function RunInfo({
   );
 }
 
-function RunView({ run, tabId }: { run?: Run; tabId: string }) {
+/** Grille, graphique ou carte (quand le résultat a des géodonnées). */
+function ViewSwitch({ run, sheetId }: { run: Run; sheetId: string }) {
   const t = useT();
+  const key = `${sheetId}:${run.id}`;
+  const view = useResultViews((s) => s.byRun[key] ?? 'grid');
+  const columns = run.outcome?.columns;
+  const geo = useMemo(() => !!columns && !!findGeo(columns, run.rows), [columns, run.rows]);
+  const options: { value: ResultView; label: React.ReactNode; title: string }[] = [
+    { value: 'grid', label: <Table2 size={14} />, title: t('chart.views.grid') },
+    { value: 'chart', label: <ChartColumn size={14} />, title: t('chart.views.chart') },
+    ...(geo || view === 'map'
+      ? [{ value: 'map' as const, label: <MapIcon size={14} />, title: t('chart.views.map') }]
+      : []),
+  ];
+  return (
+    <Segmented
+      value={view}
+      options={options}
+      onChange={(next) => useResultViews.getState().set(key, next)}
+    />
+  );
+}
+
+/** Côté d'une comparaison : le résultat de l'onglet, avec sa requête et sa connexion. */
+function comparedOf(run: Run, tabId: string): ComparedResult | null {
+  const outcome = run.outcome;
+  if (!outcome?.resultId) return null;
+  const connectionId = tabById(tabId)?.connectionId;
+  return {
+    resultId: outcome.resultId,
+    sql: run.sql,
+    columns: outcome.columns.map((c) => c.name),
+    rows: outcome.rowCount,
+    truncated: outcome.truncated,
+    connection: (connectionId && connectionById(connectionId)?.name) || '',
+    at: run.startedAt,
+  };
+}
+
+/**
+ * « Comparer » : retenir ce résultat (A), puis le comparer à un autre (avant / après une
+ * modification, ou d'une base à l'autre).
+ */
+function CompareButton({ run, tabId }: { run: Run; tabId: string }) {
+  const t = useT();
+  const retained = useResultCompare((s) => s.retained);
+  const current = comparedOf(run, tabId);
+  if (!current) return null;
+  const sql = (text: string) => {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    return flat.length > 48 ? `${flat.slice(0, 47)}…` : flat;
+  };
+  return (
+    <button
+      type="button"
+      className={`btn small ghost${retained ? ' compare-armed' : ''}`}
+      title={retained ? t('resultCompare.retainedHint') : undefined}
+      onClick={(e) =>
+        openMenuBelow(e.currentTarget, [
+          retained && {
+            label: t('resultCompare.compareWith', { sql: sql(retained.sql) }),
+            icon: <GitCompareArrows size={15} />,
+            onClick: () =>
+              useUi.getState().open({ kind: 'compare-results', a: retained, b: current }),
+          },
+          {
+            label: t('resultCompare.retain'),
+            icon: <Pin size={15} />,
+            onClick: () =>
+              void useResultCompare
+                .getState()
+                .retain(current)
+                .then(() => notify.flash(t('resultCompare.retainedBadge')))
+                .catch((e: unknown) => notify.error(t('resultCompare.retain'), e)),
+          },
+          retained && {
+            label: t('resultCompare.forget'),
+            icon: <PinOff size={15} />,
+            onClick: () => useResultCompare.getState().clear(),
+          },
+        ])
+      }
+    >
+      <GitCompareArrows size={14} /> {t('resultCompare.menu')}
+      {retained && <span className="badge">A</span>}
+    </button>
+  );
+}
+
+function RunView({ run, tabId, sheetId }: { run?: Run; tabId: string; sheetId: string }) {
+  const t = useT();
+  const ai = useAiEnabled();
   if (!run) return <Empty icon={<Play size={26} />} title={t('workspace.results.empty')} />;
   if (run.status === 'running' || run.fetching)
     return (
@@ -284,6 +429,15 @@ function RunView({ run, tabId }: { run?: Run; tabId: string }) {
         <div>
           <pre>{errorText(run.error)}</pre>
           <pre className="run-error-sql">{run.sql}</pre>
+          {ai && !isCancelledError(run.error) && (
+            <button
+              type="button"
+              className="btn small ghost ai-action"
+              onClick={() => void explainError(tabId, sheetId, run)}
+            >
+              <Sparkles size={13} /> {t('assist.actions.explainError')}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -312,7 +466,145 @@ function RunView({ run, tabId }: { run?: Run; tabId: string }) {
         <div className="grid-empty faint">{t('workspace.results.noRows')}</div>
       </>
     );
-  return <ResultGrid columns={outcome.columns} rows={run.rows} tableName={tableOf(run.sql)} />;
+  return <ViewedRun run={run} tabId={tabId} sheetId={sheetId} />;
+}
+
+/** Résultat affiché en grille (modifiable), en graphique ou sur une carte. */
+function ViewedRun({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: string }) {
+  const view = useResultViews((s) => s.byRun[`${sheetId}:${run.id}`] ?? 'grid');
+  const columns = run.outcome!.columns;
+  if (view === 'grid') return <EditableGrid run={run} tabId={tabId} sheetId={sheetId} />;
+  return (
+    <Suspense
+      fallback={
+        <div className="grid-empty">
+          <Spinner size={16} />
+        </div>
+      }
+    >
+      {view === 'chart' ? (
+        <ResultChart columns={columns} rows={run.rows} />
+      ) : (
+        <ResultMap columns={columns} rows={run.rows} />
+      )}
+    </Suspense>
+  );
+}
+
+/**
+ * Grille d'un résultat, modifiable si la requête lit une seule table avec sa clé primaire
+ * (`lib/gridEditActions.ts`) : cellules, lignes ajoutées ou supprimées, en attente jusqu'à
+ * « Appliquer ».
+ */
+function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: string }) {
+  const key = editKey(sheetId, run.id);
+  const state = useGridEdits((s) => s.byRun[key]);
+  // Astuce React : l'effet lance la recherche de la table hors du rendu (lecture du catalogue).
+  useEffect(() => {
+    void loadEditTarget(tabId, sheetId, run);
+  }, [tabId, sheetId, run]);
+  const outcome = run.outcome!;
+  const target = typeof state?.target === 'object' ? state.target : null;
+  const editable = useMemo(
+    () => (target ? outcome.columns.map((c, i) => editableColumn(target, c, i)) : []),
+    [target, outcome.columns],
+  );
+  const edit = useMemo(
+    () =>
+      target && state
+        ? {
+            target,
+            editable,
+            changes: state.changes,
+            onChange: (changes: GridChanges) => useGridEdits.getState().put(key, { changes }),
+          }
+        : undefined,
+    [target, editable, state, key],
+  );
+  return (
+    <ResultGrid
+      columns={outcome.columns}
+      rows={run.rows}
+      tableName={tableOf(run.sql)}
+      searchKey={`${sheetId}:${run.id}`}
+      edit={edit}
+      connectionId={tabById(tabId)?.connectionId ?? null}
+    />
+  );
+}
+
+/** Barre de modification d'un résultat : lecture seule (pourquoi), ou changements en attente. */
+function EditBar({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: string }) {
+  const t = useT();
+  const key = editKey(sheetId, run.id);
+  const state = useGridEdits((s) => s.byRun[key]);
+  if (!state || state.target === 'loading') return null;
+  if (typeof state.target !== 'object') {
+    // Requête qui n'est pas la lecture d'une table : rien à signaler.
+    if (state.target === 'query') return null;
+    return (
+      <span className="edit-readonly faint" title={t(`workspace.edit.readOnly.${state.target}`)}>
+        <Lock size={13} />
+      </span>
+    );
+  }
+  const count = changeCount(state.changes);
+  const apply = () => {
+    const tab = tabById(tabId);
+    const provider = tab?.connectionId ? connectionById(tab.connectionId)?.provider : undefined;
+    if (!provider) return;
+    confirm({
+      title: t('workspace.edit.applyTitle'),
+      message: t('workspace.edit.applyBody', { count }),
+      confirm: t('workspace.edit.apply'),
+      script: {
+        dialect: PROVIDER_DIALECTS[provider],
+        statements: pendingStatements(tabId, sheetId, run),
+      },
+      onConfirm: () => applyGridChanges(tabId, sheetId, run),
+    });
+  };
+  return (
+    <div className="edit-bar">
+      {count > 0 && (
+        <>
+          <span className="badge edit-count">{t('workspace.edit.count', { count })}</span>
+          <button
+            type="button"
+            className="icon-btn small"
+            title={t('workspace.edit.discard')}
+            aria-label={t('workspace.edit.discard')}
+            disabled={state.applying}
+            onClick={() => useGridEdits.getState().put(key, { changes: NO_CHANGES })}
+          >
+            <Undo2 size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn small primary"
+            disabled={state.applying}
+            onClick={apply}
+          >
+            {state.applying ? <Spinner size={12} /> : <Check size={14} />}{' '}
+            {t('workspace.edit.apply')}
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        className="icon-btn small"
+        title={t('workspace.edit.addRow')}
+        aria-label={t('workspace.edit.addRow')}
+        onClick={() =>
+          useGridEdits
+            .getState()
+            .put(key, { changes: withInserted(state.changes, state.target as EditTarget) })
+        }
+      >
+        <Plus size={14} />
+      </button>
+    </div>
+  );
 }
 
 export function ConsoleView({ sheetId }: { sheetId: string }) {

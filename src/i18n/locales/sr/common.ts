@@ -39,6 +39,8 @@ export const common: Messages['common'] = {
     'intellij-light': 'IntelliJ svetla',
     'github-light': 'GitHub svetla',
     'solarized-light': 'Solarized svetla',
+    'high-contrast-dark': 'Visok kontrast, tamna',
+    'high-contrast-light': 'Visok kontrast, svetla',
   },
   providers: {
     sqlite: 'SQLite',
@@ -48,6 +50,7 @@ export const common: Messages['common'] = {
     mysql: 'MySQL',
     mariadb: 'MariaDB',
     duckdb: 'DuckDB',
+    salesforce: 'Salesforce',
   },
   objects: {
     table: 'Tabela',

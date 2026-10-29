@@ -2,33 +2,129 @@
 //! résolues par SQL Browser ; authentification SQL, ou Windows sous Windows ; redirection
 //! d'Azure SQL suivie.
 
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use async_trait::async_trait;
-use futures_util::TryStreamExt;
+use futures_util::{FutureExt, TryStreamExt};
 use tiberius::{
     AuthMethod, Client, ColumnData, ColumnType, Config, EncryptionLevel, FromSql, QueryItem,
     SqlBrowser,
 };
 use tokio::net::TcpStream;
+use tokio::sync::mpsc::Sender;
+use tokio::sync::Notify;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 use super::tls;
-use crate::driver::{first_keyword, missing, opens_transaction, returns_rows, Driver};
+use crate::driver::{
+    first_keyword, missing, opens_transaction, returns_rows, transaction_keyword, Canceller,
+    Driver, ScanItem, SCAN_BATCH,
+};
 use crate::plan::{self, Plan};
 use crate::types::*;
 use crate::{err, Error, ErrorCode, Result};
 
 type SqlClient = Client<Compat<TcpStream>>;
 
+/// Inactivité au-delà de laquelle la connexion est vérifiée (`SELECT 1`) avant une
+/// instruction : Azure SQL ferme les connexions restées inactives (« An existing connection
+/// was forcibly closed by the remote host »), une bascule de serveur aussi.
+const IDLE_CHECK: Duration = Duration::from_secs(60);
+/// Sondes TCP sur une connexion inactive : gardent ouverte la passerelle d'Azure et des
+/// pare-feu, et signalent plus tôt une connexion coupée.
+const KEEPALIVE: Duration = Duration::from_secs(30);
+/// Délai laissé au serveur pour accuser réception d'une annulation (Attention TDS).
+const CANCEL_TIMEOUT: Duration = Duration::from_secs(15);
+
 pub struct SqlServerDriver {
     client: SqlClient,
     /// Validation manuelle : une modification ouvre une transaction (`opens_transaction`).
     /// Pas IMPLICIT_TRANSACTIONS : il en ouvrirait une à chaque lecture du catalogue.
     manual: bool,
+    /// De quoi rouvrir la connexion : configuration de départ (avant la redirection
+    /// d'Azure SQL, qui peut changer après une bascule) et instance nommée.
+    config: Config,
+    named: bool,
+    last_used: Instant,
+    /// Connexion coupée (erreur réseau ou de protocole) : rouverte avant l'instruction
+    /// suivante.
+    broken: bool,
+    /// Transaction ouverte par la feuille : perdue si la connexion est coupée.
+    in_tx: bool,
+    /// Base choisie par `USE`, reprise à la reconnexion.
+    database: Option<String>,
+    /// Annulation demandée par `SqlServerCanceller` (attendue pendant `execute`).
+    cancel: Arc<Notify>,
+}
+
+/// Connexion coupée, ou inutilisable sans être rouverte : erreur réseau, protocole
+/// désynchronisé, erreur fatale du serveur (gravité 20 et plus : la session est fermée).
+fn is_broken(e: &tiberius::error::Error) -> bool {
+    use tiberius::error::Error::*;
+    match e {
+        Io { .. } | Protocol(_) => true,
+        Server(token) => token.class() >= 20,
+        _ => false,
+    }
+}
+
+/// Configuration d'après une chaîne ADO.NET (`Server=…;Database=…`) ou JDBC
+/// (`jdbc:sqlserver://…`) gardée telle quelle. Le mot de passe du trousseau n'est pas écrit
+/// dans la chaîne (aucun échappement à risquer) : le compte qu'elle nomme est repris avec lui,
+/// sauf en authentification Windows.
+pub(crate) fn config_from_string(text: &str, password: &str, username: &str) -> Result<Config> {
+    use connection_string::{AdoNetString, JdbcString};
+    let invalid = |e: &dyn std::fmt::Display| err!(InvalidConnectionString).detail(e);
+    let jdbc = text.trim_start().to_ascii_lowercase().starts_with("jdbc:");
+    let (mut ms, pairs): (Config, Vec<(String, String)>) = if jdbc {
+        let parsed: JdbcString = text.parse().map_err(|e| invalid(&e))?;
+        (
+            Config::from_jdbc_string(text).map_err(|e| invalid(&e))?,
+            parsed.properties().clone().into_iter().collect(),
+        )
+    } else {
+        let parsed: AdoNetString = text.parse().map_err(|e| invalid(&e))?;
+        (
+            Config::from_ado_string(text).map_err(|e| invalid(&e))?,
+            parsed.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        )
+    };
+    let value = |keys: &[&str]| {
+        pairs
+            .iter()
+            .find(|(k, _)| keys.contains(&k.to_ascii_lowercase().as_str()))
+            .map(|(_, v)| v.trim().to_string())
+    };
+    let integrated = value(&[
+        "integrated security",
+        "trusted_connection",
+        "integratedsecurity",
+    ])
+    .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "yes" | "sspi"));
+    if !integrated && !password.is_empty() {
+        // Compte de la chaîne, sinon celui des champs.
+        let user = value(&["user id", "uid", "user", "username"])
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| username.trim().to_string());
+        ms.authentication(AuthMethod::sql_server(user, password));
+    }
+    Ok(ms)
 }
 
 impl SqlServerDriver {
     pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
         tls::ensure_provider();
+        if let Some(text) = config.raw_connection_string() {
+            let mut ms = config_from_string(text, password, &config.username)?;
+            if !text.to_ascii_lowercase().contains("application name") {
+                ms.application_name("Datanuki");
+            }
+            // Instance nommée ou non : `connect_named` passe par SQL Browser seulement si la
+            // chaîne en désigne une.
+            return Self::start(ms, true).await;
+        }
         let host = config.host.trim();
         if host.is_empty() {
             return Err(missing("host"));
@@ -68,31 +164,116 @@ impl SqlServerDriver {
             }
             SslMode::VerifyFull => ms.encryption(EncryptionLevel::Required),
         }
+        Self::start(ms, instance.is_some()).await
+    }
 
-        let client = match Self::open(&ms, instance.is_some()).await {
-            // Azure SQL : la passerelle indique le serveur à joindre.
-            Err(tiberius::error::Error::Routing { host, port }) => {
-                ms.host(&host);
-                ms.port(port);
-                Self::open(&ms, false).await
-            }
-            other => other,
-        }
-        .map_err(connect_error)?;
+    async fn start(config: Config, named: bool) -> Result<Self> {
+        let client = Self::open(&config, named).await?;
         Ok(Self {
             client,
             manual: false,
+            config,
+            named,
+            last_used: Instant::now(),
+            broken: false,
+            in_tx: false,
+            database: None,
+            cancel: Arc::new(Notify::new()),
         })
     }
 
-    async fn open(config: &Config, named: bool) -> tiberius::Result<SqlClient> {
+    /// Ouvre une connexion, en suivant la redirection d'Azure SQL (la passerelle indique
+    /// le serveur à joindre).
+    async fn open(config: &Config, named: bool) -> Result<SqlClient> {
+        match Self::open_at(config, named).await {
+            Err(tiberius::error::Error::Routing { host, port }) => {
+                let mut routed = config.clone();
+                routed.host(&host);
+                routed.port(port);
+                Self::open_at(&routed, false).await
+            }
+            other => other,
+        }
+        .map_err(connect_error)
+    }
+
+    async fn open_at(config: &Config, named: bool) -> tiberius::Result<SqlClient> {
         let tcp = if named {
             TcpStream::connect_named(config).await?
         } else {
             TcpStream::connect(config.get_addr()).await?
         };
         tcp.set_nodelay(true)?;
+        // Sondes TCP : sans elles, une connexion inactive coupée par un intermédiaire ne se
+        // voit qu'à l'instruction suivante. Réglage facultatif (refusé par certains systèmes).
+        let keepalive = socket2::TcpKeepalive::new()
+            .with_time(KEEPALIVE)
+            .with_interval(KEEPALIVE);
+        let _ = socket2::SockRef::from(&tcp).set_tcp_keepalive(&keepalive);
         Client::connect(config.clone(), tcp.compat_write()).await
+    }
+
+    /// Rouvre la connexion (même base, même mode de validation).
+    async fn reconnect(&mut self) -> Result<()> {
+        self.client = Self::open(&self.config, self.named).await?;
+        self.broken = false;
+        self.last_used = Instant::now();
+        if let Some(database) = self.database.clone() {
+            let sql = format!("USE [{}]", database.replace(']', "]]"));
+            let outcome = async { self.client.simple_query(sql).await?.into_results().await }.await;
+            outcome.map_err(|e| self.fail(e))?;
+        }
+        Ok(())
+    }
+
+    /// Erreur du pilote, en notant une connexion coupée (rouverte avant l'instruction
+    /// suivante).
+    fn fail(&mut self, e: tiberius::error::Error) -> Error {
+        if is_broken(&e) {
+            self.broken = true;
+            return err!(ConnectionLost).detail(e);
+        }
+        sql_error(e)
+    }
+
+    /// Avant une instruction : connexion vérifiée après une inactivité, rouverte si elle a
+    /// été coupée. Une transaction ouverte est alors perdue (annulée par le serveur) : dit
+    /// plutôt que d'exécuter la suite hors de la transaction.
+    async fn ready(&mut self) -> Result<()> {
+        if !self.broken && self.last_used.elapsed() >= IDLE_CHECK {
+            let ping = async {
+                self.client
+                    .simple_query("SELECT 1")
+                    .await?
+                    .into_results()
+                    .await
+            }
+            .await;
+            if let Err(e) = ping {
+                if !is_broken(&e) {
+                    return Err(sql_error(e));
+                }
+                self.broken = true;
+            }
+        }
+        if self.broken {
+            self.reconnect().await?;
+            if std::mem::take(&mut self.in_tx) {
+                return Err(err!(TransactionLost));
+            }
+        }
+        self.last_used = Instant::now();
+        Ok(())
+    }
+
+    /// Après une annulation : Attention TDS (le serveur arrête le lot, la connexion reste
+    /// utilisable), sinon connexion rouverte.
+    async fn after_cancel(&mut self) {
+        let acknowledged = tokio::time::timeout(CANCEL_TIMEOUT, self.client.cancel_query()).await;
+        if !matches!(acknowledged, Ok(Ok(()))) {
+            self.broken = true;
+        }
+        self.last_used = Instant::now();
     }
 
     /// Lignes d'une requête de métadonnées (paramètres @P1, @P2…).
@@ -101,13 +282,30 @@ impl SqlServerDriver {
         sql: &str,
         params: &[&dyn tiberius::ToSql],
     ) -> Result<Vec<tiberius::Row>> {
-        self.client
-            .query(sql, params)
-            .await
-            .map_err(sql_error)?
-            .into_first_result()
-            .await
-            .map_err(sql_error)
+        self.ready().await?;
+        let first = async {
+            self.client
+                .query(sql, params)
+                .await?
+                .into_first_result()
+                .await
+        }
+        .await;
+        match first {
+            // Lecture du catalogue coupée en route : relue une fois sur une connexion rouverte
+            // (sauf transaction ouverte, perdue avec elle).
+            Err(e) if is_broken(&e) && !self.in_tx => self.reconnect().await?,
+            other => return other.map_err(|e| self.fail(e)),
+        }
+        let retry = async {
+            self.client
+                .query(sql, params)
+                .await?
+                .into_first_result()
+                .await
+        }
+        .await;
+        retry.map_err(|e| self.fail(e))
     }
 
     /// Transactions ouvertes (`@@TRANCOUNT`).
@@ -116,19 +314,14 @@ impl SqlServerDriver {
             .rows("SELECT @@TRANCOUNT", &[])
             .await?
             .first()
-            .and_then(|r| r.get::<i32, _>(0))
+            .and_then(|r| r.try_get::<i32, _>(0).ok().flatten())
             .unwrap_or(0))
     }
 
     async fn batch(&mut self, sql: &str) -> Result<()> {
-        self.client
-            .simple_query(sql)
-            .await
-            .map_err(sql_error)?
-            .into_results()
-            .await
-            .map_err(sql_error)?;
-        Ok(())
+        self.ready().await?;
+        let outcome = async { self.client.simple_query(sql).await?.into_results().await }.await;
+        outcome.map(drop).map_err(|e| self.fail(e))
     }
 }
 
@@ -227,10 +420,10 @@ fn value(data: &ColumnData<'static>) -> Value {
 async fn read_stream(
     stream: tiberius::QueryStream<'_>,
     max_rows: usize,
-) -> Result<StatementResult> {
+) -> tiberius::Result<StatementResult> {
     let mut sets: Vec<StatementResult> = Vec::new();
     let mut stream = stream;
-    while let Some(item) = stream.try_next().await.map_err(sql_error)? {
+    while let Some(item) = stream.try_next().await? {
         match item {
             QueryItem::Metadata(meta) => sets.push(StatementResult {
                 columns: meta
@@ -263,6 +456,24 @@ async fn read_stream(
     Ok(result)
 }
 
+/// Instruction de la feuille : lignes (au plus `max_rows` par jeu de résultats) ou nombre
+/// de lignes modifiées.
+async fn run(
+    client: &mut SqlClient,
+    sql: &str,
+    max_rows: usize,
+) -> tiberius::Result<StatementResult> {
+    if batch_returns_rows(sql) {
+        let stream = client.simple_query(sql).await?;
+        return read_stream(stream, max_rows).await;
+    }
+    let done = client.execute(sql, &[]).await?;
+    Ok(StatementResult {
+        affected: Some(done.total()),
+        ..StatementResult::default()
+    })
+}
+
 /// Lot qui peut renvoyer des lignes : requête, EXEC, ou lot qui commence par une
 /// déclaration, un bloc ou une option (`DECLARE @n …; EXEC …; SELECT @n`, `SET NOCOUNT ON;
 /// SELECT …`). Les autres passent par `execute`, qui donne les lignes modifiées.
@@ -272,6 +483,18 @@ fn batch_returns_rows(sql: &str) -> bool {
             first_keyword(sql).as_str(),
             "declare" | "begin" | "if" | "while" | "set"
         )
+}
+
+/// Annule l'instruction en cours : `execute` envoie alors une Attention TDS au serveur.
+struct SqlServerCanceller(Arc<Notify>);
+
+#[async_trait]
+impl Canceller for SqlServerCanceller {
+    async fn cancel(&self) -> Result<()> {
+        // Seulement l'instruction en cours (pas de jeton gardé pour la suivante).
+        self.0.notify_waiters();
+        Ok(())
+    }
 }
 
 const OBJECT_ID: &str = "OBJECT_ID(QUOTENAME(@P1) + '.' + QUOTENAME(@P2))";
@@ -291,7 +514,13 @@ impl Driver for SqlServerDriver {
             )
             .await?;
         let row = rows.first().ok_or_else(|| err!(Sql))?;
-        let text = |i: usize| row.get::<&str, _>(i).unwrap_or_default().to_string();
+        let text = |i: usize| {
+            row.try_get::<&str, _>(i)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_string()
+        };
         Ok(ServerInfo {
             version: format!("SQL Server {} ({})", text(0), text(1)),
             default_schema: text(2),
@@ -300,19 +529,134 @@ impl Driver for SqlServerDriver {
     }
 
     async fn execute(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
+        // Annulation (`SqlServerCanceller`) attendue dès maintenant : demandée pendant la
+        // vérification de la connexion, elle compte aussi (`enable`).
+        let signal = self.cancel.clone();
+        let cancelled = signal.notified();
+        tokio::pin!(cancelled);
+        cancelled.as_mut().enable();
+        self.ready().await?;
         if self.manual && opens_transaction(sql) && self.trancount().await? == 0 {
             self.batch("BEGIN TRANSACTION").await?;
+            self.in_tx = true;
         }
-        if batch_returns_rows(sql) {
-            let stream = self.client.simple_query(sql).await.map_err(sql_error)?;
-            let result = read_stream(stream, max_rows).await?;
-            return Ok(result);
+        if cancelled.as_mut().now_or_never().is_some() {
+            return Err(err!(Cancelled));
         }
-        let done = self.client.execute(sql, &[]).await.map_err(sql_error)?;
-        Ok(StatementResult {
-            affected: Some(done.total()),
-            ..StatementResult::default()
+        let outcome = tokio::select! {
+            biased;
+            outcome = run(&mut self.client, sql, max_rows) => Some(outcome),
+            () = &mut cancelled => None,
+        };
+        let Some(outcome) = outcome else {
+            self.after_cancel().await;
+            return Err(err!(Cancelled));
+        };
+        self.last_used = Instant::now();
+        let result = outcome.map_err(|e| self.fail(e))?;
+        // Base changée par la feuille : reprise si la connexion doit être rouverte.
+        if first_keyword(sql) == "use" {
+            self.database = self
+                .rows("SELECT DB_NAME()", &[])
+                .await?
+                .first()
+                .and_then(|r| r.try_get::<&str, _>(0).ok().flatten().map(str::to_string));
+        }
+        if transaction_keyword(sql).is_some() {
+            self.in_tx = self.trancount().await? > 0;
+        }
+        Ok(result)
+    }
+
+    async fn scan(&mut self, sql: &str, tx: Sender<ScanItem>) -> Result<()> {
+        self.ready().await?;
+        // Premier jeu de résultats seulement ; le reste du flux est lu et ignoré.
+        let mut stream = self.client.simple_query(sql).await.map_err(sql_error)?;
+        let mut sets = 0;
+        let mut batch = Vec::with_capacity(SCAN_BATCH);
+        let mut open = true;
+        while let Some(item) = stream.try_next().await.map_err(sql_error)? {
+            match item {
+                QueryItem::Metadata(meta) => {
+                    sets += 1;
+                    if sets == 1 && open {
+                        let columns = meta
+                            .columns()
+                            .iter()
+                            .map(|c| {
+                                ColumnMeta::new(
+                                    c.name(),
+                                    type_name(c.column_type()),
+                                    kind_of(c.column_type()),
+                                )
+                            })
+                            .collect();
+                        open = tx.send(ScanItem::Columns(columns)).await.is_ok();
+                    }
+                }
+                QueryItem::Row(row) if sets == 1 && open => {
+                    batch.push(row.cells().map(|(_, data)| value(data)).collect());
+                    if batch.len() == SCAN_BATCH {
+                        open = tx
+                            .send(ScanItem::Rows(std::mem::take(&mut batch)))
+                            .await
+                            .is_ok();
+                    }
+                }
+                QueryItem::Row(_) => {}
+            }
+        }
+        if open && !batch.is_empty() {
+            let _ = tx.send(ScanItem::Rows(batch)).await;
+        }
+        Ok(())
+    }
+
+    async fn activity(&mut self) -> Result<Activity> {
+        // Sans VIEW SERVER STATE, seule la session du compte est visible.
+        let rows = self
+            .rows(
+                "SELECT CAST(s.session_id AS nvarchar(10)), CAST(NULL AS nvarchar(1)),
+                   s.login_name, s.program_name, s.host_name,
+                   DB_NAME(COALESCE(r.database_id, s.database_id)),
+                   CAST(COALESCE(r.status, s.status) AS nvarchar(30)), t.text,
+                   CAST(COALESCE(r.total_elapsed_time,
+                     DATEDIFF(SECOND, s.last_request_start_time, SYSDATETIME()) * 1000)
+                     AS nvarchar(20)),
+                   r.wait_type,
+                   CAST(NULLIF(r.blocking_session_id, 0) AS nvarchar(10)),
+                   CASE WHEN s.session_id = @@SPID THEN N'1' ELSE N'0' END
+                 FROM sys.dm_exec_sessions s
+                 LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id
+                 OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t
+                 WHERE s.is_user_process = 1
+                 ORDER BY CASE WHEN r.session_id IS NULL THEN 1 ELSE 0 END, s.session_id",
+                &[],
+            )
+            .await?;
+        let rows = rows
+            .iter()
+            .map(|r| {
+                (0..12)
+                    .map(|i| r.try_get::<&str, _>(i).ok().flatten().map(str::to_string))
+                    .collect()
+            })
+            .collect();
+        Ok(Activity {
+            sessions: super::activity_rows(rows, |state| state != "sleeping"),
+            limited: false,
         })
+    }
+
+    async fn end_session(&mut self, kill_id: &str, query_only: bool) -> Result<()> {
+        // KILL : la session entière (SQL Server n'annule pas la requête d'une autre session).
+        if query_only {
+            return Err(err!(Unsupported).subject("cancel"));
+        }
+        let spid: i32 = kill_id
+            .parse()
+            .map_err(|_| err!(Unsupported).subject(kill_id))?;
+        self.batch(&format!("KILL {spid}")).await
     }
 
     async fn set_auto_commit(&mut self, on: bool) -> Result<()> {
@@ -325,11 +669,20 @@ impl Driver for SqlServerDriver {
     }
 
     async fn commit(&mut self) -> Result<()> {
-        self.batch("IF @@TRANCOUNT > 0 COMMIT TRANSACTION").await
+        self.batch("IF @@TRANCOUNT > 0 COMMIT TRANSACTION").await?;
+        self.in_tx = false;
+        Ok(())
     }
 
     async fn rollback(&mut self) -> Result<()> {
-        self.batch("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION").await
+        self.batch("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION")
+            .await?;
+        self.in_tx = false;
+        Ok(())
+    }
+
+    fn canceller(&self) -> Option<Arc<dyn Canceller>> {
+        Some(Arc::new(SqlServerCanceller(self.cancel.clone())))
     }
 
     async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
@@ -337,7 +690,7 @@ impl Driver for SqlServerDriver {
             self.batch("SET SHOWPLAN_XML ON").await?;
             let outcome = async {
                 let stream = self.client.simple_query(sql).await.map_err(sql_error)?;
-                read_stream(stream, 1).await
+                read_stream(stream, 1).await.map_err(sql_error)
             }
             .await;
             self.batch("SET SHOWPLAN_XML OFF").await?;
@@ -398,9 +751,14 @@ impl Driver for SqlServerDriver {
         Ok(rows
             .iter()
             .map(|r| {
-                let name = r.get::<&str, _>(0).unwrap_or_default().to_string();
+                let name = r
+                    .try_get::<&str, _>(0)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .to_string();
                 SchemaInfo {
-                    is_default: r.get::<i32, _>(1) == Some(1),
+                    is_default: r.try_get::<i32, _>(1).ok().flatten() == Some(1),
                     is_system: matches!(name.as_str(), "sys" | "INFORMATION_SCHEMA" | "guest")
                         || name.starts_with("db_"),
                     name,
@@ -411,9 +769,18 @@ impl Driver for SqlServerDriver {
 
     async fn objects(&mut self, schema: &str, kind: ObjectKind) -> Result<Vec<DbObject>> {
         let sql = match kind {
-            ObjectKind::Table => "SELECT o.name, NULL FROM sys.tables o",
-            ObjectKind::View => "SELECT o.name, NULL FROM sys.views o",
-            ObjectKind::Procedure => "SELECT o.name, NULL FROM sys.procedures o",
+            // Tables et vues : avec leur commentaire (MS_Description).
+            ObjectKind::Table => {
+                "SELECT o.name, CAST(ep.value AS nvarchar(4000)) FROM sys.tables o
+                 LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = o.object_id
+                   AND ep.minor_id = 0 AND ep.name = 'MS_Description' WHERE 1 = 1"
+            }
+            ObjectKind::View => {
+                "SELECT o.name, CAST(ep.value AS nvarchar(4000)) FROM sys.views o
+                 LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = o.object_id
+                   AND ep.minor_id = 0 AND ep.name = 'MS_Description' WHERE 1 = 1"
+            }
+            ObjectKind::Procedure => "SELECT o.name, CAST(NULL AS nvarchar(1)) FROM sys.procedures o",
             ObjectKind::Function => {
                 "SELECT o.name, CASE o.type WHEN 'FN' THEN 'scalar' WHEN 'IF' THEN 'inline'
                  WHEN 'TF' THEN 'table' ELSE 'clr' END
@@ -423,7 +790,7 @@ impl Driver for SqlServerDriver {
                 "SELECT o.name, p.name FROM sys.triggers o
                  JOIN sys.objects p ON p.object_id = o.parent_id"
             }
-            ObjectKind::Sequence => "SELECT o.name, NULL FROM sys.sequences o",
+            ObjectKind::Sequence => "SELECT o.name, CAST(NULL AS nvarchar(1)) FROM sys.sequences o",
             ObjectKind::Synonym => "SELECT o.name, o.base_object_name FROM sys.synonyms o",
             ObjectKind::Type => {
                 "SELECT o.name, CASE WHEN o.is_table_type = 1 THEN 'table' ELSE TYPE_NAME(o.system_type_id) END
@@ -447,13 +814,13 @@ impl Driver for SqlServerDriver {
         Ok(rows
             .iter()
             .map(|r| {
-                let name = r.get::<&str, _>(0).unwrap_or_default();
-                let extra = r.get::<&str, _>(1).unwrap_or_default();
+                let name = r.try_get::<&str, _>(0).ok().flatten().unwrap_or_default();
+                let extra = r.try_get::<&str, _>(1).ok().flatten().unwrap_or_default();
                 let object = DbObject::new(schema, name, kind);
-                if kind == ObjectKind::Trigger {
-                    object.parent(extra)
-                } else {
-                    object.detail(extra)
+                match kind {
+                    ObjectKind::Trigger => object.parent(extra),
+                    ObjectKind::Table | ObjectKind::View => object.comment(Some(extra.into())),
+                    _ => object.detail(extra),
                 }
             })
             .collect())
@@ -478,20 +845,34 @@ impl Driver for SqlServerDriver {
                  JOIN sys.indexes i ON i.object_id = ic.object_id AND i.index_id = ic.index_id
                  WHERE i.is_primary_key = 1 AND ic.object_id = c.object_id
                    AND ic.column_id = c.column_id) THEN 1 ELSE 0 END,
-               c.is_identity
+               c.is_identity,
+               CAST(ep.value AS nvarchar(4000))
              FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+             LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.name = 'MS_Description'
+               AND ep.major_id = c.object_id AND ep.minor_id = c.column_id
              WHERE c.object_id = {OBJECT_ID} ORDER BY c.column_id"
         );
         let rows = self.rows(&sql, &[&schema, &table]).await?;
         Ok(rows
             .iter()
             .map(|r| ColumnInfo {
-                name: r.get::<&str, _>(0).unwrap_or_default().into(),
-                data_type: r.get::<&str, _>(1).unwrap_or_default().into(),
-                nullable: r.get::<bool, _>(2).unwrap_or(true),
-                default: r.get::<&str, _>(3).map(Into::into),
-                primary_key: r.get::<i32, _>(4) == Some(1),
-                auto_increment: r.get::<bool, _>(5).unwrap_or(false),
+                name: r
+                    .try_get::<&str, _>(0)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .into(),
+                data_type: r
+                    .try_get::<&str, _>(1)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .into(),
+                nullable: r.try_get::<bool, _>(2).ok().flatten().unwrap_or(true),
+                default: r.try_get::<&str, _>(3).ok().flatten().map(Into::into),
+                primary_key: r.try_get::<i32, _>(4).ok().flatten() == Some(1),
+                auto_increment: r.try_get::<bool, _>(5).ok().flatten().unwrap_or(false),
+                comment: super::comment(r.try_get::<&str, _>(6).ok().flatten().map(Into::into)),
             })
             .collect())
     }
@@ -514,23 +895,45 @@ impl Driver for SqlServerDriver {
                  JOIN sys.indexes i ON i.object_id = ic.object_id AND i.index_id = ic.index_id
                  WHERE i.is_primary_key = 1 AND ic.object_id = c.object_id
                    AND ic.column_id = c.column_id) THEN 1 ELSE 0 END,
-               c.is_identity
+               c.is_identity,
+               CAST(ep.value AS nvarchar(4000)),
+               CAST(tp.value AS nvarchar(4000))
              FROM sys.columns c
              JOIN sys.types t ON t.user_type_id = c.user_type_id
              JOIN sys.objects o ON o.object_id = c.object_id
+             LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.name = 'MS_Description'
+               AND ep.major_id = c.object_id AND ep.minor_id = c.column_id
+             LEFT JOIN sys.extended_properties tp ON tp.class = 1 AND tp.name = 'MS_Description'
+               AND tp.major_id = o.object_id AND tp.minor_id = 0
              WHERE o.schema_id = SCHEMA_ID(@P1) AND o.type IN ('U', 'V')
              ORDER BY o.name, c.column_id";
         let rows = self.rows(sql, &[&schema]).await?;
         Ok(super::group_table_columns(rows.iter().map(|r| {
             (
-                r.get::<&str, _>(0).unwrap_or_default().to_string(),
+                r.try_get::<&str, _>(0)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .to_string(),
+                super::comment(r.try_get::<&str, _>(8).ok().flatten().map(Into::into)),
                 ColumnInfo {
-                    name: r.get::<&str, _>(1).unwrap_or_default().into(),
-                    data_type: r.get::<&str, _>(2).unwrap_or_default().into(),
-                    nullable: r.get::<bool, _>(3).unwrap_or(true),
-                    default: r.get::<&str, _>(4).map(Into::into),
-                    primary_key: r.get::<i32, _>(5) == Some(1),
-                    auto_increment: r.get::<bool, _>(6).unwrap_or(false),
+                    name: r
+                        .try_get::<&str, _>(1)
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default()
+                        .into(),
+                    data_type: r
+                        .try_get::<&str, _>(2)
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default()
+                        .into(),
+                    nullable: r.try_get::<bool, _>(3).ok().flatten().unwrap_or(true),
+                    default: r.try_get::<&str, _>(4).ok().flatten().map(Into::into),
+                    primary_key: r.try_get::<i32, _>(5).ok().flatten() == Some(1),
+                    auto_increment: r.try_get::<bool, _>(6).ok().flatten().unwrap_or(false),
+                    comment: super::comment(r.try_get::<&str, _>(7).ok().flatten().map(Into::into)),
                 },
             )
         })))
@@ -567,7 +970,7 @@ impl Driver for SqlServerDriver {
                  ORDER BY 1"
             ),
             ObjectKind::Trigger => format!(
-                "SELECT t.name, CAST(0 AS bit), CAST(0 AS bit), NULL
+                "SELECT t.name, CAST(0 AS bit), CAST(0 AS bit), CAST(NULL AS nvarchar(1))
                  FROM sys.triggers t WHERE t.parent_id = {OBJECT_ID} ORDER BY t.name"
             ),
             _ => return Ok(Vec::new()),
@@ -576,10 +979,10 @@ impl Driver for SqlServerDriver {
         Ok(rows
             .iter()
             .map(|r| {
-                let name = r.get::<&str, _>(0).unwrap_or_default();
-                let primary = r.get::<bool, _>(1).unwrap_or(false);
-                let unique = r.get::<bool, _>(2).unwrap_or(false);
-                let extra = r.get::<&str, _>(3).unwrap_or_default();
+                let name = r.try_get::<&str, _>(0).ok().flatten().unwrap_or_default();
+                let primary = r.try_get::<bool, _>(1).ok().flatten().unwrap_or(false);
+                let unique = r.try_get::<bool, _>(2).ok().flatten().unwrap_or(false);
+                let extra = r.try_get::<&str, _>(3).ok().flatten().unwrap_or_default();
                 let object_kind = if primary {
                     ObjectKind::PrimaryKey
                 } else {
@@ -609,22 +1012,147 @@ impl Driver for SqlServerDriver {
             )
             .await?;
         Ok(super::group_columns(rows.iter().map(|r| {
-            let kind = if r.get::<&str, _>(1).unwrap_or_default().trim() == "V" {
+            let kind = if r
+                .try_get::<&str, _>(1)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .trim()
+                == "V"
+            {
                 ObjectKind::View
             } else {
                 ObjectKind::Table
             };
             (
-                r.get::<&str, _>(0).unwrap_or_default().to_string(),
+                r.try_get::<&str, _>(0)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .to_string(),
                 kind,
-                r.get::<&str, _>(2).unwrap_or_default().to_string(),
+                r.try_get::<&str, _>(2)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .to_string(),
             )
         })))
     }
 
+    async fn dependencies(&mut self, object: &DbObject) -> Result<Dependencies> {
+        if !matches!(
+            object.kind,
+            ObjectKind::Table
+                | ObjectKind::View
+                | ObjectKind::Function
+                | ObjectKind::Procedure
+                | ObjectKind::Trigger
+                | ObjectKind::Synonym
+                | ObjectKind::Sequence
+        ) {
+            return Ok(Dependencies::default());
+        }
+        // Valeurs par défaut et contraintes CHECK ramenées à leur table.
+        let sql = format!(
+            "SELECT DISTINCT N'used-by',
+               OBJECT_SCHEMA_NAME(CASE WHEN o.type IN ('D', 'C') THEN o.parent_object_id
+                 ELSE o.object_id END),
+               OBJECT_NAME(CASE WHEN o.type IN ('D', 'C') THEN o.parent_object_id
+                 ELSE o.object_id END),
+               CAST(CASE WHEN o.type IN ('D', 'C') THEN 'U' ELSE o.type END AS nvarchar(2)),
+               CASE o.type WHEN 'TR' THEN N'trigger' WHEN 'D' THEN N'default'
+                 WHEN 'C' THEN N'constraint' ELSE N'code' END,
+               CAST(NULL AS nvarchar(128)),
+               CASE WHEN o.type = 'TR' THEN OBJECT_NAME(o.parent_object_id) END
+             FROM sys.sql_expression_dependencies d
+             JOIN sys.objects o ON o.object_id = d.referencing_id
+             WHERE d.referenced_id = {OBJECT_ID} AND d.referencing_id <> {OBJECT_ID}
+               AND NOT (o.type IN ('D', 'C') AND o.parent_object_id = {OBJECT_ID})
+             UNION
+             SELECT N'uses', COALESCE(d.referenced_schema_name, OBJECT_SCHEMA_NAME(d.referenced_id)),
+               d.referenced_entity_name, CAST(ro.type AS nvarchar(2)),
+               CASE o.type WHEN 'D' THEN N'default' WHEN 'C' THEN N'constraint'
+                 ELSE N'code' END,
+               NULL, CASE WHEN ro.type = 'TR' THEN OBJECT_NAME(ro.parent_object_id) END
+             FROM sys.sql_expression_dependencies d
+             JOIN sys.objects o ON o.object_id = d.referencing_id
+             JOIN sys.objects ro ON ro.object_id = d.referenced_id
+             WHERE (d.referencing_id = {OBJECT_ID}
+                    OR (o.parent_object_id = {OBJECT_ID} AND o.type IN ('D', 'C')))
+               AND d.referenced_database_name IS NULL AND d.referenced_server_name IS NULL
+               AND d.referenced_id <> {OBJECT_ID}
+             UNION
+             SELECT N'used-by', OBJECT_SCHEMA_NAME(fk.parent_object_id),
+               OBJECT_NAME(fk.parent_object_id), N'U', N'foreign-key', fk.name, NULL
+             FROM sys.foreign_keys fk
+             WHERE fk.referenced_object_id = {OBJECT_ID} AND fk.parent_object_id <> {OBJECT_ID}
+             UNION
+             SELECT N'uses', OBJECT_SCHEMA_NAME(fk.referenced_object_id),
+               OBJECT_NAME(fk.referenced_object_id), N'U', N'foreign-key', fk.name, NULL
+             FROM sys.foreign_keys fk
+             WHERE fk.parent_object_id = {OBJECT_ID} AND fk.referenced_object_id <> {OBJECT_ID}
+             UNION
+             SELECT N'used-by', OBJECT_SCHEMA_NAME(tr.object_id), tr.name, N'TR', N'trigger',
+               NULL, OBJECT_NAME(tr.parent_id)
+             FROM sys.triggers tr WHERE tr.parent_class = 1 AND tr.parent_id = {OBJECT_ID}
+             UNION
+             SELECT N'uses', OBJECT_SCHEMA_NAME(tr.parent_id), OBJECT_NAME(tr.parent_id),
+               CAST(po.type AS nvarchar(2)), N'trigger', NULL, NULL
+             FROM sys.triggers tr JOIN sys.objects po ON po.object_id = tr.parent_id
+             WHERE tr.object_id = {OBJECT_ID}
+             UNION
+             SELECT N'used-by', SCHEMA_NAME(sn.schema_id), sn.name, N'SN', N'synonym', NULL, NULL
+             FROM sys.synonyms sn WHERE OBJECT_ID(sn.base_object_name) = {OBJECT_ID}"
+        );
+        let rows = self.rows(&sql, &[&object.schema, &object.name]).await?;
+        let rows = rows
+            .iter()
+            .map(|r| {
+                (0..7)
+                    .map(|i| r.try_get::<&str, _>(i).ok().flatten().map(str::to_string))
+                    .collect()
+            })
+            .collect();
+        Ok(crate::dependencies::dependency_rows(rows, |kind| {
+            Some(match kind {
+                "U" => ObjectKind::Table,
+                "V" => ObjectKind::View,
+                "P" | "PC" | "X" => ObjectKind::Procedure,
+                "FN" | "IF" | "TF" | "FS" | "FT" | "AF" => ObjectKind::Function,
+                "TR" | "TA" => ObjectKind::Trigger,
+                "SN" => ObjectKind::Synonym,
+                "SO" => ObjectKind::Sequence,
+                _ => return None,
+            })
+        }))
+    }
+
+    async fn comment(&mut self, object: &DbObject) -> Result<Option<String>> {
+        if !matches!(object.kind, ObjectKind::Table | ObjectKind::View) {
+            return Ok(None);
+        }
+        let sql = format!(
+            "SELECT CAST(value AS nvarchar(4000)) FROM sys.extended_properties
+             WHERE class = 1 AND name = 'MS_Description' AND minor_id = 0
+               AND major_id = {OBJECT_ID}"
+        );
+        let rows = self.rows(&sql, &[&object.schema, &object.name]).await?;
+        Ok(super::comment(
+            rows.first()
+                .and_then(|r| r.try_get::<&str, _>(0).ok().flatten())
+                .map(Into::into),
+        ))
+    }
+
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
-        let text =
-            |r: &tiberius::Row, i: usize| r.get::<&str, _>(i).unwrap_or_default().to_string();
+        let text = |r: &tiberius::Row, i: usize| {
+            r.try_get::<&str, _>(i)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_string()
+        };
         let sql = format!(
             "SELECT i.name, c.name, i.is_unique, i.is_unique_constraint, ic.is_descending_key
              FROM sys.indexes i
@@ -636,7 +1164,7 @@ impl Driver for SqlServerDriver {
         );
         let rows = self.rows(&sql, &[&schema, &table]).await?;
         let indexes = super::group_indexes(rows.iter().map(|r| {
-            let flag = |i| r.get::<bool, _>(i).unwrap_or_default();
+            let flag = |i| r.try_get::<bool, _>(i).ok().flatten().unwrap_or_default();
             let column = if flag(4) {
                 format!("{} DESC", text(r, 1))
             } else {
@@ -679,6 +1207,123 @@ impl Driver for SqlServerDriver {
         })
     }
 
+    async fn schema_design(
+        &mut self,
+        schema: &str,
+        tables: &[String],
+    ) -> Result<Vec<Option<TableDesign>>> {
+        // Mêmes requêtes que `table_design`, pour toutes les tables du schéma à la fois.
+        const IN_SCHEMA: &str =
+            "IN (SELECT t.object_id FROM sys.tables t WHERE t.schema_id = SCHEMA_ID(@P1))";
+        let text = |r: &tiberius::Row, i: usize| {
+            r.try_get::<&str, _>(i)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_string()
+        };
+        let sql = format!(
+            "SELECT OBJECT_NAME(i.object_id), i.name, c.name, i.is_unique,
+                    i.is_unique_constraint, ic.is_descending_key
+             FROM sys.indexes i
+             JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+             JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+             WHERE i.object_id {IN_SCHEMA} AND i.name IS NOT NULL AND i.is_primary_key = 0
+               AND ic.is_included_column = 0
+             ORDER BY OBJECT_NAME(i.object_id), i.name, ic.key_ordinal"
+        );
+        let rows = self.rows(&sql, &[&schema]).await?;
+        let indexes = super::by_table(rows.iter().map(|r| {
+            let flag = |i| r.try_get::<bool, _>(i).ok().flatten().unwrap_or_default();
+            let column = if flag(5) {
+                format!("{} DESC", text(r, 2))
+            } else {
+                text(r, 2)
+            };
+            (text(r, 0), (text(r, 1), column, flag(3), flag(4)))
+        }));
+        let sql = format!(
+            "SELECT OBJECT_NAME(f.parent_object_id), f.name, c.name,
+                    OBJECT_SCHEMA_NAME(f.referenced_object_id),
+                    OBJECT_NAME(f.referenced_object_id), rc.name,
+                    f.delete_referential_action_desc, f.update_referential_action_desc
+             FROM sys.foreign_keys f
+             JOIN sys.foreign_key_columns fc ON fc.constraint_object_id = f.object_id
+             JOIN sys.columns c ON c.object_id = fc.parent_object_id
+               AND c.column_id = fc.parent_column_id
+             JOIN sys.columns rc ON rc.object_id = fc.referenced_object_id
+               AND rc.column_id = fc.referenced_column_id
+             WHERE f.parent_object_id {IN_SCHEMA}
+             ORDER BY OBJECT_NAME(f.parent_object_id), f.name, fc.constraint_column_id"
+        );
+        let rows = self.rows(&sql, &[&schema]).await?;
+        let keys = super::by_table(
+            rows.iter()
+                .map(|r| (text(r, 0), std::array::from_fn(|i| text(r, i + 1)))),
+        );
+        let sql = format!(
+            "SELECT OBJECT_NAME(k.parent_object_id), k.name, k.definition
+             FROM sys.check_constraints k
+             WHERE k.parent_object_id {IN_SCHEMA}
+             ORDER BY OBJECT_NAME(k.parent_object_id), k.name"
+        );
+        let rows = self.rows(&sql, &[&schema]).await?;
+        let checks = super::by_table(rows.iter().map(|r| {
+            (
+                text(r, 0),
+                CheckInfo {
+                    name: text(r, 1),
+                    expression: text(r, 2),
+                },
+            )
+        }));
+        Ok(super::designs(tables, indexes, keys, checks))
+    }
+
+    async fn schema_sources(&mut self, objects: &[DbObject]) -> Result<Vec<Option<String>>> {
+        // Modules (vues, procédures, fonctions, déclencheurs) d'un schéma en une requête, au
+        // même format que `source` ; le reste (tables…) objet par objet.
+        let mut texts: HashMap<(String, String), String> = HashMap::new();
+        let schemas: HashSet<&str> = objects
+            .iter()
+            .filter(|o| o.kind != ObjectKind::Table)
+            .map(|o| o.schema.as_str())
+            .collect();
+        for schema in schemas {
+            let rows = self
+                .rows(
+                    "SELECT o.name, m.definition FROM sys.sql_modules m
+                     JOIN sys.objects o ON o.object_id = m.object_id
+                     WHERE o.schema_id = SCHEMA_ID(@P1)",
+                    &[&schema],
+                )
+                .await?;
+            for r in rows {
+                if let (Some(name), Some(text)) = (
+                    r.try_get::<&str, _>(0).ok().flatten(),
+                    r.try_get::<&str, _>(1).ok().flatten(),
+                ) {
+                    texts.insert(
+                        (schema.to_string(), name.to_string()),
+                        format!("{}\nGO\n", text.trim_end()),
+                    );
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(objects.len());
+        for object in objects {
+            // Hors modules, seule une table a une définition (reconstituée par `source`).
+            match texts.remove(&(object.schema.clone(), object.name.clone())) {
+                Some(text) => out.push(Some(text)),
+                None if object.kind == ObjectKind::Table => {
+                    out.push(self.source(object).await.ok())
+                }
+                None => out.push(None),
+            }
+        }
+        Ok(out)
+    }
+
     async fn relations(&mut self, schema: &str) -> Result<Vec<Relation>> {
         let rows = self
             .rows(
@@ -699,7 +1344,13 @@ impl Driver for SqlServerDriver {
             )
             .await?;
         Ok(super::group_relations(rows.iter().map(|r| {
-            std::array::from_fn(|i| r.get::<&str, _>(i).unwrap_or_default().to_string())
+            std::array::from_fn(|i| {
+                r.try_get::<&str, _>(i)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .to_string()
+            })
         })))
     }
 
@@ -724,9 +1375,19 @@ impl Driver for SqlServerDriver {
         Ok(rows
             .iter()
             .map(|r| ColumnInfo {
-                name: r.get::<&str, _>(0).unwrap_or_default().into(),
-                data_type: r.get::<&str, _>(1).unwrap_or_default().into(),
-                nullable: r.get::<bool, _>(2).unwrap_or(true),
+                name: r
+                    .try_get::<&str, _>(0)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .into(),
+                data_type: r
+                    .try_get::<&str, _>(1)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .into(),
+                nullable: r.try_get::<bool, _>(2).ok().flatten().unwrap_or(true),
                 ..Default::default()
             })
             .collect())
@@ -755,13 +1416,23 @@ impl Driver for SqlServerDriver {
         Ok(rows
             .iter()
             .map(|r| {
-                let id = r.get::<i32, _>(3).unwrap_or_default();
+                let id = r.try_get::<i32, _>(3).ok().flatten().unwrap_or_default();
                 RoutineParameter {
-                    name: r.get::<&str, _>(0).unwrap_or_default().to_string(),
-                    data_type: r.get::<&str, _>(1).unwrap_or_default().to_string(),
+                    name: r
+                        .try_get::<&str, _>(0)
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default()
+                        .to_string(),
+                    data_type: r
+                        .try_get::<&str, _>(1)
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default()
+                        .to_string(),
                     mode: if id == 0 {
                         ParameterMode::Return
-                    } else if r.get::<i32, _>(2) == Some(1) {
+                    } else if r.try_get::<i32, _>(2).ok().flatten() == Some(1) {
                         // OUTPUT : en entrée et en sortie.
                         ParameterMode::InOut
                     } else {
@@ -784,7 +1455,7 @@ impl Driver for SqlServerDriver {
         let sql = format!("SELECT OBJECT_DEFINITION({OBJECT_ID})");
         let rows = self.rows(&sql, &[&schema, &name]).await?;
         rows.first()
-            .and_then(|r| r.get::<&str, _>(0))
+            .and_then(|r| r.try_get::<&str, _>(0).ok().flatten())
             .map(|s| format!("{}\nGO\n", s.trim_end()))
             .ok_or_else(|| err!(ObjectNotFound).subject(name))
     }

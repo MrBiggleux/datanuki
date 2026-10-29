@@ -8,6 +8,7 @@ import { Home } from './components/home/Home';
 import { TabStrip } from './components/TabStrip';
 import { Toasts } from './components/Toasts';
 import { Workspace } from './components/workspace/Workspace';
+import { CompareView } from './components/compare/CompareView';
 import { useShortcuts } from './hooks/useShortcuts';
 import { useAnimations, useTheme } from './hooks/useTheme';
 import { languageInfo, useT } from './i18n';
@@ -15,10 +16,12 @@ import { backend } from './lib/backend';
 import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
-import { useTabs } from './store/tabs';
+import { saveWorkspaceNow, useTabs } from './store/tabs';
+import { useSnippets } from './store/snippets';
 import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
 import { confirmQuit, pendingTabs } from './lib/transactions';
+import { startAutoSave } from './lib/autoSave';
 
 export function App() {
   useTheme();
@@ -38,6 +41,7 @@ export function App() {
   useEffect(() => {
     void useConnections.getState().load();
     void useWorksheets.getState().load();
+    void useSnippets.getState().load();
     void useDiagrams.getState().load();
   }, []);
 
@@ -46,12 +50,22 @@ export function App() {
   useEffect(() => {
     const stop = backend.onSqlFilesDropped((files) => openFiles(files), setDropping);
     // Fermer la fenêtre avec des modifications non validées : les valider ou les annuler.
-    const stopClose = backend.onCloseRequested(confirmQuit, () => pendingTabs().length > 0);
+    // Les feuilles sont enregistrées avant que la fenêtre ne se ferme.
+    const stopClose = backend.onCloseRequested(
+      async () => {
+        const quit = await confirmQuit();
+        if (quit) await saveWorkspaceNow();
+        return quit;
+      },
+      () => pendingTabs().length > 0,
+    );
+    const stopAutoSave = startAutoSave();
     const onFocus = () => void checkChangedFiles();
     window.addEventListener('focus', onFocus);
     return () => {
       stop();
       stopClose();
+      stopAutoSave();
       window.removeEventListener('focus', onFocus);
     };
   }, []);
@@ -78,7 +92,11 @@ export function App() {
         {loaded &&
           tabs.map((tab) => (
             <div key={tab.id} className="page" hidden={tab.id !== activeId}>
-              <Workspace tab={tab} active={tab.id === activeId} />
+              {tab.compare ? (
+                <CompareView tab={tab} active={tab.id === activeId} />
+              ) : (
+                <Workspace tab={tab} active={tab.id === activeId} />
+              )}
             </div>
           ))}
       </main>

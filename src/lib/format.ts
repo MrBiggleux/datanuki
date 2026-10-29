@@ -1,5 +1,5 @@
 import { t, currentLocale } from '../i18n';
-import { isFileProvider, type CellValue, type SavedConnection } from './types';
+import { isFileProvider, type CellValue, type SavedConnection, type ValueKind } from './types';
 
 /** Durée lisible : « 12 ms », « 1,4 s ». */
 export function formatDuration(ms: number): string {
@@ -46,9 +46,32 @@ export function sqlLiteral(value: CellValue): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+/**
+ * Valeurs d'une colonne sur une ligne, séparées par des virgules (une liste IN (…)) : textes
+ * et dates entre `quote` (apostrophes ou guillemets, doublés à l'intérieur), nombres et
+ * booléens tels quels, NULL pour une valeur absente.
+ */
+export function columnList(values: CellValue[], kind: ValueKind, quote: "'" | '"'): string {
+  const number = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+  return values
+    .map((value) => {
+      if (value === null) return 'NULL';
+      if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+      if (kind === 'number' && number.test(value.trim())) return value.trim();
+      return `${quote}${value.split(quote).join(quote + quote)}${quote}`;
+    })
+    .join(', ');
+}
+
 /** Adresse affichée d'une connexion : fichier (SQLite, DuckDB), sinon serveur/base. */
 export function connectionTarget(c: SavedConnection) {
   if (isFileProvider(c.provider)) return c.file;
+  // Chaîne sans hôte reconnu (alias TNS…) : la chaîne elle-même.
+  if (!c.host && c.connectionString) return c.connectionString;
   const port = c.port ? `:${c.port}` : '';
-  return `${c.username ? `${c.username}@` : ''}${c.host}${port}${c.database ? `/${c.database}` : ''}`;
+  // Oracle : « / » en authentification du système, privilège à la manière de SQL*Plus.
+  const user =
+    (c.provider === 'oracle' && c.integrated ? '/' : c.username) +
+    (c.provider === 'oracle' && c.privilege ? ` as ${c.privilege.toUpperCase()}` : '');
+  return `${user ? `${user}@` : ''}${c.host}${port}${c.database ? `/${c.database}` : ''}`;
 }

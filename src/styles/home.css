@@ -85,8 +85,9 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 84px;
-  padding: 0 12px 0 18px;
+  min-height: 84px;
+  height: 100%;
+  padding: 10px 12px 10px 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-elev);
@@ -149,6 +150,453 @@
   color: var(--text-muted);
 }
 
+/* Barre d'outils : étiquettes, dossiers, présentation. */
+.home-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.home-tags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+/* Étiquettes : pastille de couleur (--tag) sur un fond teinté. */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 180px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--tag) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tag) 12%, transparent);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tag-chip.clickable {
+  height: 24px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s var(--ease);
+}
+.tag-chip.clickable:hover {
+  border-color: var(--tag);
+}
+.tag-chip.clickable.active {
+  border-color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 30%, transparent);
+  transform: translateY(-1px);
+}
+.tag-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tag);
+}
+.tag-count {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.tag-remove {
+  display: inline-flex;
+  margin-right: -4px;
+  padding: 1px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tag-remove:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.tag-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  min-height: 32px;
+  padding: 3px 6px;
+  cursor: text;
+}
+/* Champ de saisie (Combobox) fondu dans le cadre des étiquettes. */
+.tag-input .combobox > .input {
+  height: 24px;
+  padding: 0 28px 0 2px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.connection-card-pins {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 7px;
+  font-size: 11px;
+}
+.connection-card-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+.connection-card-pin svg {
+  flex: none;
+  color: var(--warn);
+}
+.connection-card-pin:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.connection-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+/* Dossiers (tuiles) : en-tête repliable, contenu indenté selon la profondeur. */
+.home-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.home-folder {
+  border-radius: var(--radius-lg);
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.home-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius);
+  touch-action: none;
+}
+.home-folder-head:hover {
+  background: var(--bg-hover);
+}
+.home-folder-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.home-folder-icon {
+  flex: none;
+  color: var(--tg-yellow);
+}
+.home-folder-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.home-folder-menu {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.home-folder-head:hover .home-folder-menu,
+.home-folder-menu:focus-visible {
+  opacity: 1;
+}
+/*
+ * Contenu d'un dossier : décalé sous l'icône du dossier, avec un trait vertical qui part
+ * du chevron (comme une arborescence) ; les sous-dossiers s'emboîtent de la même façon.
+ */
+.home-folder-body {
+  margin-left: 15px;
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+.home-folder-head:hover + .home-folder-body {
+  border-left-color: var(--accent);
+}
+.home-folder-body > .connection-grid {
+  padding: 6px 0 14px;
+}
+.home-folder-body > .home-folder {
+  margin-top: 2px;
+}
+.home-drop-hint {
+  margin: 4px 0 10px;
+  padding: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 12px;
+  text-align: center;
+}
+.home-group {
+  border-radius: var(--radius-lg);
+  transition: box-shadow 0.15s;
+}
+/* Cible survolée pendant un glisser-déposer. */
+.drop-over {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Vue liste : grille de colonnes partagée par l'en-tête et les lignes. */
+.connection-table {
+  --columns: minmax(200px, 2fr) 104px minmax(140px, 1.5fr) minmax(150px, 1.7fr) 100px 86px 96px 86px
+    32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+.connection-table-head,
+.connection-table-row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 14px;
+}
+.connection-table-head {
+  height: 34px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev-2);
+}
+.connection-table-th {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.connection-table-th.sortable {
+  cursor: pointer;
+}
+.connection-table-th.sortable:hover,
+.connection-table-th.active {
+  color: var(--text);
+}
+.connection-table-th.numeric {
+  justify-content: flex-end;
+}
+.connection-table-row {
+  position: relative;
+  min-height: 38px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+  transition: background 0.12s;
+}
+.connection-table-head + .connection-table-row {
+  border-top: none;
+}
+.connection-table-row:hover,
+.connection-table-row:focus-visible {
+  background: var(--bg-hover);
+}
+/* Couleur de la connexion : liseré à gauche, comme sur les tuiles. */
+.connection-table-row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--conn, transparent);
+}
+.connection-table-row.folder {
+  grid-template-columns: 1fr 32px;
+  background: color-mix(in srgb, var(--bg-elev-2) 60%, transparent);
+}
+/*
+ * Nom : décalé de 24 px par niveau, l'élément d'un dossier aligné sous l'icône du dossier ;
+ * un trait vertical par niveau, sous chaque chevron, montre l'appartenance.
+ */
+.connection-table-name {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: calc(var(--depth, 0) * 24px);
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 6px,
+    var(--border-strong) 6px 7px,
+    transparent 7px 24px
+  );
+  background-size: calc(var(--depth, 0) * 24px) 100%;
+  background-repeat: no-repeat;
+  font-weight: 500;
+}
+.connection-table-row .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.connection-table-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.connection-table-errors {
+  color: var(--error);
+}
+.connection-table-menu {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.connection-table-row:hover .connection-table-menu,
+.connection-table-menu:focus-visible {
+  opacity: 1;
+}
+.connection-table-drop {
+  padding: 12px;
+  border-top: 1px dashed var(--border-strong);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Statistiques de la vue liste. */
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  padding-bottom: 18px;
+}
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+.stat-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.stat-card strong {
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.stat-card strong small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.stat-card > span:not(.stat-label) {
+  font-size: 12px;
+}
+.stat-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.stat-bar > span {
+  min-width: 4px;
+}
+.stat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.stat-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.stat-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.stat-errors {
+  color: var(--error);
+}
+.stat-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.stat-top:hover span {
+  text-decoration: underline;
+}
+
 /* Logos des bases (src/assets/providers). */
 .provider-badge {
   box-sizing: border-box;
@@ -183,4 +631,99 @@
   .home-search {
     width: 100%;
   }
+  .home-toolbar {
+    flex-wrap: wrap;
+  }
+  /* Liste étroite : nom, adresse et menu seulement. */
+  .connection-table {
+    --columns: minmax(140px, 1fr) minmax(120px, 1fr) 32px;
+  }
+  .connection-table-head > :nth-child(n + 2):not(:nth-child(3)):not(:last-child),
+  .connection-table-row:not(.folder) > :nth-child(n + 2):not(:nth-child(3)):not(:last-child) {
+    display: none;
+  }
+}
+
+.connection-table-tags .tag-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Dans la liste (débordement masqué), la cible survolée est soulignée de l'intérieur. */
+.connection-table .drop-over {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Étiquettes modifiées sur place (TagEditor). */
+.tag-editor {
+  position: fixed;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev-2);
+  box-shadow: var(--shadow);
+  transform-origin: top left;
+}
+.tag-editor-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tag-editor-help {
+  font-size: 11.5px;
+}
+button.connection-table-tags {
+  align-self: stretch;
+  height: auto;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+button.connection-table-tags:hover {
+  border-color: var(--border-strong);
+  background: var(--bg);
+}
+/* « + » : toujours dans une cellule vide, au survol sinon (sans réserver sa place). */
+.connection-table-tags-add {
+  display: none;
+  flex: none;
+  color: var(--text-faint);
+}
+button.connection-table-tags.empty .connection-table-tags-add,
+button.connection-table-tags:hover .connection-table-tags-add,
+button.connection-table-tags:focus-visible .connection-table-tags-add {
+  display: inline;
+}
+
+/* Résultat de la vérification (tuile : coin du logo, liste : après le nom) */
+.connection-card-badge {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.health-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.connection-card-badge .health-dot {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  padding: 1px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+}
+.health-dot.running .spinner {
+  margin: 1px;
 }

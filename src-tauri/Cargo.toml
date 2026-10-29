@@ -31,6 +31,20 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 keyring = "3"
 # Encodage des fichiers .sql (UTF-16 des scripts SSMS, Windows-1252 des anciens scripts).
 encoding_rs = "0.8"
+# Aides IA (Claude, OpenAI, Gemini, modèle local) : HTTP en flux, proxy du système ;
+# chiffrement par ring, comme le moteur (pas d'aws-lc à compiler).
+reqwest = { version = "0.13", default-features = false, features = ["json", "http2", "system-proxy", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Import des connexions de SQL Developer : mots de passe chiffrés (PBEWithMD5AndDES).
+des = "0.8"
+cbc = "0.1"
+md-5 = "0.10"
+base64 = "0.22"
+# Archive chiffrée des connexions de SQLcl / SQL Developer (CONNMGR EXPORT, .backup) :
+# ZIP, portefeuille Oracle (PKCS#12 en PBES2 : PBKDF2 par ring, AES-CBC).
+zip = { version = "9", default-features = false, features = ["deflate"] }
+aes = "0.8"
+ring = "0.17"
 
 # Trousseau du système : Gestionnaire d'identification (Windows), Trousseau (macOS),
 # Secret Service (Linux : GNOME Keyring, KWallet…), avec cache noyau.
@@ -47,3 +61,4 @@ keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-r
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio.workspace = true

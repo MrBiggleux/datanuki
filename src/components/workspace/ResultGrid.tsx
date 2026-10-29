@@ -1,15 +1,93 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowUp, ClipboardCopy, Copy, Rows3, Columns3, Code } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CaseSensitive,
+  ClipboardCopy,
+  Code,
+  Columns3,
+  Copy,
+  ListFilter,
+  Pencil,
+  Plus,
+  Rows3,
+  Trash2,
+  Undo2,
+  CopyPlus,
+  CircleSlash,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Group,
+  ListX,
+  Rows2,
+  Sigma,
+  X,
+  Check,
+  Paintbrush,
+} from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { useT } from '../../i18n';
+import { currentLocale, useT } from '../../i18n';
+import {
+  findRanges,
+  gridMatches,
+  matchingRows,
+  nearestMatch,
+  needleOf,
+  type GridMatch,
+} from '../../lib/gridSearch';
 import { hasMod, shortcutText } from '../../lib/shortcuts';
-import { cellText, sqlLiteral, toTsv } from '../../lib/format';
+import { isIdColumn } from '../../lib/chart';
+import { compileFormats, rulesFor, type CellFormat, type Tone } from '../../lib/gridFormat';
+import { useGridFormats } from '../../store/gridFormats';
+import { useUi } from '../../store/ui';
+import { cellText, columnList, sqlLiteral, toTsv } from '../../lib/format';
 import type { CellValue, ColumnMeta, Row } from '../../lib/types';
+import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
+import {
+  aggregate,
+  aggregatesFor,
+  type Aggregate,
+  type AggregateValue,
+} from '../../lib/gridAggregates';
+import {
+  toggleDeleted,
+  withEdit,
+  withInserted,
+  type EditTarget,
+  type GridChanges,
+} from '../../lib/gridEdit';
 import { ROW_HEIGHTS, useSettings } from '../../store/settings';
 import { notify } from '../../store/toasts';
+import { useGridSearch } from '../../store/gridSearch';
 import { openMenu } from '../Menu';
+import { SearchBar } from '../SearchBar';
+import { Select } from '../Select';
 
 type Sort = { column: number; dir: 'asc' | 'desc' } | null;
+
+/** Modification des données (résultat d'une table avec sa clé primaire : `lib/gridEdit.ts`). */
+export interface GridEditProps {
+  target: EditTarget;
+  /** Colonnes du résultat modifiables (pas calculées, pas binaires). */
+  editable: boolean[];
+  changes: GridChanges;
+  onChange: (changes: GridChanges) => void;
+}
+
+const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+
+/** Texte saisi converti selon la colonne : nombre, booléen, sinon texte. */
+function parseInput(text: string, kind: ColumnMeta['kind']): CellValue {
+  const trimmed = text.trim();
+  if (kind === 'number' && NUMBER.test(trimmed)) {
+    const n = Number(trimmed);
+    // Décimaux exacts gardés en texte (au-delà de la précision d'un nombre JavaScript).
+    return String(n) === trimmed ? n : trimmed;
+  }
+  if (kind === 'bool' && /^(true|false)$/i.test(trimmed)) return trimmed.toLowerCase() === 'true';
+  return text;
+}
 
 const NUMBER_WIDTH = 52;
 const MIN_WIDTH = 64;
@@ -50,17 +128,27 @@ function compare(a: CellValue, b: CellValue): number {
 
 /**
  * Grille de résultats : lignes virtualisées (seules les lignes visibles sont dessinées),
- * colonnes redimensionnables, tri, sélection d'une cellule au clavier et copie.
+ * colonnes redimensionnables, tri, sélection d'une cellule au clavier, copie et recherche
+ * (mod+F : cellules surlignées, parcourues une à une, lignes trouvées seules si demandé).
  */
 export const ResultGrid = memo(function ResultGrid({
   columns,
   rows,
   tableName,
+  searchKey,
+  edit,
+  connectionId = null,
 }: {
   columns: ColumnMeta[];
   rows: Row[];
   /** Nom de table pour « Copier en INSERT ». */
   tableName: string;
+  /** Clé des demandes d'ouverture de la recherche (`requestGridSearch`). */
+  searchKey?: string;
+  /** Résultat modifiable : changements en attente et de quoi les changer. */
+  edit?: GridEditProps;
+  /** Connexion du résultat : ses règles de mise en forme conditionnelle. */
+  connectionId?: string | null;
 }) {
   const t = useT();
   const density = useSettings((s) => s.density);
@@ -70,6 +158,47 @@ export const ResultGrid = memo(function ResultGrid({
   const [sort, setSort] = useState<Sort>(null);
   const [selected, setSelected] = useState<{ row: number; col: number } | null>(null);
   const [widths, setWidths] = useState(() => initialWidths(columns, rows, codeSize * 0.62));
+  // Recherche : texte, casse et accents respectés, colonne, lignes trouvées seules.
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [exact, setExact] = useState(false);
+  const [column, setColumn] = useState<number | null>(null);
+  const [filter, setFilter] = useState(false);
+  // Sections sur une ou plusieurs colonnes (menu de l'en-tête), dans l'ordre des niveaux, et
+  // groupes repliés.
+  const [groupBy, setGroupBy] = useState<number[]>([]);
+  // Formules du pied de la grille, par colonne (somme, nombre, min, max…).
+  const [formulas, setFormulas] = useState<Record<number, Aggregate>>({});
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [focusNonce, setFocusNonce] = useState(0);
+  const request = useGridSearch((s) => (searchKey ? (s.requests[searchKey] ?? 0) : 0));
+  const [lastRequest, setLastRequest] = useState(request);
+  if (request !== lastRequest) {
+    // Bouton « Rechercher » de l'en-tête des résultats : la barre s'ouvre (ou reprend le focus).
+    setLastRequest(request);
+    setSearching(true);
+    setFocusNonce((n) => n + 1);
+  }
+
+  // Lignes affichées : valeurs modifiées, puis lignes ajoutées (valeur par défaut : NULL ici).
+  const changes = edit?.changes;
+  const viewRows = useMemo(() => {
+    if (!changes) return rows;
+    const edited = rows.map((row, i) => {
+      const cells = changes.edits[i];
+      return cells ? row.map((v, c) => (c in cells ? cells[c] : v)) : row;
+    });
+    return [...edited, ...changes.inserted.map((row) => row.map((v) => v ?? null))];
+  }, [rows, changes]);
+  const deleted = useMemo(() => new Set(changes?.deleted ?? []), [changes]);
+  // Mise en forme conditionnelle : règles de la connexion (et de toutes), par nom de colonne.
+  const formatRules = useGridFormats((s) => s.rules);
+  const formats = useMemo(
+    () => compileFormats(rulesFor(formatRules, connectionId), columns, viewRows),
+    [formatRules, connectionId, columns, viewRows],
+  );
+  // Cellule en cours de saisie (ligne réelle, pas l'ordre affiché).
+  const [editing, setEditing] = useState<{ row: number; col: number; text: string } | null>(null);
 
   // Nouveau résultat (autres colonnes) : largeurs recalculées, tri et sélection remis à zéro.
   const signature = columns.map((c) => c.name).join('\u0001');
@@ -80,17 +209,62 @@ export const ResultGrid = memo(function ResultGrid({
     setWidths(initialWidths(columns, rows, codeSize * 0.62));
     setSort(null);
     setSelected(null);
+    setColumn(null);
+    setGroupBy([]);
+    setFormulas({});
+    setCollapsedGroups(new Set());
   }
 
-  const order = useMemo(() => {
+  const sorted = useMemo(() => {
     const indexes = rows.map((_, i) => i);
-    if (!sort) return indexes;
+    // Lignes ajoutées toujours à la fin, dans l'ordre de leur ajout.
+    const added = viewRows.slice(rows.length).map((_, i) => rows.length + i);
+    if (!sort) return [...indexes, ...added];
     const sign = sort.dir === 'asc' ? 1 : -1;
-    return indexes.sort((a, b) => sign * compare(rows[a][sort.column], rows[b][sort.column]));
-  }, [rows, sort]);
+    indexes.sort((a, b) => sign * compare(viewRows[a][sort.column], viewRows[b][sort.column]));
+    return [...indexes, ...added];
+  }, [rows, viewRows, sort]);
+  const active = searching ? query : '';
+  const options = useMemo(() => ({ exact, column }), [exact, column]);
+  // Lignes trouvées seules : l'ordre affiché ne garde que les lignes qui correspondent.
+  const filtered = useMemo(
+    () => (filter && active ? matchingRows(viewRows, sorted, active, options) : sorted),
+    [filter, active, viewRows, sorted, options],
+  );
+  // Groupé : lignes de chaque groupe rassemblées (groupes repliés retirés) et en-têtes de
+  // groupe intercalés dans la liste affichée ; le reste (sélection, recherche, saisie) suit
+  // l'ordre des lignes visibles, comme sans groupement.
+  const grouped = useMemo(() => {
+    const levels = groupBy.filter((c) => c < columns.length);
+    return levels.length ? groupRows(viewRows, filtered, levels, collapsedGroups) : null;
+  }, [groupBy, viewRows, filtered, columns.length, collapsedGroups]);
+  // Formules du pied : sur les lignes affichées (filtre compris, groupes repliés aussi),
+  // sans les lignes supprimées en attente.
+  const footer = useMemo(() => {
+    const counted = filtered.filter((i) => !deleted.has(i));
+    const values: Record<number, AggregateValue> = {};
+    for (const [col, kind] of Object.entries(formulas))
+      values[Number(col)] = aggregate(kind, viewRows, counted, Number(col));
+    return values;
+  }, [formulas, filtered, deleted, viewRows]);
+  const group = (cols: number[]) => {
+    setGroupBy(cols);
+    setCollapsedGroups(new Set());
+    setSelected(null);
+  };
+  const order = grouped?.order ?? filtered;
+  const items = grouped?.items;
+  const matches = useMemo(
+    () => (active ? gridMatches(viewRows, order, active, options) : []),
+    [active, viewRows, order, options],
+  );
+  const needle = needleOf(active, exact);
+  const currentMatch = selected
+    ? matches.findIndex((m) => m.visual === selected.row && m.col === selected.col) + 1
+    : 0;
 
   const virtualizer = useVirtualizer({
-    count: order.length,
+    count: items?.length ?? order.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan: 20,
@@ -100,7 +274,96 @@ export const ResultGrid = memo(function ResultGrid({
   }, [rowHeight, virtualizer]);
 
   const totalWidth = NUMBER_WIDTH + widths.reduce((a, b) => a + b, 0);
-  const rowAt = (visual: number) => rows[order[visual]];
+  /** Fait voir la ligne `visual` (sa place dans la liste, en-têtes de groupe compris). */
+  const scrollToRow = (visual: number, align: 'auto' | 'center') =>
+    virtualizer.scrollToIndex(items ? Math.max(0, itemIndexOf(items, visual)) : visual, {
+      align,
+    });
+  const toggleGroup = (key: string) =>
+    setCollapsedGroups((set) => {
+      const next = new Set(set);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const rowAt = (visual: number) => viewRows[order[visual]];
+
+  /* Modification des données */
+  const editable = (row: number, col: number) => !!edit && edit.editable[col] && !deleted.has(row);
+  const startEdit = (visual: number, col: number, text?: string) => {
+    const row = order[visual];
+    if (row === undefined || !editable(row, col)) return false;
+    const value = viewRows[row][col];
+    setEditing({ row, col, text: text ?? (value === null ? '' : cellText(value)) });
+    return true;
+  };
+  const setValue = (row: number, col: number, value: CellValue) =>
+    edit?.onChange(withEdit(edit.changes, rows, row, col, value));
+  const commitEdit = () => {
+    if (!editing) return;
+    setValue(editing.row, editing.col, parseInput(editing.text, columns[editing.col].kind));
+    setEditing(null);
+    scrollRef.current?.focus();
+  };
+  const cancelEdit = () => {
+    setEditing(null);
+    scrollRef.current?.focus();
+  };
+  const addRow = (copy?: Row) => {
+    if (!edit) return;
+    edit.onChange(withInserted(edit.changes, edit.target, copy));
+    // Nouvelle ligne montrée et sélectionnée (dernière de l'ordre affiché).
+    const visual = order.length;
+    setSelected({ row: visual, col: Math.max(0, edit.editable.indexOf(true)) });
+    requestAnimationFrame(() => scrollToRow(visual, 'auto'));
+  };
+
+  /** Sélectionne une correspondance et la fait voir (ligne et colonne). */
+  const reveal = (match: GridMatch | undefined) => {
+    if (!match) return;
+    setSelected({ row: match.visual, col: match.col });
+    scrollToRow(match.visual, 'center');
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const left = NUMBER_WIDTH + widths.slice(0, match.col).reduce((a, b) => a + b, 0);
+    const right = left + widths[match.col];
+    if (left < scroller.scrollLeft + NUMBER_WIDTH) scroller.scrollLeft = left - NUMBER_WIDTH;
+    else if (right > scroller.scrollLeft + scroller.clientWidth)
+      scroller.scrollLeft = right - scroller.clientWidth;
+  };
+  const step = (direction: 1 | -1) => {
+    const from = selected ? { visual: selected.row, col: selected.col } : null;
+    reveal(matches[nearestMatch(matches, from, direction)]);
+  };
+  /** Nouvelle recherche : première correspondance (calculée tout de suite, sans attendre le rendu). */
+  const search = (next: {
+    query?: string;
+    exact?: boolean;
+    column?: number | null;
+    filter?: boolean;
+  }) => {
+    const q = next.query ?? query;
+    const o = {
+      exact: next.exact ?? exact,
+      column: next.column === undefined ? column : next.column,
+    };
+    const f = next.filter ?? filter;
+    if (next.query !== undefined) setQuery(q);
+    if (next.exact !== undefined) setExact(o.exact);
+    if (next.column !== undefined) setColumn(o.column);
+    if (next.filter !== undefined) setFilter(f);
+    const visible = f && q ? matchingRows(rows, sorted, q, o) : sorted;
+    reveal(gridMatches(rows, visible, q, o)[0]);
+    if (!q || (f && visible.length === 0)) setSelected(null);
+  };
+  const openSearch = () => {
+    setSearching(true);
+    setFocusNonce((n) => n + 1);
+  };
+  const closeSearch = () => {
+    setSearching(false);
+    setFilter(false);
+    scrollRef.current?.focus();
+  };
 
   const copy = (text: string, what: string) => {
     void navigator.clipboard.writeText(text);
@@ -109,14 +372,24 @@ export const ResultGrid = memo(function ResultGrid({
   const copyRow = (visual: number) =>
     copy(toTsv(null, [rowAt(visual)]), t('workspace.results.copyRow'));
   const copyColumn = (col: number) =>
-    copy(order.map((i) => cellText(rows[i][col])).join('\n'), columns[col].name);
+    copy(order.map((i) => cellText(viewRows[i][col])).join('\n'), columns[col].name);
+  /** Colonne sur une ligne, séparée par des virgules, textes entre `quote`. */
+  const copyColumnList = (col: number, quote: "'" | '"') =>
+    copy(
+      columnList(
+        order.map((i) => viewRows[i][col]),
+        columns[col].kind,
+        quote,
+      ),
+      columns[col].name,
+    );
   const copyAll = () =>
     copy(
       toTsv(
         columns.map((c) => c.name),
-        order.map((i) => rows[i]),
+        order.map((i) => viewRows[i]),
       ),
-      t('common.rows', { count: rows.length }),
+      t('common.rows', { count: viewRows.length }),
     );
   const copyInsert = (visual: number) => {
     const names = columns.map((c) => c.name).join(', ');
@@ -126,7 +399,41 @@ export const ResultGrid = memo(function ResultGrid({
 
   const cellMenu = (e: React.MouseEvent, visual: number, col: number) => {
     setSelected({ row: visual, col });
+    const row = order[visual];
+    const editItems = edit
+      ? [
+          editable(row, col) && {
+            label: t('workspace.edit.value'),
+            icon: <Pencil size={15} />,
+            onClick: () => startEdit(visual, col),
+          },
+          editable(row, col) && {
+            label: t('workspace.edit.setNull'),
+            icon: <CircleSlash size={15} />,
+            onClick: () => setValue(row, col, null),
+          },
+          {
+            label: deleted.has(row)
+              ? t('workspace.edit.restoreRow')
+              : t('workspace.edit.deleteRow'),
+            icon: deleted.has(row) ? <Undo2 size={15} /> : <Trash2 size={15} />,
+            onClick: () => edit.onChange(toggleDeleted(edit.changes, rows, row)),
+          },
+          {
+            label: t('workspace.edit.duplicateRow'),
+            icon: <CopyPlus size={15} />,
+            onClick: () => addRow(viewRows[row]),
+          },
+          {
+            label: t('workspace.edit.addRow'),
+            icon: <Plus size={15} />,
+            onClick: () => addRow(),
+          },
+          '-' as const,
+        ]
+      : [];
     openMenu(e, [
+      ...editItems,
       {
         label: t('workspace.results.copyCell'),
         icon: <Copy size={15} />,
@@ -144,6 +451,16 @@ export const ResultGrid = memo(function ResultGrid({
         onClick: () => copyColumn(col),
       },
       {
+        label: t('workspace.results.copyColumnList', { quote: "'" }),
+        icon: <Rows2 size={15} />,
+        onClick: () => copyColumnList(col, "'"),
+      },
+      {
+        label: t('workspace.results.copyColumnList', { quote: '"' }),
+        icon: <Rows2 size={15} />,
+        onClick: () => copyColumnList(col, '"'),
+      },
+      {
         label: t('workspace.results.copyInsert'),
         icon: <Code size={15} />,
         onClick: () => copyInsert(visual),
@@ -153,6 +470,27 @@ export const ResultGrid = memo(function ResultGrid({
         label: t('workspace.results.copyAll'),
         icon: <ClipboardCopy size={15} />,
         onClick: copyAll,
+      },
+    ]);
+  };
+
+  /** Formule du pied d'une colonne : la choisir, ou la retirer. */
+  const formulaMenu = (e: React.MouseEvent, col: number) => {
+    const c = columns[col];
+    const kind = formulas[col];
+    openMenu(e, [
+      `#${c.name}`,
+      ...aggregatesFor(c.kind).map((a) => ({
+        label: t(`workspace.results.formulas.${a}`),
+        icon: a === kind ? <Check size={15} /> : <Sigma size={15} />,
+        onClick: () => setFormulas((f) => ({ ...f, [col]: a })),
+      })),
+      '-',
+      {
+        label: t('workspace.results.formulaNone'),
+        icon: <X size={15} />,
+        disabled: !kind,
+        onClick: () => setFormulas(({ [col]: _gone, ...rest }) => rest),
       },
     ]);
   };
@@ -167,6 +505,18 @@ export const ResultGrid = memo(function ResultGrid({
     );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (hasMod(e) && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      return openSearch();
+    }
+    if (searching && (e.key === 'F3' || (hasMod(e) && e.key.toLowerCase() === 'g'))) {
+      e.preventDefault();
+      return step(e.shiftKey ? -1 : 1);
+    }
+    if (searching && e.key === 'Escape') {
+      e.preventDefault();
+      return closeSearch();
+    }
     if (!selected) return;
     const move = (row: number, col: number) => {
       const next = {
@@ -174,7 +524,7 @@ export const ResultGrid = memo(function ResultGrid({
         col: Math.max(0, Math.min(columns.length - 1, col)),
       };
       setSelected(next);
-      virtualizer.scrollToIndex(next.row, { align: 'auto' });
+      scrollToRow(next.row, 'auto');
       e.preventDefault();
     };
     const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 300) / rowHeight) - 1);
@@ -196,6 +546,22 @@ export const ResultGrid = memo(function ResultGrid({
         return move(hasMod(e) ? 0 : selected.row, 0);
       case 'End':
         return move(hasMod(e) ? order.length - 1 : selected.row, columns.length - 1);
+    }
+    if (edit && !hasMod(e) && !e.altKey) {
+      const row = order[selected.row];
+      if (e.key === 'F2' || e.key === 'Enter') {
+        if (startEdit(selected.row, selected.col)) e.preventDefault();
+        return;
+      }
+      if (e.key === 'Delete' && editable(row, selected.col)) {
+        e.preventDefault();
+        return setValue(row, selected.col, null);
+      }
+      // Frappe directe : la saisie commence par ce caractère, comme dans un tableur.
+      if (e.key.length === 1 && startEdit(selected.row, selected.col, e.key)) {
+        e.preventDefault();
+        return;
+      }
     }
     if (hasMod(e) && e.key === 'c') {
       e.preventDefault();
@@ -227,108 +593,471 @@ export const ResultGrid = memo(function ResultGrid({
   };
 
   return (
-    <div className="result-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKeyDown}>
-      <div className="grid-header" style={{ width: totalWidth, height: rowHeight + 4 }}>
-        <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
-          {t('workspace.results.rowNumber')}
-        </div>
-        {columns.map((column, col) => (
-          <div
-            key={col}
-            className={`grid-cell grid-head kind-${column.kind}`}
-            style={{ width: widths[col] }}
-            title={`${column.name} · ${column.typeName}`}
-            onClick={() => toggleSort(col)}
-            onContextMenu={(e) =>
-              openMenu(e, [
-                {
-                  label: t('workspace.results.sortAsc'),
-                  icon: <ArrowUp size={15} />,
-                  onClick: () => setSort({ column: col, dir: 'asc' }),
-                },
-                {
-                  label: t('workspace.results.sortDesc'),
-                  icon: <ArrowDown size={15} />,
-                  onClick: () => setSort({ column: col, dir: 'desc' }),
-                },
-                sort && { label: t('workspace.results.sortNone'), onClick: () => setSort(null) },
-                '-',
-                {
-                  label: t('workspace.results.copyColumn'),
-                  icon: <Columns3 size={15} />,
-                  onClick: () => copyColumn(col),
-                },
-              ])
-            }
-          >
-            <span className="ellipsis">{column.name}</span>
-            <span className="grid-type">{column.typeName.toLowerCase()}</span>
-            {sort?.column === col &&
-              (sort.dir === 'asc' ? (
-                <ArrowUp size={12} className="grid-sort" />
-              ) : (
-                <ArrowDown size={12} className="grid-sort" />
-              ))}
-            <span
-              className="grid-resizer"
-              onPointerDown={(e) => resize(col, e)}
-              onClick={(e) => e.stopPropagation()}
+    <div className="result-grid-frame">
+      {searching && (
+        <SearchBar
+          query={query}
+          onQuery={(q) => search({ query: q })}
+          current={currentMatch}
+          total={matches.length}
+          focusKey={focusNonce}
+          onNext={() => step(1)}
+          onPrevious={() => step(-1)}
+          onClose={closeSearch}
+          toggles={[
+            {
+              id: 'case',
+              label: <CaseSensitive size={15} />,
+              title: t('search.caseSensitive'),
+              on: exact,
+              onToggle: () => search({ exact: !exact }),
+            },
+            {
+              id: 'filter',
+              label: <ListFilter size={15} />,
+              title: t('search.filterRows'),
+              on: filter,
+              onToggle: () => search({ filter: !filter }),
+            },
+          ]}
+          extra={
+            <Select
+              className="search-bar-column"
+              value={column === null ? '' : String(column)}
+              aria-label={t('search.allColumns')}
+              options={[
+                { value: '', label: t('search.allColumns') },
+                ...columns.map((c, i) => ({
+                  value: String(i),
+                  label: c.name,
+                  hint: c.typeName.toLowerCase(),
+                })),
+              ]}
+              onChange={(value) => search({ column: value === '' ? null : Number(value) })}
             />
+          }
+        />
+      )}
+      {groupBy.length > 0 && (
+        // Colonnes groupées, niveau par niveau : retirer l'une, tout replier ou déplier.
+        <div className="grid-group-bar">
+          <Group size={13} />
+          <span className="faint">{t('workspace.results.groupedBy')}</span>
+          {groupBy.map((col, i) => (
+            <span key={col} className="grid-group-chip">
+              {i > 0 && <ChevronRight size={12} className="faint" />}
+              <span className="badge">
+                {columns[col]?.name}
+                <button
+                  type="button"
+                  className="grid-group-remove"
+                  title={t('workspace.results.ungroupColumn', { column: columns[col]?.name })}
+                  aria-label={t('workspace.results.ungroupColumn', {
+                    column: columns[col]?.name,
+                  })}
+                  onClick={() => group(groupBy.filter((c) => c !== col))}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            </span>
+          ))}
+          <span className="grow" />
+          <button
+            type="button"
+            className="icon-btn small"
+            title={t('workspace.results.collapseGroups')}
+            aria-label={t('workspace.results.collapseGroups')}
+            onClick={() => setCollapsedGroups(new Set(grouped?.groups.map((g) => g.key)))}
+          >
+            <ChevronsDownUp size={13} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn small"
+            title={t('workspace.results.expandGroups')}
+            aria-label={t('workspace.results.expandGroups')}
+            onClick={() => setCollapsedGroups(new Set())}
+          >
+            <ChevronsUpDown size={13} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn small"
+            title={t('workspace.results.ungroup')}
+            aria-label={t('workspace.results.ungroup')}
+            onClick={() => group([])}
+          >
+            <ListX size={13} />
+          </button>
+        </div>
+      )}
+      <div className="result-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKeyDown}>
+        <div className="grid-header" style={{ width: totalWidth, height: rowHeight + 4 }}>
+          <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
+            {t('workspace.results.rowNumber')}
           </div>
-        ))}
-      </div>
-      <div style={{ height: virtualizer.getTotalSize(), width: totalWidth, position: 'relative' }}>
-        {virtualizer.getVirtualItems().map((item) => {
-          const row = rowAt(item.index);
-          return (
+          {columns.map((column, col) => (
             <div
-              key={item.key}
-              className={`grid-row${item.index % 2 ? ' odd' : ''}`}
-              style={{
-                transform: `translateY(${item.start}px)`,
-                height: rowHeight,
-                width: totalWidth,
-              }}
+              key={col}
+              className={`grid-cell grid-head kind-${column.kind}`}
+              style={{ width: widths[col] }}
+              title={`${column.name} · ${column.typeName}`}
+              onClick={() => toggleSort(col)}
+              onContextMenu={(e) =>
+                openMenu(e, [
+                  {
+                    label: t('workspace.results.sortAsc'),
+                    icon: <ArrowUp size={15} />,
+                    onClick: () => setSort({ column: col, dir: 'asc' }),
+                  },
+                  {
+                    label: t('workspace.results.sortDesc'),
+                    icon: <ArrowDown size={15} />,
+                    onClick: () => setSort({ column: col, dir: 'desc' }),
+                  },
+                  sort && { label: t('workspace.results.sortNone'), onClick: () => setSort(null) },
+                  '-',
+                  groupBy.includes(col)
+                    ? {
+                        label: t('workspace.results.ungroupColumn', { column: column.name }),
+                        icon: <ListX size={15} />,
+                        onClick: () => group(groupBy.filter((c) => c !== col)),
+                      }
+                    : {
+                        label: t(
+                          groupBy.length
+                            ? 'workspace.results.groupAlso'
+                            : 'workspace.results.groupBy',
+                          { column: column.name },
+                        ),
+                        icon: <Group size={15} />,
+                        onClick: () => group([...groupBy, col]),
+                      },
+                  groupBy.length > 0 && {
+                    label: t('workspace.results.ungroup'),
+                    icon: <ListX size={15} />,
+                    onClick: () => group([]),
+                  },
+                  {
+                    label: t('gridFormat.menu'),
+                    icon: <Paintbrush size={15} />,
+                    onClick: () =>
+                      useUi.getState().open({
+                        kind: 'grid-format',
+                        column: column.name,
+                        columnKind: column.kind,
+                        connectionId,
+                      }),
+                  },
+                  {
+                    label: t('workspace.results.formula'),
+                    icon: <Sigma size={15} />,
+                    onClick: () =>
+                      setFormulas((f) => ({ ...f, [col]: f[col] ?? defaultFormula(column) })),
+                  },
+                  '-',
+                  {
+                    label: t('workspace.results.copyColumn'),
+                    icon: <Columns3 size={15} />,
+                    onClick: () => copyColumn(col),
+                  },
+                  {
+                    label: t('workspace.results.copyColumnList', { quote: "'" }),
+                    icon: <Rows2 size={15} />,
+                    onClick: () => copyColumnList(col, "'"),
+                  },
+                  {
+                    label: t('workspace.results.copyColumnList', { quote: '"' }),
+                    icon: <Rows2 size={15} />,
+                    onClick: () => copyColumnList(col, '"'),
+                  },
+                ])
+              }
             >
-              <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
-                {order[item.index] + 1}
-              </div>
-              {row.map((value, col) => (
-                <Cell
-                  key={col}
-                  value={value}
-                  kind={columns[col]?.kind ?? 'other'}
-                  width={widths[col]}
-                  selected={selected?.row === item.index && selected.col === col}
-                  onSelect={() => setSelected({ row: item.index, col })}
-                  onMenu={(e) => cellMenu(e, item.index, col)}
+              {groupBy.includes(col) && (
+                <span className="grid-group-level" title={t('workspace.results.groupedBy')}>
+                  <Group size={12} />
+                  {groupBy.length > 1 && groupBy.indexOf(col) + 1}
+                </span>
+              )}
+              <span className="ellipsis">{column.name}</span>
+              {formats.columns.has(col) && (
+                <Paintbrush
+                  size={11}
+                  className="grid-format-mark"
+                  aria-label={t('gridFormat.marked')}
                 />
-              ))}
+              )}
+              <span className="grid-type">{column.typeName.toLowerCase()}</span>
+              {sort?.column === col &&
+                (sort.dir === 'asc' ? (
+                  <ArrowUp size={12} className="grid-sort" />
+                ) : (
+                  <ArrowDown size={12} className="grid-sort" />
+                ))}
+              <span
+                className="grid-resizer"
+                onPointerDown={(e) => resize(col, e)}
+                onClick={(e) => e.stopPropagation()}
+              />
             </div>
-          );
-        })}
+          ))}
+        </div>
+        <div
+          style={{ height: virtualizer.getTotalSize(), width: totalWidth, position: 'relative' }}
+        >
+          {virtualizer.getVirtualItems().map((item) => {
+            const entry = items?.[item.index];
+            if (entry?.kind === 'group')
+              return (
+                <GroupRow
+                  key={item.key}
+                  group={entry.group}
+                  rows={viewRows}
+                  formulas={formulas}
+                  columns={columns}
+                  widths={widths}
+                  style={{
+                    transform: `translateY(${item.start}px)`,
+                    height: rowHeight,
+                    width: totalWidth,
+                  }}
+                  onToggle={() => toggleGroup(entry.group.key)}
+                  onMenu={(e) =>
+                    openMenu(e, [
+                      {
+                        label: t('workspace.results.collapseGroups'),
+                        icon: <ChevronsDownUp size={15} />,
+                        onClick: () =>
+                          setCollapsedGroups(new Set(grouped?.groups.map((g) => g.key))),
+                      },
+                      {
+                        label: t('workspace.results.expandGroups'),
+                        icon: <ChevronsUpDown size={15} />,
+                        onClick: () => setCollapsedGroups(new Set()),
+                      },
+                      '-',
+                      {
+                        label: t('workspace.results.ungroup'),
+                        icon: <ListX size={15} />,
+                        onClick: () => group([]),
+                      },
+                    ])
+                  }
+                />
+              );
+            const visual = entry?.kind === 'row' ? entry.visual : item.index;
+            const row = rowAt(visual);
+            const real = order[visual];
+            const added = real >= rows.length;
+            const cells = changes && !added ? changes.edits[real] : undefined;
+            const rowFormat = formats.row(real);
+            return (
+              <div
+                key={item.key}
+                className={`grid-row${item.index % 2 ? ' odd' : ''}${deleted.has(real) ? ' deleted' : ''}${added ? ' inserted' : ''}${rowFormat ? ` fmt-row fmt-tone-${rowFormat.tone}${rowFormat.bold ? ' fmt-bold' : ''}` : ''}`}
+                style={{
+                  transform: `translateY(${item.start}px)`,
+                  height: rowHeight,
+                  width: totalWidth,
+                }}
+              >
+                <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
+                  {added ? '+' : real + 1}
+                </div>
+                {row.map((value, col) =>
+                  editing?.row === real && editing.col === col ? (
+                    <input
+                      key={col}
+                      className="grid-cell grid-input"
+                      style={{ width: widths[col] }}
+                      value={editing.text}
+                      autoFocus
+                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                      onBlur={commitEdit}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter' || e.key === 'Tab') {
+                          e.preventDefault();
+                          commitEdit();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          cancelEdit();
+                        }
+                      }}
+                    />
+                  ) : (
+                    <Cell
+                      key={col}
+                      value={value}
+                      kind={columns[col]?.kind ?? 'other'}
+                      width={widths[col]}
+                      selected={selected?.row === visual && selected.col === col}
+                      needle={column === null || column === col ? needle : null}
+                      exact={exact}
+                      edited={!!cells && col in cells}
+                      format={formats.cell(real, col)}
+                      fallback={added && changes?.inserted[real - rows.length]?.[col] === undefined}
+                      onSelect={() => setSelected({ row: visual, col })}
+                      onEdit={() => startEdit(visual, col)}
+                      onMenu={(e) => cellMenu(e, visual, col)}
+                    />
+                  ),
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {rows.length > 0 && (
+          <div className="grid-footer" style={{ width: totalWidth, height: rowHeight + 2 }}>
+            <div
+              className="grid-cell grid-number"
+              style={{ width: NUMBER_WIDTH }}
+              title={t('workspace.results.formulaHint')}
+            >
+              <Sigma size={13} />
+            </div>
+            {columns.map((c, col) => {
+              const kind = formulas[col];
+              return (
+                <div
+                  key={col}
+                  className={`grid-cell grid-formula kind-${c.kind}${kind ? ' set' : ''}`}
+                  style={{ width: widths[col] }}
+                  title={t('workspace.results.formulaHint')}
+                  onClick={(e) => formulaMenu(e, col)}
+                  onContextMenu={(e) => formulaMenu(e, col)}
+                >
+                  {kind && (
+                    <>
+                      <span className="grid-formula-name">
+                        {t(`workspace.results.formulas.${kind}`)}
+                      </span>
+                      <span className="grid-formula-value">{formatAggregate(footer[col])}</span>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
 });
+
+/** Formule proposée d'abord pour une colonne : somme des nombres (hors identifiants), nombre sinon. */
+const defaultFormula = (column: ColumnMeta): Aggregate =>
+  column.kind === 'number' && !isIdColumn(column.name) ? 'sum' : 'count';
+
+/** Résultat d'une formule à l'écran : nombre selon la langue, sinon la valeur. */
+function formatAggregate(value: AggregateValue | undefined): string {
+  if (value === undefined || value === null) return '—';
+  if (typeof value === 'number')
+    return value.toLocaleString(currentLocale(), { maximumFractionDigits: 4 });
+  return cellText(value);
+}
+
+/**
+ * Bandeau d'un groupe (section dépliable) : colonne et valeur, nombre de lignes, en retrait
+ * selon le niveau ; sous les colonnes qui ont une formule, son sous-total pour le groupe.
+ */
+function GroupRow({
+  group,
+  rows,
+  formulas,
+  columns,
+  widths,
+  style,
+  onToggle,
+  onMenu,
+}: {
+  group: GridGroup;
+  rows: Row[];
+  formulas: Record<number, Aggregate>;
+  columns: ColumnMeta[];
+  widths: number[];
+  style: React.CSSProperties;
+  onToggle: () => void;
+  onMenu: (e: React.MouseEvent) => void;
+}) {
+  const t = useT();
+  const locale = currentLocale();
+  return (
+    <div
+      className={`grid-row grid-group level-${Math.min(group.level, 3)}`}
+      style={style}
+      role="button"
+      aria-expanded={!group.collapsed}
+      onClick={onToggle}
+      onContextMenu={onMenu}
+    >
+      {/* Libellé collé à gauche de la zone visible, quel que soit le défilement horizontal. */}
+      <div className="grid-group-label">
+        <div className="grid-group-label-inner" style={{ paddingLeft: 8 + group.level * 18 }}>
+          <ChevronRight size={13} className={`tree-chevron${group.collapsed ? '' : ' open'}`} />
+          <span className="grid-group-column">{columns[group.column]?.name}</span>
+          <strong className={group.value === null ? 'null' : undefined}>
+            {group.value === null ? 'NULL' : cellText(group.value)}
+          </strong>
+          <span
+            className="badge grid-group-count"
+            title={t('workspace.results.groupCount', { count: group.count })}
+          >
+            {group.count.toLocaleString(locale)}
+          </span>
+        </div>
+      </div>
+      <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }} />
+      {columns.map((c, i) => (
+        <div key={i} className={`grid-cell kind-${c.kind}`} style={{ width: widths[i] }}>
+          {formulas[i] && (
+            <span className="grid-group-sum" title={t(`workspace.results.formulas.${formulas[i]}`)}>
+              {formatAggregate(aggregate(formulas[i], rows, group.rows, i))}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function Cell({
   value,
   kind,
   width,
   selected,
+  needle,
+  exact,
+  edited,
+  fallback,
+  format,
   onSelect,
+  onEdit,
   onMenu,
 }: {
   value: CellValue;
   kind: ColumnMeta['kind'];
   width: number;
   selected: boolean;
+  /** Texte cherché (préparé), surligné dans la cellule. */
+  needle: string | null;
+  exact: boolean;
+  /** Valeur modifiée, pas encore appliquée. */
+  edited?: boolean;
+  /** Ligne ajoutée, valeur non saisie : celle par défaut de la base. */
+  fallback?: boolean;
+  /** Mise en forme conditionnelle (`lib/gridFormat.ts`). */
+  format?: CellFormat | null;
   onSelect: () => void;
+  onEdit?: () => void;
   onMenu: (e: React.MouseEvent) => void;
 }) {
-  const text =
-    value === null
+  const t = useT();
+  const text = fallback
+    ? t('workspace.edit.default')
+    : value === null
       ? 'NULL'
       : typeof value === 'boolean'
         ? value
@@ -336,15 +1065,69 @@ function Cell({
           : 'false'
         : String(value);
   const long = text.length * 7 > width;
+  const shown = text.length > 500 ? `${text.slice(0, 500)}…` : text;
+  const ranges = needle && value !== null ? findRanges(shown, needle, exact) : [];
   return (
     <div
-      className={`grid-cell kind-${kind}${value === null ? ' null' : ''}${selected ? ' selected' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}`}
-      style={{ width }}
+      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${formatClass(format)}`}
+      style={formatStyle(width, format)}
       title={long ? text.slice(0, 2000) : undefined}
       onMouseDown={onSelect}
+      onDoubleClick={onEdit}
       onContextMenu={onMenu}
     >
-      {text.length > 500 ? `${text.slice(0, 500)}…` : text}
+      {ranges.length ? <Marked text={shown} ranges={ranges} /> : shown}
     </div>
   );
+}
+
+/** Variable du thème de chaque couleur de mise en forme (comme `.fmt-tone-*`). */
+const TONE_VARS: Record<Tone, string> = {
+  red: 'var(--error)',
+  orange: 'var(--warn)',
+  yellow: 'var(--chart-4)',
+  green: 'var(--ok)',
+  blue: 'var(--info)',
+  purple: 'var(--chart-7)',
+  gray: 'var(--text-faint)',
+};
+
+/** Classes de la mise en forme conditionnelle d'une cellule. */
+function formatClass(format: CellFormat | null | undefined): string {
+  if (!format) return '';
+  let out = format.tone ? ` fmt fmt-tone-${format.tone}` : format.scale ? ' fmt-scale' : '';
+  if (format.bar) out += ' fmt-bar';
+  if (format.bold) out += ' fmt-bold';
+  return out;
+}
+
+/** Largeur, et barre ou échelle (variables CSS lues par `.fmt-bar` et `.fmt-scale`). */
+function formatStyle(width: number, format: CellFormat | null | undefined): React.CSSProperties {
+  const style: Record<string, string | number> = { width };
+  if (format?.bar) {
+    style['--bar'] = `${Math.round(format.bar.part * 100)}%`;
+    style['--bar-color'] = TONE_VARS[format.bar.tone];
+  }
+  if (format?.scale && !format.tone) {
+    style['--scale'] = `${Math.round(8 + format.scale.part * 47)}%`;
+    style['--scale-color'] = TONE_VARS[format.scale.tone];
+  }
+  return style as React.CSSProperties;
+}
+
+/** Texte avec ses correspondances surlignées. */
+function Marked({ text, ranges }: { text: string; ranges: [number, number][] }) {
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  ranges.forEach(([from, to], i) => {
+    if (from > at) parts.push(text.slice(at, from));
+    parts.push(
+      <mark key={i} className="grid-mark">
+        {text.slice(from, to)}
+      </mark>,
+    );
+    at = to;
+  });
+  if (at < text.length) parts.push(text.slice(at));
+  return <>{parts}</>;
 }

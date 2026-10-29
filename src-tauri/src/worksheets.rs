@@ -15,6 +15,12 @@ pub struct Worksheet {
     /// Schéma courant au moment de l'enregistrement (rétabli à l'ouverture).
     #[serde(default)]
     pub schema: Option<String>,
+    /// Dossier de la liste (« a/b » : dossiers imbriqués) ; `None` : à la racine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// Épinglée : en tête de la liste et sur la carte de la connexion (accueil).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     /// Horodatages en millisecondes (création, dernière modification).
     #[serde(default)]
     pub created_at: i64,
@@ -37,6 +43,8 @@ mod tests {
             name: name.into(),
             sql: "SELECT 1".into(),
             schema: Some("public".into()),
+            folder: None,
+            pinned: false,
             created_at: 0,
             updated_at: 0,
         }

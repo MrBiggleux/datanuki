@@ -50,6 +50,11 @@ export const edmx = {
       'Ce diagramme du concepteur montrera exactement les tables de ce diagramme ; les autres restent dans le modèle.',
     mainHint: 'Les nouvelles entités sont ajoutées au diagramme « {name} ».',
     separateFile: 'Diagrammes rangés dans le fichier .edmx.diagram, réécrit lui aussi.',
+    groupHint: {
+      one: 'Les {count} diagrammes de cet EDMX sont vérifiés et mis à jour après l’enregistrement.',
+      other:
+        'Les {count} diagrammes de cet EDMX sont vérifiés et mis à jour après l’enregistrement.',
+    },
   },
   kinds: {
     'entity-added': 'Entité ajoutée : {name}',

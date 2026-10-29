@@ -52,6 +52,10 @@ export const edmx: Messages['edmx'] = {
       'Ovaj dijagram dizajnera prikazivaće tačno tabele ovog dijagrama; ostale ostaju u modelu.',
     mainHint: 'Novi entiteti se dodaju na dijagram „{name}”.',
     separateFile: 'Dijagrami su u datoteci .edmx.diagram, koja se takođe prepisuje.',
+    groupHint: {
+      one: 'Dijagram ovog EDMX-a ({count}) se proverava i ažurira posle čuvanja.',
+      other: 'Dijagrami ovog EDMX-a ({count}) se proveravaju i ažuriraju posle čuvanja.',
+    },
   },
   kinds: {
     'entity-added': 'Dodat entitet: {name}',

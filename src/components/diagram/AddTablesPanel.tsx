@@ -1,19 +1,27 @@
-import { Search, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { Search, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
 import { sessionIdOf } from '../../lib/diagramActions';
 import { autoLayout, bounds, nodeHeight } from '../../lib/diagram/layout';
+import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import type { DiagramNode, Provider, Relation, SchemaInfo, TableColumns } from '../../lib/types';
+import { useAiEnabled } from '../../store/assist';
+import { useConnections } from '../../store/connections';
+import { tabById } from '../../store/tabs';
 import { EMPTY_TREE, useTree } from '../../store/tree';
+import { AiPickForm } from '../AiPickForm';
 import { ObjectIcon } from '../objectIcons';
 import { Spinner } from '../ui';
+import { Select } from '../Select';
 
 const NO_SCHEMAS: SchemaInfo[] = [];
 
 /**
  * Choix des tables et vues d'un schéma sur le diagramme : cochées si déjà présentes ;
- * les nouvelles sont disposées à droite des tables existantes.
+ * les nouvelles sont disposées à droite des tables existantes. Avec les aides IA, « Choisir
+ * avec l'IA » coche celles d'un sujet décrit (les commandes et leurs clients…).
  */
 export function AddTablesPanel({
   tabId,
@@ -31,11 +39,17 @@ export function AddTablesPanel({
 }) {
   const t = useT();
   const schemas = useTree((s) => (s.byTab[tabId] ?? EMPTY_TREE).schemas?.items ?? NO_SCHEMAS);
+  const connection = useConnections((s) =>
+    s.list.find((c) => c.id === tabById(tabId)?.connectionId),
+  );
+  const schemaFilter = connection ? connectionFilter(connection) : null;
   const [schema, setSchema] = useState(defaultSchema);
   const [items, setItems] = useState<TableColumns[] | null>(null);
   const [relations, setRelations] = useState<Relation[]>([]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
+  const aiEnabled = useAiEnabled();
+  const [aiPick, setAiPick] = useState(false);
 
   useEffect(() => {
     const sessionId = sessionIdOf(tabId);
@@ -96,7 +110,20 @@ export function AddTablesPanel({
   return (
     <div className="add-tables">
       <div className="add-tables-head">
-        <strong>{t('diagram.add.title')}</strong>
+        <strong className="grow">{t('diagram.add.title')}</strong>
+        {aiEnabled && (
+          <button
+            type="button"
+            className={`icon-btn small ai-action${aiPick ? ' active' : ''}`}
+            title={t('assist.design.pickButton')}
+            aria-label={t('assist.design.pickButton')}
+            aria-pressed={aiPick}
+            disabled={!items}
+            onClick={() => setAiPick(!aiPick)}
+          >
+            <Sparkles size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn small"
@@ -106,22 +133,42 @@ export function AddTablesPanel({
           <X size={14} />
         </button>
       </div>
+      <AnimatePresence initial={false}>
+        {aiEnabled && aiPick && items && (
+          <AiPickForm
+            tabId={tabId}
+            target="diagram"
+            candidates={items.map((i) => ({
+              key: i.table,
+              schema,
+              name: i.table,
+              kind: i.kind === 'table' ? 'table' : 'view',
+            }))}
+            current={[...checked]}
+            onPick={(pick) => {
+              setChecked(new Set(pick.keys));
+              setFilter('');
+            }}
+            onClose={() => setAiPick(false)}
+          />
+        )}
+      </AnimatePresence>
       <div className="add-tables-filters">
-        <select
-          className="select"
+        <Select
           value={schema}
-          onChange={(e) => {
+          aria-label={t('workspace.toolbar.schema')}
+          onChange={(next) => {
             // Astuce React : l'état dérivé se remet à zéro dans le gestionnaire, pas dans l'effet.
             setItems(null);
-            setSchema(e.target.value);
+            setSchema(next);
           }}
-        >
-          {(schemas.length ? schemas.filter((s) => !s.isSystem) : [{ name: schema }]).map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+          options={(schemas.length
+            ? shownSchemas(schemas, schemaFilter, schema).filter(
+                (s) => !s.isSystem || s.name === schema,
+              )
+            : [{ name: schema }]
+          ).map((s) => ({ value: s.name, label: s.name }))}
+        />
         <label className="tree-filter">
           <Search size={13} />
           <input

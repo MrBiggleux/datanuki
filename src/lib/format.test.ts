@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { columnList } from './format';
+
+describe('columnList', () => {
+  it('textes entre apostrophes (doublées), nombres et NULL tels quels', () => {
+    expect(columnList(['Paris', "l'Isle", null, 'Lyon'], 'text', "'")).toBe(
+      "'Paris', 'l''Isle', NULL, 'Lyon'",
+    );
+  });
+
+  it('entre guillemets', () => {
+    expect(columnList(['a"b', 'c'], 'text', '"')).toBe('"a""b", "c"');
+  });
+
+  it('nombres, y compris les décimaux exacts reçus en texte', () => {
+    expect(columnList([1, 2.5, '12.30', null], 'number', "'")).toBe('1, 2.5, 12.30, NULL');
+    // Texte qui ressemble à un nombre dans une colonne de texte : entre apostrophes.
+    expect(columnList(['007'], 'text', "'")).toBe("'007'");
+    expect(columnList([true], 'bool', "'")).toBe('true');
+  });
+});

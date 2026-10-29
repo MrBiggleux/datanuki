@@ -4,7 +4,33 @@
 // utilisables partout dans une requête, sur chaque ligne.
 
 import type { Database } from 'sql.js';
+import { packageMembers } from '../sql/packages';
+import type { RoutineName } from '../types';
 import type { DemoObject } from './demoData';
+
+/** Fonctions, procédures, packages et membres des packages (auto-complétion). */
+export function routineNames(extra: DemoObject[]): RoutineName[] {
+  return extra.flatMap((o): RoutineName[] => {
+    if (o.kind === 'function' || o.kind === 'procedure')
+      return [
+        {
+          name: o.name,
+          kind: o.kind,
+          arguments: (o.params ?? []).filter((p) => p.mode !== 'return').map((p) => p.name),
+        },
+      ];
+    if (o.kind !== 'package') return [];
+    return [
+      { name: o.name, kind: 'package', arguments: [] },
+      ...packageMembers(o.source).map((m) => ({
+        name: m.name,
+        package: o.name,
+        kind: m.kind,
+        arguments: m.arguments,
+      })),
+    ];
+  });
+}
 
 /** Routines émulées d'une base de démonstration. */
 export const emulatedRoutines = (extra: DemoObject[]) =>

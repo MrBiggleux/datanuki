@@ -1,7 +1,7 @@
 // Auto-complétion après un point : colonnes de « table. » ou « alias. » (alias déclarés dans
 // l'instruction, casse indifférente pour les noms sans guillemets), tables de « schéma. ».
 
-import type { TableColumns } from '../types';
+import type { Relation, TableColumns } from '../types';
 
 /** Identifiant : entre guillemets, crochets ou accents graves, ou nom simple. */
 const IDENT =
@@ -84,6 +84,33 @@ export function dotCompletion(
   if (path.length === 2 && !(defaultSchema && sameName(path[0], defaultSchema))) return null;
   const table = findTable(path[path.length - 1]);
   return table ? { from, kind: 'columns', names: table.columns } : null;
+}
+
+/**
+ * Après « package. » ou « schéma.package. » (« schéma. » : `schema` seul) : nom du package
+ * (ou du schéma), tel que la base le résout, et début du mot à remplacer. `packages` : noms
+ * connus, en majuscules ou tels quels.
+ */
+export function packageAfterDot(
+  before: string,
+  packages: string[],
+  defaultSchema?: string,
+): { from: number; package?: string; schema?: boolean } | null {
+  const m = DOTTED.exec(before);
+  if (!m) return null;
+  const path = pathOf(m[1]);
+  const from = before.length - m[2].length;
+  const known = (ident: string) => packages.find((name) => sameName(ident, name));
+  if (path.length === 1) {
+    const found = known(path[0]);
+    if (found) return { from, package: found };
+    return defaultSchema && sameName(path[0], defaultSchema) ? { from, schema: true } : null;
+  }
+  if (path.length === 2 && defaultSchema && sameName(path[0], defaultSchema)) {
+    const found = known(path[1]);
+    return found ? { from, package: found } : null;
+  }
+  return null;
 }
 
 /** Le curseur suit-il un point (« t. », « t.co ») ? Les mots-clés n'y ont pas leur place. */
@@ -186,12 +213,27 @@ interface Frame {
   last?: string[];
   /** INSERT INTO t ( … : la table dont on écrit les colonnes. */
   insertInto?: string[];
+  /** La table attendue suit un JOIN. */
+  join?: boolean;
+}
+
+/** Dernière table lue : introduite par JOIN ou non, et son dernier lexème (alias compris). */
+interface LastTable {
+  table: StatementTable;
+  join: boolean;
+  end: number;
 }
 
 /** Parcourt l'instruction : tables nommées et clause en cours à la fin du texte. */
-function analyze(sql: string): { tables: StatementTable[]; frame: Frame } {
+function analyze(sql: string): {
+  tables: StatementTable[];
+  frame: Frame;
+  tokens: Token[];
+  last?: LastTable;
+} {
   const tokens = tokenize(sql);
   const tables: StatementTable[] = [];
+  let last: LastTable | undefined;
   const stack: Frame[] = [{ clause: 'other', expectTable: false }];
   const identifier = (tok?: Token) => tok?.kind === 'word' || tok?.kind === 'quoted';
   for (let i = 0; i < tokens.length; i++) {
@@ -236,7 +278,10 @@ function analyze(sql: string): { tables: StatementTable[]; frame: Frame } {
         alias = candidate.text;
         i = next;
       }
-      tables.push(alias ? { path, alias } : { path });
+      const table = alias ? { path, alias } : { path };
+      tables.push(table);
+      last = { table, join: frame.join === true, end: i };
+      frame.join = false;
       frame.expectTable = false;
       frame.last = path;
       continue;
@@ -246,9 +291,10 @@ function analyze(sql: string): { tables: StatementTable[]; frame: Frame } {
       frame.clause = clause;
       frame.expectTable = clause === 'tables';
       frame.last = undefined;
+      frame.join = lower === 'join';
     }
   }
-  return { tables, frame: stack[stack.length - 1] };
+  return { tables, frame: stack[stack.length - 1], tokens, last };
 }
 
 /** Tables nommées dans l'instruction (FROM, JOIN, UPDATE, INTO…), avec leur alias. */
@@ -296,4 +342,60 @@ export function clauseCompletion(
     kind: 'columns',
     columns: targets.flatMap((t) => t.columns.map((name) => ({ name, table: t.table }))),
   };
+}
+
+/* Conditions d'un JOIN tirées des clés étrangères */
+
+export interface JoinCondition {
+  /** Texte inséré : `o.client_id = c.id` (précédé de ON juste après la table jointe). */
+  text: string;
+  /** Clé étrangère d'où vient la condition. */
+  relation: string;
+}
+
+/**
+ * Conditions proposées juste après `JOIN table [alias]` (avec ON) ou après son `ON` : égalités
+ * des colonnes des clés étrangères entre la table jointe et chacune des tables déjà nommées
+ * dans l'instruction, la plus proche d'abord. `before` : de l'instruction jusqu'au curseur ;
+ * `quote` : nom de colonne tel qu'il doit être écrit ; `on` : le mot ON, dans la casse voulue.
+ */
+export function joinConditions(
+  before: string,
+  relations: Relation[],
+  quote: (name: string) => string,
+  on: string,
+  defaultSchema?: string,
+): JoinCondition[] {
+  const { tables, tokens, last } = analyze(before.replace(/[\p{L}\p{N}_$#@]+$/u, ''));
+  if (!last?.join || relations.length === 0) return [];
+  const afterTable = last.end === tokens.length - 1;
+  const afterOn =
+    last.end === tokens.length - 2 && tokens[tokens.length - 1].text.toLowerCase() === 'on';
+  if (!afterTable && !afterOn) return [];
+  const joined = last.table;
+  const others = tables.slice(0, tables.indexOf(joined)).reverse();
+  const is = (table: StatementTable, schema: string, name: string) => {
+    const { path } = table;
+    if (!sameName(path[path.length - 1], name)) return false;
+    if (path.length === 2) return sameName(path[0], schema);
+    return path.length === 1 && (!defaultSchema || schema === defaultSchema);
+  };
+  const nameOf = (table: StatementTable) => table.alias ?? table.path[table.path.length - 1];
+  const pairs = (a: StatementTable, aColumns: string[], b: StatementTable, bColumns: string[]) =>
+    aColumns
+      .map((column, i) => `${nameOf(a)}.${quote(column)} = ${nameOf(b)}.${quote(bColumns[i])}`)
+      .join(' AND ');
+  const out: JoinCondition[] = [];
+  for (const other of others) {
+    for (const r of relations) {
+      let text: string | null = null;
+      if (is(joined, r.schema, r.table) && is(other, r.refSchema, r.refTable))
+        text = pairs(joined, r.columns, other, r.refColumns);
+      else if (is(other, r.schema, r.table) && is(joined, r.refSchema, r.refTable))
+        text = pairs(joined, r.refColumns, other, r.columns);
+      if (text && !out.some((c) => c.text.endsWith(text!)))
+        out.push({ text: afterTable ? `${on} ${text}` : text, relation: r.name });
+    }
+  }
+  return out;
 }

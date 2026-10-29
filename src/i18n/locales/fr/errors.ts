@@ -7,7 +7,12 @@ export const errors = {
   oracleClientMissing:
     'Client Oracle introuvable : installez Oracle Instant Client (64 bits) et ajoutez-le au PATH',
   sessionNotFound: 'Session fermée : reconnectez-vous',
+  connectionLost:
+    'Connexion au serveur coupée pendant l’instruction (réseau, Azure SQL) : elle sera rouverte, relancez l’instruction',
+  transactionLost:
+    'Connexion au serveur coupée puis rouverte : la transaction ouverte a été annulée par le serveur, relancez ses instructions',
   missingParameter: 'Paramètre manquant : {subject}',
+  invalidConnectionString: 'Chaîne de connexion illisible',
   sql: 'Erreur SQL',
   cancelled: 'Requête annulée',
   cancelUnsupported: 'Cette base ne permet pas d’annuler la requête en cours',
@@ -17,10 +22,29 @@ export const errors = {
     'Plan réel impossible dans une transaction ouverte : validez-la ou annulez-la d’abord',
   planParse: 'Plan d’exécution illisible',
   objectNotFound: 'Objet introuvable : {subject}',
+  aiDisabled: 'Fonctions IA désactivées {subject}',
+  aiKeyMissing: 'Aucune clé d’API pour {subject} : ajoutez-la dans Réglages › IA',
+  aiKeyRejected: 'Clé d’API refusée par {subject} : vérifiez-la dans Réglages › IA',
+  aiBusy: '{subject} est saturé ou la limite de requêtes est atteinte : réessayez dans un instant',
+  aiRefused: 'Le modèle a refusé de répondre ({subject})',
+  aiProvider: 'Réponse inattendue de {subject}',
+  aiServerUnreachable:
+    'Le serveur de modèles local ne répond pas à « {subject} » : démarrez-le (LM Studio : Developer › Start Server ; Ollama : lancez l’application) ou corrigez l’adresse dans Réglages › IA',
+  aiModelMissing:
+    'Modèle « {subject} » introuvable sur le serveur local : téléchargez-le ou chargez-le, ou choisissez-en un autre dans Réglages › IA',
+  aiContextExceeded:
+    'La demande dépasse la fenêtre de contexte de {subject} : augmentez-la dans le serveur local (LM Studio : Context Length ; Ollama : num_ctx)',
+  copilotMissing:
+    'GitHub Copilot CLI est introuvable : installez-la (voir Réglages › IA), puis relancez Datanuki',
+  copilotLogin:
+    'GitHub Copilot CLI n’est pas connectée à votre compte : utilisez « Se connecter » dans Réglages › IA, ou lancez `copilot login` dans un terminal',
+  aiNetwork: 'Impossible de joindre {subject} : vérifiez la connexion à Internet ou le proxy',
+  aiTimeout: '{subject} ne répond pas dans le délai : réessayez dans un instant',
   io: 'Erreur de lecture ou d’écriture',
   export: 'Échec de l’export',
   keyring: 'Trousseau du système indisponible',
   task: 'Erreur interne',
+  wrongPassword: 'Mot de passe incorrect, ou fichier abîmé',
   unsupported: 'Opération non prise en charge',
   unknown: 'Erreur inattendue',
   withDetail: '{message} : {detail}',

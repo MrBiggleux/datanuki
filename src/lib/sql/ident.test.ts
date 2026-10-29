@@ -14,6 +14,15 @@ describe('quoteIdent', () => {
     expect(quoteIdent('mysql', 'Orders')).toBe('Orders');
   });
 
+  it('mots réservés toujours entre délimiteurs', () => {
+    expect(quoteIdent('sql-server', 'Exists')).toBe('[Exists]');
+    expect(quoteIdent('sql-server', 'Key')).toBe('[Key]');
+    expect(quoteIdent('oracle', 'LEVEL')).toBe('"LEVEL"');
+    expect(quoteIdent('postgres', 'user')).toBe('"user"');
+    expect(quoteIdent('mysql', 'range')).toBe('`range`');
+    expect(quoteIdent('sql-server', 'Existing')).toBe('Existing');
+  });
+
   it('noms qualifiés et SELECT limités', () => {
     expect(qualifiedName('sqlite', { schema: 'main', name: 'orders' })).toBe('orders');
     expect(qualifiedName('duckdb', { schema: 'main', name: 'ventes' })).toBe('ventes');
@@ -24,5 +33,11 @@ describe('quoteIdent', () => {
     expect(qualifiedName('sql-server', { schema: 'dbo', name: 'Orders' })).toBe('dbo.Orders');
     expect(selectTop('sql-server', 'dbo.Orders', 100)).toBe('SELECT TOP 100 *\nFROM dbo.Orders');
     expect(selectTop('oracle', 'HR.EMPLOYEES', 5)).toContain('FETCH FIRST 5 ROWS ONLY');
+    // Salesforce : objets sans schéma ni délimiteurs, FIELDS(ALL) au plus 200 lignes.
+    expect(qualifiedName('salesforce', { schema: 'Salesforce', name: 'Account' })).toBe('Account');
+    expect(quoteIdent('salesforce', 'Group')).toBe('Group');
+    expect(selectTop('salesforce', 'Account', 1000)).toBe(
+      'SELECT FIELDS(ALL)\nFROM Account\nLIMIT 200',
+    );
   });
 });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { TableColumns } from '../types';
+import type { Relation, TableColumns } from '../types';
 import {
   afterDot,
   clauseCompletion,
   dotCompletion,
+  joinConditions,
+  packageAfterDot,
   statementTables,
   tableAliases,
 } from './complete';
@@ -141,5 +143,75 @@ describe('complétion selon la clause', () => {
       { path: ['b'], alias: 'y' },
     ]);
     expect(statementTables('UPDATE ONLY t SET a = 1')).toEqual([{ path: ['t'] }]);
+  });
+});
+
+describe('conditions des JOIN', () => {
+  const relations: Relation[] = [
+    {
+      name: 'fk_orders_customer',
+      schema: 'main',
+      table: 'orders',
+      columns: ['customer_id'],
+      refSchema: 'main',
+      refTable: 'customers',
+      refColumns: ['id'],
+    },
+    {
+      name: 'fk_lines_order',
+      schema: 'main',
+      table: 'order_lines',
+      columns: ['order_id', 'shop'],
+      refSchema: 'main',
+      refTable: 'orders',
+      refColumns: ['id', 'shop'],
+    },
+  ];
+  const conditions = (before: string) =>
+    joinConditions(before, relations, (n) => n, 'ON', 'main').map((c) => c.text);
+
+  it('après la table jointe (avec ON) ou après son ON, dans les deux sens', () => {
+    expect(conditions('SELECT * FROM customers c JOIN orders o ')).toEqual([
+      'ON o.customer_id = c.id',
+    ]);
+    expect(conditions('SELECT * FROM orders JOIN customers ON ')).toEqual([
+      'customers.id = orders.customer_id',
+    ]);
+    expect(conditions('SELECT * FROM customers c JOIN orders o ON o')).toEqual([
+      'o.customer_id = c.id',
+    ]);
+  });
+
+  it('clé à plusieurs colonnes, table la plus proche d’abord', () => {
+    expect(
+      conditions(
+        'SELECT * FROM customers c JOIN orders o ON o.customer_id = c.id JOIN order_lines l ',
+      ),
+    ).toEqual(['ON l.order_id = o.id AND l.shop = o.shop']);
+  });
+
+  it('rien ailleurs ni sans clé étrangère', () => {
+    expect(conditions('SELECT * FROM customers c, orders o ')).toEqual([]);
+    expect(conditions('SELECT * FROM customers c JOIN products p ')).toEqual([]);
+    expect(conditions('SELECT * FROM customers c JOIN orders o ON o.customer_id = ')).toEqual([]);
+    expect(conditions('SELECT * FROM customers c JOIN other.orders o ')).toEqual([]);
+  });
+});
+
+describe('membres d’un package', () => {
+  const packages = ['EMP_PKG', 'HR_CONSTANTS'];
+  it('après « package. » ou « schéma.package. »', () => {
+    expect(packageAfterDot('SELECT emp_pkg.ann', packages, 'HR')).toEqual({
+      from: 15,
+      package: 'EMP_PKG',
+    });
+    expect(packageAfterDot('SELECT hr.hr_constants.', packages, 'HR')).toEqual({
+      from: 23,
+      package: 'HR_CONSTANTS',
+    });
+    expect(packageAfterDot('SELECT hr.', packages, 'HR')).toEqual({ from: 10, schema: true });
+    expect(packageAfterDot('SELECT x.', packages, 'HR')).toBeNull();
+    expect(packageAfterDot('SELECT "emp_pkg".', packages, 'HR')).toBeNull();
+    expect(packageAfterDot('SELECT other.emp_pkg.', packages, 'HR')).toBeNull();
   });
 });

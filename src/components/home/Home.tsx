@@ -1,61 +1,99 @@
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  CopyPlus,
-  Ellipsis,
+  Activity,
+  ChevronsDownUp,
+  ChevronsUpDown,
   FileInput,
   FlaskConical,
-  Pencil,
+  Folder,
+  FolderInput,
+  FolderPlus,
+  GitCompareArrows,
+  LayoutGrid,
+  List,
   Plus,
   Search,
-  Trash2,
+  X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
+import { openCompare } from '../../lib/compareActions';
+import {
+  allFolders,
+  filterTree,
+  folderTree,
+  matchesConnection,
+  tagCounts,
+  type ConnectionUsage,
+  type FolderNode,
+} from '../../lib/connectionList';
 import { openSqlFiles } from '../../lib/fileActions';
-import { connectionTarget, relativeTime } from '../../lib/format';
+import { createFolder } from '../../lib/folderActions';
+import { connectionTarget } from '../../lib/format';
 import { withShortcut } from '../../lib/shortcuts';
 import type { SavedConnection } from '../../lib/types';
 import { useConnections } from '../../store/connections';
-import { useRecentFiles } from '../../store/recentFiles';
-import { useTabs } from '../../store/tabs';
-import { useWorksheets } from '../../store/worksheets';
-import { useDiagrams } from '../../store/diagrams';
-import { notify } from '../../store/toasts';
-import { confirm, useUi } from '../../store/ui';
-import { useAnimations } from '../../hooks/useTheme';
-import { openMenuBelow } from '../Menu';
-import { connectionColor, ProviderBadge } from '../objectIcons';
+import { useHistory } from '../../store/history';
+import { useHome, type HomeView } from '../../store/home';
+import { useHomeDrag } from '../../store/homeDrag';
+import { useUi } from '../../store/ui';
+import { ProviderBadge } from '../objectIcons';
 import { Empty, Keys } from '../ui';
-import { closeConnectionTabs } from '../../lib/transactions';
+import { ConnectionTable } from './ConnectionTable';
+import { FolderGrid } from './FolderGrid';
+import { HomeStats } from './HomeStats';
+import { TagEditor } from './TagEditor';
+import { TagChip } from './Tags';
 
-/** Accueil : connexions enregistrées, rangées par dossier. */
+/**
+ * Accueil : connexions enregistrées, rangées dans des dossiers imbriqués (glisser-déposer,
+ * menu « Déplacer vers… »), filtrées par texte et par étiquettes ; en tuiles ou en liste
+ * détaillée avec des statistiques d'utilisation.
+ */
 export function Home() {
   const t = useT();
-  const { list, lastUsed } = useConnections();
+  const list = useConnections((s) => s.list);
+  const knownFolders = useConnections((s) => s.folders);
+  const lastUsed = useConnections((s) => s.lastUsed);
+  const opens = useConnections((s) => s.opens);
+  const queryStats = useHistory((s) => s.stats);
+  const view = useHome((s) => s.view);
+  const chosenTags = useHome((s) => s.tags);
   const [query, setQuery] = useState('');
-  const animations = useAnimations();
   const open = useUi((s) => s.open);
 
-  const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const matching = list.filter(
-      (c) =>
-        !q ||
-        c.name.toLowerCase().includes(q) ||
-        connectionTarget(c).toLowerCase().includes(q) ||
-        (c.folder ?? '').toLowerCase().includes(q),
-    );
-    const byFolder = new Map<string, SavedConnection[]>();
-    for (const c of matching) {
-      const key = c.folder?.trim() ?? '';
-      byFolder.set(key, [...(byFolder.get(key) ?? []), c]);
+  // Astuce React : chaque calcul dérivé est mémorisé avec ses seules dépendances ; taper
+  // dans la recherche ne reconstruit pas l'arborescence complète, seulement le filtre.
+  const usage = useMemo(() => {
+    const out: Record<string, ConnectionUsage> = {};
+    for (const c of list) {
+      const stats = queryStats[c.id];
+      out[c.id] = {
+        opens: opens[c.id] ?? 0,
+        queries: stats?.queries ?? 0,
+        errors: stats?.errors ?? 0,
+        totalMs: stats?.totalMs ?? 0,
+        lastQuery: stats?.lastQuery,
+      };
     }
-    // Dossiers nommés par ordre alphabétique, connexions sans dossier à la fin.
-    return [...byFolder.entries()].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)));
-  }, [list, query]);
+    return out;
+  }, [list, opens, queryStats]);
+  const tree = useMemo(() => folderTree(list, knownFolders), [list, knownFolders]);
+  const filtering = query.trim() !== '' || chosenTags.length > 0;
+  const shown = useMemo(
+    () =>
+      filterTree(
+        tree,
+        (c) => matchesConnection(c, connectionTarget(c), query, chosenTags),
+        !filtering,
+      ),
+    [tree, query, chosenTags, filtering],
+  );
+  const visible = useMemo(() => (shown ? connectionsOf(shown) : []), [shown]);
+  const tags = useMemo(() => tagCounts(list), [list]);
 
-  let index = 0;
   return (
     <div className="home">
       <div className="home-inner">
@@ -81,6 +119,17 @@ export function Home() {
           >
             <FileInput size={15} /> {t('home.openFile')}
           </button>
+          <button type="button" className="btn" onClick={() => openCompare()}>
+            <GitCompareArrows size={15} /> {t('home.compare')}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            title={t('home.importHint')}
+            onClick={() => open({ kind: 'import-connections' })}
+          >
+            <FolderInput size={15} /> {t('home.import')}
+          </button>
           <button
             type="button"
             className="btn primary"
@@ -97,27 +146,57 @@ export function Home() {
         )}
 
         {list.length === 0 ? (
-          <Empty title={t('home.empty')}>{t('home.emptyBody')}</Empty>
-        ) : groups.length === 0 ? (
-          <Empty icon={<Search size={28} />} title={t('home.noMatch', { query })} />
+          <Empty title={t('home.empty')}>
+            <p>{t('home.emptyBody')}</p>
+            <div className="empty-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => open({ kind: 'connection', open: true })}
+              >
+                <Plus size={15} /> {t('home.new')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => open({ kind: 'import-connections' })}
+              >
+                <FolderInput size={15} /> {t('home.importFrom')}
+              </button>
+            </div>
+          </Empty>
         ) : (
-          groups.map(([folder, connections]) => (
-            <section key={folder || '-'} className="home-group">
-              <h2>{folder || t('home.noFolder')}</h2>
-              <div className="connection-grid">
-                {connections.map((c) => (
-                  <motion.div
-                    key={c.id}
-                    initial={animations ? { opacity: 0, y: 8 } : false}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: Math.min(index++, 12) * 0.025, duration: 0.2 }}
-                  >
-                    <ConnectionCard connection={c} lastUsed={lastUsed[c.id]} />
-                  </motion.div>
-                ))}
-              </div>
-            </section>
-          ))
+          <>
+            <Toolbar tags={tags} chosen={chosenTags} tree={tree} view={view} />
+            <AnimatePresence initial={false}>
+              {view === 'list' && (
+                <motion.div
+                  key="stats"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <HomeStats connections={visible} usage={usage} lastUsed={lastUsed} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {!shown || (filtering && shown.total === 0) ? (
+              <Empty
+                icon={<Search size={28} />}
+                title={query.trim() ? t('home.noMatch', { query }) : t('home.tags.noMatch')}
+              />
+            ) : view === 'list' ? (
+              <ConnectionTable
+                root={shown}
+                usage={usage}
+                lastUsed={lastUsed}
+                forceOpen={filtering}
+              />
+            ) : (
+              <FolderGrid root={shown} lastUsed={lastUsed} forceOpen={filtering} />
+            )}
+          </>
         )}
 
         <footer className="home-tips">
@@ -142,103 +221,122 @@ export function Home() {
           </span>
         </footer>
       </div>
+      <HomeDragGhost />
+      <TagEditor />
     </div>
   );
 }
 
-function ConnectionCard({
-  connection,
-  lastUsed,
+/** Connexions d'une arborescence (filtrée), tous dossiers confondus. */
+function connectionsOf(node: FolderNode): SavedConnection[] {
+  return [...node.connections, ...node.folders.flatMap(connectionsOf)];
+}
+
+/** Filtre par étiquettes, nouveau dossier, tout replier, tuiles ou liste. */
+function Toolbar({
+  tags,
+  chosen,
+  tree,
+  view,
 }: {
-  connection: SavedConnection;
-  lastUsed?: number;
+  tags: { tag: string; count: number }[];
+  chosen: string[];
+  tree: FolderNode;
+  view: HomeView;
 }) {
   const t = useT();
-  const color = connectionColor(connection.color);
-  const sheets = useWorksheets(
-    (s) => s.list.filter((w) => w.connectionId === connection.id).length,
-  );
-  const openTab = () => useTabs.getState().open(connection.id);
-
-  const menu = (button: HTMLElement) =>
-    openMenuBelow(button, [
-      {
-        label: t('common.edit'),
-        icon: <Pencil size={15} />,
-        onClick: () => useUi.getState().open({ kind: 'connection', connection }),
-      },
-      {
-        label: t('home.duplicate'),
-        icon: <CopyPlus size={15} />,
-        onClick: () =>
-          useUi.getState().open({
-            kind: 'connection',
-            connection: {
-              ...connection,
-              id: '',
-              name: t('home.copyName', { name: connection.name }),
-              hasPassword: false,
-            },
-          }),
-      },
-      '-',
-      {
-        label: t('common.delete'),
-        icon: <Trash2 size={15} />,
-        danger: true,
-        onClick: () =>
-          confirm({
-            title: t('home.confirmDelete'),
-            message: t('home.confirmDeleteBody', { name: connection.name }),
-            confirm: t('common.delete'),
-            danger: true,
-            onConfirm: async () => {
-              // Onglets ouverts sur la connexion : leurs transactions réglées d'abord.
-              if (!(await closeConnectionTabs(connection.id))) return;
-              await useConnections.getState().remove(connection.id);
-              useWorksheets.getState().forgetConnection(connection.id);
-              useDiagrams.getState().forgetConnection(connection.id);
-              useRecentFiles.getState().forgetConnection(connection.id);
-              notify.success(t('home.deleted'), connection.name);
-            },
-          }),
-      },
-    ]);
-
+  const collapsed = useHome((s) => s.collapsed);
+  const folders = useMemo(() => allFolders(tree), [tree]);
+  const allClosed = folders.length > 0 && folders.every((f) => collapsed.includes(f));
+  const isChosen = (tag: string) => chosen.some((c) => c.toLowerCase() === tag.toLowerCase());
   return (
-    <div
-      className="connection-card"
-      role="button"
-      tabIndex={0}
-      style={color ? ({ '--conn': color } as React.CSSProperties) : undefined}
-      onClick={openTab}
-      onKeyDown={(e) => e.key === 'Enter' && openTab()}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        menu(e.currentTarget);
-      }}
-    >
-      <ProviderBadge provider={connection.provider} size={38} />
-      <div className="connection-card-text">
-        <div className="connection-card-name ellipsis">{connection.name}</div>
-        <div className="connection-card-target mono ellipsis">{connectionTarget(connection)}</div>
-        <div className="connection-card-meta faint">
-          {t(`common.providers.${connection.provider}`)} ·{' '}
-          {lastUsed ? t('home.lastUsed', { when: relativeTime(lastUsed) }) : t('home.never')}
-          {sheets > 0 && ` · ${t('worksheets.count', { count: sheets })}`}
-        </div>
+    <div className="home-toolbar">
+      <div className="home-tags">
+        {tags.length > 0 && <span className="faint">{t('home.tags.filter')}</span>}
+        {tags.map(({ tag, count }) => (
+          <TagChip
+            key={tag}
+            tag={tag}
+            count={count}
+            active={isChosen(tag)}
+            onClick={() => useHome.getState().toggleTag(tag)}
+          />
+        ))}
+        {chosen.length > 0 && (
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => useHome.getState().clearTags()}
+          >
+            <X size={13} /> {t('home.tags.clear')}
+          </button>
+        )}
       </div>
       <button
         type="button"
-        className="icon-btn small connection-card-menu"
-        aria-label={t('common.edit')}
-        onClick={(e) => {
-          e.stopPropagation();
-          menu(e.currentTarget);
-        }}
+        className="btn small"
+        title={t('check.menuHint')}
+        onClick={() => useUi.getState().open({ kind: 'check-connections' })}
       >
-        <Ellipsis size={15} />
+        <Activity size={14} /> {t('check.menu')}
       </button>
+      <button type="button" className="btn small" onClick={() => void createFolder()}>
+        <FolderPlus size={14} /> {t('home.folders.new')}
+      </button>
+      {folders.length > 0 && (
+        <button
+          type="button"
+          className="icon-btn"
+          title={allClosed ? t('home.folders.expandAll') : t('home.folders.collapseAll')}
+          aria-label={allClosed ? t('home.folders.expandAll') : t('home.folders.collapseAll')}
+          onClick={() => useHome.getState().setCollapsed(allClosed ? [] : folders)}
+        >
+          {allClosed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
+        </button>
+      )}
+      <div className="segmented" role="radiogroup" aria-label={t('home.views.label')}>
+        {(
+          [
+            ['grid', LayoutGrid],
+            ['list', List],
+          ] as const
+        ).map(([value, Icon]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={view === value}
+            className={view === value ? 'active' : ''}
+            title={t(`home.views.${value}`)}
+            onClick={() => useHome.getState().setView(value)}
+          >
+            <Icon size={14} /> {t(`home.views.${value}`)}
+          </button>
+        ))}
+      </div>
     </div>
+  );
+}
+
+/** Étiquette qui suit le pointeur pendant le glisser-déposer d'une connexion ou d'un dossier. */
+function HomeDragGhost() {
+  const dragged = useHomeDrag((s) => s.dragged);
+  const x = useHomeDrag((s) => s.x);
+  const y = useHomeDrag((s) => s.y);
+  const over = useHomeDrag((s) => s.over !== null);
+  if (!dragged) return null;
+  return createPortal(
+    <div
+      className={`drag-ghost${over ? ' over' : ''}`}
+      style={{ transform: `translate(${x + 14}px, ${y + 10}px)` }}
+    >
+      {dragged.kind === 'folder' ? (
+        <Folder size={14} className="home-folder-icon" />
+      ) : (
+        <ProviderBadge provider={dragged.provider} size={16} />
+      )}
+      <span className="ellipsis">{dragged.label}</span>
+    </div>,
+    document.body,
   );
 }

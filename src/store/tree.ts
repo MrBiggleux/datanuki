@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import { backend } from '../lib/backend';
-import type { ColumnInfo, DbObject, ObjectKind, SchemaInfo } from '../lib/types';
+import {
+  TABLE_CHILDREN,
+  type ColumnInfo,
+  type DbObject,
+  type ObjectKind,
+  type SchemaInfo,
+} from '../lib/types';
 import { sessionOf } from './sessions';
 
 /** Données d'un nœud, chargées à la première ouverture. */
@@ -39,9 +45,20 @@ interface TreeState {
     schema: string,
     table: string,
     kind: ObjectKind,
+    force?: boolean,
   ) => Promise<void>;
   /** Oublie tout ce qui a été chargé (rafraîchir) en gardant les nœuds dépliés. */
   reset: (tabId: string) => void;
+  /**
+   * Rafraîchit des catégories d'un schéma (Tables, Vues…) : leurs listes sont relues, et ce
+   * qui était chargé de leurs objets (colonnes, index…) oublié, relu s'il est déplié.
+   */
+  refreshCategories: (tabId: string, schema: string, kinds: ObjectKind[]) => void;
+  /**
+   * Rafraîchit une table ou une vue : colonnes, index, clés, déclencheurs… relus, et son
+   * commentaire (infobulle) mis à jour dans la liste de sa catégorie, sans la recharger.
+   */
+  refreshObject: (tabId: string, object: DbObject) => void;
   collapseAll: (tabId: string) => void;
 }
 
@@ -117,11 +134,52 @@ export const useTree = create<TreeState>()((set, get) => {
         (id) => backend.columns(id, schema, table),
         force,
       ),
-    loadTableObjects: (tabId, schema, table, kind) =>
-      load(tabId, 'objects', tableKey(schema, table, kind), (id) =>
-        backend.tableObjects(id, schema, table, kind),
+    loadTableObjects: (tabId, schema, table, kind, force) =>
+      load(
+        tabId,
+        'objects',
+        tableKey(schema, table, kind),
+        (id) => backend.tableObjects(id, schema, table, kind),
+        force,
       ),
     reset: (tabId) => update(tabId, () => ({ schemas: undefined, objects: {}, columns: {} })),
+    refreshCategories(tabId, schema, kinds) {
+      const current = tab(tabId);
+      const names = kinds.flatMap(
+        (kind) => current.objects[objectsKey(schema, kind)]?.items.map((o) => o.name) ?? [],
+      );
+      // Clés « schéma|table|sorte » des objets de ces catégories (pas « schéma|sorte »).
+      const prefixes = names.map((name) => `${schema}|${name}|`);
+      const kept = <T>(map: Record<string, T>) =>
+        Object.fromEntries(
+          Object.entries(map).filter(([key]) => !prefixes.some((p) => key.startsWith(p))),
+        );
+      update(tabId, (t) => ({ objects: kept(t.objects), columns: kept(t.columns) }));
+      // Listes relues en gardant les anciennes affichées le temps du chargement.
+      for (const kind of kinds) void get().loadObjects(tabId, schema, kind, true);
+    },
+    refreshObject(tabId, object) {
+      const { schema, name, kind } = object;
+      void get().loadColumns(tabId, schema, name, true);
+      if (kind === 'table')
+        for (const child of TABLE_CHILDREN.slice(1))
+          void get().loadTableObjects(tabId, schema, name, child, true);
+      const sessionId = sessionOf(tabId)?.info?.sessionId;
+      if (!sessionId) return;
+      void backend
+        .objectComment(sessionId, object)
+        .then((comment) =>
+          update(tabId, (t) => {
+            const key = objectsKey(schema, kind);
+            const list = t.objects[key];
+            if (!list) return {};
+            const items = list.items.map((o) => (o.name === name ? { ...o, comment } : o));
+            return { objects: { ...t.objects, [key]: { ...list, items } } };
+          }),
+        )
+        // Commentaire illisible (droits) : l'infobulle garde l'ancien.
+        .catch(() => undefined);
+    },
     collapseAll: (tabId) => update(tabId, () => ({ expanded: {} })),
   };
 });

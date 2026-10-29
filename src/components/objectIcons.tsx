@@ -27,6 +27,7 @@ import duckdbLogo from '../assets/providers/duckdb.svg';
 import mariadbLogo from '../assets/providers/mariadb.svg';
 import mysqlLogo from '../assets/providers/mysql.svg';
 import oracleLogo from '../assets/providers/oracle.svg';
+import salesforceLogo from '../assets/providers/salesforce.svg';
 import postgresLogo from '../assets/providers/postgresql.svg';
 import sqlServerLogo from '../assets/providers/sql-server.svg';
 import sqliteLogo from '../assets/providers/sqlite.svg';
@@ -122,6 +123,7 @@ const PROVIDER_LOGOS: Record<Provider, string> = {
   mariadb: mariadbLogo,
   duckdb: duckdbLogo,
   oracle: oracleLogo,
+  salesforce: salesforceLogo,
 };
 
 /**

@@ -227,7 +227,7 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
       const close = ch === '[' ? ']' : ch;
       let j = i + 1;
       while (j < n) {
-        if (text[j] === '\\' && dialect === 'mysql' && ch !== '`') {
+        if (text[j] === '\\' && (dialect === 'mysql' || dialect === 'soql') && ch !== '`') {
           j += 2;
           continue;
         }

@@ -54,7 +54,10 @@
     d'Azure SQL, authentification Windows sous Windows.
   - **Oracle** : crate `oracle` (ODPI-C compilé avec l'application) ; Oracle Instant Client est
     chargé à la première connexion (erreur claire s'il manque) ; DBMS_OUTPUT relevé ; annulation
-    par `break_execution`.
+    par `break_execution`. Rôle d'administration : `ConnectionConfig.privilege` (SYSDBA…) ou
+    « compte as sysdba » (`oracle_account`, miroir `splitOracleAccount` de `types.ts`),
+    passé à `Connector::privilege` ; `integrated` : authentification du système
+    (`external_auth`, sans compte ni mot de passe).
   - **MySQL et MariaDB** (`mysql.rs`) : mysql_async (Rust pur, TLS par rustls) ; protocole
     texte comme le client `mysql` (CALL, SHOW, plusieurs résultats), valeurs typées d'après
     les colonnes ; avertissements (SHOW WARNINGS) en messages ; les « schémas » sont les bases ;
@@ -64,7 +67,14 @@
     DuckDB ; annulation par `interrupt`.
 - **Sessions** (`session.rs`) : une session par onglet, une instruction à la fois (verrou), mais
   annulable pendant l'exécution. Les lignes restent dans le moteur : l'interface reçoit la
-  première page, lit la suite par pages et exporte sans tout faire transiter.
+  première page, lit la suite par pages et exporte sans tout faire transiter. Le catalogue
+  (schémas, objets, colonnes, auto-complétion, clés, structure pour l'IA, instantanés) est lu
+  sur des connexions à part (`Catalog`, jusqu'à `CATALOG_CONNECTIONS`, la première ouverte
+  dès la connexion, les autres à la demande) : l'arborescence n'attend pas une requête en
+  cours, et ses catégories se lisent en parallèle. Exceptions : SQLite et DuckDB (locales,
+  connexion de la feuille), et PostgreSQL / SQL Server en validation manuelle (une table
+  créée et pas encore validée ne se voit que de la connexion de la feuille). Un serveur qui
+  refuse une connexion de plus : catalogue lu par celle de la feuille.
 - **Plans** (`plan.rs`) : JSON de PostgreSQL, XML de SQL Server (estimé ou réel), PLAN_TABLE
   d'Oracle, EXPLAIN QUERY PLAN de SQLite, arbre de MySQL (`EXPLAIN FORMAT=TREE`,
   `EXPLAIN ANALYZE`), JSON de MariaDB (`ANALYZE FORMAT=JSON`) et de DuckDB, ramenés à un arbre
@@ -72,6 +82,19 @@
   propre de chaque nœud (temps réel sinon coût) et signale parcours complets, points chauds,
   estimations erronées et débords. Avec ANALYZE, les effets de la requête sont annulés
   (transaction ou point de sauvegarde).
+- **Comparaison** (`compare.rs`, testé, et sur un vrai PostgreSQL) : `snapshot` lit un schéma
+  (objets, colonnes en une requête, `Driver::schema_design` pour les index, clés et CHECK de
+  toutes les tables, `Driver::schema_sources` pour les définitions) ; les pilotes réseau
+  remplacent les versions par défaut (une lecture par table ou par objet) par des requêtes sur
+  tout le schéma (PostgreSQL, SQL Server, MySQL / MariaDB, Oracle : `ALL_SOURCE` d'un coup,
+  `DBMS_METADATA` par sorte d'objets). Données : `Driver::scan` envoie les lignes d'une
+  requête par lots dans un canal (vrai flux pour PostgreSQL, SQL Server et MySQL ; les autres
+  lisent tout puis envoient) ; `compare_rows` lit les deux côtés en même temps
+  (`tokio::join!`) et `Matcher` rapproche les lignes par clé : tant que les deux tris
+  concordent, une ligne trouve sa jumelle aussitôt (mémoire minime) ; sinon (collations
+  différentes) les lignes attendent, le résultat reste juste. Nombres comparés quelle que soit
+  leur écriture (`canonical`), différences gardées en nombre limité, compteurs complets.
+  Annulation : `Jobs` (drapeau par opération) et `cancel` des sessions.
 - **Erreurs** : codes stables (`error.rs`) traduits par l'interface, avec le message du serveur.
 
 ## Interface
@@ -81,7 +104,78 @@
   sous le curseur (`clauseCompletion` : lexèmes sans chaînes ni commentaires, parenthèses
   suivies) propose les colonnes des tables de l'instruction (SELECT, WHERE, SET, ON, GROUP /
   ORDER BY, RETURNING ; table visée par INSERT INTO t ( … ) ou les tables (FROM, JOIN,
-  UPDATE, INTO), devant les mots-clés de lang-sql.
+  UPDATE, INTO), devant les mots-clés de lang-sql. Juste après `JOIN table [alias]` ou son `ON`,
+  `joinConditions` propose les égalités des clés étrangères avec les tables déjà nommées
+  (clés lues avec l'auto-complétion : `TabSession.relations`). Mots-clés en majuscules à la
+  frappe : filtre de transaction `lib/sql/keywordCase.ts` (nœuds `Keyword` et `Type` de
+  lang-sql, même annulation que la frappe).
+- **Comparaison de schémas** (`components/compare/`, `lib/compareActions.ts`,
+  `store/compare.ts`) : onglet sans connexion (`SessionTab.compare` : côtés et réglages gardés),
+  une session dédiée par côté (fermées avec l'onglet), instantanés lus en parallèle.
+  `lib/compare/diff.ts` (testé) calcule les différences : objets rapprochés par sorte, nom (et
+  arguments d'une routine surchargée), casse ignorée sur demande ; index et contraintes
+  rapprochés par nom puis par définition (noms générés) ; définitions comparées sans le schéma
+  qu'elles citent, la clause DEFINER de MySQL ni les espaces. `lib/compare/script.ts` (testé)
+  écrit le script qui met B à l'image de A avec `lib/ddl` (`creationStatements`, `alterTable`
+  sur un brouillon de B où seuls les champs différents changent), CREATE OR ALTER (SQL
+  Server), OR REPLACE, ou DROP puis CREATE ; `lib/compare/data.ts` (testé) écrit les requêtes
+  des deux côtés (clé primaire, sinon index unique, sinon la ligne entière) et le script des
+  données (IDENTITY_INSERT pour SQL Server). Définitions côte à côte : `@codemirror/merge`
+  (`SourceDiff`), rendu des feuilles partagé (`workspace/sqlTheme.ts`). Liste et lignes de
+  données virtualisées. Démo : base « Boutique — production » (`shopProductionScript`),
+  `demoCompare.ts`.
+- **Chaînes de connexion** : `lib/connectionString.ts` (testé) reconnaît la base et le format
+  (URL, JDBC, ADO.NET, libpq, Oracle, fichier), extrait les champs et retire le mot de passe
+  (trousseau) ; `ConnectionConfig.connectionString` garde la chaîne quand le moteur sait la
+  lire : `postgres::config_from_string` (tokio-postgres, `sslmode=verify-*` ramené à
+  `require` + vérification), `sqlserver::config_from_string` (ADO.NET / JDBC de tiberius,
+  compte et mot de passe fixés dans la configuration, sans réécrire la chaîne),
+  `mysql::opts_from_string` (URL `mysql://`, `mariadb://`), Oracle (chaîne passée au client :
+  descripteur, EZConnect, alias TNS). Liste des bases : `components/ProviderSelect.tsx`.
+- **Recherche** : barre commune `components/SearchBar.tsx`. Éditeur : panneau de CodeMirror
+  remplacé (`workspace/editorSearch.ts`, `search({ createPanel })`, panneau React
+  `EditorSearchPanel.tsx` monté par `createRoot`) ; grille : `lib/gridSearch.ts` (testé :
+  casse et accents ignorés lettre pour lettre pour garder les positions du surlignage),
+  ouverture depuis l'en-tête des résultats par `store/gridSearch.ts`. Listes déroulantes :
+  `components/Select.tsx` partout (règle ESLint contre `<select>` et `<datalist>`).
+- **Accueil** (`components/home/`) : `lib/connectionList.ts` (testé) construit l'arborescence
+  des dossiers (`folder` en chemin « a/b », dossiers créés vides dans `useConnections.folders`),
+  filtre (texte, étiquettes `ConnectionConfig.tags`, toutes exigées), trie la vue liste et
+  résume l'utilisation ; compteurs gardés sur le poste (`useConnections.opens`,
+  `useHistory.stats` : toutes les instructions, l'historique dédoublonnant). Dossiers :
+  `lib/folderActions.ts` (renommer ou déplacer réécrit le dossier des connexions concernées) ;
+  glisser-déposer aux évènements du pointeur (`store/homeDrag.ts`, cibles
+  `data-folder-drop`) ; présentation, tri et dossiers repliés : `store/home.ts`.
+- **Vérification des connexions** : moteur `check.rs` (`check_all` : six à la fois, 15 s au
+  plus chacune ; `needs_password` : sans mot de passe au trousseau, une base qui en demande un
+  n'est pas essayée, statut `missing-password`), commande `check_connections` qui envoie
+  chaque résultat par un `Channel` dès qu'il est connu ; interface `store/health.ts`
+  (résultats en mémoire, oubliés quand la connexion est modifiée), `ConnectionCheckDialog`,
+  pastilles `home/HealthDot.tsx` ; règle du mot de passe reprise côté interface
+  (`needsPassword`, `types.ts`) pour la démo.
+- **Schémas affichés** : `ConnectionConfig.schemaFilter` (schéma du compte, noms retenus),
+  enregistré avec la connexion ; `lib/schemaFilter.ts` (testé) filtre les listes sans toucher
+  au chargement (`store/tree.ts` garde tous les schémas, l'arborescence affiche le nombre de
+  masqués), sélecteurs gardant le schéma en cours ; fenêtre `SchemaFilterDialog`.
+- **Import des connexions** (`lib/connectionImport/`, testé sur des fichiers fictifs
+  `samples.ts`) : `detectTool` reconnaît le format d'après le nom et le contenu, un lecteur par
+  outil (`tools.ts` : JSON, XML par `@xmldom/xmldom`, URL JDBC et chaînes ADO dans
+  `common.ts`) renvoie des `ImportedConnection` (configuration, notes, mot de passe éventuel) ;
+  `duplicates` repère les connexions déjà présentes. Les identifiants de DBeaver
+  (`credentials-config.json`, AES à clé publique) sont déchiffrés par WebCrypto. Le moteur
+  (`src-tauri/src/imports.rs`) cherche les fichiers aux emplacements habituels de chaque
+  système (`find_import_sources`) et les lit avec leurs voisins utiles (`read_import_source` ;
+  la base SQLite de pgAdmin est rendue au format `servers.json` ; SQL Developer : mots de
+  passe déchiffrés par le moteur, PBEWithMD5AndDES avec le `db.system.id` de
+  `product-preferences.xml` ou la clé d'un export, `tnsnames.ora` joint et ses alias résolus
+  par `tnsEntries` / `oracleDescriptor` ; archive chiffrée de SQLcl / SQL Developer,
+  `.backup` de `CONNMGR EXPORT` : `sqlcl_archive.rs`, ZIP → portefeuille `ewallet.p12`
+  (PKCS#12 en PBES2 : PBKDF2 par ring, AES-CBC) ouvert avec la clé → secret
+  `connections.export.data` (ZIP en Base64) → un dossier par connexion (`dbtools.properties`,
+  rôle dans `ojdbc.properties`, mot de passe dans le portefeuille « auto-login »
+  `credentials.sso`), rendu au format JSON de SQL Developer ; testé sur une archive fictive
+  produite par SQLcl, `src-tauri/testdata/sqlcl-exemple.backup`). Fenêtre
+  `ImportConnectionsDialog` ; démo `demoImport.ts`.
 - **Onglets et feuilles mémorisés** (`store/tabs.ts`) : enregistrement différé (pas à chaque
   frappe) dans le stockage local ; la session est rouverte à l'affichage de l'onglet.
 - **Feuilles enregistrées** (`lib/worksheetActions.ts`, `store/worksheets.ts`) : rangées par le
@@ -115,6 +209,11 @@
   (supprimés d'abord, recréés à la fin ; SQLite et DuckDB, qui ne modifient pas les contraintes
   d'une table existante, le signalent) ; le script est affiché, puis exécuté instruction par instruction
   (`lib/ddlActions.ts`, arrêt à la première erreur) et l'arborescence est rafraîchie.
+  Commentaires : lus par le moteur (`ColumnInfo.comment`, `TableColumnInfo.comment`, méthode
+  `Driver::comment` pour une table ou une vue ; COMMENT ON, `MS_Description`, COMMENT de
+  MySQL), écrits par `lib/ddl/comment.ts` (une instruction par base ; MySQL les garde dans la
+  définition des colonnes, redite par MODIFY COLUMN) ; en démonstration, interceptés et gardés
+  en mémoire (`demoComments.ts`, commentaires de départ de la base RH).
 - **Diagrammes** (`components/diagram/`, `store/diagrams.ts`, `lib/diagram/layout.ts`) : tables
   et positions enregistrées par le moteur dans `diagrams.json` ; colonnes et relations relues à
   l'ouverture ; dessin en SVG (liaisons en pattes d'oie) et en HTML (tables), disposition
@@ -158,12 +257,34 @@
   (un déplacement compte pour une étape, au lâcher) ; une table supprimée de la base est
   retirée de toutes les étapes. Les touches du diagramme sont écoutées sur la fenêtre tant
   qu'il est affiché (hors saisie et dialogues).
+- **Aides IA** (voir [AI.md](AI.md)) : `src-tauri/src/ai.rs` envoie la demande au
+  fournisseur choisi (HTTP en flux, ou GitHub Copilot CLI) et diffuse le texte reçu
+  (`datanuki://ai`) ; l'interface prépare le contexte (`lib/aiContext.ts` : structure du
+  schéma, plan en texte ; jamais de données) et place la réponse : requête écrite dans
+  l'éditeur (`SqlAiPanel`, `lib/aiInsert.ts`), explications dans le panneau ancrable
+  « Assistant IA » (`AssistantPanel`, Markdown de `lib/markdown.ts`, SQL coloré par
+  l'analyseur de l'éditeur). Modèles Entity Framework et diagrammes : objets choisis par l'IA
+  (`AiPickForm`, réponse JSON lue par `lib/aiModel.ts`), relecture d'un EDMX d'après son
+  résumé (`edmxSummary`), changements d'une mise à jour expliqués (`ModelAiAnswer`) et
+  modifications du modèle conceptuel proposées, contrôlées et approuvées une à une
+  (`ModelChangesPanel`, `lib/edmx/refactor.ts` : renommages suivis dans les références
+  qualifiées, les correspondances et les diagrammes du concepteur). Documentation d'un
+  schéma : commentaires proposés par lots (`CommentsDialog`, réponse lue par
+  `lib/aiComments.ts`), relus et approuvés, puis script de `lib/ddl/documentation.ts`
+  (`alterTable` pour une table, ce qui redit la colonne sous MySQL ; `commentStatement` pour
+  une vue).
 - **Panneaux ancrables** (`lib/docking.ts`, testé ; `store/layout.ts`, `store/dockDrag.ts`,
   `components/workspace/Dock.tsx` et `dockMenu.tsx`, repris de Makeneko) : chaque panneau est
-  dans une zone (gauche, droite, bas) ; une zone est un groupe d'onglets, repliable sans perdre
-  ses panneaux. Opérations immuables (`movePanel`, `showPanel`, `togglePanel`…) ; la
-  disposition (zones, onglets affichés, panneaux fermés, tailles) est enregistrée et relue par
-  `normalizeDocking` (panneaux ajoutés depuis : à leur place d'origine). `Workspace` fournit
+  dans un groupe d'onglets d'une zone (gauche, droite, sous l'éditeur, tout en bas sur toute
+  la largeur : `footer`, visée par le bord bas des guides) ; une zone a un ou plusieurs
+  groupes (`DockGroup` : panneaux, onglet affiché, part de la place), superposés sur les côtés
+  et côte à côte en bas ; parts ramenées à une moyenne de 1 (`balanced`, un groupe retiré
+  rend sa place) et normalisées à l'affichage (`groupShare` : des `flex-grow` de somme
+  inférieure à 1 laisseraient un vide), et se replie sans perdre ses panneaux. Opérations immuables
+  (`movePanel` vers une zone, un groupe ou un nouveau groupe à côté — `DockTarget` —,
+  `showPanel`, `togglePanel`, `hideGroup`, `resizeGroups`…) ; la disposition (groupes, panneaux
+  fermés, tailles) est enregistrée et relue par `normalizeDocking` (ancienne disposition à une
+  liste par zone, panneaux ajoutés depuis : à leur place d'origine). `Workspace` fournit
   le contenu de chaque panneau (`DockContent`) ; les panneaux des requêtes (`SQL_PANELS`)
   sont indisponibles quand un diagramme est affiché. Glisser un onglet (évènements du pointeur,
   comme l'arborescence) : surfaces `data-dock-surface` (barres d'onglets, guides de bord et
@@ -183,7 +304,13 @@
   enregistré par le moteur) ; `edmxDiagram(xml, { diagram })` n'en reprend que les tables, et
   `updateEdmx(…, { target, mirror })` le met à jour ou le crée : en reflet (sous-diagramme), ses
   formes et liaisons suivent exactement les tables du diagramme, les entités restant dans le
-  modèle. Fonctions et procédures (`routine_columns` du moteur : colonnes d'une
+  modèle. Groupe d'un EDMX (`edmxGroup` : diagrammes d'une connexion attachés au même
+  fichier, regroupés dans la liste par `diagramEntries`) : à la mise à jour, les tables des
+  autres diagrammes du groupe restent dans le modèle et leurs diagrammes du concepteur sont
+  mis à jour aussi ; ensuite (ou à la réouverture de l'EDMX, ou par « Mettre à jour depuis
+  l'EDMX »), `syncEdmxGroup` réaligne chaque diagramme sur son diagramme du concepteur
+  (`mergeEdmxNodes` : positions gardées, nouvelles tables à leur place du concepteur), crée
+  ceux des nouveaux diagrammes du concepteur et signale ceux dont le diagramme a disparu. Fonctions et procédures (`routine_columns` du moteur : colonnes d'une
   fonction table ou du premier résultat d'une procédure) : fonction du stockage, import dans le
   conteneur et type complexe `X_Result` ; fonction table de SQL Server composable ; fonction
   scalaire gardée dans le stockage (EF 6 ne l'importe pas). Types du stockage aux noms du
@@ -319,4 +446,8 @@
 - **Listes virtualisées** (arborescence, grille, `@tanstack/react-virtual`) : seules les lignes
   visibles sont dessinées.
 - **Thèmes** : variables CSS par palette (`data-palette`) et famille (`data-kind`) sur `<html>`
-  (repris de Gitsune) ; l'éditeur et la coloration utilisent les mêmes variables.
+  (repris de Gitsune) ; l'éditeur et la coloration utilisent les mêmes variables. Accent des
+  thèmes Datanuki : le bleu du fond de l'icône (`#3d82f0`, plus foncé en clair pour rester
+  lisible). Contraste élevé (repris de Makeneko) : `useHighContrast` choisit les palettes
+  `high-contrast-*` selon le réglage ou le système (`prefers-contrast`, `forced-colors`),
+  ignore l'accent personnalisé et pose `data-focus="strong"` (contour de focus épais).

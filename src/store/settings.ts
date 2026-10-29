@@ -2,9 +2,15 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { systemLanguage, type Language } from '../i18n/languages';
 import { DEFAULT_THEMES } from '../lib/themes';
+import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, type AiProvider } from '../lib/assist';
+import type { AiService } from '../lib/types';
 
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type Density = 'compact' | 'normal' | 'comfortable';
+/** Contraste élevé : selon le système (`prefers-contrast`, couleurs forcées), oui, non. */
+export type ContrastMode = 'system' | 'more' | 'normal';
+/** Enregistrement automatique : jamais, feuilles enregistrées, ou aussi les fichiers .sql. */
+export type AutoSaveMode = 'off' | 'worksheets' | 'all';
 
 /** Polices du code (éditeur SQL, résultats, plans). */
 export const CODE_FONTS = {
@@ -32,22 +38,52 @@ export interface SettingsState {
   codeSize: number;
   /** Animations de l'interface (désactivées aussi si le système le demande). */
   animations: boolean;
+  /** Thème à contraste élevé : selon le système, toujours ou jamais. */
+  contrast: ContrastMode;
+  /** Contour de focus épais sur l'élément actif au clavier. */
+  strongFocus: boolean;
   /** Lignes lues au plus par requête. */
   maxRows: number;
+  /**
+   * Carte des résultats sur les tuiles d'OpenStreetMap (en ligne) plutôt que le seul fond
+   * embarqué : la zone affichée est demandée à tile.openstreetmap.org.
+   */
+  mapTiles: boolean;
   /** Mots-clés proposés en majuscules par l'auto-complétion. */
   uppercaseKeywords: boolean;
   /** Surligne l'instruction que Ctrl+Entrée exécutera. */
   highlightStatement: boolean;
+  /** Avec `highlightStatement` : toutes les instructions délimitées (fine bordure à gauche). */
+  statementGuides: boolean;
   lineNumbers: boolean;
   /** Séparateur des exports CSV. */
   csvDelimiter: ';' | ',' | '\t';
   /** Un script s'arrête à la première erreur. */
   stopOnError: boolean;
   /**
+   * Feuilles liées réécrites après une pause dans la frappe (lib/autoSave.ts). Les feuilles
+   * non enregistrées sont gardées dans tous les cas avec l'espace de travail.
+   */
+  autoSave: AutoSaveMode;
+  /**
    * Validation automatique des nouvelles sessions ; sinon les modifications attendent
    * Valider ou Annuler (comme SQL Developer pour Oracle). Modifiable ensuite par onglet.
    */
   autoCommit: boolean;
+  /**
+   * Fonctions IA affichées (écrire du SQL, expliquer, optimiser), désactivées par défaut :
+   * rien de ce qui touche à l'IA n'apparaît tant qu'elles ne sont pas activées dans
+   * Réglages › IA.
+   */
+  aiEnabled: boolean;
+  /** Fournisseur des aides IA. */
+  aiProvider: AiProvider;
+  /** Modèle choisi pour chaque fournisseur (garde le choix en passant de l'un à l'autre). */
+  aiModels: Partial<Record<AiService, string>>;
+  /** Adresse de l'API du serveur de modèles local (LM Studio, Ollama…). */
+  aiLocalUrl: string;
+  /** Adresse du point d'accès compatible OpenAI (sa clé est au trousseau). */
+  aiCompatibleUrl: string;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
@@ -63,13 +99,23 @@ export const useSettings = create<SettingsState>()(
       codeFont: 'system',
       codeSize: 13,
       animations: true,
+      contrast: 'system',
+      strongFocus: false,
       maxRows: 1000,
+      mapTiles: false,
       uppercaseKeywords: true,
       highlightStatement: true,
+      statementGuides: false,
       lineNumbers: true,
       csvDelimiter: systemLanguage() === 'en' ? ',' : ';',
       stopOnError: true,
+      autoSave: 'worksheets',
       autoCommit: true,
+      aiEnabled: false,
+      aiProvider: 'anthropic',
+      aiModels: { ...DEFAULT_MODELS },
+      aiLocalUrl: DEFAULT_LOCAL_URL,
+      aiCompatibleUrl: '',
       set: (patch) => set(patch),
     }),
     { name: 'datanuki.settings', version: 1 },

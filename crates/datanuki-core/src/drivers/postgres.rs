@@ -3,17 +3,21 @@
 //! intervalles, UUID, JSON, tableaux…) ; un type inconnu est affiché en texte s'il est
 //! lisible, sinon en hexadécimal. Les messages NOTICE (RAISE NOTICE) sont recueillis.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use futures_util::{pin_mut, StreamExt, TryStreamExt};
+use tokio::sync::mpsc::Sender;
 use tokio_postgres::types::{FromSql, Kind, ToSql, Type};
 use tokio_postgres::{AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage};
 use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::tls;
-use crate::driver::{missing, opens_transaction, transaction_keyword, Canceller, Driver};
+use crate::driver::{
+    missing, opens_transaction, transaction_keyword, Canceller, Driver, ScanItem, SCAN_BATCH,
+};
 use crate::plan::{self, Plan};
 use crate::types::*;
 use crate::{err, Error, ErrorCode, Result};
@@ -29,31 +33,80 @@ pub struct PostgresDriver {
     open: bool,
 }
 
-impl PostgresDriver {
-    pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
-        if config.host.trim().is_empty() {
-            return Err(missing("host"));
-        }
-        let mut pg = Config::new();
-        pg.host(config.host.trim())
-            .port(config.port.unwrap_or(5432))
-            .user(config.username.trim())
-            .dbname(if config.database.trim().is_empty() {
-                "postgres"
-            } else {
-                config.database.trim()
-            })
-            .application_name("Datanuki")
-            .connect_timeout(std::time::Duration::from_secs(15));
-        if !password.is_empty() {
-            pg.password(password);
-        }
-        pg.ssl_mode(match config.ssl {
+/// Configuration d'après les champs de la connexion.
+fn config_from_fields(config: &ConnectionConfig) -> Result<Config> {
+    if config.host.trim().is_empty() {
+        return Err(missing("host"));
+    }
+    let mut pg = Config::new();
+    pg.host(config.host.trim())
+        .port(config.port.unwrap_or(5432))
+        .user(config.username.trim())
+        .dbname(if config.database.trim().is_empty() {
+            "postgres"
+        } else {
+            config.database.trim()
+        })
+        .application_name("Datanuki")
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .ssl_mode(match config.ssl {
             SslMode::Disable => tokio_postgres::config::SslMode::Disable,
             SslMode::Prefer => tokio_postgres::config::SslMode::Prefer,
             SslMode::Require | SslMode::VerifyFull => tokio_postgres::config::SslMode::Require,
         });
-        let tls = MakeRustlsConnect::new(tls::client_config(config.ssl == SslMode::VerifyFull));
+    Ok(pg)
+}
+
+/// Configuration d'après une chaîne gardée telle quelle : URL `postgresql://` ou
+/// clé=valeur de libpq. `sslmode=verify-ca` / `verify-full`, que tokio-postgres ne connaît
+/// pas, deviennent `require` avec vérification du certificat (second élément).
+pub(crate) fn config_from_string(text: &str) -> Result<(Config, bool)> {
+    let lower = text.to_ascii_lowercase();
+    let mut text = text.to_string();
+    let mut verify = false;
+    for mode in ["verify-full", "verify-ca"] {
+        let key = format!("sslmode={mode}");
+        if let Some(at) = lower.find(&key) {
+            text.replace_range(at + 8..at + key.len(), "require");
+            verify = true;
+            break;
+        }
+    }
+    let mut pg: Config = text
+        .parse()
+        .map_err(|e: tokio_postgres::Error| err!(InvalidConnectionString).detail(e))?;
+    if pg.get_hosts().is_empty() {
+        return Err(missing("host"));
+    }
+    if pg.get_application_name().is_none() {
+        pg.application_name("Datanuki");
+    }
+    if pg.get_connect_timeout().is_none() {
+        pg.connect_timeout(std::time::Duration::from_secs(15));
+    }
+    Ok((pg, verify))
+}
+
+impl PostgresDriver {
+    pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
+        let (mut pg, verify) = match config.raw_connection_string() {
+            Some(text) => {
+                let (mut pg, verify) = config_from_string(text)?;
+                // Compte absent de la chaîne : celui des champs.
+                if pg.get_user().is_none() && !config.username.trim().is_empty() {
+                    pg.user(config.username.trim());
+                }
+                (pg, verify)
+            }
+            None => (
+                config_from_fields(config)?,
+                config.ssl == SslMode::VerifyFull,
+            ),
+        };
+        if !password.is_empty() {
+            pg.password(password);
+        }
+        let tls = MakeRustlsConnect::new(tls::client_config(verify));
         let (client, mut connection) = pg.connect(tls.clone()).await.map_err(connect_error)?;
 
         // La connexion tourne à part ; ses messages asynchrones (NOTICE) sont gardés pour
@@ -145,12 +198,7 @@ impl PostgresDriver {
                     result.truncated = true;
                     break;
                 }
-                let mut values = Vec::with_capacity(types.len());
-                for (i, ty) in types.iter().enumerate() {
-                    let raw: Raw = row.try_get(i).map_err(sql_error)?;
-                    values.push(raw.0.map_or(Value::Null, |bytes| decode(ty, bytes)));
-                }
-                result.rows.push(values);
+                result.rows.push(decode_row(&row, &types)?);
             }
         }
         Ok(result)
@@ -596,6 +644,97 @@ const SCHEMA_RELKIND: &str = "
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = $1 AND c.relkind::text = ANY($2) ORDER BY c.relname";
 
+/// Dépendances d'un objet par `pg_depend` : la cible (`$3` : relation, routine, déclencheur
+/// ou type ; `$4` table d'un déclencheur, `$5` signature d'une routine), les parties qui
+/// portent ses dépendances (règle d'une vue, contraintes, valeurs par défaut), puis chaque
+/// lien ramené à un objet visible (une règle à sa vue, une contrainte à sa table). Les objets
+/// qui disparaissent avec la cible (index, séquence d'une colonne) ne comptent pas.
+const PG_DEPENDENCIES: &str = "
+WITH target AS (
+  SELECT 'pg_class'::regclass::oid AS classid, c.oid AS objid
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE $3 = 'rel' AND n.nspname = $1 AND c.relname = $2
+  UNION ALL
+  SELECT 'pg_proc'::regclass::oid, p.oid
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE $3 = 'proc' AND n.nspname = $1 AND p.proname = $2
+     AND ($5 = '' OR '(' || pg_get_function_identity_arguments(p.oid) || ')' = $5)
+  UNION ALL
+  SELECT 'pg_trigger'::regclass::oid, t.oid
+    FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE $3 = 'trigger' AND n.nspname = $1 AND t.tgname = $2 AND ($4 = '' OR c.relname = $4)
+  UNION ALL
+  SELECT 'pg_type'::regclass::oid, t.oid
+    FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+   WHERE $3 = 'type' AND n.nspname = $1 AND t.typname = $2
+),
+parts AS (
+  SELECT classid, objid FROM target
+  UNION ALL
+  SELECT 'pg_rewrite'::regclass::oid, r.oid FROM pg_rewrite r
+    JOIN target t ON t.classid = 'pg_class'::regclass::oid AND r.ev_class = t.objid
+  UNION ALL
+  SELECT 'pg_constraint'::regclass::oid, k.oid FROM pg_constraint k
+    JOIN target t ON t.classid = 'pg_class'::regclass::oid AND k.conrelid = t.objid
+  UNION ALL
+  SELECT 'pg_attrdef'::regclass::oid, a.oid FROM pg_attrdef a
+    JOIN target t ON t.classid = 'pg_class'::regclass::oid AND a.adrelid = t.objid
+),
+links AS (
+  SELECT 'uses'::text AS direction, d.refclassid AS cls, d.refobjid AS obj,
+         d.classid AS via, d.objid AS via_obj
+    FROM pg_depend d JOIN parts p ON p.classid = d.classid AND p.objid = d.objid
+   WHERE d.deptype IN ('n', 'a')
+  UNION ALL
+  SELECT 'used-by'::text,
+         CASE WHEN d.classid IN ('pg_rewrite'::regclass::oid, 'pg_constraint'::regclass::oid,
+                                 'pg_attrdef'::regclass::oid)
+              THEN 'pg_class'::regclass::oid ELSE d.classid END,
+         CASE d.classid
+           WHEN 'pg_rewrite'::regclass::oid THEN (SELECT ev_class FROM pg_rewrite WHERE oid = d.objid)
+           WHEN 'pg_constraint'::regclass::oid THEN (SELECT conrelid FROM pg_constraint WHERE oid = d.objid)
+           WHEN 'pg_attrdef'::regclass::oid THEN (SELECT adrelid FROM pg_attrdef WHERE oid = d.objid)
+           ELSE d.objid END,
+         d.classid, d.objid
+    FROM pg_depend d JOIN target t ON t.classid = d.refclassid AND t.objid = d.refobjid
+   WHERE d.deptype = 'n' OR (d.deptype = 'a' AND d.classid <> 'pg_class'::regclass::oid)
+)
+SELECT DISTINCT l.direction,
+  COALESCE(cn.nspname, pn.nspname, tn.nspname, yn.nspname)::text,
+  COALESCE(c.relname, p.proname, tg.tgname, y.typname)::text,
+  CASE WHEN c.oid IS NOT NULL THEN c.relkind::text
+       WHEN p.oid IS NOT NULL THEN 'p' || p.prokind::text
+       WHEN tg.oid IS NOT NULL THEN 'trigger'
+       WHEN y.oid IS NOT NULL THEN 'type' END,
+  CASE WHEN l.via = 'pg_constraint'::regclass::oid
+         THEN CASE WHEN k.contype = 'f' THEN 'foreign-key' ELSE 'constraint' END
+       WHEN l.via IN ('pg_rewrite'::regclass::oid, 'pg_proc'::regclass::oid) THEN 'code'
+       WHEN l.via = 'pg_trigger'::regclass::oid THEN 'trigger'
+       WHEN l.via = 'pg_attrdef'::regclass::oid THEN 'default'
+       ELSE 'other' END,
+  CASE WHEN k.contype = 'f' THEN k.conname::text
+       WHEN p.oid IS NOT NULL THEN '(' || pg_get_function_identity_arguments(p.oid) || ')' END,
+  tc.relname::text
+FROM links l
+LEFT JOIN pg_class c ON l.cls = 'pg_class'::regclass::oid AND c.oid = l.obj
+  AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+LEFT JOIN pg_namespace cn ON cn.oid = c.relnamespace
+LEFT JOIN pg_proc p ON l.cls = 'pg_proc'::regclass::oid AND p.oid = l.obj
+LEFT JOIN pg_namespace pn ON pn.oid = p.pronamespace
+LEFT JOIN pg_trigger tg ON l.cls = 'pg_trigger'::regclass::oid AND tg.oid = l.obj
+  AND NOT tg.tgisinternal
+LEFT JOIN pg_class tc ON tc.oid = tg.tgrelid
+LEFT JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+LEFT JOIN pg_type y ON l.cls = 'pg_type'::regclass::oid AND y.oid = l.obj
+  AND (y.typtype IN ('d', 'e', 'r', 'm')
+       OR (y.typtype = 'c' AND (SELECT relkind FROM pg_class WHERE oid = y.typrelid) = 'c'))
+LEFT JOIN pg_namespace yn ON yn.oid = y.typnamespace
+LEFT JOIN pg_constraint k ON l.via = 'pg_constraint'::regclass::oid AND k.oid = l.via_obj
+WHERE NOT EXISTS (SELECT 1 FROM target t WHERE t.classid = l.cls AND t.objid = l.obj)
+  AND COALESCE(cn.nspname, pn.nspname, tn.nspname, yn.nspname)
+      NOT IN ('pg_catalog', 'information_schema')";
+
 #[async_trait]
 impl Driver for PostgresDriver {
     fn provider(&self) -> Provider {
@@ -654,6 +793,45 @@ impl Driver for PostgresDriver {
         Ok(result)
     }
 
+    async fn scan(&mut self, sql: &str, tx: Sender<ScanItem>) -> Result<()> {
+        let statement = self.client.prepare(sql).await.map_err(sql_error)?;
+        let columns = statement
+            .columns()
+            .iter()
+            .map(|c| ColumnMeta::new(c.name(), c.type_().name(), kind_of(c.type_())))
+            .collect();
+        if tx.send(ScanItem::Columns(columns)).await.is_err() {
+            return Ok(());
+        }
+        let types: Vec<Type> = statement
+            .columns()
+            .iter()
+            .map(|c| c.type_().clone())
+            .collect();
+        let stream = self
+            .client
+            .query_raw(&statement, std::iter::empty::<&(dyn ToSql + Sync)>())
+            .await
+            .map_err(sql_error)?;
+        pin_mut!(stream);
+        let mut batch = Vec::with_capacity(SCAN_BATCH);
+        while let Some(row) = stream.try_next().await.map_err(sql_error)? {
+            batch.push(decode_row(&row, &types)?);
+            if batch.len() == SCAN_BATCH
+                && tx
+                    .send(ScanItem::Rows(std::mem::take(&mut batch)))
+                    .await
+                    .is_err()
+            {
+                return Ok(());
+            }
+        }
+        if !batch.is_empty() {
+            let _ = tx.send(ScanItem::Rows(batch)).await;
+        }
+        Ok(())
+    }
+
     async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
         let options = if analyze {
             "ANALYZE, BUFFERS, FORMAT JSON"
@@ -697,7 +875,12 @@ impl Driver for PostgresDriver {
             .await?
             .unwrap_or_else(|| "public".into());
         let rows = self
-            .rows("SELECT nspname FROM pg_namespace ORDER BY nspname", &[])
+            // Schémas où le compte a l'usage (pas ceux qu'il ne peut pas lire).
+            .rows(
+                "SELECT nspname FROM pg_namespace
+                 WHERE has_schema_privilege(oid, 'USAGE') ORDER BY nspname",
+                &[],
+            )
             .await?;
         Ok(rows
             .iter()
@@ -710,6 +893,68 @@ impl Driver for PostgresDriver {
                 }
             })
             .collect())
+    }
+
+    async fn activity(&mut self) -> Result<Activity> {
+        let messages = self
+            .client
+            .simple_query(
+                "SELECT pid::text, NULL, usename, application_name, client_addr::text, datname,
+                   state, query,
+                   (EXTRACT(EPOCH FROM (now() - COALESCE(query_start, backend_start))) * 1000)::bigint::text,
+                   NULLIF(concat_ws(':', wait_event_type, wait_event), ''),
+                   array_to_string(pg_blocking_pids(pid), ','),
+                   CASE WHEN pid = pg_backend_pid() THEN '1' ELSE '0' END
+                 FROM pg_stat_activity WHERE backend_type = 'client backend'
+                 ORDER BY state = 'active' DESC, query_start",
+            )
+            .await
+            .map_err(sql_error)?;
+        let rows = messages
+            .into_iter()
+            .filter_map(|m| match m {
+                SimpleQueryMessage::Row(row) => Some(
+                    (0..row.len())
+                        .map(|i| row.get(i).map(str::to_string))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .collect();
+        Ok(Activity {
+            sessions: super::activity_rows(rows, |state| state != "idle"),
+            limited: false,
+        })
+    }
+
+    async fn end_session(&mut self, kill_id: &str, query_only: bool) -> Result<()> {
+        let pid: i32 = kill_id
+            .parse()
+            .map_err(|_| err!(Unsupported).subject(kill_id))?;
+        let function = if query_only {
+            "pg_cancel_backend"
+        } else {
+            "pg_terminate_backend"
+        };
+        self.client
+            .query(&format!("SELECT {function}($1)"), &[&pid])
+            .await
+            .map_err(sql_error)?;
+        Ok(())
+    }
+
+    async fn use_schema(&mut self, schema: &str) -> Result<()> {
+        // Le schéma choisi d'abord, `public` ensuite (extensions, fonctions communes).
+        let quoted = format!("\"{}\"", schema.replace('"', "\"\""));
+        let path = if schema == "public" {
+            quoted
+        } else {
+            format!("{quoted}, public")
+        };
+        self.client
+            .batch_execute(&format!("SET search_path TO {path}"))
+            .await
+            .map_err(sql_error)
     }
 
     async fn objects(&mut self, schema: &str, kind: ObjectKind) -> Result<Vec<DbObject>> {
@@ -725,11 +970,7 @@ impl Driver for PostgresDriver {
             let rows = self.rows(SCHEMA_RELKIND, &[&schema, &relkinds]).await?;
             return Ok(rows
                 .iter()
-                .map(|r| {
-                    let comment: Option<String> = r.get(1);
-                    DbObject::new(schema, r.get::<_, String>(0), kind)
-                        .detail(comment.unwrap_or_default())
-                })
+                .map(|r| DbObject::new(schema, r.get::<_, String>(0), kind).comment(r.get(1)))
                 .collect());
         }
         match kind {
@@ -806,7 +1047,8 @@ impl Driver for PostgresDriver {
                         pg_get_expr(d.adbin, d.adrelid),
                         EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid
                                 AND i.indisprimary AND a.attnum = ANY(i.indkey)),
-                        a.attidentity <> ''
+                        a.attidentity <> '',
+                        col_description(c.oid, a.attnum)
                  FROM pg_attribute a
                  JOIN pg_class c ON c.oid = a.attrelid
                  JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -829,6 +1071,7 @@ impl Driver for PostgresDriver {
                         || super::sequence_default(default.as_deref()),
                     default,
                     primary_key: r.get(4),
+                    comment: super::comment(r.get(6)),
                 }
             })
             .collect())
@@ -841,7 +1084,9 @@ impl Driver for PostgresDriver {
                         pg_get_expr(d.adbin, d.adrelid),
                         EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid
                                 AND i.indisprimary AND a.attnum = ANY(i.indkey)),
-                        a.attidentity <> ''
+                        a.attidentity <> '',
+                        col_description(c.oid, a.attnum),
+                        obj_description(c.oid, 'pg_class')
                  FROM pg_attribute a
                  JOIN pg_class c ON c.oid = a.attrelid
                  JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -853,7 +1098,7 @@ impl Driver for PostgresDriver {
             )
             .await?;
         Ok(super::group_table_columns(rows.iter().map(|r| {
-            (r.get(0), {
+            (r.get(0), super::comment(r.get(8)), {
                 let default: Option<String> = r.get(4);
                 ColumnInfo {
                     name: r.get(1),
@@ -863,6 +1108,7 @@ impl Driver for PostgresDriver {
                         || super::sequence_default(default.as_deref()),
                     default,
                     primary_key: r.get(5),
+                    comment: super::comment(r.get(7)),
                 }
             })
         })))
@@ -964,6 +1210,66 @@ impl Driver for PostgresDriver {
         })))
     }
 
+    async fn comment(&mut self, object: &DbObject) -> Result<Option<String>> {
+        if !matches!(
+            object.kind,
+            ObjectKind::Table | ObjectKind::View | ObjectKind::MaterializedView
+        ) {
+            return Ok(None);
+        }
+        let rows = self
+            .rows(
+                "SELECT obj_description(c.oid, 'pg_class') FROM pg_class c
+                 JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = $1 AND c.relname = $2",
+                &[&object.schema, &object.name],
+            )
+            .await?;
+        Ok(super::comment(rows.first().and_then(|r| r.get(0))))
+    }
+
+    async fn dependencies(&mut self, object: &DbObject) -> Result<Dependencies> {
+        let target = match object.kind {
+            ObjectKind::Table
+            | ObjectKind::View
+            | ObjectKind::MaterializedView
+            | ObjectKind::Sequence => "rel",
+            ObjectKind::Function | ObjectKind::Procedure => "proc",
+            ObjectKind::Trigger => "trigger",
+            ObjectKind::Type => "type",
+            _ => return Ok(Dependencies::default()),
+        };
+        let parent = object.parent.clone().unwrap_or_default();
+        let detail = object.detail.clone().unwrap_or_default();
+        let rows = self
+            .rows(
+                PG_DEPENDENCIES,
+                &[&object.schema, &object.name, &target, &parent, &detail],
+            )
+            .await?;
+        let rows = rows
+            .iter()
+            .map(|r| {
+                (0..r.len())
+                    .map(|i| r.get::<_, Option<String>>(i))
+                    .collect()
+            })
+            .collect();
+        Ok(crate::dependencies::dependency_rows(rows, |kind| {
+            Some(match kind {
+                "r" | "p" | "f" => ObjectKind::Table,
+                "v" => ObjectKind::View,
+                "m" => ObjectKind::MaterializedView,
+                "S" => ObjectKind::Sequence,
+                "pf" | "pa" | "pw" => ObjectKind::Function,
+                "pp" => ObjectKind::Procedure,
+                "trigger" => ObjectKind::Trigger,
+                "type" => ObjectKind::Type,
+                _ => return None,
+            })
+        }))
+    }
+
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
         const RELATION: &str = "(SELECT c.oid FROM pg_class c JOIN pg_namespace n
             ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2)";
@@ -1007,21 +1313,9 @@ impl Driver for PostgresDriver {
         let rows = self.rows(&sql, &[&schema, &table]).await?;
         let checks = rows
             .iter()
-            .map(|r| {
-                // « CHECK (prix > 0) NOT VALID » → « prix > 0 ».
-                let definition: String = r.get(1);
-                let expression = definition
-                    .trim()
-                    .trim_end_matches("NOT VALID")
-                    .trim()
-                    .strip_prefix("CHECK")
-                    .unwrap_or(&definition)
-                    .trim()
-                    .to_string();
-                CheckInfo {
-                    name: r.get(0),
-                    expression,
-                }
+            .map(|r| CheckInfo {
+                name: r.get(0),
+                expression: check_expression(&r.get::<_, String>(1)),
             })
             .collect();
         Ok(TableDesign {
@@ -1029,6 +1323,187 @@ impl Driver for PostgresDriver {
             foreign_keys,
             checks,
         })
+    }
+
+    async fn schema_design(
+        &mut self,
+        schema: &str,
+        tables: &[String],
+    ) -> Result<Vec<Option<TableDesign>>> {
+        // Mêmes requêtes que `table_design`, pour toutes les tables du schéma à la fois.
+        const TABLES: &str = "JOIN pg_class t ON t.oid = {rel}
+            JOIN pg_namespace n ON n.oid = t.relnamespace AND n.nspname = $1";
+        let rows = self
+            .rows(
+                &format!(
+                    "SELECT t.relname::text, i.relname::text,
+                            pg_get_indexdef(ix.indexrelid, k + 1, true)
+                              || CASE WHEN ix.indoption[k] & 1 = 1 THEN ' DESC' ELSE '' END,
+                            ix.indisunique,
+                            EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = ix.indexrelid
+                                    AND c.conrelid = ix.indrelid AND c.contype IN ('u', 'x'))
+                     FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid
+                     {},
+                          generate_series(0, ix.indnkeyatts - 1) k
+                     WHERE NOT ix.indisprimary
+                     ORDER BY t.relname, i.relname, k",
+                    TABLES.replace("{rel}", "ix.indrelid")
+                ),
+                &[&schema],
+            )
+            .await?;
+        let indexes = super::by_table(rows.iter().map(|r| {
+            let (unique, constraint): (bool, bool) = (r.get(3), r.get(4));
+            (r.get(0), (r.get(1), r.get(2), unique, constraint))
+        }));
+        let rows = self
+            .rows(
+                &format!(
+                    "SELECT t.relname::text, c.conname::text, a.attname::text, rn.nspname::text,
+                            r.relname::text, ra.attname::text, c.confdeltype::text,
+                            c.confupdtype::text
+                     FROM pg_constraint c
+                     {}
+                     CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY k(col, ref, i)
+                     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.col
+                     JOIN pg_class r ON r.oid = c.confrelid
+                     JOIN pg_namespace rn ON rn.oid = r.relnamespace
+                     JOIN pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = k.ref
+                     WHERE c.contype = 'f'
+                     ORDER BY t.relname, c.conname, k.i",
+                    TABLES.replace("{rel}", "c.conrelid")
+                ),
+                &[&schema],
+            )
+            .await?;
+        let keys = super::by_table(
+            rows.iter()
+                .map(|r| (r.get(0), std::array::from_fn(|i| r.get::<_, String>(i + 1)))),
+        );
+        let rows = self
+            .rows(
+                &format!(
+                    "SELECT t.relname::text, c.conname::text, pg_get_constraintdef(c.oid, true)
+                     FROM pg_constraint c
+                     {}
+                     WHERE c.contype = 'c'
+                     ORDER BY t.relname, c.conname",
+                    TABLES.replace("{rel}", "c.conrelid")
+                ),
+                &[&schema],
+            )
+            .await?;
+        let checks = super::by_table(rows.iter().map(|r| {
+            (
+                r.get(0),
+                CheckInfo {
+                    name: r.get(1),
+                    expression: check_expression(&r.get::<_, String>(2)),
+                },
+            )
+        }));
+        Ok(super::designs(tables, indexes, keys, checks))
+    }
+
+    async fn schema_sources(&mut self, objects: &[DbObject]) -> Result<Vec<Option<String>>> {
+        // Vues, routines et déclencheurs d'un schéma : une requête par sorte, au même format
+        // que `source` ; le reste objet par objet.
+        let mut texts: HashMap<(ObjectKind, String, String), String> = HashMap::new();
+        let schemas: HashSet<&str> = objects.iter().map(|o| o.schema.as_str()).collect();
+        for schema in schemas {
+            let has = |kinds: &[ObjectKind]| {
+                objects
+                    .iter()
+                    .any(|o| o.schema == schema && kinds.contains(&o.kind))
+            };
+            if has(&[ObjectKind::View, ObjectKind::MaterializedView]) {
+                let rows = self
+                    .rows(
+                        "SELECT c.relname::text, c.relkind = 'm',
+                                format('%s %I.%I AS%s',
+                                  CASE c.relkind WHEN 'm' THEN 'CREATE MATERIALIZED VIEW'
+                                    ELSE 'CREATE OR REPLACE VIEW' END,
+                                  n.nspname, c.relname, E'\\n' || pg_get_viewdef(c.oid, true))
+                         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                         WHERE n.nspname = $1 AND c.relkind IN ('v', 'm')",
+                        &[&schema],
+                    )
+                    .await?;
+                for r in rows {
+                    let kind = if r.get(1) {
+                        ObjectKind::MaterializedView
+                    } else {
+                        ObjectKind::View
+                    };
+                    if let Some(text) = r.get::<_, Option<String>>(2) {
+                        texts.insert((kind, r.get(0), String::new()), text);
+                    }
+                }
+            }
+            if has(&[ObjectKind::Function, ObjectKind::Procedure]) {
+                let rows = self
+                    .rows(
+                        "SELECT p.proname::text, pg_get_function_identity_arguments(p.oid),
+                                p.prokind = 'p', pg_get_functiondef(p.oid)
+                         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                         WHERE n.nspname = $1 AND p.prokind IN ('f', 'p')",
+                        &[&schema],
+                    )
+                    .await?;
+                for r in rows {
+                    let kind = if r.get(2) {
+                        ObjectKind::Procedure
+                    } else {
+                        ObjectKind::Function
+                    };
+                    if let Some(text) = r.get::<_, Option<String>>(3) {
+                        texts.insert((kind, r.get(0), r.get(1)), format!("{}\n", text.trim_end()));
+                    }
+                }
+            }
+            if has(&[ObjectKind::Trigger]) {
+                let rows = self
+                    .rows(
+                        "SELECT t.tgname::text, pg_get_triggerdef(t.oid, true) || ';'
+                         FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+                         JOIN pg_namespace n ON n.oid = c.relnamespace
+                         WHERE n.nspname = $1 AND NOT t.tgisinternal",
+                        &[&schema],
+                    )
+                    .await?;
+                for r in rows {
+                    texts.insert((ObjectKind::Trigger, r.get(0), String::new()), r.get(1));
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(objects.len());
+        for object in objects {
+            let args = match object.kind {
+                ObjectKind::Function | ObjectKind::Procedure => object
+                    .detail
+                    .as_deref()
+                    .unwrap_or("()")
+                    .trim_start_matches('(')
+                    .trim_end_matches(')')
+                    .to_string(),
+                _ => String::new(),
+            };
+            let bulk = matches!(
+                object.kind,
+                ObjectKind::View
+                    | ObjectKind::MaterializedView
+                    | ObjectKind::Function
+                    | ObjectKind::Procedure
+                    | ObjectKind::Trigger
+            );
+            let text = texts.remove(&(object.kind, object.name.clone(), args));
+            out.push(match text {
+                Some(text) => Some(text),
+                None if bulk => None,
+                None => self.source(object).await.ok(),
+            });
+        }
+        Ok(out)
     }
 
     async fn relations(&mut self, schema: &str) -> Result<Vec<Relation>> {
@@ -1284,6 +1759,28 @@ impl Driver for PostgresDriver {
             tls: self.tls.clone(),
         }))
     }
+}
+
+/// Valeurs d'une ligne, décodées d'après les types des colonnes.
+fn decode_row(row: &tokio_postgres::Row, types: &[Type]) -> Result<Row> {
+    let mut values = Vec::with_capacity(types.len());
+    for (i, ty) in types.iter().enumerate() {
+        let raw: Raw = row.try_get(i).map_err(sql_error)?;
+        values.push(raw.0.map_or(Value::Null, |bytes| decode(ty, bytes)));
+    }
+    Ok(values)
+}
+
+/// « CHECK (prix > 0) NOT VALID » → « prix > 0 ».
+fn check_expression(definition: &str) -> String {
+    definition
+        .trim()
+        .trim_end_matches("NOT VALID")
+        .trim()
+        .strip_prefix("CHECK")
+        .unwrap_or(definition)
+        .trim()
+        .to_string()
 }
 
 struct PostgresCanceller {

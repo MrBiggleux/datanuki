@@ -28,6 +28,7 @@ export const plan = {
     hotspot: 'Point chaud',
     misestimate: 'Estimation ×{value}',
     spill: 'Débord sur disque',
+    'non-selective': 'Non sélective ({value})',
   },
   advice: {
     'full-scan':
@@ -37,11 +38,15 @@ export const plan = {
       'Lignes réelles très éloignées de l’estimation (×{value}) : les statistiques de {object} sont peut-être à rafraîchir.',
     spill:
       '{operation} déborde sur le disque : la mémoire de travail est insuffisante pour ce tri ou ce hachage.',
+    'non-selective':
+      'Requête non sélective : coût relatif {value}, au-delà de 1 Salesforce parcourt tout {object}. Filtrer sur un champ indexé (Id, Name, OwnerId, CreatedDate, SystemModstamp, références, External ID ou champ unique) ou réduire la plage.',
   },
   loops: '× {count} exécutions',
   raw: 'Plan brut',
   copyRaw: 'Copier le plan brut',
   details: 'Détails',
-  oracleAnalyze:
-    'Oracle : le plan réel n’est pas encore pris en charge, le plan affiché est estimé.',
+  estimatedOnly: 'Plan réel indisponible pour cette base : le plan affiché est estimé.',
+  chosen: 'Retenu',
+  chosenHelp:
+    'Plan retenu par l’optimiseur ; les suivants sont les autres plans envisagés, du moins coûteux au plus coûteux.',
 };

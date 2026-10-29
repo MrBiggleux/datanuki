@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
+import { COMMENTS } from '../../lib/ddl/comment';
 import {
   alterTable,
   blankCheck,
@@ -46,6 +47,7 @@ import { errorText, notify } from '../../store/toasts';
 import { Modal, Segmented, Spinner } from '../ui';
 import { SqlPreview } from './SqlPreview';
 import { CheckList, ForeignKeyList, IndexList, type RefTable } from './TableConstraints';
+import { Combobox } from '../Select';
 
 type Tab = TableDesignerTab;
 type Part = 'indexes' | 'foreignKeys' | 'checks';
@@ -115,17 +117,20 @@ export function TableDesigner({
     const sessionId = sessionOf(tabId)?.info?.sessionId;
     if (!sessionId) return;
     let cancelled = false;
-    // Index, clés et contraintes : une base qui ne sait pas les lire n'empêche pas l'édition.
+    // Index, clés, contraintes et commentaire : une base qui ne sait pas les lire
+    // n'empêche pas l'édition.
     const empty = { indexes: [], foreignKeys: [], checks: [] };
     Promise.all([
       backend.columns(sessionId, schema, table),
       backend.tableDesign(sessionId, schema, table).catch(() => empty),
+      backend.objectComment(sessionId, { schema, name: table, kind: 'table' }).catch(() => null),
     ])
-      .then(([columns, design]) => {
+      .then(([columns, design, comment]) => {
         if (cancelled) return;
         const loaded = {
           schema,
           name: table,
+          comment: comment ?? '',
           columns: draftColumns(columns),
           ...draftDesign(design),
         };
@@ -259,14 +264,15 @@ export function TableDesigner({
     onClose();
   };
 
-  const datalist = `types-${provider}`;
+  // Commentaires : de la table et des colonnes, selon la base (pas sous SQLite).
+  const comments = COMMENTS[provider];
   return (
     <Modal
       open
       onClose={onClose}
       title={table ? t('designer.table.edit', { name: table }) : t('designer.table.new')}
       icon={<Table2 size={18} />}
-      width={920}
+      width={comments.column ? 1080 : 920}
       className="designer"
       footer={
         <>
@@ -332,6 +338,20 @@ export function TableDesigner({
               />
             </label>
           </div>
+          {comments.table && (
+            <label className="field designer-comment">
+              <span className="field-label">{t('designer.comment')}</span>
+              <input
+                className="input"
+                value={draft.comment ?? ''}
+                placeholder={t('designer.table.commentPlaceholder')}
+                onChange={(e) => {
+                  const comment = e.target.value;
+                  change((d) => ({ ...d, comment }));
+                }}
+              />
+            </label>
+          )}
 
           <Segmented
             value={tab}
@@ -406,7 +426,10 @@ export function TableDesigner({
 
             {tab === 'columns' && (
               <>
-                <div className="designer-columns" role="table">
+                <div
+                  className={`designer-columns${comments.column ? ' with-comments' : ''}`}
+                  role="table"
+                >
                   <div className="designer-row designer-row-head" role="row">
                     <span>{t('designer.table.column')}</span>
                     <span>{t('designer.table.type')}</span>
@@ -416,6 +439,7 @@ export function TableDesigner({
                       {t('designer.table.auto')}
                     </span>
                     <span>{t('designer.table.default')}</span>
+                    {comments.column && <span>{t('designer.comment')}</span>}
                     <span />
                   </div>
                   <AnimatePresence initial={false}>
@@ -436,11 +460,12 @@ export function TableDesigner({
                           autoFocus={!c.name && i > 0}
                           onChange={(e) => update(c.key, { name: e.target.value })}
                         />
-                        <input
-                          className="input mono"
-                          list={datalist}
+                        <Combobox
+                          className="mono"
                           value={c.type}
-                          onChange={(e) => update(c.key, { type: e.target.value })}
+                          suggestions={TYPE_SUGGESTIONS[provider]}
+                          aria-label={t('designer.table.type')}
+                          onChange={(type) => update(c.key, { type })}
                         />
                         <input
                           type="checkbox"
@@ -481,6 +506,17 @@ export function TableDesigner({
                           value={c.defaultValue}
                           onChange={(e) => update(c.key, { defaultValue: e.target.value })}
                         />
+                        {comments.column && (
+                          <input
+                            className="input"
+                            value={c.comment ?? ''}
+                            title={c.comment || undefined}
+                            aria-label={t('designer.table.columnComment', {
+                              name: c.name || '…',
+                            })}
+                            onChange={(e) => update(c.key, { comment: e.target.value })}
+                          />
+                        )}
                         <span className="designer-row-actions">
                           {!before && (
                             <>
@@ -517,11 +553,6 @@ export function TableDesigner({
                       </motion.div>
                     ))}
                   </AnimatePresence>
-                  <datalist id={datalist}>
-                    {TYPE_SUGGESTIONS[provider].map((type) => (
-                      <option key={type} value={type} />
-                    ))}
-                  </datalist>
                 </div>
                 <div className="designer-under">
                   <button

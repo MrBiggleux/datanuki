@@ -22,6 +22,13 @@ describe('detectDialect', () => {
       'mysql',
     );
     expect(detectDialect('a.sql', 'PRAGMA foreign_keys = ON;')).toBe('sqlite');
+    expect(detectDialect('a.soql', 'SELECT FIELDS(ALL) FROM Account LIMIT 200')).toBe('soql');
+    expect(
+      detectDialect(
+        'a.sql',
+        'SELECT Name, Region__c FROM Account WHERE CreatedDate = LAST_N_DAYS:30',
+      ),
+    ).toBe('soql');
   });
 
   it('SQL standard à défaut ; les commentaires ne comptent pas', () => {

@@ -1,8 +1,9 @@
-// Suppressions demandées depuis un diagramme : une clé étrangère (relation), une table et les
-// clés des autres tables qui la référencent.
+// Suppressions demandées depuis un diagramme, l'arborescence ou une comparaison : une clé
+// étrangère (relation), une table et les clés des autres tables qui la référencent, un autre
+// objet (vue, routine, déclencheur…).
 
 import { qualifiedName, quoteIdent } from '../sql/ident';
-import type { Provider, Relation } from '../types';
+import type { ObjectKind, Provider, Relation } from '../types';
 
 /** SQLite et DuckDB ne suppriment pas une contrainte d'une table existante. */
 export const canDropForeignKey = (provider: Provider) =>
@@ -38,4 +39,40 @@ export function dropTables(
     ...referencing.flatMap((r) => dropForeignKey(provider, r) ?? []),
     ...objects.map((o) => `DROP TABLE ${qualifiedName(provider, o)}`),
   ];
+}
+
+const DROP_WORD: Partial<Record<ObjectKind, string>> = {
+  view: 'VIEW',
+  'materialized-view': 'MATERIALIZED VIEW',
+  function: 'FUNCTION',
+  procedure: 'PROCEDURE',
+  package: 'PACKAGE',
+  trigger: 'TRIGGER',
+  sequence: 'SEQUENCE',
+  type: 'TYPE',
+  synonym: 'SYNONYM',
+  event: 'EVENT',
+};
+
+/**
+ * DROP d'un objet hors tables, ou null pour une nature sans DROP. `parent` : table d'un
+ * déclencheur ; `detail` : arguments d'une routine (PostgreSQL, surcharges).
+ */
+export function dropObject(
+  provider: Provider,
+  schema: string,
+  object: { name: string; kind: ObjectKind; parent?: string; detail?: string },
+): string | null {
+  const word = DROP_WORD[object.kind];
+  if (!word) return null;
+  const name = qualifiedName(provider, { schema, name: object.name });
+  if (object.kind === 'trigger') {
+    if (provider === 'postgres' && object.parent)
+      return `DROP TRIGGER ${quoteIdent(provider, object.name)} ON ${qualifiedName(provider, { schema, name: object.parent })}`;
+    if (provider === 'oracle' || provider === 'sqlite')
+      return `DROP TRIGGER ${quoteIdent(provider, object.name)}`;
+  }
+  if (provider === 'postgres' && (object.kind === 'function' || object.kind === 'procedure'))
+    return `DROP ${word} ${name}${object.detail ?? '()'}`;
+  return `DROP ${word} ${name}`;
 }

@@ -26,6 +26,7 @@ export const files = {
     postgres: 'PostgreSQL',
     mysql: 'MySQL / MariaDB',
     sqlite: 'SQLite',
+    soql: 'SOQL (Salesforce)',
   },
   recent: 'Fichiers récents',
   changedTitle: 'Fichier modifié sur le disque',

@@ -10,6 +10,8 @@ import { notify } from '../store/toasts';
 import { askText, confirm } from '../store/ui';
 import { useWorksheets } from '../store/worksheets';
 import type { SavedWorksheet } from './types';
+import { backend } from './backend';
+import { cleanFolder, sqlFileName, worksheetFolders } from './worksheetGroups';
 
 /**
  * La feuille a-t-elle des modifications non enregistrées ? (seulement si elle est liée à une
@@ -143,6 +145,96 @@ export async function applyRename(worksheet: SavedWorksheet, name: string) {
     }
   } catch (error) {
     notify.error(t('worksheets.rename'), error);
+  }
+}
+
+/** Épingle ou désépingle la feuille : en tête de la liste et sur la carte de l'accueil. */
+export async function pinWorksheet(worksheet: SavedWorksheet, pinned: boolean) {
+  try {
+    await useWorksheets.getState().save({ ...worksheet, pinned });
+  } catch (error) {
+    notify.error(t(pinned ? 'worksheets.pin' : 'worksheets.unpin'), error);
+  }
+}
+
+/** Range la feuille dans un dossier (« a/b » : imbriqués ; vide : à la racine). */
+export async function moveWorksheet(worksheet: SavedWorksheet) {
+  const answer = await askText({
+    title: t('worksheets.move'),
+    label: t('worksheets.folder'),
+    value: worksheet.folder ?? '',
+    confirm: t('worksheets.moveConfirm'),
+    raw: true,
+    suggestions: worksheetFolders(useWorksheets.getState().list, worksheet.connectionId),
+  });
+  if (answer === null) return;
+  const folder = cleanFolder(answer);
+  if (folder === cleanFolder(worksheet.folder)) return;
+  try {
+    await useWorksheets.getState().save({ ...worksheet, folder });
+  } catch (error) {
+    notify.error(t('worksheets.move'), error);
+  }
+}
+
+/** Renomme (ou déplace) un dossier : ses feuilles et celles de ses sous-dossiers suivent. */
+export async function renameWorksheetFolder(connectionId: string, path: string) {
+  const answer = await askText({
+    title: t('worksheets.renameFolder'),
+    label: t('worksheets.folder'),
+    value: path,
+    confirm: t('worksheets.rename'),
+    raw: true,
+  });
+  if (answer === null) return;
+  const target = cleanFolder(answer);
+  if (target === path) return;
+  const store = useWorksheets.getState();
+  try {
+    for (const w of store.list) {
+      const folder = cleanFolder(w.folder);
+      if (w.connectionId !== connectionId || !folder) continue;
+      if (folder !== path && !folder.startsWith(`${path}/`)) continue;
+      const rest = folder.slice(path.length);
+      await store.save({ ...w, folder: cleanFolder(`${target ?? ''}${rest}`) });
+    }
+  } catch (error) {
+    notify.error(t('worksheets.renameFolder'), error);
+  }
+}
+
+/**
+ * Enregistre des feuilles en fichiers .sql (à versionner, à partager) : une seule, au chemin
+ * choisi ; plusieurs (un dossier), dans le dossier choisi, un fichier par feuille.
+ */
+export async function exportWorksheets(worksheets: SavedWorksheet[]) {
+  if (!worksheets.length) return;
+  try {
+    if (worksheets.length === 1) {
+      const [w] = worksheets;
+      const path = await backend.pickSavePath(t('worksheets.export'), sqlFileName(w.name), 'sql');
+      if (!path) return;
+      const info = await backend.writeSqlFile(path, w.sql, 'utf-8');
+      notify.success(t('files.saved'), info.path);
+      return;
+    }
+    const dir = await backend.pickDirectory(t('worksheets.exportFolder'));
+    if (!dir) return;
+    const separator = dir.includes('\\') && !dir.includes('/') ? '\\' : '/';
+    const used = new Set<string>();
+    for (const w of worksheets) {
+      let name = sqlFileName(w.name);
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = sqlFileName(`${w.name} (${n})`);
+      used.add(name.toLowerCase());
+      await backend.writeSqlFile(
+        `${dir.replace(/[\\/]+$/, '')}${separator}${name}`,
+        w.sql,
+        'utf-8',
+      );
+    }
+    notify.success(t('worksheets.exported', { count: worksheets.length }), dir);
+  } catch (error) {
+    notify.error(t('worksheets.export'), error);
   }
 }
 

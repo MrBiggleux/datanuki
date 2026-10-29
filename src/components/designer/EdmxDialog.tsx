@@ -10,16 +10,21 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Sparkles,
   TriangleAlert,
+  Wand2,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
+import { modelAnswer, type PickObject } from '../../lib/aiActions';
+import { changesText, type PickResult } from '../../lib/aiModel';
 import { backend } from '../../lib/backend';
-import { readDiagramFile } from '../../lib/diagramActions';
+import { edmxGroup, notifySync, readDiagramFile, syncEdmxGroup } from '../../lib/diagramActions';
 import {
   designerDiagrams,
   edmxOptions,
   edmxRoutines,
+  edmxSummary,
   edmxTables,
   generateEdmx,
   updateEdmx,
@@ -40,7 +45,9 @@ import {
   ROUTINE_PROVIDERS,
   type TableRef,
 } from '../../lib/edmxActions';
+import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import type { DbObject, FileEncoding, Provider, SqlFile } from '../../lib/types';
+import { aiReady, openAiSettings, useAiEnabled } from '../../store/assist';
 import { useConnections } from '../../store/connections';
 import { useDiagrams } from '../../store/diagrams';
 import { useEdmxLinks } from '../../store/edmx';
@@ -48,9 +55,13 @@ import { sessionOf, useSessions } from '../../store/sessions';
 import { tabById } from '../../store/tabs';
 import { errorText, notify } from '../../store/toasts';
 import { confirm } from '../../store/ui';
+import { AiPickForm } from '../AiPickForm';
 import { ObjectIcon } from '../objectIcons';
 import { Field, Modal, Segmented, Spinner } from '../ui';
 import { EfCoreFields } from './EfCoreFields';
+import { ModelAiAnswer, type ModelAnswer } from './ModelAiAnswer';
+import { ModelChangesPanel } from './ModelChangesPanel';
+import { Select } from '../Select';
 
 type Mode = 'generate' | 'update';
 type Target = 'ef6' | 'efcore';
@@ -162,6 +173,18 @@ export function EdmxDialog({
   const coreSupported = !!EFCORE_PROVIDERS[provider];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Aides IA : « Choisir avec l'IA » ouvert, réponse sur le modèle (relecture, changements).
+  const aiEnabled = useAiEnabled();
+  const [aiPick, setAiPick] = useState(false);
+  const [aiAnswer, setAiAnswer] = useState<ModelAnswer | null>(null);
+  // « Améliorer avec l'IA » : modifications du modèle proposées, en revue.
+  const [improving, setImproving] = useState(false);
+  const aiJob = useRef<string | null>(null);
+  useEffect(() => {
+    return () => {
+      if (aiJob.current) void backend.aiCancel(aiJob.current);
+    };
+  }, []);
 
   // Tables et vues du diagramme : clé stable (déplacer une table ou attacher l'EDMX au
   // diagramme ne recharge pas les listes, ni ne perd ce qui est coché).
@@ -242,6 +265,22 @@ export function EdmxDialog({
     setFile(null);
     setModel(null);
     setResult(null);
+    if (aiJob.current) void backend.aiCancel(aiJob.current);
+    setAiAnswer(null);
+    setImproving(false);
+  };
+
+  /** Modifications approuvées du modèle : EDMX (et `.edmx.diagram`) réécrits. */
+  const saveModelChanges = async (out: { xml: string; diagramXml?: string }) => {
+    if (!file) return;
+    const info = await backend.writeSqlFile(file.path, out.xml, file.encoding);
+    if (out.diagramXml) {
+      await backend.writeSqlFile(`${file.path}.diagram`, out.diagramXml, file.encoding);
+      setDiagramFile(out.diagramXml);
+    }
+    setFile({ ...file, text: out.xml, modified: info.modified });
+    // Analyse faite sur l'ancien modèle : à refaire.
+    setResult(null);
   };
 
   const positions = useMemo(
@@ -281,6 +320,12 @@ export function EdmxDialog({
   // Sous-diagramme (EDMX à plusieurs diagrammes, ou nouveau) : il montre exactement les tables
   // de ce diagramme ; les autres tables restent dans le modèle.
   const mirror = !!designerTarget && (designerTarget.isNew || designer.length > 1);
+  // Diagrammes du groupe de cet EDMX (mis à jour ensemble).
+  const groupSize = useDiagrams(
+    (s) =>
+      s.list.filter((d) => !!file && d.connectionId === connectionId && d.edmx === file.path)
+        .length,
+  );
   const candidates = (s: Section) => (available?.[s] ?? []).filter((i) => !updating || !inModel(i));
   const chosen = (s: Section) => candidates(s).filter((i) => checked.has(i.key));
 
@@ -383,14 +428,27 @@ export function EdmxDialog({
   const analyze = () =>
     run(async () => {
       if (!file) return;
-      const onDiagram = new Set(diagram?.nodes.map(nameKey));
       const inFile = edmxTables(file.text);
+      // Autres diagrammes du groupe de cet EDMX (un par diagramme du concepteur) : leurs
+      // tables restent dans le modèle, et leurs diagrammes du concepteur sont mis à jour.
+      const others = diagramId
+        ? edmxGroup(connectionId, file.path).filter((d) => d.id !== diagramId && d.edmxDiagram)
+        : [];
+      const onDiagram = new Set(
+        [...(diagram?.nodes ?? []), ...others.flatMap((d) => d.nodes)].map(nameKey),
+      );
       const drop =
         diagram && dropMissing && !mirror ? inFile.filter((r) => !onDiagram.has(nameKey(r))) : [];
+      const inModel = new Set(inFile.map(nameKey));
       const tableRefs = [
         ...inFile.filter((r) => !drop.includes(r)),
         ...[...chosen('tables'), ...chosen('views')].map((i) => i.object as TableRef),
-      ];
+        // Tables placées sur les autres diagrammes du groupe, pas encore dans le modèle.
+        ...others
+          .flatMap((d) => d.nodes)
+          .filter((n) => !inModel.has(nameKey(n)))
+          .map(({ schema, name, kind }) => ({ schema, name, kind })),
+      ].filter((r, i, all) => all.findIndex((x) => itemKey(x) === itemKey(r)) === i);
       const { tables, relations } = await readTables(tabId, tableRefs);
       // Fonctions du modèle retrouvées dans la base (les autres en sont retirées) ; base sans
       // fonctions lisibles : celles du modèle sont gardées telles quelles.
@@ -405,22 +463,44 @@ export function EdmxDialog({
           ...chosen('routines').map((i) => i.object),
         ]);
       }
-      setResult(
-        updateEdmx(
-          file.text,
+      let updated = updateEdmx(
+        file.text,
+        tables,
+        relations,
+        { ...options, provider },
+        positions,
+        routines,
+        new Set(drop.map(nameKey)),
+        {
+          diagramXml: diagramFile,
+          target: designerTarget?.name.trim() || undefined,
+          mirror,
+        },
+      );
+      // Puis le diagramme du concepteur de chaque autre diagramme du groupe, à ses positions
+      // (le modèle, déjà à jour, ne change plus : seules les formes suivent).
+      for (const other of others) {
+        const next = updateEdmx(
+          updated.xml,
           tables,
           relations,
           { ...options, provider },
-          positions,
+          new Map(other.nodes.map((n) => [nameKey(n), { x: n.x, y: n.y }])),
           routines,
-          new Set(drop.map(nameKey)),
+          new Set(),
           {
-            diagramXml: diagramFile,
-            target: designerTarget?.name.trim() || undefined,
-            mirror,
+            diagramXml: updated.diagramXml ?? diagramFile,
+            target: other.edmxDiagram ?? undefined,
+            mirror: true,
           },
-        ),
-      );
+        );
+        updated = {
+          xml: next.xml,
+          diagramXml: next.diagramXml ?? updated.diagramXml,
+          changes: [...updated.changes, ...next.changes],
+        };
+      }
+      setResult(updated);
     });
 
   const apply = () =>
@@ -442,6 +522,17 @@ export function EdmxDialog({
       });
       setResult({ xml: result.xml, changes: [] });
       notify.success(t('edmx.updated'), info.name);
+      // Diagrammes de cet EDMX (son groupe) : vérifiés et mis à jour d'après le nouveau modèle.
+      if (edmxGroup(connectionId, file.path).length)
+        notifySync(
+          await syncEdmxGroup(
+            connectionId,
+            file.path,
+            result.xml,
+            result.diagramXml ?? diagramFile,
+          ),
+          info.name,
+        );
       if (templates.update) await writeTemplates(file.path);
     });
 
@@ -461,6 +552,75 @@ export function EdmxDialog({
       }
       return next;
     });
+
+  // Proposés à l'IA : ce que montrent les onglets (à la mise à jour, ce qui manque au modèle).
+  const pickCandidates = (): PickObject[] =>
+    SECTIONS.flatMap(candidates).map(({ key, object }) => ({
+      key,
+      schema: object.schema,
+      name: object.name,
+      kind: object.kind,
+      detail: object.detail,
+    }));
+
+  /** Sélection de l'IA : remplace les cases des objets proposés, et les noms du modèle. */
+  const applyPick = (pick: PickResult) => {
+    const offered = new Set(pickCandidates().map((c) => c.key));
+    const picked = new Set(pick.keys);
+    setChecked((set) => new Set([...[...set].filter((k) => !offered.has(k)), ...picked]));
+    // Onglet affiché sans objet choisi : le premier qui en a.
+    if (!candidates(section).some((i) => picked.has(i.key))) {
+      const first = SECTIONS.find((s) => candidates(s).some((i) => picked.has(i.key)));
+      if (first) setSection(first);
+    }
+    const namespace = pick.namespace;
+    if (namespace && !updating) {
+      const base = namespace.replace(/Model$/, '') || namespace;
+      setOptions((o) => ({ ...o, namespace, container: `${base}Entities` }));
+      setCore((c) => ({ ...c, namespace: `${base}.Data`, context: `${base}Context` }));
+    }
+  };
+
+  /**
+   * Relecture du modèle par l'IA, ou explication des changements analysés : résumé du modèle
+   * conceptuel, changements, structure des tables du modèle (jamais de données).
+   */
+  const askModel = async (kind: ModelAnswer['kind']) => {
+    if (!file || aiJob.current) return;
+    if (!(await aiReady())) return openAiSettings();
+    let summary: string;
+    try {
+      summary = edmxSummary(file.text);
+    } catch (e) {
+      setError(errorText(e));
+      return;
+    }
+    const changes = updating && result ? changesText(result.changes) : '';
+    const opId = crypto.randomUUID();
+    aiJob.current = opId;
+    setAiAnswer({ kind, text: '', opId });
+    // Astuce React : la forme fonctionnelle de `setState` lit l'état à jour (le flux arrive
+    // après des rendus) ; une réponse plus ancienne n'écrase pas la suivante.
+    const update = (next: (a: ModelAnswer) => ModelAnswer | null) =>
+      setAiAnswer((a) => (a?.opId === opId ? next(a) : a));
+    try {
+      const answer = await modelAnswer(
+        tabId,
+        { kind, model: summary, changes },
+        edmxTables(file.text),
+        (text) => update((a) => ({ ...a, text })),
+        opId,
+      );
+      update((a) =>
+        answer ? { ...a, text: answer.text, opId: null, cancelled: answer.cancelled } : null,
+      );
+    } catch (e) {
+      update(() => null);
+      notify.error(t('assist.panel.failed'), e);
+    } finally {
+      if (aiJob.current === opId) aiJob.current = null;
+    }
+  };
 
   const changeIcon = (kind: EdmxChange['kind']) =>
     kind.endsWith('added') ? (
@@ -554,7 +714,42 @@ export function EdmxDialog({
             }}
           />
         )}
+        <span className="grow" />
+        {aiEnabled && target === 'ef6' && file && (
+          <button
+            type="button"
+            className="btn small ghost ai-action"
+            disabled={!!aiAnswer?.opId}
+            title={t('assist.design.reviewHint')}
+            onClick={() => void askModel('review-model')}
+          >
+            <Sparkles size={14} /> {t('assist.design.review')}
+          </button>
+        )}
+        {aiEnabled && target === 'ef6' && file && (
+          <button
+            type="button"
+            className={`btn small ghost ai-action${improving ? ' active' : ''}`}
+            aria-pressed={improving}
+            title={t('assist.design.improveHint')}
+            onClick={() => setImproving(!improving)}
+          >
+            <Wand2 size={14} /> {t('assist.design.improve')}
+          </button>
+        )}
       </div>
+      <AnimatePresence initial={false}>
+        {aiEnabled && target === 'ef6' && file && improving && (
+          <ModelChangesPanel
+            tabId={tabId}
+            xml={file.text}
+            diagramXml={diagramFile}
+            review={aiAnswer?.kind === 'review-model' && !aiAnswer.opId ? aiAnswer.text : undefined}
+            onSave={saveModelChanges}
+            onClose={() => setImproving(false)}
+          />
+        )}
+      </AnimatePresence>
       <span className="faint edmx-intro">
         {target === 'efcore' ? t('efcore.intro') : t('edmx.intro')}
       </span>
@@ -639,25 +834,26 @@ export function EdmxDialog({
             <div className="edmx-designer">
               <span className="field-label">{t('edmx.designer.label')}</span>
               <div className="input-row">
-                <select
-                  className="select"
+                <Select
                   value={designerTarget?.isNew ? NEW_DESIGNER : (designerTarget?.name ?? '')}
-                  onChange={(e) => {
+                  aria-label={t('edmx.designer.label')}
+                  onChange={(value) => {
                     setResult(null);
                     setDesignerChoice(
-                      e.target.value === NEW_DESIGNER
+                      value === NEW_DESIGNER
                         ? { name: diagram.name, isNew: true }
-                        : { name: e.target.value, isNew: false },
+                        : { name: value, isNew: false },
                     );
                   }}
-                >
-                  {designer.map((d) => (
-                    <option key={d.name} value={d.name}>
-                      {d.name} — {t('diagram.tables', { count: d.shapes.size })}
-                    </option>
-                  ))}
-                  <option value={NEW_DESIGNER}>{t('edmx.designer.new')}</option>
-                </select>
+                  options={[
+                    ...designer.map((d) => ({
+                      value: d.name,
+                      label: d.name,
+                      hint: t('diagram.tables', { count: d.shapes.size }),
+                    })),
+                    { value: NEW_DESIGNER, label: t('edmx.designer.new') },
+                  ]}
+                />
                 {designerTarget?.isNew && (
                   <input
                     className="input"
@@ -675,6 +871,7 @@ export function EdmxDialog({
                 {mirror
                   ? t('edmx.designer.mirrorHint')
                   : t('edmx.designer.mainHint', { name: designerTarget?.name ?? '' })}
+                {groupSize > 1 ? ` ${t('edmx.designer.groupHint', { count: groupSize })}` : ''}
                 {diagramFile ? ` ${t('edmx.designer.separateFile')}` : ''}
               </span>
             </div>
@@ -714,6 +911,17 @@ export function EdmxDialog({
         />
         <span className="grow" />
         {alreadyIn > 0 && <span className="faint">{t('edmx.inModel', { count: alreadyIn })}</span>}
+        {aiEnabled && (
+          <button
+            type="button"
+            className={`btn small ghost ai-action${aiPick ? ' active' : ''}`}
+            disabled={!available}
+            aria-pressed={aiPick}
+            onClick={() => setAiPick(!aiPick)}
+          >
+            <Sparkles size={14} /> {t('assist.design.pickButton')}
+          </button>
+        )}
         <button
           type="button"
           className="btn small ghost"
@@ -731,6 +939,18 @@ export function EdmxDialog({
           {t('edmx.none')}
         </button>
       </div>
+      <AnimatePresence initial={false}>
+        {aiEnabled && aiPick && available && (
+          <AiPickForm
+            tabId={tabId}
+            target="model"
+            candidates={pickCandidates()}
+            current={[...checked]}
+            onPick={applyPick}
+            onClose={() => setAiPick(false)}
+          />
+        )}
+      </AnimatePresence>
       <div className={`edmx-tables${section === 'routines' ? ' routines' : ''}`}>
         {available === null ? (
           <Spinner size={14} />
@@ -816,7 +1036,19 @@ export function EdmxDialog({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
           >
-            <div className="designer-section-title">{t('edmx.changes')}</div>
+            <div className="designer-section-title">
+              <span className="grow">{t('edmx.changes')}</span>
+              {aiEnabled && updating && file && result.changes.length > 0 && (
+                <button
+                  type="button"
+                  className="btn small ghost ai-action"
+                  disabled={!!aiAnswer?.opId}
+                  onClick={() => void askModel('explain-changes')}
+                >
+                  <Sparkles size={14} /> {t('assist.design.explainChanges')}
+                </button>
+              )}
+            </div>
             {result.changes.length === 0 ? (
               <p className="muted">{t('edmx.noChanges')}</p>
             ) : (
@@ -830,6 +1062,17 @@ export function EdmxDialog({
               </ul>
             )}
           </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {target === 'ef6' && aiAnswer && (
+          <ModelAiAnswer
+            answer={aiAnswer}
+            dialect={PROVIDER_DIALECTS[provider]}
+            onStop={() => aiAnswer.opId && void backend.aiCancel(aiAnswer.opId)}
+            onAgain={() => void askModel(aiAnswer.kind)}
+            onClose={() => setAiAnswer(null)}
+          />
         )}
       </AnimatePresence>
     </Modal>

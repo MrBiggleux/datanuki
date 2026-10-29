@@ -15,6 +15,8 @@ pub enum Provider {
     Mysql,
     Mariadb,
     Duckdb,
+    /// Salesforce (API REST, SOQL), en lecture seule.
+    Salesforce,
 }
 
 impl Provider {
@@ -26,7 +28,7 @@ impl Provider {
             Provider::SqlServer => Some(1433),
             Provider::Oracle => Some(1521),
             Provider::Mysql | Provider::Mariadb => Some(3306),
-            Provider::Duckdb => None,
+            Provider::Duckdb | Provider::Salesforce => None,
         }
     }
 
@@ -69,6 +71,7 @@ impl Provider {
             Provider::Mysql => &[Table, View, Procedure, Function, Trigger, Event],
             Provider::Mariadb => &[Table, View, Procedure, Function, Trigger, Event, Sequence],
             Provider::Duckdb => &[Table, View, Function, Sequence, Type, Index],
+            Provider::Salesforce => &[Table],
         }
     }
 }
@@ -85,6 +88,35 @@ pub enum SslMode {
     Require,
     /// TLS exigé, certificat vérifié (autorités du système).
     VerifyFull,
+}
+
+/// Privilège d'administration d'une connexion Oracle (`CONNECT … AS SYSDBA`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OraclePrivilege {
+    Sysdba,
+    Sysoper,
+    Sysbackup,
+    Sysdg,
+    Syskm,
+    Sysrac,
+    Sysasm,
+}
+
+impl OraclePrivilege {
+    /// Privilège d'après son nom (« sysdba », « SYSOPER »…).
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name.trim().to_ascii_lowercase().as_str() {
+            "sysdba" => Self::Sysdba,
+            "sysoper" => Self::Sysoper,
+            "sysbackup" => Self::Sysbackup,
+            "sysdg" => Self::Sysdg,
+            "syskm" => Self::Syskm,
+            "sysrac" => Self::Sysrac,
+            "sysasm" => Self::Sysasm,
+            _ => return None,
+        })
+    }
 }
 
 /// Paramètres d'une connexion enregistrée. Le mot de passe n'y figure jamais : il est rangé
@@ -109,15 +141,86 @@ pub struct ConnectionConfig {
     pub file: String,
     #[serde(default)]
     pub ssl: SslMode,
-    /// SQL Server : authentification Windows (compte de la session) au lieu d'un identifiant.
+    /// SQL Server : authentification Windows (compte de la session) ; Oracle : authentification
+    /// par le système d'exploitation (`/ AS SYSDBA`, comptes OPS$) ; pas d'identifiant.
     #[serde(default)]
     pub integrated: bool,
+    /// Oracle : connexion en SYSDBA, SYSOPER… ; absent : connexion normale.
+    #[serde(default)]
+    pub privilege: Option<OraclePrivilege>,
     /// Couleur de la connexion (onglets, arborescence) : production en rouge, etc.
     #[serde(default)]
     pub color: Option<String>,
-    /// Dossier de rangement dans la liste des connexions.
+    /// Dossier de rangement dans la liste des connexions ; sous-dossiers séparés par « / ».
     #[serde(default)]
     pub folder: Option<String>,
+    /// Schémas affichés (arborescence, listes de schémas) ; absent : tous.
+    #[serde(default)]
+    pub schema_filter: Option<SchemaFilter>,
+    /// Schéma courant à l'ouverture (compte applicatif dont les objets sont dans un autre
+    /// schéma) : `ALTER SESSION SET CURRENT_SCHEMA` (Oracle), `search_path` (PostgreSQL),
+    /// schéma de l'onglet ailleurs ; absent : celui du compte.
+    #[serde(default)]
+    pub schema: Option<String>,
+    /// Étiquettes libres (« prod », « client X »…) pour filtrer les connexions.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Chaîne de connexion gardée telle quelle (bases réseau), sans mot de passe : le pilote
+    /// s'en sert à la place de l'hôte, du port et de la base, et y ajoute le mot de passe
+    /// du trousseau. Formats : URL ou clé=valeur (PostgreSQL), ADO.NET ou JDBC (SQL Server),
+    /// URL `mysql://` (MySQL, MariaDB), descripteur, EZConnect ou alias TNS (Oracle).
+    #[serde(default)]
+    pub connection_string: Option<String>,
+    /// Salesforce : clé du client de l'application connectée (OAuth) ; le jeton
+    /// d'actualisation est au trousseau, comme un mot de passe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+}
+
+impl ConnectionConfig {
+    /// Schéma courant choisi pour la connexion, s'il est renseigné.
+    pub fn default_schema(&self) -> Option<&str> {
+        self.schema
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
+
+    /// Chaîne de connexion à utiliser telle quelle, si elle est renseignée.
+    pub fn raw_connection_string(&self) -> Option<&str> {
+        self.connection_string
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
+
+    /// Compte et privilège Oracle : le privilège choisi, sinon celui écrit dans le compte
+    /// à la manière de SQL*Plus (« sys as sysdba »), retiré du nom.
+    pub fn oracle_account(&self) -> (String, Option<OraclePrivilege>) {
+        let user = self.username.trim();
+        let lower = user.to_ascii_lowercase();
+        if let Some(at) = lower.rfind(" as ") {
+            if let Some(privilege) = OraclePrivilege::parse(&lower[at + 4..]) {
+                return (
+                    user[..at].trim().to_string(),
+                    Some(self.privilege.unwrap_or(privilege)),
+                );
+            }
+        }
+        (user.to_string(), self.privilege)
+    }
+}
+
+/// Schémas retenus pour une connexion (souvent un seul sous Oracle : un compte, un schéma).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaFilter {
+    /// Schéma courant après connexion (celui du compte), quel que soit son nom.
+    #[serde(default)]
+    pub current: bool,
+    /// Noms retenus, casse ignorée.
+    #[serde(default)]
+    pub names: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -293,6 +396,9 @@ pub struct DbObject {
     /// Objet invalide (Oracle : package ou vue à recompiler).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub invalid: bool,
+    /// Commentaire d'une table ou d'une vue (infobulle de l'arborescence).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 impl DbObject {
@@ -304,6 +410,7 @@ impl DbObject {
             parent: None,
             detail: None,
             invalid: false,
+            comment: None,
         }
     }
 
@@ -317,6 +424,12 @@ impl DbObject {
         if !detail.is_empty() {
             self.detail = Some(detail);
         }
+        self
+    }
+
+    /// Commentaire (vide ou blanc : aucun).
+    pub fn comment(mut self, comment: Option<String>) -> Self {
+        self.comment = comment.filter(|c| !c.trim().is_empty());
         self
     }
 }
@@ -335,6 +448,9 @@ pub struct ColumnInfo {
     /// séquence par défaut, rowid de SQLite.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_increment: bool,
+    /// Commentaire de la colonne (COMMENT ON, MS_Description de SQL Server, COMMENT de MySQL).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 /// Colonnes détaillées d'une table ou d'une vue (diagrammes : tout un schéma en une requête).
@@ -343,6 +459,9 @@ pub struct ColumnInfo {
 pub struct TableColumnInfo {
     pub table: String,
     pub columns: Vec<ColumnInfo>,
+    /// Commentaire de la table ou de la vue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 /// Colonnes d'une table ou d'une vue, pour l'auto-complétion.
@@ -352,6 +471,21 @@ pub struct TableColumns {
     pub table: String,
     pub kind: ObjectKind,
     pub columns: Vec<String>,
+}
+
+/// Fonction, procédure ou package d'un schéma, pour l'auto-complétion. Membre d'un package
+/// (Oracle) : `package` le nomme ; une surcharge par entrée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineName {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    /// `Function`, `Procedure` ou `Package`.
+    pub kind: ObjectKind,
+    /// Noms des paramètres, dans l'ordre (insérés comme champs à remplir).
+    #[serde(default)]
+    pub arguments: Vec<String>,
 }
 
 /* ── Résultats ───────────────────────────────────────────────────────────── */
@@ -386,6 +520,87 @@ impl ColumnMeta {
             kind,
         }
     }
+}
+
+/// Nature du lien entre deux objets (fenêtre « Dépendances »).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DependencyKind {
+    /// Clé étrangère d'une table vers une autre.
+    ForeignKey,
+    /// Nom employé dans le code d'une vue, d'une routine, d'un package.
+    Code,
+    /// Déclencheur posé sur la table, ou fonction qu'il appelle.
+    Trigger,
+    /// Valeur par défaut d'une colonne (séquence, fonction).
+    Default,
+    /// Contrainte CHECK, type d'une colonne…
+    Constraint,
+    /// Synonyme qui désigne l'objet.
+    Synonym,
+    /// Autre lien relevé par le catalogue (séquence d'une colonne, index…).
+    Other,
+}
+
+/// Objet lié à un autre : celui dont il dépend, ou qui dépend de lui.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectDependency {
+    pub schema: String,
+    pub name: String,
+    pub kind: ObjectKind,
+    /// Table d'un déclencheur.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    pub via: DependencyKind,
+    /// Nom de la clé étrangère, signature d'une fonction…
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// Dépendances d'un objet : ce qu'il emploie (`uses`) et ce qui l'emploie (`used_by`, ce qui
+/// casse ou bloque à sa suppression).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dependencies {
+    pub uses: Vec<ObjectDependency>,
+    pub used_by: Vec<ObjectDependency>,
+}
+
+/// Activité d'un serveur : ses sessions, et si la liste est limitée faute de droits (le
+/// compte ne peut pas lire la vue des sessions : V$SESSION d'Oracle…).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    pub sessions: Vec<ActivitySession>,
+    #[serde(default)]
+    pub limited: bool,
+}
+
+/// Session du serveur (panneau « Activité ») : qui est connecté, ce qui tourne, depuis quand,
+/// ce qu'il attend et qui le bloque.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivitySession {
+    /// Identifiant affiché et désigné par `blocked_by` (pid, spid, SID).
+    pub id: String,
+    /// Identifiant pour l'arrêter (`sid,serial#` pour Oracle, sinon `id`).
+    pub kill_id: String,
+    pub user: Option<String>,
+    pub program: Option<String>,
+    pub host: Option<String>,
+    pub database: Option<String>,
+    pub state: Option<String>,
+    /// Requête en cours (sinon la session attend le client).
+    pub active: bool,
+    pub query: Option<String>,
+    /// Durée de la requête en cours (ou de l'état), en millisecondes.
+    pub elapsed_ms: Option<f64>,
+    pub wait: Option<String>,
+    /// Sessions qui la bloquent (verrous).
+    pub blocked_by: Vec<String>,
+    /// Connexion de Datanuki qui a lu cette liste.
+    pub current: bool,
 }
 
 /// Valeur d'une cellule. Les décimaux exacts et les grands entiers restent en texte pour ne

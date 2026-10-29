@@ -36,10 +36,17 @@ export const SHORTCUTS = {
   run: { mod: true, key: 'Enter' },
   // Instruction sous le curseur, toutes les lignes (sans la limite des réglages).
   runAll: { mod: true, alt: true, key: 'Enter' },
+  // Écrire une requête avec l'IA (comme l'édition en ligne des éditeurs à IA).
+  aiWrite: { mod: true, key: 'K' },
   runScript: { key: 'F5', mac: { mod: true, shift: true, key: 'Enter' } },
   explain: { key: 'F10', mac: { mod: true, key: 'E' } },
   analyze: { key: 'F6', mac: { mod: true, shift: true, key: 'E' } },
   cancel: { mod: true, key: '.' },
+  // Mise en forme de la sélection ou de l'instruction sous le curseur.
+  format: { mod: true, shift: true, key: 'F' },
+  // Aller à la définition du nom sous le curseur (Ctrl+clic à la souris) ; F12 annule la
+  // transaction, comme dans SQL Developer.
+  definition: { alt: true, key: 'F12', mac: { mod: true, key: 'B' } },
   // Transaction : valider, annuler (F11, F12 comme SQL Developer).
   commit: { key: 'F11', mac: { mod: true, shift: true, key: 'C' } },
   rollback: { key: 'F12', mac: { mod: true, shift: true, key: 'R' } },
@@ -52,6 +59,10 @@ export const SHORTCUTS = {
   nextTab: { ctrl: true, key: 'Tab' },
   settings: { mod: true, key: ',' },
   copy: { mod: true, key: 'C' },
+  // Recherche dans la feuille ou les résultats ; ⌘H masque l'application sur macOS.
+  find: { mod: true, key: 'F' },
+  findNext: { key: 'F3', mac: { mod: true, key: 'G' } },
+  replace: { mod: true, key: 'H', mac: { mod: true, alt: true, key: 'F' } },
   // Diagramme : annuler, rétablir (⌘⇧Z sur macOS ; les deux formes sont acceptées partout).
   undo: { mod: true, key: 'Z' },
   selectAll: { mod: true, key: 'A' },

@@ -1,41 +1,29 @@
 import {
   acceptCompletion,
   autocompletion,
+  type Completion,
   type CompletionSource,
   closeBrackets,
   closeBracketsKeymap,
   completionKeymap,
+  snippetCompletion,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
-  MSSQL,
-  MySQL,
-  PLSQL,
-  PostgreSQL,
-  SQLite,
-  StandardSQL,
   keywordCompletionSource,
   schemaCompletionSource,
-  type SQLDialect,
   type SQLNamespace,
 } from '@codemirror/lang-sql';
+import { DIALECTS } from '../../lib/sql/codemirror';
 import {
   bracketMatching,
-  HighlightStyle,
   LanguageSupport,
   indentOnInput,
   syntaxHighlighting,
 } from '@codemirror/language';
-import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { highlightSelectionMatches } from '@codemirror/search';
+import { Compartment, EditorState, type Extension, type Text } from '@codemirror/state';
 import {
-  Compartment,
-  EditorState,
-  RangeSetBuilder,
-  type Extension,
-  type Text,
-} from '@codemirror/state';
-import {
-  Decoration,
   drawSelection,
   EditorView,
   highlightActiveLine,
@@ -43,164 +31,42 @@ import {
   keymap,
   lineNumbers,
   placeholder,
-  ViewPlugin,
-  type DecorationSet,
-  type ViewUpdate,
 } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useT } from '../../i18n';
 import { shortcutText } from '../../lib/shortcuts';
-import { registerEditor, statementsToRun } from '../../lib/editors';
+import { formatInEditor, registerEditor, statementsToRun } from '../../lib/editors';
+import { definitionAtCursor, definitionLinks, type DefinitionHandlers } from './definitionLinks';
 import { splitStatements, statementAt, type Statement } from '../../lib/sql/split';
 import type { Dialect } from '../../lib/sql/dialect';
-import { clauseCompletion, dotCompletion } from '../../lib/sql/complete';
-import type { TableColumns } from '../../lib/types';
+import type { Snippet } from '../../lib/types';
+import {
+  clauseCompletion,
+  dotCompletion,
+  joinConditions,
+  packageAfterDot,
+} from '../../lib/sql/complete';
+import type { ConstantPackage } from '../../lib/sql/packages';
+import { uppercaseKeywordsOnType } from '../../lib/sql/keywordCase';
+import type { Relation, RoutineName, TableColumns } from '../../lib/types';
 import { registerDropTarget } from '../../store/objectDrag';
+import { sqlSearch } from './editorSearch';
+import { statementHighlight } from './statementHighlight';
+import { sqlHighlight as highlight, sqlTheme as theme } from './sqlTheme';
 import { useSettings } from '../../store/settings';
-
-/** Dialectes de CodeMirror : mots-clés, types, fonctions et syntaxe des chaînes de chacun. */
-const DIALECTS: Record<Dialect, SQLDialect> = {
-  sql: StandardSQL,
-  plsql: PLSQL,
-  tsql: MSSQL,
-  postgres: PostgreSQL,
-  mysql: MySQL,
-  sqlite: SQLite,
-};
-
-/** Couleurs de la coloration : variables du thème (styles/themes.css). */
-const highlight = HighlightStyle.define([
-  {
-    tag: [tags.keyword, tags.operatorKeyword, tags.modifier],
-    color: 'var(--syn-keyword)',
-    fontWeight: '550',
-  },
-  { tag: [tags.string, tags.special(tags.string)], color: 'var(--syn-string)' },
-  { tag: [tags.number, tags.bool, tags.null], color: 'var(--syn-number)' },
-  {
-    tag: [tags.comment, tags.lineComment, tags.blockComment],
-    color: 'var(--syn-comment)',
-    fontStyle: 'italic',
-  },
-  { tag: [tags.typeName, tags.standard(tags.name)], color: 'var(--syn-type)' },
-  { tag: [tags.function(tags.variableName), tags.special(tags.name)], color: 'var(--syn-method)' },
-  { tag: [tags.special(tags.variableName), tags.labelName], color: 'var(--syn-constant)' },
-  { tag: [tags.quote, tags.propertyName], color: 'var(--syn-key)' },
-  { tag: [tags.punctuation, tags.bracket, tags.operator], color: 'var(--text-muted)' },
-]);
-
-const theme = EditorView.theme({
-  '&': {
-    height: '100%',
-    fontSize: 'var(--code-size)',
-    backgroundColor: 'var(--bg)',
-    color: 'var(--text)',
-  },
-  '.cm-scroller': { fontFamily: 'var(--font-code)', lineHeight: '1.6' },
-  '.cm-content': { caretColor: 'var(--accent)', padding: '8px 0' },
-  '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
-  '.cm-gutters': {
-    backgroundColor: 'var(--bg)',
-    color: 'var(--text-faint)',
-    border: 'none',
-    paddingRight: '4px',
-  },
-  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--text-muted)' },
-  '.cm-activeLine': { backgroundColor: 'var(--row-alt)' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
-    backgroundColor: 'var(--accent-soft) !important',
-  },
-  '.cm-selectionMatch': {
-    backgroundColor: 'color-mix(in srgb, var(--highlight) 22%, transparent)',
-  },
-  '.cm-matchingBracket': {
-    backgroundColor: 'var(--accent-soft)',
-    outline: '1px solid var(--accent)',
-  },
-  '.cm-current-statement': {
-    backgroundColor: 'color-mix(in srgb, var(--accent) 7%, transparent)',
-    boxShadow: 'inset 2px 0 0 var(--accent)',
-  },
-  '.cm-placeholder': { color: 'var(--text-faint)' },
-  '.cm-tooltip': {
-    backgroundColor: 'var(--bg-elev)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: 'var(--radius)',
-    boxShadow: 'var(--shadow)',
-    overflow: 'hidden',
-  },
-  '.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-code)', maxHeight: '18em' },
-  '.cm-tooltip-autocomplete > ul > li': { padding: '2px 8px !important' },
-  '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-    backgroundColor: 'var(--accent-soft)',
-    color: 'var(--text)',
-  },
-  '.cm-completionDetail': { color: 'var(--text-faint)', fontStyle: 'normal', marginLeft: '8px' },
-  '.cm-completionIcon': { opacity: '0.7' },
-  '.cm-panels': { backgroundColor: 'var(--bg-elev)', color: 'var(--text)' },
-  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
-  '.cm-textfield': {
-    backgroundColor: 'var(--bg)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: '4px',
-    color: 'var(--text)',
-  },
-  '.cm-button': {
-    backgroundImage: 'none',
-    backgroundColor: 'var(--bg-elev-2)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: '4px',
-    color: 'var(--text)',
-  },
-  '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--highlight) 35%, transparent)' },
-});
-
-/** Surligne les lignes de l'instruction sous le curseur (celle que mod+Entrée exécutera). */
-function currentStatement(dialect: Dialect): Extension {
-  const mark = Decoration.line({ class: 'cm-current-statement' });
-  return ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet;
-      constructor(view: EditorView) {
-        this.decorations = this.build(view);
-      }
-      update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet || update.focusChanged)
-          this.decorations = this.build(update.view);
-      }
-      build(view: EditorView): DecorationSet {
-        const { state } = view;
-        const selection = state.selection.main;
-        if (!selection.empty || state.doc.length > 500_000) return Decoration.none;
-        const text = state.doc.toString();
-        const statements = splitStatements(text, dialect);
-        // Une seule instruction : pas besoin de la distinguer.
-        if (statements.length < 2) return Decoration.none;
-        const current = statementAt(statements, text, selection.head);
-        if (!current) return Decoration.none;
-        const builder = new RangeSetBuilder<Decoration>();
-        const first = state.doc.lineAt(current.from).number;
-        const last = state.doc.lineAt(current.to).number;
-        for (let n = first; n <= last; n++) {
-          const line = state.doc.line(n);
-          builder.add(line.from, line.from, mark);
-        }
-        return builder.finish();
-      }
-    },
-    { decorations: (v) => v.decorations },
-  );
-}
 
 export interface EditorActions {
   /** `allRows` : toutes les lignes des résultats, sans la limite des réglages. */
   run: (statements: Statement[], allRows?: boolean) => void;
   explain: (sql: string, analyze: boolean) => void;
   cancel: () => void;
+  /** Aller à la définition d'un objet (Ctrl+clic, raccourci `definition`). */
+  definition?: DefinitionHandlers;
   /** Valider, annuler la transaction (F11, F12). */
   commit?: () => void;
   rollback?: () => void;
+  /** Écrire avec l'IA (mod+K), si les fonctions IA sont activées. */
+  aiWrite?: () => void;
 }
 
 /**
@@ -209,12 +75,116 @@ export interface EditorActions {
  * `Compartment` quand les props changent, sans recréer l'éditeur (historique d'annulation
  * et position du curseur conservés).
  */
+const NO_RELATIONS: Relation[] = [];
+
+const NO_SNIPPETS: Snippet[] = [];
+const NO_ROUTINES: RoutineName[] = [];
+const NO_CONSTANTS: ConstantPackage[] = [];
+
+/** Appel d'une routine : ses paramètres en champs à remplir (Tab), sinon des parenthèses. */
+function routineOption(routine: RoutineName, dialect: Dialect, boost = 0): Completion {
+  const name = quoted(routine.name, dialect) ?? routine.name;
+  const fields = routine.arguments.map((a) => `\${${a.replace(/[{}]/g, '')}}`).join(', ');
+  return snippetCompletion(`${name}(${fields || '${}'})`, {
+    label: routine.name,
+    detail: routine.arguments.length ? `(${routine.arguments.join(', ')})` : '()',
+    type: routine.kind === 'function' ? 'function' : 'method',
+    boost,
+  });
+}
+
+/**
+ * Fonctions, procédures et packages : par leur nom (packages, routines autonomes), et après
+ * « package. » ses fonctions, procédures et constantes (packages de constantes, avec leur
+ * valeur) ; après « schéma. » (schéma courant) les packages et routines autonomes.
+ */
+function routineSources(
+  routines: RoutineName[],
+  constants: ConstantPackage[],
+  dialect: Dialect,
+  defaultSchema?: string,
+): { afterDot: CompletionSource; bare: CompletionSource } {
+  const standalone = routines.filter((r) => !r.package);
+  const topLevel = (boost: number): Completion[] =>
+    standalone.map((r) =>
+      r.kind === 'package'
+        ? { label: r.name, type: 'namespace', apply: quoted(r.name, dialect), boost }
+        : routineOption(r, dialect, boost),
+    );
+  const packages = [
+    ...new Set([
+      ...standalone.filter((r) => r.kind === 'package').map((r) => r.name),
+      ...routines.flatMap((r) => (r.package ? [r.package] : [])),
+      ...constants.filter((p) => p.schema === defaultSchema).map((p) => p.name),
+    ]),
+  ];
+  const bareOptions = topLevel(-5);
+  return {
+    afterDot: (context) => {
+      const doc = context.state.doc;
+      const { start } = statementBounds(doc, context.pos, dialect);
+      const found = packageAfterDot(doc.sliceString(start, context.pos), packages, defaultSchema);
+      if (!found) return null;
+      const pkg =
+        constants.find((p) => p.name === found.package && p.schema === defaultSchema) ??
+        constants.find((p) => p.name === found.package);
+      const options: Completion[] = found.schema
+        ? topLevel(0)
+        : [
+            ...routines
+              .filter((r) => r.package === found.package)
+              .map((r) => routineOption(r, dialect, 10)),
+            ...(pkg?.constants ?? []).map((c) => ({
+              label: c.name,
+              detail: `= ${c.value}`,
+              info: c.type,
+              type: 'constant',
+              boost: 20,
+            })),
+          ];
+      return options.length
+        ? { from: start + found.from, options, validFor: /^[\p{L}\p{N}_$#]*$/u }
+        : null;
+    },
+    bare: (context) => {
+      if (!bareOptions.length) return null;
+      const word = context.matchBefore(/[\p{L}\p{N}_$#]{2,}$/u);
+      return word ? { from: word.from, options: bareOptions } : null;
+    },
+  };
+}
+
+/**
+ * Snippets proposés par leur nom, après les mots-clés ; choisis, leurs champs `${nom}` se
+ * remplissent l'un après l'autre (Tab).
+ */
+function snippetSource(snippets: Snippet[]): CompletionSource {
+  const options = snippets.map((s) =>
+    snippetCompletion(s.sql, {
+      label: s.name,
+      detail: s.folder ?? undefined,
+      info: s.sql,
+      type: 'text',
+      boost: -10,
+    }),
+  );
+  return (context) => {
+    if (!options.length) return null;
+    const word = context.matchBefore(/[\p{L}\p{N}_]{2,}$/u);
+    return word ? { from: word.from, options } : null;
+  };
+}
+
 export function SqlEditor({
   sheetId,
   sql: text,
   initialSelection,
   dialect,
   tables,
+  relations = NO_RELATIONS,
+  snippets = NO_SNIPPETS,
+  routines = NO_ROUTINES,
+  constants = NO_CONSTANTS,
   defaultSchema,
   readOnly = false,
   actions,
@@ -226,6 +196,14 @@ export function SqlEditor({
   initialSelection?: [number, number];
   dialect: Dialect;
   tables: TableColumns[];
+  /** Clés étrangères du schéma : conditions proposées après un JOIN. */
+  relations?: Relation[];
+  /** Snippets proposés par l'auto-complétion (ceux de la connexion). */
+  snippets?: Snippet[];
+  /** Fonctions, procédures, packages et leurs membres du schéma courant. */
+  routines?: RoutineName[];
+  /** Packages de constantes lus (membres proposés après « package. »). */
+  constants?: ConstantPackage[];
   defaultSchema?: string;
   readOnly?: boolean;
   actions: EditorActions;
@@ -241,7 +219,12 @@ export function SqlEditor({
   useLayoutEffect(() => {
     latest.current = { actions, onChange, dialect, readOnly };
   });
-  const { uppercaseKeywords, highlightStatement, lineNumbers: showLines } = useSettings();
+  const {
+    uppercaseKeywords,
+    highlightStatement,
+    statementGuides,
+    lineNumbers: showLines,
+  } = useSettings();
 
   const languageExtension = (): Extension => {
     const schema: SQLNamespace = {};
@@ -272,14 +255,22 @@ export function SqlEditor({
           ? null
           : source(context);
     const data = sqlDialect.language.data;
+    const routine = routineSources(routines, constants, dialect, defaultSchema);
     return [
       new LanguageSupport(sqlDialect.language, [
+        data.of({
+          autocomplete: joinCompletion(relations, dialect, uppercaseKeywords, defaultSchema),
+        }),
         data.of({ autocomplete: columnsAfterDot(tables, dialect, defaultSchema) }),
         data.of({ autocomplete: unlessAfterDot(columnsForClause(tables, dialect, defaultSchema)) }),
         data.of({ autocomplete: unlessAfterDot(unlessTableClause(schemaSource)) }),
         data.of({ autocomplete: unlessAfterDot(keywords) }),
+        data.of({ autocomplete: unlessAfterDot(snippetSource(snippets)) }),
+        data.of({ autocomplete: routine.afterDot }),
+        data.of({ autocomplete: unlessAfterDot(unlessTableClause(routine.bare)) }),
       ]),
-      highlightStatement ? currentStatement(dialect) : [],
+      highlightStatement ? statementHighlight(dialect, statementGuides) : [],
+      uppercaseKeywords ? uppercaseKeywordsOnType() : [],
     ];
   };
   const optionExtension = (): Extension => [
@@ -316,13 +307,35 @@ export function SqlEditor({
           { key: 'F10', run: explain(false), preventDefault: true },
           { key: 'Mod-e', run: explain(false), preventDefault: true },
           { key: 'F6', run: explain(true), preventDefault: true },
+          {
+            key: 'Alt-F12',
+            mac: 'Mod-b',
+            run: (v) => definitionAtCursor(v, latest.current.actions.definition),
+            preventDefault: true,
+          },
           { key: 'Mod-Shift-e', run: explain(true), preventDefault: true },
+          {
+            key: 'Mod-Shift-f',
+            run: (v) => {
+              void formatInEditor(v, latest.current.dialect);
+              return true;
+            },
+            preventDefault: true,
+          },
           {
             key: 'Mod-.',
             run: () => {
               latest.current.actions.cancel();
               return true;
             },
+          },
+          {
+            key: 'Mod-k',
+            run: () => {
+              latest.current.actions.aiWrite?.();
+              return !!latest.current.actions.aiWrite;
+            },
+            preventDefault: true,
           },
           ...(['F11', 'Mod-Shift-c'] as const).map((key) => ({
             key,
@@ -341,20 +354,23 @@ export function SqlEditor({
             preventDefault: true,
           })),
         ]),
+        definitionLinks(() => latest.current.actions.definition),
         history(),
         drawSelection(),
+        // Plusieurs curseurs : les champs d'un snippet portant le même nom se modifient ensemble.
+        EditorState.allowMultipleSelections.of(true),
         indentOnInput(),
         bracketMatching(),
         closeBrackets(),
         highlightActiveLine(),
         highlightSelectionMatches(),
+        sqlSearch(),
         autocompletion({ activateOnTyping: true, icons: true }),
         syntaxHighlighting(highlight),
         placeholder(t('workspace.editor.placeholder', { keys: shortcutText('run', t) })),
         keymap.of([
           ...closeBracketsKeymap,
           ...defaultKeymap,
-          ...searchKeymap,
           ...historyKeymap,
           ...completionKeymap,
           // Tab valide la suggestion affichée ; sans suggestion, il indente.
@@ -401,7 +417,18 @@ export function SqlEditor({
   useEffect(() => {
     view.current?.dispatch({ effects: language.current.reconfigure(languageExtension()) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialect, tables, defaultSchema, uppercaseKeywords, highlightStatement]);
+  }, [
+    dialect,
+    tables,
+    relations,
+    snippets,
+    routines,
+    constants,
+    defaultSchema,
+    uppercaseKeywords,
+    highlightStatement,
+    statementGuides,
+  ]);
 
   // Texte remplacé hors de l'éditeur (code source rechargé, « Afficher les données »).
   useEffect(() => {
@@ -436,7 +463,8 @@ function statementBounds(doc: Text, pos: number, dialect: Dialect) {
 
 /** Nom proposé : entre guillemets (crochets, accents graves) s'il n'est pas un nom simple. */
 function quoted(name: string, dialect: Dialect) {
-  if (/^[\p{L}_][\p{L}\p{N}_$#]*$/u.test(name)) return undefined;
+  // SOQL : aucun nom entre guillemets (noms d'API simples, `Compte__c`).
+  if (dialect === 'soql' || /^[\p{L}_][\p{L}\p{N}_$#]*$/u.test(name)) return undefined;
   if (dialect === 'tsql') return `[${name.replace(/]/g, ']]')}]`;
   if (dialect === 'mysql') return `\`${name.replace(/`/g, '``')}\``;
   return `"${name.replace(/"/g, '""')}"`;
@@ -488,6 +516,42 @@ function clauseAt(
     tables,
     defaultSchema,
   );
+}
+
+/**
+ * Après `JOIN table [alias]` ou son `ON` : conditions tirées des clés étrangères avec les
+ * tables déjà nommées (`ON o.client_id = c.id`), en tête de liste. Proposées dès l'espace
+ * qui suit, sans attendre une lettre.
+ */
+function joinCompletion(
+  relations: Relation[],
+  dialect: Dialect,
+  upper: boolean,
+  defaultSchema?: string,
+): CompletionSource {
+  return (context) => {
+    if (relations.length === 0) return null;
+    const word = context.matchBefore(/[\p{L}\p{N}_$#]+$/u);
+    const { start } = statementBounds(context.state.doc, context.pos, dialect);
+    const before = context.state.doc.sliceString(start, context.pos);
+    const found = joinConditions(
+      before,
+      relations,
+      (name) => quoted(name, dialect) ?? name,
+      upper ? 'ON' : 'on',
+      defaultSchema,
+    );
+    if (found.length === 0) return null;
+    return {
+      from: word?.from ?? context.pos,
+      options: found.map(({ text, relation }) => ({
+        label: text,
+        detail: relation,
+        type: 'keyword',
+        boost: 99,
+      })),
+    };
+  };
 }
 
 /**

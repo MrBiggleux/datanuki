@@ -73,7 +73,7 @@ export const NodeBody = memo(function NodeBody({
             data-link-node={nodeKey}
             data-link-column={c.name}
             style={{ height: ROW_HEIGHT }}
-            title={`${c.name} ${c.dataType}${c.nullable ? '' : ' NOT NULL'}${c.autoIncrement ? ` (${t('common.autoIncrement')})` : ''}${note}`}
+            title={`${c.name} ${c.dataType}${c.nullable ? '' : ' NOT NULL'}${c.autoIncrement ? ` (${t('common.autoIncrement')})` : ''}${note}${c.comment ? `\n${c.comment}` : ''}`}
           >
             {linkable && c.state !== 'missing' && (
               <span

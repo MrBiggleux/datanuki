@@ -5,9 +5,9 @@ import type { Provider } from '../types';
  * instructions. Une feuille d'une connexion prend celui de la base ; un fichier ouvert sans
  * connexion a le sien, deviné à l'ouverture et modifiable.
  */
-export type Dialect = 'sql' | 'plsql' | 'tsql' | 'postgres' | 'mysql' | 'sqlite';
+export type Dialect = 'sql' | 'plsql' | 'tsql' | 'postgres' | 'mysql' | 'sqlite' | 'soql';
 
-export const DIALECTS: Dialect[] = ['sql', 'plsql', 'tsql', 'postgres', 'mysql', 'sqlite'];
+export const DIALECTS: Dialect[] = ['sql', 'plsql', 'tsql', 'postgres', 'mysql', 'sqlite', 'soql'];
 
 /** Dialecte de chaque base. */
 export const PROVIDER_DIALECTS: Record<Provider, Dialect> = {
@@ -19,6 +19,7 @@ export const PROVIDER_DIALECTS: Record<Provider, Dialect> = {
   mariadb: 'mysql',
   // DuckDB suit de près la syntaxe de PostgreSQL (`::`, `$$`…).
   duckdb: 'postgres',
+  salesforce: 'soql',
 };
 
 /** Extensions des scripts PL/SQL (packages, corps, procédures, fonctions, déclencheurs, types). */
@@ -71,6 +72,15 @@ const CLUES: Record<Exclude<Dialect, 'sql'>, [RegExp, number][]> = {
     [/\bautoincrement\b/i, 3],
     [/\bwithout\s+rowid\b/i, 3],
     [/\bsqlite_\w+/i, 2],
+  ],
+  soql: [
+    [/\bfields\s*\(\s*(all|standard|custom)\s*\)/i, 3],
+    [/\b(last|next)_n_\w+\s*:\s*\d+/i, 3],
+    [/\b\w+__[cr]\b/i, 2],
+    [/\bwith\s+security_enforced\b/i, 3],
+    [/\b(includes|excludes)\s*\(/i, 2],
+    [/\bselect\s+count\(\)\s+from\b/i, 3],
+    [/\btolabel\s*\(/i, 2],
   ],
 };
 

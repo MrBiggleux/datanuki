@@ -25,6 +25,10 @@ rustls-native-certs = "0.8"
 webpki-roots = "1"
 tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "chrono", "rust_decimal", "sql-browser-tokio"] }
 tokio-util = { version = "0.7", features = ["compat"] }
+# Sondes TCP (keepalive) des connexions SQL Server : Azure SQL coupe les connexions inactives.
+socket2 = "0.6"
+# Chaînes de connexion SQL Server (ADO.NET, JDBC) gardées telles quelles : mot de passe ajouté.
+connection-string = "0.2"
 # Oracle par ODPI-C (compilé avec l'application) ; le client Oracle (Instant Client) est
 # chargé à l'exécution, seulement pour les connexions Oracle.
 oracle = "0.6"
@@ -32,8 +36,13 @@ oracle = "0.6"
 mysql_async = { version = "0.37", default-features = false, features = ["default-rustls-ring"] }
 # DuckDB (base analytique dans un fichier local), compilé avec l'application.
 duckdb = { version = "1.4", features = ["bundled"] }
+# Salesforce : API REST (HTTPS par rustls et ring, proxy du système).
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "http2", "system-proxy", "rustls-no-provider"] }
 # Export des résultats et lecture des plans SQL Server (XML).
 csv = "1.4"
+# Import de données : classeurs Excel et OpenDocument (lecture), encodages des CSV.
+calamine = { version = "0.36", features = ["chrono"] }
+encoding_rs = "0.8"
 rust_xlsxwriter = "0.101"
 roxmltree = "0.21"
 

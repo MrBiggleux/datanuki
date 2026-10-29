@@ -1,5 +1,25 @@
+import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
+  Activity,
+  DataPreview,
+  ImportRequest,
+  ReadOptions,
+  AiChunk,
+  AiKeyedService,
+  AiPolicy,
+  AiService,
+  AiSqlRequest,
+  AiStatus,
+  AiText,
+  CopilotDeviceCode,
+  CopilotStatus,
   BindVariable,
+  DataDiff,
+  DataProgress,
+  DataRequest,
+  SchemaSnapshot,
+  SnapshotOptions,
+  SnapshotStep,
   Diagram,
   LogLevel,
   TableDesign,
@@ -7,8 +27,11 @@ import type {
   RoutineParameter,
   Provider,
   ColumnInfo,
+  ConnectionCheck,
   ConnectionConfig,
   DbObject,
+  Dependencies,
+  ResultDiff,
   ExecOutcome,
   ExportOptions,
   ObjectKind,
@@ -16,6 +39,7 @@ import type {
   Row,
   SavedConnection,
   SavedWorksheet,
+  Snippet,
   SqlFile,
   FileEncoding,
   FileInfo,
@@ -24,6 +48,12 @@ import type {
   SessionInfo,
   TableColumnInfo,
   TableColumns,
+  RoutineName,
+  SavedAiAnswer,
+  EnvironmentSecrets,
+  EnvironmentSummary,
+  SalesforceDeviceCode,
+  SalesforcePoll,
 } from '../types';
 
 /**
@@ -54,7 +84,8 @@ export interface Backend {
   /** Choisit et lit un fichier texte (EDMX…) ; `null` si l'utilisateur renonce. */
   openTextFile(
     title: string,
-    filter: { name: string; extensions: string[] },
+    /** `allFiles` : libellé d'un second filtre « tous les fichiers » (format lu au contenu). */
+    filter: { name: string; extensions: string[]; allFiles?: string },
   ): Promise<SqlFile | null>;
   /** Écrit le fichier dans son encodage (UTF-8 pour un nouveau fichier). */
   writeSqlFile(path: string, text: string, encoding: FileEncoding): Promise<FileInfo>;
@@ -93,6 +124,21 @@ export interface Backend {
   deleteConnection(id: string): Promise<void>;
   /** Mot de passe saisi, sinon celui du trousseau (connexion déjà enregistrée). */
   testConnection(config: ConnectionConfig, password?: string): Promise<ServerInfo>;
+  /** Schémas où le compte a accès (fenêtre de connexion : choix du schéma courant). */
+  connectionSchemas(config: ConnectionConfig, password?: string): Promise<SchemaInfo[]>;
+  /**
+   * Vérifie des connexions enregistrées (quelques-unes à la fois) : chaque résultat arrive
+   * par `onResult` dès qu'il est connu ; celles sans mot de passe enregistré ne sont pas
+   * essayées.
+   */
+  checkConnections(ids: string[], onResult: (check: ConnectionCheck) => void): Promise<void>;
+  /** Fichiers de connexions d'autres outils (SQL Developer, DBeaver…) trouvés sur ce poste. */
+  findImportSources(): Promise<ImportSource[]>;
+  /**
+   * Fichier de connexions d'un autre outil, avec ses fichiers voisins utiles ; `key` : clé
+   * de chiffrement d'un export de SQL Developer.
+   */
+  readImportSource(path: string, key?: string): Promise<ImportFile>;
 
   /* Feuilles enregistrées */
   /** Feuilles d'une connexion (toutes sans `connectionId`), les plus récentes d'abord. */
@@ -100,6 +146,44 @@ export interface Backend {
   /** Crée (`id` vide) ou met à jour une feuille. */
   saveWorksheet(worksheet: SavedWorksheet): Promise<SavedWorksheet>;
   deleteWorksheet(id: string): Promise<void>;
+  /** Snippets (requêtes types), tous ; exemples au premier lancement. */
+  listSnippets(): Promise<Snippet[]>;
+  saveSnippet(snippet: Snippet): Promise<Snippet>;
+  deleteSnippet(id: string): Promise<void>;
+  /** Salesforce : commence l'autorisation (code à saisir dans le navigateur). */
+  salesforceDeviceStart(host: string, clientId: string): Promise<SalesforceDeviceCode>;
+  /** Salesforce : état de l'autorisation commencée. */
+  salesforceDevicePoll(host: string, clientId: string, deviceCode: string): Promise<SalesforcePoll>;
+  /** Fichier d'environnement à importer. */
+  pickEnvironmentFile(title: string): Promise<string | null>;
+  /**
+   * Écrit l'environnement (connexions, feuilles, snippets, diagrammes, historique IA,
+   * réglages `ui` de l'interface) dans `path`, chiffré par `password`.
+   */
+  exportEnvironment(
+    path: string,
+    password: string,
+    secrets: EnvironmentSecrets,
+    ui: Record<string, string>,
+  ): Promise<EnvironmentSummary>;
+  /** Contenu d'un environnement (mot de passe vérifié). */
+  inspectEnvironment(path: string, password: string): Promise<EnvironmentSummary>;
+  /** Importe un environnement ; renvoie son bilan et les réglages de l'interface. */
+  importEnvironment(
+    path: string,
+    password: string,
+    secrets: EnvironmentSecrets,
+  ): Promise<{ summary: EnvironmentSummary; ui: Record<string, string> }>;
+  /** Historique de l'assistant IA d'une connexion, le plus récent d'abord. */
+  listAiAnswers(connectionId: string): Promise<SavedAiAnswer[]>;
+  saveAiAnswer(answer: SavedAiAnswer): Promise<SavedAiAnswer>;
+  deleteAiAnswer(id: string): Promise<void>;
+  clearAiAnswers(connectionId: string): Promise<void>;
+
+  /* Espace de travail : onglets et texte des feuilles ouvertes (JSON de store/tabs.ts) */
+  /** Texte enregistré, `null` au premier démarrage. */
+  loadWorkspace(): Promise<string | null>;
+  saveWorkspace(text: string): Promise<void>;
 
   /* Diagrammes */
   listDiagrams(connectionId?: string): Promise<Diagram[]>;
@@ -120,6 +204,15 @@ export interface Backend {
   ): Promise<ExecOutcome>;
   resultPage(resultId: string, offset: number, limit: number): Promise<Row[]>;
   releaseResult(resultId: string): Promise<void>;
+  /** Garde un résultat sous un autre identifiant (comparaison avant / après). */
+  retainResult(resultId: string): Promise<string>;
+  /** Compare deux résultats déjà lus ; `key` : colonnes qui identifient une ligne. */
+  compareResults(
+    resultA: string,
+    resultB: string,
+    key: string[],
+    maxDifferences: number,
+  ): Promise<ResultDiff>;
   cancel(sessionId: string): Promise<void>;
   /**
    * Validation automatique de chaque instruction (par défaut), ou manuelle : les
@@ -147,6 +240,8 @@ export interface Backend {
     kind: ObjectKind,
   ): Promise<DbObject[]>;
   completion(sessionId: string, schema: string): Promise<TableColumns[]>;
+  /** Fonctions, procédures, packages et leurs membres (auto-complétion). */
+  routines(sessionId: string, schema: string): Promise<RoutineName[]>;
   objectSource(sessionId: string, object: DbObject): Promise<string>;
   /** Clés étrangères des tables d'un schéma (diagrammes, EDMX). */
   relations(sessionId: string, schema: string): Promise<Relation[]>;
@@ -156,6 +251,84 @@ export interface Backend {
   routineColumns(sessionId: string, object: DbObject): Promise<ColumnInfo[]>;
   /** Index, clés étrangères et contraintes CHECK d'une table. */
   tableDesign(sessionId: string, schema: string, table: string): Promise<TableDesign>;
+  /**
+   * Instantané d'un schéma (comparaison de schémas), lu en quelques requêtes groupées ;
+   * `onStep` annonce chaque étape. `opId` permet de l'arrêter (`compareCancel`).
+   */
+  compareSnapshot(
+    sessionId: string,
+    schema: string,
+    options: SnapshotOptions,
+    opId: string,
+    onStep: (step: SnapshotStep) => void,
+  ): Promise<SchemaSnapshot>;
+  /** Lignes d'une table lues en flux des deux côtés et rapprochées par leur clé. */
+  compareData(
+    request: DataRequest,
+    opId: string,
+    onProgress: (progress: DataProgress) => void,
+  ): Promise<DataDiff>;
+  /** Arrête une comparaison (la requête en cours s'annule avec `cancel`). */
+  compareCancel(opId: string): Promise<void>;
+  /** Dépendances d'un objet (fenêtre « Dépendances », avertissement avant une suppression). */
+  dependencies(sessionId: string, object: DbObject): Promise<Dependencies>;
+  /** Sessions du serveur (panneau « Activité »), sur une connexion de catalogue. */
+  activity(sessionId: string): Promise<Activity>;
+  /** Arrête une session du serveur, ou seulement sa requête en cours (`queryOnly`). */
+  endSession(sessionId: string, killId: string, queryOnly: boolean): Promise<void>;
+  /** Fichier de données à importer (CSV, classeur Excel ou OpenDocument). */
+  pickDataFile(title: string): Promise<string | null>;
+  /** Colonnes et premières lignes d'un fichier à importer. */
+  previewDataFile(options: ReadOptions): Promise<DataPreview>;
+  /**
+   * Importe un fichier dans une table, par lots, dans une transaction (tout ou rien en
+   * validation automatique) ; `onProgress` reçoit le nombre de lignes insérées.
+   */
+  importData(
+    request: ImportRequest,
+    opId: string,
+    onProgress: (rows: number) => void,
+  ): Promise<{ rows: number }>;
+  importCancel(opId: string): Promise<void>;
+  /** Commentaire d'une table, d'une vue ou d'une vue matérialisée (`null` : aucun). */
+  objectComment(sessionId: string, object: DbObject): Promise<string | null>;
+
+  /** Ouvre une page web dans le navigateur par défaut. */
+  openUrl(url: string): Promise<void>;
+
+  /* Aides IA (src-tauri/src/ai.rs) : clés dans le trousseau, jamais renvoyées ici. */
+  /** Règle du poste (`DATANUKI_AI`). */
+  aiPolicy(): Promise<AiPolicy>;
+  /** Clés d'API enregistrées (présence seulement). */
+  aiStatus(): Promise<AiStatus>;
+  /**
+   * Enregistre (ou, avec `null`, supprime) la clé d'API d'un fournisseur, ou celle du point
+   * d'accès compatible OpenAI.
+   */
+  setAiKey(provider: AiKeyedService | 'compatible', key: string | null): Promise<void>;
+  /**
+   * Vérifie la clé saisie, sinon celle enregistrée (liste des modèles : gratuit). Jamais pour
+   * le point d'accès compatible : sa clé ne part que vers son adresse (`aiLocalModels`).
+   */
+  aiCheck(provider: AiKeyedService, key: string | null): Promise<void>;
+  /**
+   * Modèles d'un serveur local, ou d'un point d'accès compatible OpenAI (`provider`, avec la
+   * clé saisie, sinon celle du trousseau) : sert aussi de test de connexion.
+   */
+  aiLocalModels(endpoint: string, provider?: AiService, key?: string | null): Promise<string[]>;
+  copilotStatus(): Promise<CopilotStatus>;
+  /**
+   * Connecte GitHub Copilot CLI : `onCode` reçoit le code à saisir sur github.com dès que la
+   * CLI l'affiche ; la promesse se termine une fois l'accès autorisé.
+   */
+  copilotLogin(onCode: (code: CopilotDeviceCode) => void): Promise<void>;
+  /** Arrête la connexion en cours (la CLI est arrêtée ; `copilotLogin` échoue alors). */
+  copilotLoginCancel(): Promise<void>;
+  /** Demande SQL (écrire, expliquer, optimiser) ; le texte arrive aussi par `onAiChunk`. */
+  aiSql(request: AiSqlRequest, opId: string): Promise<AiText>;
+  /** Interrompt une demande (le texte reçu est gardé). */
+  aiCancel(opId: string): Promise<void>;
+  onAiChunk(callback: (chunk: AiChunk) => void): () => void;
 }
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;

@@ -4,13 +4,16 @@ pub mod duckdb;
 pub mod mysql;
 pub mod oracle;
 pub mod postgres;
+pub mod salesforce;
 pub mod sqlite;
 pub mod sqlserver;
 mod tls;
 
+use std::collections::HashMap;
+
 use crate::types::{
-    CheckInfo, ColumnInfo, ForeignKeyInfo, IndexInfo, ObjectKind, ReferentialAction,
-    TableColumnInfo, TableColumns,
+    ActivitySession, CheckInfo, ColumnInfo, ForeignKeyInfo, IndexInfo, ObjectKind,
+    ReferentialAction, TableColumnInfo, TableColumns, TableDesign,
 };
 
 /// Aperçu hexadécimal d'une valeur binaire (les 64 premiers octets).
@@ -62,21 +65,28 @@ pub(crate) fn mark_rowid_alias(columns: &mut [ColumnInfo], without_rowid: bool) 
     }
 }
 
-/// Regroupe des lignes (table, colonne), triées par table, en colonnes de chaque table.
+/// Regroupe des lignes (table, commentaire de la table, colonne), triées par table, en
+/// colonnes de chaque table.
 pub(crate) fn group_table_columns(
-    rows: impl IntoIterator<Item = (String, ColumnInfo)>,
+    rows: impl IntoIterator<Item = (String, Option<String>, ColumnInfo)>,
 ) -> Vec<TableColumnInfo> {
     let mut tables: Vec<TableColumnInfo> = Vec::new();
-    for (table, column) in rows {
+    for (table, comment, column) in rows {
         match tables.last_mut() {
             Some(last) if last.table == table => last.columns.push(column),
             _ => tables.push(TableColumnInfo {
                 table,
                 columns: vec![column],
+                comment,
             }),
         }
     }
     tables
+}
+
+/// Commentaire lu dans la base : vide ou blanc, il n'y en a pas.
+pub(crate) fn comment(text: Option<String>) -> Option<String> {
+    text.filter(|t| !t.trim().is_empty())
 }
 
 /// Regroupe des lignes (nom, schéma, table, colonne, schéma référencé, table référencée,
@@ -150,6 +160,36 @@ pub(crate) fn group_foreign_keys(
         }
     }
     keys
+}
+
+/// Lignes `(table, …)` d'une requête sur tout un schéma, réparties par table (ordre gardé).
+pub(crate) fn by_table<T>(rows: impl IntoIterator<Item = (String, T)>) -> HashMap<String, Vec<T>> {
+    let mut map: HashMap<String, Vec<T>> = HashMap::new();
+    for (table, row) in rows {
+        map.entry(table).or_default().push(row);
+    }
+    map
+}
+
+/// Conception des tables demandées (`schema_design` en lot), à partir des lignes d'index
+/// (nom, colonne, unique, contrainte), de clés étrangères (comme `group_foreign_keys`) et des
+/// contraintes CHECK réparties par table ; une table sans ligne n'a rien de tout cela.
+pub(crate) fn designs(
+    tables: &[String],
+    mut indexes: HashMap<String, Vec<(String, String, bool, bool)>>,
+    mut keys: HashMap<String, Vec<[String; 7]>>,
+    mut checks: HashMap<String, Vec<CheckInfo>>,
+) -> Vec<Option<TableDesign>> {
+    tables
+        .iter()
+        .map(|table| {
+            Some(TableDesign {
+                indexes: group_indexes(indexes.remove(table).unwrap_or_default()),
+                foreign_keys: group_foreign_keys(keys.remove(table).unwrap_or_default()),
+                checks: checks.remove(table).unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 /// Contraintes CHECK d'un CREATE TABLE (SQLite, qui ne les expose pas autrement) :
@@ -283,6 +323,50 @@ pub(crate) fn table_ddl(qualified: &str, columns: &[ColumnInfo]) -> String {
         lines.push(format!("    PRIMARY KEY ({})", keys.join(", ")));
     }
     format!("CREATE TABLE {qualified} (\n{}\n);", lines.join(",\n"))
+}
+
+/// Sessions du serveur d'après des lignes de texte, colonnes dans l'ordre : identifiant,
+/// identifiant d'arrêt, compte, programme, poste, base, état, requête, durée (ms), attente,
+/// sessions bloquantes (séparées par des virgules), « 1 » pour la session qui lit.
+pub(crate) fn activity_rows(
+    rows: Vec<Vec<Option<String>>>,
+    active: impl Fn(&str) -> bool,
+) -> Vec<ActivitySession> {
+    let text = |row: &[Option<String>], i: usize| {
+        row.get(i)
+            .cloned()
+            .flatten()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    rows.into_iter()
+        .map(|row| {
+            let id = text(&row, 0).unwrap_or_default();
+            let state = text(&row, 6);
+            ActivitySession {
+                kill_id: text(&row, 1).unwrap_or_else(|| id.clone()),
+                id,
+                user: text(&row, 2),
+                program: text(&row, 3),
+                host: text(&row, 4),
+                database: text(&row, 5),
+                active: state.as_deref().is_some_and(&active),
+                state,
+                query: text(&row, 7),
+                elapsed_ms: text(&row, 8).and_then(|v| v.parse().ok()),
+                wait: text(&row, 9),
+                blocked_by: text(&row, 10)
+                    .map(|v| {
+                        v.split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty() && s != "0")
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                current: text(&row, 11).as_deref() == Some("1"),
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

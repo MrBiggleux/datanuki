@@ -36,6 +36,22 @@ await page.addInitScript(
             'demo-postgres': Date.now() - 26 * 3600_000,
             'demo-oracle': Date.now() - 12 * 60_000,
           },
+          opens: { 'demo-sqlserver': 42, 'demo-postgres': 5, 'demo-oracle': 17 },
+        },
+        version: 1,
+      }),
+    );
+    // Compteurs d'exécution (statistiques de la vue liste de l'accueil).
+    localStorage.setItem(
+      'datanuki.history',
+      JSON.stringify({
+        state: {
+          byConnection: {},
+          stats: {
+            'demo-sqlserver': { queries: 1284, errors: 37, totalMs: 1284 * 182 },
+            'demo-oracle': { queries: 412, errors: 3, totalMs: 412 * 640 },
+            'demo-postgres': { queries: 88, errors: 0, totalMs: 88 * 35 },
+          },
         },
         version: 1,
       }),
@@ -63,6 +79,11 @@ try {
   await page.goto(url);
   await page.waitForSelector('.connection-card');
   await shot('01-accueil');
+
+  // Accueil en liste : statistiques, dossiers, étiquettes, tri.
+  await page.locator('.home-toolbar .segmented button').nth(1).click();
+  await shot('31-accueil-liste');
+  await page.locator('.home-toolbar .segmented button').nth(0).click();
 
   // Oracle RH : arborescence colorée (packages, procédures, déclencheurs…).
   await page.locator('.connection-card', { hasText: 'RH' }).click();
@@ -331,6 +352,33 @@ ORDER BY prix_moyen DESC;`);
   await shot('27-selection-multiple');
   await page.mouse.up();
   await page.keyboard.up('Shift');
+
+  // Comparaison de schémas : recette et production (structure, définitions, données).
+  await page.locator('.tab-new').click();
+  await page.getByRole('menuitem', { name: 'Comparer des schémas…' }).click();
+  const compare = page.locator('.page:not([hidden]) .compare');
+  await compare.waitFor();
+  const sides = compare.locator('.compare-select.connection select');
+  await sides.nth(0).selectOption({ label: 'Boutique — recette' });
+  await sides.nth(1).selectOption({ label: 'Boutique — production' });
+  await compare.locator('.compare-select.schema select:not([disabled])').nth(1).waitFor();
+  await compare.locator('.compare-head .btn.primary').click();
+  await compare.locator('.compare-summary').waitFor({ timeout: 20000 });
+  await compare.locator('.compare-row', { hasText: 'order_total' }).click();
+  await compare.locator('.cm-mergeView').waitFor();
+  await shot('28-comparaison-definitions');
+  await compare.locator('.compare-summary button', { hasText: 'Comparer les données' }).click();
+  await compare.locator('.compare-data-total').waitFor({ timeout: 20000 });
+  await compare.locator('.compare-row', { hasText: 'orders' }).first().click();
+  await compare.locator('.compare-object-head .segmented button', { hasText: 'Données' }).click();
+  await compare.locator('.compare-rows-item').first().waitFor();
+  await shot('29-comparaison-donnees');
+  await compare
+    .locator('.compare-summary button', { hasText: 'Script de synchronisation' })
+    .click();
+  await page.locator('.compare-script-editor .cm-content').waitFor();
+  await shot('30-script-synchronisation');
+  await page.keyboard.press('Escape');
 } catch (error) {
   // En cas d'échec : capture de l'état de la page pour comprendre.
   console.error(error.message);

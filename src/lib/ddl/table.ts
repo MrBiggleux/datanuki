@@ -3,6 +3,7 @@
 // syntaxe de chaque base. Ce qu'une base ne sait pas faire est signalé, jamais deviné.
 
 import { qualifiedName, quoteIdent } from '../sql/ident';
+import { commentStatement, sqlString } from './comment';
 import type {
   CheckInfo,
   ColumnInfo,
@@ -23,6 +24,8 @@ export interface ColumnDraft {
   primaryKey: boolean;
   /** Valeur attribuée par la base à l'insertion (colonne d'une table existante). */
   autoIncrement?: boolean;
+  /** Commentaire de la colonne (vide : aucun). */
+  comment?: string;
   /** Colonne existante : son nom en base. */
   original?: string;
 }
@@ -66,6 +69,8 @@ export interface CheckDraft {
 export interface TableDraft {
   schema: string;
   name: string;
+  /** Commentaire de la table (vide : aucun). */
+  comment?: string;
   columns: ColumnDraft[];
   indexes?: IndexDraft[];
   foreignKeys?: ForeignKeyDraft[];
@@ -89,6 +94,7 @@ export const draftColumns = (columns: ColumnInfo[]): ColumnDraft[] =>
     defaultValue: c.default ?? '',
     primaryKey: c.primaryKey,
     autoIncrement: c.autoIncrement,
+    comment: c.comment ?? '',
     original: c.name,
   }));
 
@@ -161,6 +167,7 @@ export const REFERENTIAL_ACTIONS: Record<
     mysql: { onDelete: all.slice(0, 4), onUpdate: all.slice(0, 4) },
     mariadb: { onDelete: all.slice(0, 4), onUpdate: all.slice(0, 4) },
     duckdb: { onDelete: ['no-action'], onUpdate: ['no-action'] },
+    salesforce: { onDelete: [], onUpdate: [] },
   };
 })();
 
@@ -270,6 +277,7 @@ export const TYPE_SUGGESTIONS: Record<Provider, string[]> = {
     'BLOB',
     'VARCHAR[]',
   ],
+  salesforce: [],
 };
 
 const table = (provider: Provider, draft: Pick<TableDraft, 'schema' | 'name'>) =>
@@ -312,7 +320,29 @@ function definition(provider: Provider, c: ColumnDraft) {
   if (auto.clause && !mysqlLike) parts.push(auto.clause);
   if (!c.nullable) parts.push('NOT NULL');
   if (auto.clause && mysqlLike) parts.push(auto.clause);
+  // MySQL : le commentaire fait partie de la définition (gardé par MODIFY COLUMN).
+  if (mysqlLike && c.comment?.trim())
+    parts.push(`COMMENT ${sqlString(provider, c.comment.trim())}`);
   return parts.join(' ');
+}
+
+const commentOf = (item: { comment?: string }) => item.comment?.trim() ?? '';
+
+/**
+ * Commentaires d'une table et de ses colonnes (`columns` : celles à commenter), en
+ * instructions séparées ; MySQL les écrit dans la définition de la table et des colonnes.
+ */
+function commentStatements(
+  provider: Provider,
+  target: { schema: string; name: string },
+  table: { comment: string; existed: boolean } | null,
+  columns: { name: string; comment: string; existed: boolean }[],
+): string[] {
+  const on = { ...target, kind: 'table' as const };
+  return [
+    ...(table ? [commentStatement(provider, on, undefined, table.comment, table.existed)] : []),
+    ...columns.map((c) => commentStatement(provider, on, c.name, c.comment, c.existed)),
+  ].filter((x): x is string => !!x);
 }
 
 const keyColumns = (provider: Provider, columns: ColumnDraft[]) =>
@@ -439,16 +469,37 @@ export function createTable(provider: Provider, draft: TableDraft): string {
     lines.push(`    ${uniqueClause(provider, i)}`);
   for (const k of draft.foreignKeys ?? []) lines.push(`    ${foreignKeyClause(provider, k)}`);
   for (const c of draft.checks ?? []) lines.push(`    ${checkClause(provider, c)}`);
-  return `CREATE TABLE ${table(provider, draft)} (\n${lines.join(',\n')}\n)`;
+  const mysqlComment =
+    (provider === 'mysql' || provider === 'mariadb') && commentOf(draft)
+      ? ` COMMENT = ${sqlString(provider, commentOf(draft))}`
+      : '';
+  return `CREATE TABLE ${table(provider, draft)} (\n${lines.join(',\n')}\n)${mysqlComment}`;
 }
 
-/** Script d'une nouvelle table : CREATE TABLE (contraintes UNIQUE comprises) puis ses index. */
-export const createStatements = (provider: Provider, draft: TableDraft): string[] => [
-  createTable(provider, draft),
-  ...(draft.indexes ?? [])
-    .filter((i) => !isUniqueConstraint(i))
-    .map((i) => createIndex(provider, draft, i)),
-];
+/**
+ * Script d'une nouvelle table : CREATE TABLE (contraintes UNIQUE comprises), ses index, puis
+ * les commentaires de la table et des colonnes.
+ */
+export const createStatements = (provider: Provider, draft: TableDraft): string[] => {
+  const mysqlLike = provider === 'mysql' || provider === 'mariadb';
+  const target = { schema: draft.schema, name: draft.name.trim() };
+  return [
+    createTable(provider, draft),
+    ...(draft.indexes ?? [])
+      .filter((i) => !isUniqueConstraint(i))
+      .map((i) => createIndex(provider, draft, i)),
+    ...(mysqlLike
+      ? []
+      : commentStatements(
+          provider,
+          target,
+          commentOf(draft) ? { comment: commentOf(draft), existed: false } : null,
+          draft.columns
+            .filter((c) => commentOf(c))
+            .map((c) => ({ name: c.name.trim(), comment: commentOf(c), existed: false })),
+        )),
+  ];
+};
 
 /** Littéral SQL d'un nom (sp_rename de SQL Server). */
 const text = (value: string) => `'${value.replace(/'/g, "''")}'`;
@@ -578,6 +629,8 @@ export function alterTable(
     statements.push(alter(`DROP COLUMN ${quoteIdent(provider, c.original ?? c.name)}`));
   }
 
+  const columnComments: { name: string; comment: string; existed: boolean }[] = [];
+
   for (const c of kept) {
     const old = before.columns.find((b) => b.original === c.original)!;
     const name = c.name.trim();
@@ -594,9 +647,19 @@ export function alterTable(
     const nullChanged = c.nullable !== old.nullable;
     const defaultChanged = c.defaultValue.trim() !== old.defaultValue.trim();
     const autoChanged = !!c.autoIncrement !== !!old.autoIncrement;
-    if (!typeChanged && !nullChanged && !defaultChanged && !autoChanged) continue;
-    // MySQL : MODIFY redonne la définition complète, AUTO_INCREMENT compris.
-    if (typeChanged || nullChanged || defaultChanged || (autoChanged && mysqlLike))
+    const commentChanged = commentOf(c) !== commentOf(old);
+    // Commentaire : instruction à part, après les modifications (sauf MySQL, dans MODIFY).
+    if (commentChanged && !mysqlLike)
+      columnComments.push({ name, comment: commentOf(c), existed: !!commentOf(old) });
+    const unchanged = !typeChanged && !nullChanged && !defaultChanged && !autoChanged;
+    if (unchanged && !(mysqlLike && commentChanged)) continue;
+    // MySQL : MODIFY redonne la définition complète, AUTO_INCREMENT et commentaire compris.
+    if (
+      typeChanged ||
+      nullChanged ||
+      defaultChanged ||
+      (mysqlLike && (autoChanged || commentChanged))
+    )
       statements.push(
         ...modifyColumn(
           provider,
@@ -620,6 +683,8 @@ export function alterTable(
           ? alter(`ADD (${column})`)
           : alter(`ADD COLUMN ${column}`),
     );
+    if (commentOf(c) && !mysqlLike)
+      columnComments.push({ name: c.name.trim(), comment: commentOf(c), existed: false });
   }
 
   const keysBefore = keyColumns(provider, before.columns);
@@ -656,6 +721,13 @@ export function alterTable(
     for (const k of keysChanged.created)
       statements.push(alter(`ADD ${foreignKeyClause(provider, k)}`));
   }
+  const tableComment =
+    commentOf(after) !== commentOf(before)
+      ? { comment: commentOf(after), existed: !!commentOf(before) }
+      : null;
+  statements.push(
+    ...commentStatements(provider, target.name ? target : before, tableComment, columnComments),
+  );
   return { statements, warnings: [...warnings] };
 }
 

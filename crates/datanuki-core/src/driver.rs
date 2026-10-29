@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use tokio::sync::mpsc::Sender;
 
 use crate::plan::Plan;
 use crate::types::*;
@@ -34,6 +35,25 @@ pub trait Driver: Send {
         }
     }
 
+    /// Lit toutes les lignes d'une requête et les envoie au fil de l'eau (comparaison des
+    /// données) : les colonnes, puis des lots de `SCAN_BATCH` lignes, sans les garder. Un
+    /// destinataire qui ne veut plus rien (annulation) arrête la lecture, sans erreur. Par
+    /// défaut, `execute` puis envoi par lots (les lignes tiennent en mémoire le temps de
+    /// l'envoi) ; les pilotes réseau lisent vraiment en flux.
+    async fn scan(&mut self, sql: &str, tx: Sender<ScanItem>) -> Result<()> {
+        let result = self.execute(sql, usize::MAX).await?;
+        if tx.send(ScanItem::Columns(result.columns)).await.is_err() {
+            return Ok(());
+        }
+        let mut rows = result.rows.into_iter();
+        loop {
+            let batch: Vec<Row> = rows.by_ref().take(SCAN_BATCH).collect();
+            if batch.is_empty() || tx.send(ScanItem::Rows(batch)).await.is_err() {
+                return Ok(());
+            }
+        }
+    }
+
     /// Plan d'exécution ; avec `analyze`, la requête est réellement exécutée (dans une
     /// transaction annulée ensuite quand la base le permet) pour mesurer temps et lignes.
     async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan>;
@@ -54,6 +74,23 @@ pub trait Driver: Send {
     ) -> Result<Vec<DbObject>>;
     /// Tables et vues d'un schéma avec leurs colonnes (auto-complétion).
     async fn completion(&mut self, schema: &str) -> Result<Vec<TableColumns>>;
+    /// Fonctions, procédures et packages d'un schéma (auto-complétion) ; par défaut, les
+    /// fonctions et procédures de l'arborescence, sans leurs paramètres.
+    async fn routines(&mut self, schema: &str) -> Result<Vec<RoutineName>> {
+        let mut out = Vec::new();
+        for kind in [ObjectKind::Function, ObjectKind::Procedure] {
+            let Ok(objects) = self.objects(schema, kind).await else {
+                continue;
+            };
+            out.extend(objects.into_iter().map(|o| RoutineName {
+                name: o.name,
+                package: None,
+                kind,
+                arguments: Vec::new(),
+            }));
+        }
+        Ok(out)
+    }
     /// Code source ou définition (vue, fonction, procédure, package, déclencheur…).
     async fn source(&mut self, object: &DbObject) -> Result<String>;
     /// Clés étrangères des tables d'un schéma (diagrammes, modèle Entity Framework).
@@ -61,6 +98,32 @@ pub trait Driver: Send {
     /// Index (hors clé primaire), clés étrangères et contraintes CHECK d'une table, pour la
     /// fenêtre de conception.
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign>;
+    /// `table_design` de plusieurs tables d'un schéma, dans l'ordre de `tables` (comparaison
+    /// de schémas) ; `None` pour une table illisible. Par défaut une lecture par table ; les
+    /// pilotes réseau lisent tout le schéma en quelques requêtes.
+    async fn schema_design(
+        &mut self,
+        schema: &str,
+        tables: &[String],
+    ) -> Result<Vec<Option<TableDesign>>> {
+        let mut out = Vec::with_capacity(tables.len());
+        for table in tables {
+            out.push(self.table_design(schema, table).await.ok());
+        }
+        Ok(out)
+    }
+
+    /// `source` de plusieurs objets, dans l'ordre de `objects` (comparaison de schémas) ;
+    /// `None` pour un objet illisible. Par défaut une lecture par objet ; les pilotes réseau
+    /// regroupent ce qu'ils peuvent.
+    async fn schema_sources(&mut self, objects: &[DbObject]) -> Result<Vec<Option<String>>> {
+        let mut out = Vec::with_capacity(objects.len());
+        for object in objects {
+            out.push(self.source(object).await.ok());
+        }
+        Ok(out)
+    }
+
     /// Paramètres d'une fonction ou d'une procédure, valeur renvoyée comprise.
     async fn parameters(&mut self, object: &DbObject) -> Result<Vec<RoutineParameter>> {
         Err(err!(Unsupported).subject(&object.name))
@@ -72,6 +135,31 @@ pub trait Driver: Send {
         Ok(Vec::new())
     }
 
+    /// Commentaire d'une table, d'une vue ou d'une vue matérialisée (COMMENT ON,
+    /// MS_Description de SQL Server, COMMENT de MySQL) ; `None` sans commentaire ou pour une
+    /// base qui n'en a pas (SQLite).
+    async fn comment(&mut self, _object: &DbObject) -> Result<Option<String>> {
+        Ok(None)
+    }
+    /// Dépendances d'un objet : ce qu'il emploie et ce qui l'emploie. Par défaut relevées par
+    /// le texte (clés étrangères, code du schéma) ; les bases qui en gardent la trace les
+    /// lisent dans leur catalogue.
+    async fn dependencies(&mut self, object: &DbObject) -> Result<Dependencies> {
+        crate::dependencies::by_text(self, object).await
+    }
+    /// Sessions du serveur (panneau « Activité ») ; non prise en charge pour une base locale.
+    async fn activity(&mut self) -> Result<Activity> {
+        Err(err!(Unsupported).subject("activity"))
+    }
+    /// Arrête une session du serveur, ou seulement sa requête en cours (`query_only`).
+    async fn end_session(&mut self, _kill_id: &str, _query_only: bool) -> Result<()> {
+        Err(err!(Unsupported).subject("activity"))
+    }
+    /// Schéma courant de la session (`ConnectionConfig::schema`), appliqué à l'ouverture ;
+    /// sans effet là où la base n'en a pas (SQL Server : schéma de l'onglet seulement).
+    async fn use_schema(&mut self, _schema: &str) -> Result<()> {
+        Ok(())
+    }
     /// Annule la requête en cours depuis un autre fil, si le pilote le permet.
     fn canceller(&self) -> Option<Arc<dyn Canceller>> {
         None
@@ -89,6 +177,16 @@ pub trait Driver: Send {
     async fn rollback(&mut self) -> Result<()>;
 }
 
+/// Lignes envoyées ensemble par `scan`.
+pub const SCAN_BATCH: usize = 2000;
+
+/// Ce que `scan` envoie : les colonnes du résultat, puis les lignes par lots.
+#[derive(Debug)]
+pub enum ScanItem {
+    Columns(Vec<ColumnMeta>),
+    Rows(Vec<Row>),
+}
+
 /// Annulation d'une requête en cours, utilisable pendant que la connexion est occupée.
 #[async_trait]
 pub trait Canceller: Send + Sync {
@@ -97,7 +195,15 @@ pub trait Canceller: Send + Sync {
 
 /// Ouvre une connexion. `password` vient du trousseau (ou de la saisie) : jamais stocké ici.
 pub async fn connect(config: &ConnectionConfig, password: Option<&str>) -> Result<Box<dyn Driver>> {
-    let password = password.unwrap_or_default();
+    let mut driver = open(config, password.unwrap_or_default()).await?;
+    if let Some(schema) = config.default_schema() {
+        driver.use_schema(schema).await?;
+    }
+    Ok(driver)
+}
+
+/// Connexion du pilote, avant le schéma courant.
+async fn open(config: &ConnectionConfig, password: &str) -> Result<Box<dyn Driver>> {
     Ok(match config.provider {
         Provider::Sqlite => Box::new(drivers::sqlite::SqliteDriver::open(config).await?),
         Provider::Postgres => {
@@ -113,6 +219,9 @@ pub async fn connect(config: &ConnectionConfig, password: Option<&str>) -> Resul
             Box::new(drivers::mysql::MySqlDriver::connect(config, password).await?)
         }
         Provider::Duckdb => Box::new(drivers::duckdb::DuckDbDriver::open(config).await?),
+        Provider::Salesforce => {
+            Box::new(drivers::salesforce::SalesforceDriver::connect(config, password).await?)
+        }
     })
 }
 

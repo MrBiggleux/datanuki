@@ -9,7 +9,12 @@ export const errors: Messages['errors'] = {
   oracleClientMissing:
     'Oracle client not found: install Oracle Instant Client (64-bit) and add it to the PATH',
   sessionNotFound: 'Session closed: please reconnect',
+  connectionLost:
+    'The connection to the server was cut during the statement (network, Azure SQL): it will be reopened, run the statement again',
+  transactionLost:
+    'The connection to the server was cut and reopened: the server rolled back the open transaction, run its statements again',
   missingParameter: 'Missing parameter: {subject}',
+  invalidConnectionString: 'Unreadable connection string',
   sql: 'SQL error',
   cancelled: 'Query cancelled',
   cancelUnsupported: 'This database does not support cancelling the running query',
@@ -18,10 +23,29 @@ export const errors: Messages['errors'] = {
   explainInTransaction: 'No actual plan inside an open transaction: commit or roll it back first',
   planParse: 'Unreadable execution plan',
   objectNotFound: 'Object not found: {subject}',
+  aiDisabled: 'AI features are disabled {subject}',
+  aiKeyMissing: 'No API key for {subject}: add it in Settings › AI',
+  aiKeyRejected: 'API key rejected by {subject}: check it in Settings › AI',
+  aiBusy: '{subject} is overloaded or the rate limit is reached: try again in a moment',
+  aiRefused: 'The model refused to answer ({subject})',
+  aiProvider: 'Unexpected answer from {subject}',
+  aiServerUnreachable:
+    'The local model server does not answer at “{subject}”: start it (LM Studio: Developer › Start Server; Ollama: run the application) or fix the address in Settings › AI',
+  aiModelMissing:
+    'Model “{subject}” not found on the local server: download or load it, or choose another one in Settings › AI',
+  aiContextExceeded:
+    'The request exceeds the context window of {subject}: increase it in the local server (LM Studio: Context Length; Ollama: num_ctx)',
+  copilotMissing:
+    'GitHub Copilot CLI was not found: install it (see Settings › AI), then restart Datanuki',
+  copilotLogin:
+    'GitHub Copilot CLI is not signed in: use “Sign in” in Settings › AI, or run `copilot login` in a terminal',
+  aiNetwork: 'Could not reach {subject}: check the Internet connection or the proxy',
+  aiTimeout: '{subject} did not answer in time: try again in a moment',
   io: 'Read or write error',
   export: 'Export failed',
   keyring: 'System keychain unavailable',
   task: 'Internal error',
+  wrongPassword: 'Wrong password, or damaged file',
   unsupported: 'Unsupported operation',
   unknown: 'Unexpected error',
   withDetail: '{message}: {detail}',

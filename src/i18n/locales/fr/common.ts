@@ -37,6 +37,8 @@ export const common = {
     'intellij-light': 'IntelliJ clair',
     'github-light': 'GitHub clair',
     'solarized-light': 'Solarized clair',
+    'high-contrast-dark': 'Contraste élevé sombre',
+    'high-contrast-light': 'Contraste élevé clair',
   },
   providers: {
     sqlite: 'SQLite',
@@ -46,6 +48,7 @@ export const common = {
     mysql: 'MySQL',
     mariadb: 'MariaDB',
     duckdb: 'DuckDB',
+    salesforce: 'Salesforce',
   },
   /** Nom d'un objet de la base (au singulier). */
   objects: {

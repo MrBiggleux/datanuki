@@ -11,6 +11,10 @@ import {
   FileCode2,
   Folder,
   FolderOpen,
+  EyeOff,
+  GitCompareArrows,
+  ListFilter,
+  MessageSquareText,
   Network,
   PencilRuler,
   Play,
@@ -19,12 +23,28 @@ import {
   Sigma,
   Table2,
   TextCursorInput,
+  FileUp,
+  Trash2,
+  Star,
+  StarOff,
+  Check,
+  Pi,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { openSource, showData } from '../../lib/actions';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
 import { insertIntoSheet } from '../../lib/editors';
+import { COMMENTS } from '../../lib/ddl/comment';
+import { DROPPABLE } from '../../lib/dependencies';
+import {
+  ALL_SCHEMAS,
+  connectionFilter,
+  isActive,
+  isShown,
+  onlySchema,
+  withoutSchema,
+} from '../../lib/schemaFilter';
 import { qualifiedName, quoteIdent, selectTop } from '../../lib/sql/ident';
 import {
   CATEGORIES,
@@ -33,12 +53,17 @@ import {
   type DbObject,
   type ObjectKind,
   type Provider,
+  type SchemaFilter,
   type SchemaInfo,
 } from '../../lib/types';
+import { useAiEnabled } from '../../store/assist';
+import { setSchemaFilter, useConnections } from '../../store/connections';
 import { startObjectDrag } from '../../store/objectDrag';
 import { ROW_HEIGHTS, useSettings } from '../../store/settings';
+import { backend } from '../../lib/backend';
 import { useSessions } from '../../store/sessions';
 import { tabById, useTabs } from '../../store/tabs';
+import { openCompare } from '../../lib/compareActions';
 import { notify } from '../../store/toasts';
 import {
   EMPTY_TREE,
@@ -50,6 +75,9 @@ import {
 } from '../../store/tree';
 import { openMenu, type MenuEntry, type MenuItem } from '../Menu';
 import { useUi } from '../../store/ui';
+import { flaggedOf, packageKey, useConstants } from '../../store/constants';
+import { refreshConstants, toggleConstantPackage } from '../../lib/constantActions';
+import { bookmarksOf, isBookmarked, useBookmarks, type Bookmark } from '../../store/bookmarks';
 import { ColumnIcon, ObjectIcon } from '../objectIcons';
 import { Spinner } from '../ui';
 
@@ -57,6 +85,8 @@ import { Spinner } from '../ui';
 type TreeRow =
   | { type: 'schema'; key: string; depth: number; schema: SchemaInfo }
   | { type: 'system'; key: string; depth: number; count: number }
+  /** Schémas masqués par le filtre de la connexion. */
+  | { type: 'hidden'; key: string; depth: number; count: number }
   | {
       type: 'category';
       key: string;
@@ -65,7 +95,19 @@ type TreeRow =
       kind: ObjectKind;
       loaded?: Loaded<DbObject>;
     }
-  | { type: 'object'; key: string; depth: number; object: DbObject; expandable: boolean }
+  | {
+      type: 'object';
+      key: string;
+      depth: number;
+      object: DbObject;
+      expandable: boolean;
+      /** Ligne du dossier « Signets » (schéma affiché, préfixe `b` des clés). */
+      bookmark?: boolean;
+    }
+  /**
+   * Dossier des signets, ouvert par défaut : sa clé (`bm-closed`) marque l'état replié.
+   */
+  | { type: 'bookmarks'; key: string; depth: number; count: number }
   | {
       type: 'subfolder';
       key: string;
@@ -89,7 +131,12 @@ const DIAGRAM_KINDS: ObjectKind[] = ['table', 'view'];
 const EXPANDABLE: ObjectKind[] = ['table', 'view', 'materialized-view'];
 
 /** Aplatis les nœuds dépliés en lignes, avec le filtre sur les noms d'objets. */
-function flatten(tree: TreeTab, provider: Provider): TreeRow[] {
+function flatten(
+  tree: TreeTab,
+  provider: Provider,
+  schemaFilter: SchemaFilter | null | undefined,
+  bookmarks: Bookmark[],
+): TreeRow[] {
   const rows: TreeRow[] = [];
   const filter = tree.filter.trim().toLowerCase();
   const status = (
@@ -111,10 +158,11 @@ function flatten(tree: TreeTab, provider: Provider): TreeRow[] {
     return !empty;
   };
 
-  const tableChildren = (object: DbObject, depth: number) => {
+  // `prefix` : « b » sous les signets, pour des clés (et des dossiers dépliés) distinctes.
+  const tableChildren = (object: DbObject, depth: number, prefix = '') => {
     const kinds = object.kind === 'table' ? TABLE_CHILDREN : (['column'] as ObjectKind[]);
     for (const kind of kinds) {
-      const key = `f|${object.schema}|${object.name}|${kind}`;
+      const key = `${prefix}f|${object.schema}|${object.name}|${kind}`;
       const data =
         kind === 'column'
           ? tree.columns[tableKey(object.schema, object.name)]
@@ -194,8 +242,20 @@ function flatten(tree: TreeTab, provider: Provider): TreeRow[] {
     status('root', 0, schemas, false);
     return rows;
   }
-  const user = schemas.items.filter((s) => !s.isSystem);
-  const system = schemas.items.filter((s) => s.isSystem);
+  if (bookmarks.length) {
+    rows.push({ type: 'bookmarks', key: 'bm-closed', depth: 0, count: bookmarks.length });
+    if (!tree.expanded['bm-closed'])
+      for (const object of bookmarks) {
+        if (filter && !object.name.toLowerCase().includes(filter)) continue;
+        const key = `bx|${object.schema}|${object.kind}|${object.name}|${object.parent ?? ''}`;
+        const expandable = EXPANDABLE.includes(object.kind);
+        rows.push({ type: 'object', key, depth: 1, object, expandable, bookmark: true });
+        if (expandable && tree.expanded[key]) tableChildren(object, 2, 'b');
+      }
+  }
+  const shown = schemas.items.filter((s) => isShown(s, schemaFilter));
+  const user = shown.filter((s) => !s.isSystem);
+  const system = shown.filter((s) => s.isSystem);
   // Schéma courant en premier.
   user.sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
   for (const schema of user) schemaRows(schema, 0);
@@ -203,20 +263,54 @@ function flatten(tree: TreeTab, provider: Provider): TreeRow[] {
     rows.push({ type: 'system', key: 'sys', depth: 0, count: system.length });
     if (tree.expanded.sys) for (const schema of system) schemaRows(schema, 1);
   }
+  const hidden = schemas.items.length - shown.length;
+  if (hidden) rows.push({ type: 'hidden', key: 'hidden', depth: 0, count: hidden });
   return rows;
 }
 
-/** Arborescence de la base : schémas, catégories d'objets, tables et leurs colonnes. */
-export function ObjectTree({ tabId, provider }: { tabId: string; provider: Provider }) {
+/** Ouvre le choix des schémas affichés, parmi tous ceux de la base. */
+function chooseSchemas(tabId: string, connectionId: string) {
+  const schemas = useTree.getState().byTab[tabId]?.schemas?.items ?? [];
+  if (schemas.length) useUi.getState().open({ kind: 'schema-filter', connectionId, schemas });
+}
+
+/**
+ * Arborescence de la base : schémas, catégories d'objets, tables et leurs colonnes. Seuls
+ * les schémas retenus par le filtre de la connexion sont affichés.
+ */
+export function ObjectTree({
+  tabId,
+  provider,
+  connectionId,
+}: {
+  tabId: string;
+  provider: Provider;
+  connectionId: string;
+}) {
   const t = useT();
   const tree = useTree((s) => s.byTab[tabId] ?? EMPTY_TREE);
+  // Astuce React : un sélecteur étroit (le seul filtre) évite de redessiner l'arbre à chaque
+  // modification d'une autre connexion.
+  // Astuce React : le sélecteur renvoie l'objet gardé par le store (stable) ; le filtre par
+  // défaut, recréé à chaque appel, est calculé à part dans un useMemo.
+  const connection = useConnections((s) => s.list.find((c) => c.id === connectionId));
+  const schemaFilter = useMemo(
+    () => (connection ? connectionFilter(connection) : null),
+    [connection],
+  );
   const connected = useSessions((s) => s.byTab[tabId]?.status === 'connected');
   const density = useSettings((s) => s.density);
   const rowHeight = ROW_HEIGHTS[density];
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rows = useMemo(() => flatten(tree, provider), [tree, provider]);
+  const bookmarks = useBookmarks((s) => bookmarksOf(s, connectionId));
+  const rows = useMemo(
+    () => flatten(tree, provider, schemaFilter, bookmarks),
+    [tree, provider, schemaFilter, bookmarks],
+  );
 
-  // À la connexion : schémas, puis schéma courant et ses tables dépliés.
+  // À la connexion : schémas, puis schéma courant et ses tables dépliés ; ses autres
+  // catégories (vues, packages…) sont lues en même temps, sur les connexions de catalogue du
+  // moteur, pour leurs compteurs (et les catégories vides masquées).
   useEffect(() => {
     if (!connected) return;
     const store = useTree.getState();
@@ -224,27 +318,62 @@ export function ObjectTree({ tabId, provider }: { tabId: string; provider: Provi
       const schemas = useTree.getState().byTab[tabId]?.schemas?.items ?? [];
       const current = tabById(tabId)?.schema;
       const schema = schemas.find((s) => s.name === current) ?? schemas.find((s) => s.isDefault);
+      if (!schema) return;
+      // Schéma de l'onglet absent de la base (vide, supprimé, gardé d'une ancienne version) :
+      // celui du compte, pour la barre d'outils, l'auto-complétion et l'IA.
+      if (schema.name !== current) {
+        useTabs.getState().setSchema(tabId, schema.name);
+        void useSessions.getState().loadCompletion(tabId, schema.name);
+      }
       const expanded = useTree.getState().byTab[tabId]?.expanded ?? {};
-      if (schema && Object.keys(expanded).length === 0) {
+      if (Object.keys(expanded).length === 0) {
         store.toggle(tabId, `s|${schema.name}`, true);
         store.toggle(tabId, `k|${schema.name}|table`, true);
-        void store.loadObjects(tabId, schema.name, 'table');
       }
+      void store.loadObjects(tabId, schema.name, 'table');
+      for (const kind of CATEGORIES[provider])
+        if (kind !== 'table') void store.loadObjects(tabId, schema.name, kind);
     });
-  }, [connected, tabId]);
+  }, [connected, tabId, provider]);
 
-  // Charge les catégories dépliées (au filtre aussi : toutes celles des schémas ouverts).
+  // Charge ce qui est déplié sans être chargé : catégories (au filtre aussi, toutes celles
+  // des schémas ouverts), tables et leurs sous-dossiers. Après « Rafraîchir », qui oublie les
+  // données en gardant les nœuds dépliés, tout se recharge ainsi. Seulement ce qui manque :
+  // une erreur n'est pas relancée en boucle (elle se relance en repliant puis dépliant).
   useEffect(() => {
     if (!connected) return;
     const store = useTree.getState();
+    const objects = (schema: string, kind: ObjectKind) => {
+      if (!tree.objects[objectsKey(schema, kind)]) void store.loadObjects(tabId, schema, kind);
+    };
+    const columns = (schema: string, table: string) => {
+      if (!tree.columns[tableKey(schema, table)]) void store.loadColumns(tabId, schema, table);
+    };
+    const children = (schema: string, table: string, kind: ObjectKind) => {
+      if (!tree.objects[tableKey(schema, table, kind)])
+        void store.loadTableObjects(tabId, schema, table, kind);
+    };
     for (const key of Object.keys(tree.expanded)) {
-      const [type, schema, kind] = key.split('|');
-      if (type === 's' && tree.filter) {
-        for (const k of CATEGORIES[provider]) void store.loadObjects(tabId, schema, k);
+      const [type, schema, a, ...rest] = key.split('|');
+      const b = rest.join('|');
+      if (type === 's' && tree.filter) for (const k of CATEGORIES[provider]) objects(schema, k);
+      // k|schéma|sorte : dossier d'une catégorie.
+      if (type === 'k') objects(schema, a as ObjectKind);
+      // x|schéma|sorte|nom : table ou vue dépliée (colonnes, et sous-dossiers d'une table) ;
+      // bx|schéma|sorte|nom|parent : la même, sous les signets.
+      if (type === 'x' || type === 'bx') {
+        const name = type === 'bx' ? rest[0] : b;
+        columns(schema, name);
+        if (a === 'table') for (const kind of TABLE_CHILDREN.slice(1)) children(schema, name, kind);
       }
-      if (type === 'k') void store.loadObjects(tabId, schema, kind as ObjectKind);
+      // f|schéma|table|sorte : sous-dossier d'une table (colonnes, index…) ; bf : sous les signets.
+      if (type === 'f' || type === 'bf') {
+        const [table, kind] = [a, b as ObjectKind];
+        if (kind === 'column') columns(schema, table);
+        else children(schema, table, kind);
+      }
     }
-  }, [tree.expanded, tree.filter, connected, provider, tabId]);
+  }, [tree.expanded, tree.filter, tree.objects, tree.columns, connected, provider, tabId]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -287,6 +416,15 @@ export function ObjectTree({ tabId, provider }: { tabId: string; provider: Provi
         </label>
         <button
           type="button"
+          className={`icon-btn small${isActive(schemaFilter) ? ' active' : ''}`}
+          title={isActive(schemaFilter) ? t('schemaFilter.active') : t('schemaFilter.title')}
+          disabled={!tree.schemas?.items.length}
+          onClick={() => chooseSchemas(tabId, connectionId)}
+        >
+          <ListFilter size={14} />
+        </button>
+        <button
+          type="button"
           className="icon-btn small"
           title={t('workspace.tree.collapseAll')}
           onClick={() => useTree.getState().collapseAll(tabId)}
@@ -307,7 +445,7 @@ export function ObjectTree({ tabId, provider }: { tabId: string; provider: Provi
                 : s;
             });
             const schema = tabById(tabId)?.schema;
-            if (schema) void useSessions.getState().loadCompletion(tabId, schema);
+            if (schema) void useSessions.getState().loadCompletion(tabId, schema, true);
           }}
         >
           <RefreshCw size={14} />
@@ -323,6 +461,8 @@ export function ObjectTree({ tabId, provider }: { tabId: string; provider: Provi
                 row={row}
                 tabId={tabId}
                 provider={provider}
+                connectionId={connectionId}
+                schemaFilter={schemaFilter}
                 expanded={!!tree.expanded[row.key]}
                 style={{ transform: `translateY(${item.start}px)`, height: rowHeight }}
                 onToggle={() => toggle(row)}
@@ -339,6 +479,8 @@ function TreeRowView({
   row,
   tabId,
   provider,
+  connectionId,
+  schemaFilter,
   expanded,
   style,
   onToggle,
@@ -346,11 +488,17 @@ function TreeRowView({
   row: TreeRow;
   tabId: string;
   provider: Provider;
+  connectionId: string;
+  schemaFilter: SchemaFilter | null | undefined;
   expanded: boolean;
   style: React.CSSProperties;
   onToggle: () => void;
 }) {
   const t = useT();
+  const bookmarks = useBookmarks((s) => bookmarksOf(s, connectionId));
+  const constantPackages = useConstants((s) => flaggedOf(s, connectionId));
+  // « Documenter avec l'IA » : aides IA affichées, et base qui a des commentaires.
+  const documentable = useAiEnabled() && COMMENTS[provider].table;
   const indent = { paddingLeft: 6 + row.depth * 14 };
   const chevron = (
     <ChevronRight size={13} className={`tree-chevron${expanded ? ' open' : ''}`} aria-hidden />
@@ -393,6 +541,16 @@ function TreeRowView({
                   void useSessions.getState().loadCompletion(tabId, row.schema.name);
                 },
               },
+              // Rafraîchissement partiel : toutes les catégories de ce schéma seulement, et ce
+              // que l'éditeur et l'IA en savent (auto-complétion, clés, structure).
+              {
+                label: t('workspace.tree.menu.refresh'),
+                icon: <RefreshCw size={15} />,
+                onClick: () => {
+                  refreshCategories(tabId, row.schema.name, CATEGORIES[provider]);
+                  void useSessions.getState().loadCompletion(tabId, row.schema.name, true);
+                },
+              },
               '-',
               ...designItems(t, tabId, provider, row.schema.name),
               {
@@ -411,6 +569,40 @@ function TreeRowView({
                 onClick: () =>
                   useUi.getState().open({ kind: 'edmx', tabId, schema: row.schema.name }),
               },
+              {
+                label: t('compare.withSchema'),
+                icon: <GitCompareArrows size={15} />,
+                onClick: () => openCompare(tabById(tabId)?.connectionId, row.schema.name),
+              },
+              ...(documentable
+                ? [
+                    {
+                      label: t('assist.comments.menu'),
+                      icon: <MessageSquareText size={15} />,
+                      onClick: () =>
+                        useUi.getState().open({ kind: 'comments', tabId, schema: row.schema.name }),
+                    },
+                  ]
+                : []),
+              '-',
+              {
+                label: t('schemaFilter.only'),
+                icon: <ListFilter size={15} />,
+                onClick: () => void setSchemaFilter(connectionId, onlySchema(row.schema)),
+              },
+              {
+                label: t('schemaFilter.hide'),
+                icon: <EyeOff size={15} />,
+                onClick: () => {
+                  const all = useTree.getState().byTab[tabId]?.schemas?.items ?? [];
+                  void setSchemaFilter(connectionId, withoutSchema(all, schemaFilter, row.schema));
+                },
+              },
+              {
+                label: t('schemaFilter.menu'),
+                icon: <ListFilter size={15} />,
+                onClick: () => chooseSchemas(tabId, connectionId),
+              },
               '-',
               copyItem(t, row.schema.name),
             ])
@@ -423,6 +615,18 @@ function TreeRowView({
           </span>
         </div>
       );
+    case 'bookmarks': {
+      // Clé « bm-closed » : dépliée quand elle est absente.
+      const open = !expanded;
+      return (
+        <div {...common} aria-expanded={open} onClick={onToggle}>
+          <ChevronRight size={13} className={`tree-chevron${open ? ' open' : ''}`} aria-hidden />
+          <Star size={14} className="object-icon tree-bookmark-icon" />
+          <span className="ellipsis">{t('workspace.tree.bookmarks')}</span>
+          <span className="tree-count">{row.count}</span>
+        </div>
+      );
+    }
     case 'system':
       return (
         <div {...common} aria-expanded={expanded} onClick={onToggle}>
@@ -430,6 +634,32 @@ function TreeRowView({
           <Database size={15} className="object-icon faint" />
           <span className="ellipsis muted">{t('workspace.tree.systemSchemas')}</span>
           <span className="tree-count">{row.count}</span>
+        </div>
+      );
+    case 'hidden':
+      return (
+        <div
+          {...common}
+          title={t('schemaFilter.menu')}
+          onClick={() => chooseSchemas(tabId, connectionId)}
+          onContextMenu={(e) =>
+            openMenu(e, [
+              {
+                label: t('schemaFilter.menu'),
+                icon: <ListFilter size={15} />,
+                onClick: () => chooseSchemas(tabId, connectionId),
+              },
+              {
+                label: t('schemaFilter.showAll'),
+                icon: <Eye size={15} />,
+                onClick: () => void setSchemaFilter(connectionId, ALL_SCHEMAS),
+              },
+            ])
+          }
+        >
+          <span className="tree-chevron-space" />
+          <EyeOff size={14} className="object-icon faint" />
+          <span className="ellipsis faint">{t('schemaFilter.hidden', { count: row.count })}</span>
         </div>
       );
     case 'category': {
@@ -444,7 +674,15 @@ function TreeRowView({
             const items = designItems(t, tabId, provider, row.schema).filter(
               (item) => item && item.kind === row.kind,
             );
-            if (items.length) openMenu(e, items);
+            // Rafraîchissement partiel : cette catégorie seulement (et ses objets dépliés).
+            openMenu(e, [
+              {
+                label: t('workspace.tree.menu.refresh'),
+                icon: <RefreshCw size={15} />,
+                onClick: () => refreshCategories(tabId, row.schema, [row.kind]),
+              },
+              ...(items.length ? ['-' as const, ...items] : []),
+            ]);
           }}
         >
           {chevron}
@@ -481,7 +719,7 @@ function TreeRowView({
           onContextMenu={(e) =>
             openMenu(e, [insertItem(t, tabId, name), copyItem(t, row.column.name)])
           }
-          title={`${row.column.name} ${row.column.dataType}${row.column.nullable ? '' : ' NOT NULL'}${row.column.default ? ` DEFAULT ${row.column.default}` : ''}${row.column.autoIncrement ? ` (${t('common.autoIncrement')})` : ''}`}
+          title={`${row.column.name} ${row.column.dataType}${row.column.nullable ? '' : ' NOT NULL'}${row.column.default ? ` DEFAULT ${row.column.default}` : ''}${row.column.autoIncrement ? ` (${t('common.autoIncrement')})` : ''}${row.column.comment ? `\n${row.column.comment}` : ''}`}
         >
           <span className="tree-chevron-space" />
           <ColumnIcon dataType={row.column.dataType} primaryKey={row.column.primaryKey} />
@@ -498,6 +736,10 @@ function TreeRowView({
       const qualified = qualifiedName(provider, object);
       const isData = EXPANDABLE.includes(object.kind);
       const hasSource = !['column', 'foreign-key', 'constraint'].includes(object.kind);
+      const marked = isBookmarked(bookmarks, object);
+      const constants =
+        object.kind === 'package' &&
+        constantPackages.includes(packageKey(object.schema, object.name));
       const menu: MenuItem[] = [
         isData && {
           label: t('workspace.tree.menu.showData'),
@@ -520,6 +762,22 @@ function TreeRowView({
           onClick: () => void openSource(tabId, object),
         },
         object.kind === 'table' && {
+          label: t('dataImport.menu'),
+          icon: <FileUp size={15} />,
+          // Fichier choisi d'abord : la fenêtre s'ouvre sur son aperçu.
+          onClick: () =>
+            void backend.pickDataFile(t('dataImport.choose')).then((path) => {
+              if (path)
+                useUi.getState().open({
+                  kind: 'import-data',
+                  tabId,
+                  schema: object.schema,
+                  table: object.name,
+                  path,
+                });
+            }),
+        },
+        object.kind === 'table' && {
           label: t('designer.menu.editTable'),
           icon: <PencilRuler size={15} />,
           onClick: () =>
@@ -535,10 +793,43 @@ function TreeRowView({
               .getState()
               .open({ kind: 'view', tabId, schema: object.schema, view: object.name }),
         },
+        documentable &&
+          (object.kind === 'table' || (object.kind === 'view' && COMMENTS[provider].view)) && {
+            label: t('assist.comments.menu'),
+            icon: <MessageSquareText size={15} />,
+            onClick: () =>
+              useUi.getState().open({
+                kind: 'comments',
+                tabId,
+                schema: object.schema,
+                object: object.name,
+              }),
+          },
+        object.kind === 'package' && {
+          label: t('constants.flag'),
+          title: t('constants.flagHint'),
+          icon: constants ? <Check size={15} /> : <Pi size={15} />,
+          onClick: () => void toggleConstantPackage(tabId, object),
+        },
+        constants && {
+          label: t('constants.refresh'),
+          icon: <RefreshCw size={15} />,
+          onClick: () => refreshConstants(tabId),
+        },
         (object.kind === 'function' || object.kind === 'procedure') && {
           label: t('designer.menu.run'),
           icon: <Play size={15} />,
           onClick: () => useUi.getState().open({ kind: 'routine', tabId, routine: object }),
+        },
+        {
+          label: t(marked ? 'workspace.tree.menu.unbookmark' : 'workspace.tree.menu.bookmark'),
+          icon: marked ? <StarOff size={15} /> : <Star size={15} />,
+          onClick: () => useBookmarks.getState().toggle(connectionId, object),
+        },
+        DROPPABLE.includes(object.kind) && {
+          label: t('dependencies.menu'),
+          icon: <Network size={15} />,
+          onClick: () => useUi.getState().open({ kind: 'dependencies', tabId, object }),
         },
         '-',
         insertItem(t, tabId, qualified),
@@ -546,8 +837,18 @@ function TreeRowView({
         row.expandable && {
           label: t('workspace.tree.menu.refresh'),
           icon: <RefreshCw size={15} />,
-          onClick: () =>
-            void useTree.getState().loadColumns(tabId, object.schema, object.name, true),
+          onClick: () => {
+            // Colonnes, index, clés et commentaire de l'objet ; auto-complétion du schéma.
+            useTree.getState().refreshObject(tabId, object);
+            void useSessions.getState().loadCompletion(tabId, object.schema, true);
+          },
+        },
+        DROPPABLE.includes(object.kind) && '-',
+        DROPPABLE.includes(object.kind) && {
+          label: t('dependencies.drop'),
+          icon: <Trash2 size={15} />,
+          danger: true,
+          onClick: () => useUi.getState().open({ kind: 'dependencies', tabId, object, drop: true }),
         },
       ];
       return (
@@ -569,13 +870,18 @@ function TreeRowView({
             else if (hasSource) void openSource(tabId, object);
           }}
           onContextMenu={(e) => openMenu(e, menu)}
-          title={object.detail ? `${object.name} ${object.detail}` : object.name}
+          title={`${object.name}${object.detail ? ` ${object.detail}` : ''}${object.comment ? `\n${object.comment}` : ''}`}
         >
           {row.expandable ? chevron : <span className="tree-chevron-space" />}
           <ObjectIcon kind={object.kind} />
           <span className="ellipsis">{object.name}</span>
+          {marked && !row.bookmark && <Star size={11} className="tree-bookmark-icon" />}
+          {constants && (
+            <Pi size={11} className="tree-constants-icon" aria-label={t('constants.badge')} />
+          )}
           {object.invalid && <CircleAlert size={12} className="tree-invalid" />}
-          {(object.detail || object.parent) && (
+          {row.bookmark && <span className="tree-detail">{object.schema}</span>}
+          {!row.bookmark && (object.detail || object.parent) && (
             <span className="tree-detail">
               {object.kind === 'trigger' || (object.kind === 'index' && !object.detail)
                 ? object.parent
@@ -586,6 +892,16 @@ function TreeRowView({
       );
     }
   }
+}
+
+/**
+ * Rafraîchit des catégories d'un schéma (listes et objets dépliés), et l'auto-complétion du
+ * schéma quand elles contiennent des tables ou des vues.
+ */
+function refreshCategories(tabId: string, schema: string, kinds: ObjectKind[]) {
+  useTree.getState().refreshCategories(tabId, schema, kinds);
+  if (kinds.some((k) => k === 'table' || k === 'view' || k === 'materialized-view'))
+    void useSessions.getState().loadCompletion(tabId, schema, true);
 }
 
 const copyItem = (t: Translate, text: string): MenuItem => ({

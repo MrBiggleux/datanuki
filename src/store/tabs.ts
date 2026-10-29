@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { t } from '../i18n';
+import { backend } from '../lib/backend';
 import type { Dialect } from '../lib/sql/dialect';
+import type { ParamValue } from '../lib/sql/params';
 import type { FileEncoding } from '../lib/types';
+import { notify } from './toasts';
 
 /** Fichier .sql lié à une feuille (Ctrl+S l'écrit sur le disque). */
 export interface SheetFile {
@@ -31,11 +35,51 @@ export interface Sheet {
   dialect?: Dialect;
   /** Feuille qui affiche un diagramme (à la place de l'éditeur SQL). */
   diagramId?: string;
+  /** Valeurs des paramètres de ses requêtes (`:id`, `@p0`, `?1`…), par nom. */
+  params?: Record<string, ParamValue>;
+}
+
+/** Côté d'une comparaison de schémas : connexion et schéma. */
+export interface CompareSide {
+  connectionId: string | null;
+  schema?: string;
+}
+
+/** Réglages d'une comparaison, gardés avec son onglet. */
+export interface CompareSettings {
+  /** Index, clés étrangères et contraintes CHECK. */
+  design: boolean;
+  /** Vues, routines, séquences, déclencheurs… et leurs définitions. */
+  programmable: boolean;
+  /** Données des tables communes, comparées après les schémas. */
+  data: boolean;
+  ignoreCase: boolean;
+  ignoreWhitespace: boolean;
+  comments: boolean;
+  columnOrder: boolean;
+}
+
+export const DEFAULT_COMPARE_SETTINGS: CompareSettings = {
+  design: true,
+  programmable: true,
+  data: false,
+  ignoreCase: false,
+  ignoreWhitespace: true,
+  comments: true,
+  columnOrder: false,
+};
+
+/** Comparaison de deux schémas (A : la référence, B : la base comparée). */
+export interface CompareSetup {
+  a: CompareSide;
+  b: CompareSide;
+  settings: CompareSettings;
 }
 
 /**
  * Onglet : une session sur une connexion, avec ses feuilles ; ou, sans connexion
- * (`connectionId` nul), l'onglet « Fichiers » des scripts ouverts pour eux-mêmes.
+ * (`connectionId` nul), l'onglet « Fichiers » des scripts ouverts pour eux-mêmes, ou une
+ * comparaison de schémas (`compare`, sans feuille).
  */
 export interface SessionTab {
   id: string;
@@ -46,6 +90,8 @@ export interface SessionTab {
   sheetCounter: number;
   /** Schéma courant choisi dans la barre d'outils (auto-complétion, arborescence). */
   schema?: string;
+  /** Onglet de comparaison de schémas : ses deux côtés et ses réglages. */
+  compare?: CompareSetup;
 }
 
 interface TabsState {
@@ -56,6 +102,10 @@ interface TabsState {
   open: (connectionId: string, fresh?: boolean) => string;
   /** Onglet « Fichiers » (sans connexion), créé si besoin et affiché. */
   openFilesTab: () => string;
+  /** Nouvel onglet de comparaison de schémas, affiché. */
+  openCompareTab: (a?: CompareSide, b?: CompareSide) => string;
+  /** Modifie les côtés ou les réglages d'une comparaison. */
+  updateCompare: (tabId: string, patch: Partial<CompareSetup>) => void;
   /** Déplace une feuille vers un autre onglet (fichier associé à une connexion). */
   moveSheet: (fromTabId: string, sheetId: string, toTabId: string) => void;
   close: (id: string) => void;
@@ -88,36 +138,73 @@ const newSheet = (n: number, patch?: Partial<Sheet>): Sheet => ({
 const mapTab = (tabs: SessionTab[], id: string, f: (tab: SessionTab) => SessionTab) =>
   tabs.map((tab) => (tab.id === id ? f(tab) : tab));
 
+/** Ancienne clé du stockage local (avant `workspace.json`) : reprise une fois. */
+const LEGACY_KEY = 'datanuki.tabs';
+
+/** Espace de travail enregistré par le moteur, lu une fois avant le premier rendu. */
+const savedWorkspace = await backend.loadWorkspace().catch(() => null);
+
+let flushWorkspace: () => Promise<void> = async () => {};
+
 /**
- * Enregistrement différé : le texte des feuilles change à chaque frappe, on n'écrit qu'après
- * une courte pause (et à la fermeture de la fenêtre).
+ * Enregistre tout de suite les onglets et les feuilles (fermeture de la fenêtre), sans
+ * attendre la pause qui suit la frappe.
  */
-function throttledStorage(delay: number): StateStorage {
-  const pending = new Map<string, string>();
+export const saveWorkspaceNow = () => flushWorkspace();
+
+/**
+ * Onglets et feuilles gardés par le moteur (`workspace.json`), pas dans le stockage local de
+ * la WebView : limité à quelques Mo, il refusait en silence les gros scripts. Écriture
+ * différée (le texte change à chaque frappe) : après une courte pause, en quittant la
+ * fenêtre ou en la fermant (`saveWorkspaceNow`).
+ */
+function workspaceStorage(delay: number): StateStorage {
+  let pending: string | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let writing = Promise.resolve();
   const flush = () => {
+    clearTimeout(timer);
     timer = undefined;
-    for (const [key, value] of pending) {
-      try {
-        localStorage.setItem(key, value);
-      } catch {
-        // Stockage plein ou indisponible : la session reste en mémoire.
-      }
-    }
-    pending.clear();
+    const text = pending;
+    pending = null;
+    if (text === null) return writing;
+    writing = writing
+      .then(() => backend.saveWorkspace(text))
+      .then(() => localStorage.removeItem(LEGACY_KEY))
+      .catch((error: unknown) => {
+        // Échec d'écriture (disque plein, droits) : réessayé à la modification suivante.
+        if (pending === null) pending = text;
+        notifyFailure(error);
+      });
+    return writing;
   };
-  if (typeof window !== 'undefined') window.addEventListener('beforeunload', flush);
+  flushWorkspace = flush;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', () => void flush());
+    window.addEventListener('blur', () => void flush());
+  }
   return {
-    getItem: (key) => pending.get(key) ?? localStorage.getItem(key),
-    setItem: (key, value) => {
-      pending.set(key, value);
-      if (!timer) timer = setTimeout(flush, delay);
+    // Lecture synchrone (onglets rouverts dès le premier rendu) : texte lu au chargement du
+    // module, sinon celui de l'ancienne version (stockage local).
+    getItem: () => pending ?? savedWorkspace ?? localStorage.getItem(LEGACY_KEY),
+    setItem: (_key, value) => {
+      pending = value;
+      if (!timer) timer = setTimeout(() => void flush(), delay);
     },
-    removeItem: (key) => {
-      pending.delete(key);
-      localStorage.removeItem(key);
+    removeItem: () => {
+      pending = null;
+      localStorage.removeItem(LEGACY_KEY);
     },
   };
+}
+
+/** Une seule notification par série d'échecs (chaque frappe en provoquerait une). */
+let failureShown = false;
+function notifyFailure(error: unknown) {
+  if (failureShown) return;
+  failureShown = true;
+  setTimeout(() => (failureShown = false), 60_000);
+  notify.error(t('worksheets.workspaceSaveFailed'), error);
 }
 
 export const useTabs = create<TabsState>()(
@@ -151,7 +238,7 @@ export const useTabs = create<TabsState>()(
       },
 
       openFilesTab() {
-        const existing = get().tabs.find((t) => t.connectionId === null);
+        const existing = get().tabs.find((t) => t.connectionId === null && !t.compare);
         if (existing) {
           set({ activeId: existing.id });
           return existing.id;
@@ -167,6 +254,32 @@ export const useTabs = create<TabsState>()(
         // Toujours en tête : il ne dépend d'aucune base.
         set((s) => ({ tabs: [tab, ...s.tabs], activeId: tab.id }));
         return tab.id;
+      },
+
+      openCompareTab(a = { connectionId: null }, b = { connectionId: null }) {
+        const tab: SessionTab = {
+          id: uid('t'),
+          connectionId: null,
+          sheets: [],
+          activeSheet: '',
+          sheetCounter: 1,
+          compare: { a, b, settings: DEFAULT_COMPARE_SETTINGS },
+        };
+        set((s) => {
+          const index = s.tabs.findIndex((t) => t.id === s.activeId);
+          const tabs = s.tabs.slice();
+          tabs.splice(index < 0 ? tabs.length : index + 1, 0, tab);
+          return { tabs, activeId: tab.id };
+        });
+        return tab.id;
+      },
+
+      updateCompare(tabId, patch) {
+        set((s) => ({
+          tabs: mapTab(s.tabs, tabId, (t) =>
+            t.compare ? { ...t, compare: { ...t.compare, ...patch } } : t,
+          ),
+        }));
       },
 
       moveSheet(fromTabId, sheetId, toTabId) {
@@ -305,9 +418,9 @@ export const useTabs = create<TabsState>()(
         set((s) => ({ tabs: mapTab(s.tabs, tabId, (t) => ({ ...t, schema })) })),
     }),
     {
-      name: 'datanuki.tabs',
+      name: LEGACY_KEY,
       version: 1,
-      storage: createJSONStorage(() => throttledStorage(400)),
+      storage: createJSONStorage(() => workspaceStorage(400)),
     },
   ),
 );

@@ -296,6 +296,7 @@ impl Driver for SqliteDriver {
                         default: r.get(4)?,
                         primary_key: r.get::<_, i64>(5)? > 0,
                         auto_increment: false,
+                        comment: None,
                     })
                 })
                 .map_err(sql_error)?
@@ -333,6 +334,7 @@ impl Driver for SqliteDriver {
                             default: r.get(4)?,
                             primary_key: r.get::<_, i64>(5)? > 0,
                             auto_increment: false,
+                            comment: None,
                         },
                         r.get::<_, bool>(6)?,
                     ))
@@ -346,7 +348,7 @@ impl Driver for SqliteDriver {
                 .map(|(table, _, _)| table.clone())
                 .collect();
             let mut tables =
-                super::group_table_columns(rows.into_iter().map(|(table, c, _)| (table, c)));
+                super::group_table_columns(rows.into_iter().map(|(table, c, _)| (table, None, c)));
             for t in &mut tables {
                 super::mark_rowid_alias(&mut t.columns, without.contains(&t.table));
             }

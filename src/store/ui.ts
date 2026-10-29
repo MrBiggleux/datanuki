@@ -1,6 +1,11 @@
 import { create } from 'zustand';
+import type { ComparedResult } from './resultCompare';
 import type { Dialect } from '../lib/sql/dialect';
-import type { DbObject, SavedConnection } from '../lib/types';
+import type { ParamValue } from '../lib/sql/params';
+import type { DbObject, SavedConnection, SchemaInfo, Snippet, ValueKind } from '../lib/types';
+
+/** Sections de la fenêtre des réglages. */
+export type SettingsSection = 'appearance' | 'editor' | 'ai' | 'transfer' | 'about';
 
 /** Fenêtres de dialogue (une seule à la fois). */
 export type Dialog =
@@ -8,8 +13,16 @@ export type Dialog =
       kind: 'connection';
       connection?: SavedConnection;
       /** Ouvrir après enregistrement. */ open?: boolean;
+      /** Dossier d'une nouvelle connexion (créée depuis le menu d'un dossier). */
+      folder?: string;
     }
-  | { kind: 'settings' }
+  | { kind: 'settings'; section?: SettingsSection }
+  /** Import des connexions d'autres outils (SQL Developer, DBeaver…). */
+  | { kind: 'import-connections' }
+  /** Vérification des connexions : celles d'un dossier, une seule, ou toutes (`ids` absent). */
+  | { kind: 'check-connections'; ids?: string[] }
+  /** Schémas affichés d'une connexion, choisis parmi `schemas` (tous ceux de la base). */
+  | { kind: 'schema-filter'; connectionId: string; schemas: SchemaInfo[] }
   | {
       kind: 'prompt';
       title: string;
@@ -20,6 +33,8 @@ export type Dialog =
       alternative?: { label: string; onSelect: () => void };
       /** Valeur gardée telle quelle, vide permise (variable de substitution). */
       raw?: boolean;
+      /** Suggestions (dossiers existants…) : champ avec liste. */
+      suggestions?: string[];
       /** Distingue deux saisies successives identiques (état du champ remis à zéro). */
       nonce: number;
       resolve: (value: string | null) => void;
@@ -43,6 +58,22 @@ export type Dialog =
       view?: string;
     }
   | { kind: 'routine'; tabId: string; routine: DbObject }
+  /** Import d'un fichier (CSV, classeur) dans une table. */
+  | { kind: 'import-data'; tabId: string; schema: string; table: string; path: string }
+  /** Snippet créé ou modifié ; `connectionId` : connexion de l'onglet (portée possible). */
+  | { kind: 'snippet'; snippet: Snippet; connectionId: string | null; tabId?: string }
+  /** Deux résultats de requête comparés (A retenu, B celui de l'onglet). */
+  | { kind: 'compare-results'; a: ComparedResult; b: ComparedResult }
+  | { kind: 'grid-format'; column: string; columnKind: ValueKind; connectionId: string | null }
+  /** Dépendances d'un objet ; `drop` : ouverte pour le supprimer. */
+  | { kind: 'dependencies'; tabId: string; object: DbObject; drop?: boolean }
+  | {
+      /** Commentaires proposés par l'IA : tables et vues du schéma (ou `object` seul). */
+      kind: 'comments';
+      tabId: string;
+      schema: string;
+      object?: string;
+    }
   | {
       /** Modèle Entity Framework : tables du diagramme `diagramId`, sinon du schéma. */
       kind: 'edmx';
@@ -72,6 +103,14 @@ export type Dialog =
       kind: 'password';
       connection: SavedConnection;
       resolve: (answer: { password: string; remember: boolean } | null) => void;
+    }
+  | {
+      /** Valeurs des paramètres d'une instruction (`:id`, `@p0`, `?`…) avant l'exécution. */
+      kind: 'parameters';
+      sql: string;
+      names: string[];
+      values: Record<string, ParamValue>;
+      resolve: (values: Record<string, ParamValue> | null) => void;
     };
 
 /** Demande de confirmation, affichée par-dessus le dialogue éventuellement ouvert. */
@@ -109,6 +148,16 @@ export const askPassword = (connection: SavedConnection) =>
     useUi.getState().open({ kind: 'password', connection, resolve }),
   );
 
+/** Demande les valeurs des paramètres d'une instruction ; `null` si l'utilisateur renonce. */
+export const askParameters = (prompt: {
+  sql: string;
+  names: string[];
+  values: Record<string, ParamValue>;
+}) =>
+  new Promise<Record<string, ParamValue> | null>((resolve) =>
+    useUi.getState().open({ kind: 'parameters', ...prompt, resolve }),
+  );
+
 let prompts = 0;
 
 /** Demande un texte (nom d'une feuille…) ; `null` si l'utilisateur renonce. */
@@ -119,6 +168,7 @@ export const askText = (prompt: {
   confirm: string;
   alternative?: { label: string; onSelect: () => void };
   raw?: boolean;
+  suggestions?: string[];
 }) =>
   new Promise<string | null>((resolve) =>
     useUi.getState().open({ kind: 'prompt', ...prompt, nonce: ++prompts, resolve }),

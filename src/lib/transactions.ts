@@ -145,9 +145,18 @@ export const pendingTabs = () =>
  * Quitter l'application : transactions ouvertes de toutes les sessions validées ou annulées
  * ensemble, ou fermeture abandonnée (`false`, aussi si une validation échoue).
  */
+/** Attente au plus des connexions avant de fermer (le moteur répond en 4 s au plus). */
+const QUIT_CHECK_MS = 5000;
+
 export async function confirmQuit(): Promise<boolean> {
   const open = useTabs.getState().tabs.filter((tab) => sessionOf(tab.id)?.info);
-  await Promise.all(open.map((tab) => refreshTransaction(tab.id)));
+  // État relu, mais jamais plus de quelques secondes : une connexion morte (coupée par un
+  // pare-feu après une longue inactivité) ne doit pas empêcher de fermer l'application. Sans
+  // réponse, c'est le dernier état connu qui compte.
+  await Promise.race([
+    Promise.all(open.map((tab) => refreshTransaction(tab.id))),
+    new Promise((resolve) => setTimeout(resolve, QUIT_CHECK_MS)),
+  ]);
   const pending = pendingTabs();
   if (!pending.length) return true;
   const names = pending

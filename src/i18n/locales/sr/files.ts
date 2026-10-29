@@ -32,6 +32,7 @@ export const files: Messages['files'] = {
     postgres: 'PostgreSQL',
     mysql: 'MySQL / MariaDB',
     sqlite: 'SQLite',
+    soql: 'SOQL (Salesforce)',
   },
   recent: 'Nedavni fajlovi',
   changedTitle: 'Fajl je izmenjen na disku',

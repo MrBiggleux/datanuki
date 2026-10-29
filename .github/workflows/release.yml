@@ -1,4 +1,5 @@
 # Installateurs Windows, macOS et Linux : à chaque tag `v*` (release GitHub en brouillon),
+# sauf publication locale (`npm run publication -- --release`, voir README.md),
 # ou à la demande (artefacts du workflow seulement). macOS : Apple Silicon seulement (Apple
 # abandonne les Mac Intel, et leur compilation est la plus coûteuse en minutes Actions).
 name: Release
@@ -12,8 +13,41 @@ permissions:
   contents: write
 
 jobs:
+  # Publication locale (`npm run publication -- --release`) : la release a déjà ses
+  # installateurs, compilés sur un poste ; rien à recompiler (minutes Actions). La variable
+  # PUBLICATION_LOCALE à `true` supprime toute compilation automatique ; une exécution
+  # manuelle compile toujours.
+  verifier:
+    name: Compilation nécessaire ?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      compiler: ${{ steps.decision.outputs.compiler }}
+    steps:
+      - id: decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_LOCALE: ${{ vars.PUBLICATION_LOCALE }}
+        run: |
+          compiler=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            if [ "$PUBLICATION_LOCALE" = true ]; then
+              compiler=false
+              echo "Variable PUBLICATION_LOCALE : pas de compilation automatique."
+            else
+              fichiers=$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' 2>/dev/null || echo 0)
+              if [ "${fichiers:-0}" -gt 0 ]; then
+                compiler=false
+                echo "Release $GITHUB_REF_NAME déjà pourvue ($fichiers fichier(s)) : publication locale, pas de compilation."
+              fi
+            fi
+          fi
+          echo "compiler=$compiler" >> "$GITHUB_OUTPUT"
+
   build:
     name: Installateur ${{ matrix.name }}
+    needs: verifier
+    if: needs.verifier.outputs.compiler == 'true'
     strategy:
       fail-fast: false
       matrix:

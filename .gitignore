@@ -12,5 +12,8 @@ src-tauri/gen/schemas/
 .DS_Store
 Thumbs.db
 
+# Versions préparées pour le site du Bestiaire (npm run publication)
+publication/
+
 # Captures de travail
 screenshots/tmp/

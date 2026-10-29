@@ -138,19 +138,20 @@ const routineAdded = (r: Routine): EdmxChange =>
 
 /* ── Lecture d'un EDMX existant ──────────────────────────────────────────── */
 
-const children = (parent: Element, ns: string, name: string): Element[] =>
+// Lecture du document, partagée avec les modifications du modèle conceptuel (refactor.ts).
+export const children = (parent: Element, ns: string, name: string): Element[] =>
   Array.from(parent.childNodes).filter(
     (n): n is Element =>
       n.nodeType === 1 && (n as Element).localName === name && (n as Element).namespaceURI === ns,
   );
-const child = (parent: Element, ns: string, name: string) => children(parent, ns, name)[0];
-const strip = (name: string | null) =>
+export const child = (parent: Element, ns: string, name: string) => children(parent, ns, name)[0];
+export const strip = (name: string | null) =>
   (name ?? '')
     .replace(/^(Self|[\w.]+)\./, '')
     .replace(/^IsTypeOf\((.*)\)$/, '$1')
     .replace(/^.*\./, '');
 
-interface Parsed {
+export interface Parsed {
   doc: Document;
   ssdl: Element;
   csdl: Element;
@@ -159,7 +160,7 @@ interface Parsed {
   designer?: Element;
 }
 
-function parse(xml: string): Parsed {
+export function parse(xml: string): Parsed {
   let doc: Document;
   try {
     doc = new DOMParser().parseFromString(xml, 'text/xml');
@@ -205,7 +206,7 @@ export function edmxTables(
 /* ── Diagrammes du concepteur ────────────────────────────────────────────── */
 
 /** Fichier `.edmx.diagram` : diagrammes du concepteur rangés à part (Visual Studio 2012+). */
-function parseDiagramFile(xml: string): Document | undefined {
+export function parseDiagramFile(xml: string): Document | undefined {
   try {
     const doc = new DOMParser().parseFromString(xml, 'text/xml');
     return doc.documentElement?.localName === 'Edmx' ? doc : undefined;
@@ -221,7 +222,7 @@ const diagramsIn = (root: Element | null | undefined) =>
  * Conteneur `Diagrams` du concepteur : celui qui contient des diagrammes, le fichier
  * `.edmx.diagram` d'abord (l'EDMX garde alors un `<Diagrams></Diagrams>` vide).
  */
-function diagramsHost(designer: Element | undefined, diagramDoc?: Document) {
+export function diagramsHost(designer: Element | undefined, diagramDoc?: Document) {
   const hosts = [diagramsIn(diagramDoc?.documentElement), diagramsIn(designer)].filter(
     (h): h is Element => !!h,
   );
@@ -420,6 +421,142 @@ export function edmxOptions(xml: string): Omit<EdmxOptions, 'provider'> {
     providerManifestToken: ssdl.getAttribute('ProviderManifestToken') ?? '',
     pluralize,
   };
+}
+
+/* ── Résumé pour les aides IA ────────────────────────────────────────────── */
+
+/** Type d'une propriété avec ses facettes (`String(100)`, `Decimal(18,2)`). */
+function typeText(p: Element): string {
+  const type = p.getAttribute('Type') ?? '?';
+  const max = p.getAttribute('MaxLength');
+  const precision = p.getAttribute('Precision');
+  const scale = p.getAttribute('Scale');
+  if (max) return `${type}(${max})`;
+  if (precision) return `${type}(${precision}${scale ? `,${scale}` : ''})`;
+  return type;
+}
+
+/**
+ * Modèle conceptuel d'un EDMX en texte compact, pour les aides IA : entités et tables qu'elles
+ * représentent, clés, propriétés (type, nullabilité, colonne si elle porte un autre nom),
+ * navigations, associations et imports de fonctions. Un EDMX ne contient que la structure,
+ * jamais de données.
+ */
+export function edmxSummary(xml: string): string {
+  const { ssdl, csdl, csdlContainer, mapping } = parse(xml);
+  const lines = [
+    `Namespace ${csdl.getAttribute('Namespace') ?? ''}, container ${csdlContainer.getAttribute('Name') ?? ''}`,
+  ];
+  // Ensembles de stockage : la table (ou la vue) de chacun.
+  const storeContainer = child(ssdl, NS.ssdl, 'EntityContainer');
+  const tables = new Map(
+    (storeContainer ? children(storeContainer, NS.ssdl, 'EntitySet') : []).map((set) => {
+      const schema = set.getAttributeNS(NS.store, 'Schema') || set.getAttribute('Schema') || '';
+      const name =
+        set.getAttributeNS(NS.store, 'Table') ||
+        set.getAttribute('Table') ||
+        set.getAttribute('Name') ||
+        '';
+      const view = (set.getAttributeNS(NS.store, 'Type') ?? '') === 'Views';
+      return [
+        set.getAttribute('Name') ?? '',
+        `${schema ? `${schema}.` : ''}${name}${view ? ' (view)' : ''}`,
+      ];
+    }),
+  );
+  // Correspondances : table et colonnes de chaque type d'entité.
+  const mapped = new Map<string, { table: string; columns: Map<string, string> }>();
+  for (const setMapping of children(mapping, NS.msl, 'EntitySetMapping'))
+    for (const typeMapping of children(setMapping, NS.msl, 'EntityTypeMapping'))
+      for (const fragmentNode of children(typeMapping, NS.msl, 'MappingFragment')) {
+        const store = fragmentNode.getAttribute('StoreEntitySet') ?? '';
+        mapped.set(strip(typeMapping.getAttribute('TypeName')), {
+          table: tables.get(store) ?? store,
+          columns: new Map(
+            children(fragmentNode, NS.msl, 'ScalarProperty').map((p) => [
+              p.getAttribute('Name') ?? '',
+              p.getAttribute('ColumnName') ?? '',
+            ]),
+          ),
+        });
+      }
+  const sets = new Map(
+    children(csdlContainer, NS.csdl, 'EntitySet').map((set) => [
+      strip(set.getAttribute('EntityType')),
+      set.getAttribute('Name') ?? '',
+    ]),
+  );
+  // Extrémités des associations : rôle → type et multiplicité.
+  const ends = new Map(
+    children(csdl, NS.csdl, 'Association').map((a) => [
+      a.getAttribute('Name') ?? '',
+      new Map(
+        children(a, NS.csdl, 'End').map((end) => [
+          end.getAttribute('Role') ?? '',
+          { type: strip(end.getAttribute('Type')), multiplicity: end.getAttribute('Multiplicity') },
+        ]),
+      ),
+    ]),
+  );
+
+  for (const entity of children(csdl, NS.csdl, 'EntityType')) {
+    const name = entity.getAttribute('Name') ?? '';
+    const map = mapped.get(name);
+    lines.push(
+      `Entity ${name} (set ${sets.get(name) ?? 'none'})${map ? ` maps ${map.table}` : ''}`,
+    );
+    const key = child(entity, NS.csdl, 'Key');
+    const keys = key
+      ? children(key, NS.csdl, 'PropertyRef').map((r) => r.getAttribute('Name'))
+      : [];
+    lines.push(`  key: ${keys.join(', ') || 'none'}`);
+    for (const p of children(entity, NS.csdl, 'Property')) {
+      const property = p.getAttribute('Name') ?? '';
+      const generated = p.getAttributeNS(NS.annotation, 'StoreGeneratedPattern');
+      const column = map?.columns.get(property);
+      const flags = [
+        p.getAttribute('Nullable') === 'false' ? 'not null' : 'null',
+        generated && generated.toLowerCase(),
+        p.getAttribute('ConcurrencyMode') === 'Fixed' && 'concurrency',
+        column && column !== property && `column ${column}`,
+        map && !column && 'not mapped',
+      ].filter(Boolean);
+      lines.push(`  ${property} ${typeText(p)} ${flags.join(', ')}`);
+    }
+    for (const n of children(entity, NS.csdl, 'NavigationProperty')) {
+      const end = ends
+        .get(strip(n.getAttribute('Relationship')))
+        ?.get(n.getAttribute('ToRole') ?? '');
+      lines.push(
+        `  navigation ${n.getAttribute('Name') ?? ''} → ${end?.type ?? '?'} (${end?.multiplicity ?? '?'})`,
+      );
+    }
+  }
+  for (const a of children(csdl, NS.csdl, 'Association')) {
+    const name = a.getAttribute('Name') ?? '';
+    const roles = ends.get(name) ?? new Map();
+    const constraint = child(a, NS.csdl, 'ReferentialConstraint');
+    const side = (tag: 'Principal' | 'Dependent') => {
+      const node = constraint && child(constraint, NS.csdl, tag);
+      if (!node) return '?';
+      const props = children(node, NS.csdl, 'PropertyRef').map((r) => r.getAttribute('Name'));
+      return `${roles.get(node.getAttribute('Role') ?? '')?.type ?? '?'}.${props.join('+')}`;
+    };
+    const on = constraint ? `, ${side('Dependent')} → ${side('Principal')}` : '';
+    const both = [...roles.values()].map((end) => `${end.type} (${end.multiplicity ?? '?'})`);
+    lines.push(`Association ${name}: ${both.join(' — ')}${on}`);
+  }
+  for (const f of children(csdlContainer, NS.csdl, 'FunctionImport')) {
+    const params = children(f, NS.csdl, 'Parameter').map(
+      (p) =>
+        `${p.getAttribute('Name') ?? ''} ${typeText(p)}${p.getAttribute('Mode') && p.getAttribute('Mode') !== 'In' ? ` ${p.getAttribute('Mode')!.toLowerCase()}` : ''}`,
+    );
+    const returns = f.getAttribute('ReturnType') ?? '';
+    const collection = /^Collection\((?:.*\.)?([^.()]+)\)$/.exec(returns);
+    const result = collection ? `collection of ${collection[1]}` : strip(returns) || 'no result';
+    lines.push(`Function import ${f.getAttribute('Name') ?? ''}(${params.join(', ')}) → ${result}`);
+  }
+  return lines.join('\n');
 }
 
 /* ── Modifications du document, avec l'indentation de Visual Studio ──────── */
@@ -888,12 +1025,6 @@ export function updateEdmx(
     }
   }
 
-  // Balises vides écrites « <X /> », comme Visual Studio (différences minimes).
-  const serialize = (d: Document) => {
-    let out = new XMLSerializer().serializeToString(d).replace(/([^\s/])\/>/g, '$1 />');
-    if (!out.startsWith('<?xml')) out = `<?xml version="1.0" encoding="utf-8"?>\n${out}`;
-    return out.endsWith('\n') ? out : `${out}\n`;
-  };
   return {
     xml: serialize(doc),
     // Diagrammes rangés dans le fichier `.edmx.diagram` : réécrit lui aussi.
@@ -901,6 +1032,13 @@ export function updateEdmx(
       diagramDoc && host?.ownerDocument === diagramDoc ? serialize(diagramDoc) : undefined,
     changes,
   };
+}
+
+/** Document écrit comme Visual Studio : balises vides « <X /> », déclaration XML, fin de ligne. */
+export function serialize(d: Document): string {
+  let out = new XMLSerializer().serializeToString(d).replace(/([^\s/])\/>/g, '$1 />');
+  if (!out.startsWith('<?xml')) out = `<?xml version="1.0" encoding="utf-8"?>\n${out}`;
+  return out.endsWith('\n') ? out : `${out}\n`;
 }
 
 /* ── Mise à jour des fonctions et procédures ─────────────────────────────── */

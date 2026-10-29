@@ -4,6 +4,8 @@ import {
   FileCode2,
   FileInput,
   FilePlus,
+  FolderInput,
+  GitCompareArrows,
   FileText,
   House,
   Pencil,
@@ -20,6 +22,8 @@ import { backend } from '../lib/backend';
 import { openRecentFile, openSqlFiles } from '../lib/fileActions';
 import { shortcutText } from '../lib/shortcuts';
 import { openWorksheet } from '../lib/worksheetActions';
+import { openCompare, runCompare } from '../lib/compareActions';
+import { useCompare } from '../store/compare';
 import { useRecentFiles } from '../store/recentFiles';
 import { useConnections } from '../store/connections';
 import { useSessions } from '../store/sessions';
@@ -29,6 +33,7 @@ import { useWorksheets } from '../store/worksheets';
 import { closeOtherTabs, closeTab, disconnectTab } from '../lib/transactions';
 import { openMenu, openMenuBelow, type MenuItem } from './Menu';
 import { NotificationCenter } from './NotificationCenter';
+import { ActivityCenter } from './ActivityCenter';
 import { connectionColor, ProviderBadge } from './objectIcons';
 import { Spinner } from './ui';
 
@@ -106,6 +111,7 @@ export function TabStrip() {
       </div>
 
       <div className="tabstrip-actions">
+        <ActivityCenter />
         <NotificationCenter />
         <button
           type="button"
@@ -178,6 +184,16 @@ function newTabMenu(): MenuItem[] {
       icon: <FilePlus size={15} />,
       onClick: newScript,
     },
+    {
+      label: t('import.menu'),
+      icon: <FolderInput size={15} />,
+      onClick: () => useUi.getState().open({ kind: 'import-connections' }),
+    },
+    {
+      label: t('compare.new'),
+      icon: <GitCompareArrows size={15} />,
+      onClick: () => openCompare(),
+    },
     '-',
     `#${t('app.menu.recent')}` as const,
     ...(recent.length
@@ -228,52 +244,69 @@ function SessionTabButton({
   const connection = useConnections((s) => s.list.find((c) => c.id === tab.connectionId));
   const status = useSessions((s) => s.byTab[tab.id]?.status ?? 'idle');
   const color = connectionColor(connection?.color);
-  const files = tab.connectionId === null;
+  const files = tab.connectionId === null && !tab.compare;
+  const compare = tab.compare;
+  const compareName = (side: 'a' | 'b') =>
+    useConnections.getState().list.find((c) => c.id === compare?.[side].connectionId)?.name ?? '?';
+  const comparing = useCompare(
+    (s) => s.byTab[tab.id]?.phase === 'reading' || s.byTab[tab.id]?.phase === 'data',
+  );
 
   const menu = (e: React.MouseEvent) =>
     openMenu(
       e,
-      files
+      compare
         ? [
-            { label: t('files.newFile'), icon: <FilePlus size={15} />, onClick: newScript },
             {
-              label: t('files.open'),
-              icon: <FileInput size={15} />,
-              shortcut: shortcutText('open', t),
-              onClick: () => void openSqlFiles(),
+              label: t('compare.rerun'),
+              icon: <GitCompareArrows size={15} />,
+              disabled: comparing || !compare.a.connectionId || !compare.b.connectionId,
+              onClick: () => void runCompare(tab.id),
             },
             '-',
             { label: t('app.tabs.close'), icon: <X size={15} />, onClick: onClose },
           ]
-        : [
-            {
-              label: t('app.tabs.newSession'),
-              icon: <CopyPlus size={15} />,
-              onClick: () => tab.connectionId && useTabs.getState().open(tab.connectionId, true),
-            },
-            status === 'connected'
-              ? {
-                  label: t('app.tabs.disconnect'),
-                  icon: <Unplug size={15} />,
-                  onClick: () => void disconnectTab(tab.id),
-                }
-              : {
-                  label: t('app.tabs.reconnect'),
-                  icon: <RefreshCw size={15} />,
-                  onClick: () => void useSessions.getState().ensure(tab.id),
-                },
-            connection && {
-              label: t('app.tabs.editConnection'),
-              icon: <Pencil size={15} />,
-              onClick: () => useUi.getState().open({ kind: 'connection', connection }),
-            },
-            '-',
-            { label: t('app.tabs.close'), icon: <X size={15} />, onClick: onClose },
-            {
-              label: t('app.tabs.closeOthers'),
-              onClick: () => void closeOtherTabs(tab.id),
-            },
-          ],
+        : files
+          ? [
+              { label: t('files.newFile'), icon: <FilePlus size={15} />, onClick: newScript },
+              {
+                label: t('files.open'),
+                icon: <FileInput size={15} />,
+                shortcut: shortcutText('open', t),
+                onClick: () => void openSqlFiles(),
+              },
+              '-',
+              { label: t('app.tabs.close'), icon: <X size={15} />, onClick: onClose },
+            ]
+          : [
+              {
+                label: t('app.tabs.newSession'),
+                icon: <CopyPlus size={15} />,
+                onClick: () => tab.connectionId && useTabs.getState().open(tab.connectionId, true),
+              },
+              status === 'connected'
+                ? {
+                    label: t('app.tabs.disconnect'),
+                    icon: <Unplug size={15} />,
+                    onClick: () => void disconnectTab(tab.id),
+                  }
+                : {
+                    label: t('app.tabs.reconnect'),
+                    icon: <RefreshCw size={15} />,
+                    onClick: () => void useSessions.getState().ensure(tab.id),
+                  },
+              connection && {
+                label: t('app.tabs.editConnection'),
+                icon: <Pencil size={15} />,
+                onClick: () => useUi.getState().open({ kind: 'connection', connection }),
+              },
+              '-',
+              { label: t('app.tabs.close'), icon: <X size={15} />, onClick: onClose },
+              {
+                label: t('app.tabs.closeOthers'),
+                onClick: () => void closeOtherTabs(tab.id),
+              },
+            ],
     );
 
   return (
@@ -303,20 +336,34 @@ function SessionTabButton({
         onAuxClick={(e) => e.button === 1 && onClose()}
         onContextMenu={menu}
         title={
-          files
-            ? t('files.tabHint')
-            : connection
-              ? `${connection.name} — ${t(`common.providers.${connection.provider}`)}`
-              : ''
+          compare
+            ? `${compareName('a')} ↔ ${compareName('b')}`
+            : files
+              ? t('files.tabHint')
+              : connection
+                ? `${connection.name} — ${t(`common.providers.${connection.provider}`)}`
+                : ''
         }
       >
-        {files ? (
+        {compare ? (
+          <GitCompareArrows size={15} className="tab-compare-icon" />
+        ) : files ? (
           <FileText size={15} className="tab-files-icon" />
         ) : (
           connection && <ProviderBadge provider={connection.provider} size={18} />
         )}
-        <span className="tab-title">{files ? t('files.tab') : (connection?.name ?? '…')}</span>
-        {files ? (
+        <span className="tab-title">
+          {compare
+            ? compare.a.connectionId && compare.b.connectionId
+              ? `${compareName('a')} ↔ ${compareName('b')}`
+              : t('compare.tab')
+            : files
+              ? t('files.tab')
+              : (connection?.name ?? '…')}
+        </span>
+        {compare ? (
+          comparing && <Spinner size={11} />
+        ) : files ? (
           <span className="tree-count">{tab.sheets.length}</span>
         ) : status === 'connecting' ? (
           <Spinner size={11} />

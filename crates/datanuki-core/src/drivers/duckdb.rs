@@ -526,7 +526,10 @@ impl Driver for DuckDbDriver {
                 if !r[1].is_empty() {
                     object = object.parent(&r[1]);
                 }
-                if !r[2].is_empty() {
+                // Tables et vues : la troisième colonne est leur commentaire.
+                if matches!(kind, ObjectKind::Table | ObjectKind::View) {
+                    object = object.comment(Some(r[2].clone()));
+                } else if !r[2].is_empty() {
                     object = object.detail(&r[2]);
                 }
                 object
@@ -542,7 +545,7 @@ impl Driver for DuckDbDriver {
                    WHERE k.database_name = c.database_name AND k.schema_name = c.schema_name \
                    AND k.table_name = c.table_name AND k.constraint_type = 'PRIMARY KEY' \
                    AND list_contains(k.constraint_column_names, c.column_name)), \
-                 c.column_default IS NULL \
+                 c.column_default IS NULL, coalesce(c.comment, '') \
                  FROM duckdb_columns() c \
                  WHERE c.database_name = current_database() AND c.schema_name = ? \
                  AND c.table_name = ? ORDER BY c.column_index",
@@ -559,6 +562,7 @@ impl Driver for DuckDbDriver {
                 // Pas d'identité dans DuckDB : une séquence en valeur par défaut.
                 auto_increment: r[5] != "true" && super::sequence_default(Some(&r[3])),
                 default: (r[5] != "true").then(|| r[3].clone()),
+                comment: super::comment(Some(r[6].clone())),
             })
             .collect())
     }
@@ -571,8 +575,12 @@ impl Driver for DuckDbDriver {
                    WHERE k.database_name = c.database_name AND k.schema_name = c.schema_name \
                    AND k.table_name = c.table_name AND k.constraint_type = 'PRIMARY KEY' \
                    AND list_contains(k.constraint_column_names, c.column_name)), \
-                 c.column_default IS NULL \
+                 c.column_default IS NULL, coalesce(c.comment, ''), coalesce(t.comment, '') \
                  FROM duckdb_columns() c \
+                 LEFT JOIN (SELECT database_name, schema_name, table_name, comment FROM duckdb_tables() \
+                   UNION ALL SELECT database_name, schema_name, view_name, comment FROM duckdb_views()) t \
+                   ON t.database_name = c.database_name AND t.schema_name = c.schema_name \
+                   AND t.table_name = c.table_name \
                  WHERE c.database_name = current_database() AND c.schema_name = ? \
                  ORDER BY c.table_name, c.column_index",
                 vec![schema.to_string()],
@@ -581,6 +589,7 @@ impl Driver for DuckDbDriver {
         Ok(super::group_table_columns(rows.into_iter().map(|r| {
             (
                 r[0].clone(),
+                super::comment(Some(r[8].clone())),
                 ColumnInfo {
                     name: r[1].clone(),
                     data_type: r[2].clone(),
@@ -588,6 +597,7 @@ impl Driver for DuckDbDriver {
                     primary_key: r[5] == "true",
                     auto_increment: r[6] != "true" && super::sequence_default(Some(&r[4])),
                     default: (r[6] != "true").then(|| r[4].clone()),
+                    comment: super::comment(Some(r[7].clone())),
                 },
             )
         })))
@@ -671,6 +681,26 @@ impl Driver for DuckDbDriver {
             };
             (r[0].clone(), kind, r[2].clone())
         })))
+    }
+
+    async fn comment(&mut self, object: &DbObject) -> Result<Option<String>> {
+        let sql = match object.kind {
+            ObjectKind::Table => {
+                "SELECT coalesce(comment, '') FROM duckdb_tables() \
+                 WHERE database_name = current_database() AND schema_name = ? AND table_name = ?"
+            }
+            ObjectKind::View => {
+                "SELECT coalesce(comment, '') FROM duckdb_views() \
+                 WHERE database_name = current_database() AND schema_name = ? AND view_name = ?"
+            }
+            _ => return Ok(None),
+        };
+        let rows = self
+            .strings(sql, vec![object.schema.clone(), object.name.clone()])
+            .await?;
+        Ok(super::comment(
+            rows.into_iter().next().and_then(|r| r.into_iter().next()),
+        ))
     }
 
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
@@ -885,6 +915,12 @@ mod tests {
             integrated: false,
             color: None,
             folder: None,
+            schema_filter: None,
+            schema: None,
+            privilege: None,
+            tags: Vec::new(),
+            connection_string: None,
+            client_id: None,
         }
     }
 
@@ -955,6 +991,48 @@ mod tests {
         }
         let tickets = db.columns("main", "tickets").await.unwrap();
         assert!(tickets[0].auto_increment && !tickets[1].auto_increment);
+
+        // Commentaires : table, colonne, vue ; COMMENT … IS NULL les retire.
+        for sql in [
+            "COMMENT ON TABLE villes IS 'Villes et leur population'",
+            "COMMENT ON COLUMN villes.nom IS 'Nom usuel'",
+            "COMMENT ON VIEW grandes IS 'Plus de 100 000 habitants'",
+        ] {
+            db.execute(sql, 10).await.unwrap();
+        }
+        let villes = DbObject::new("main", "villes", ObjectKind::Table);
+        assert_eq!(
+            db.comment(&villes).await.unwrap().as_deref(),
+            Some("Villes et leur population")
+        );
+        let grandes = DbObject::new("main", "grandes", ObjectKind::View);
+        assert_eq!(
+            db.comment(&grandes).await.unwrap().as_deref(),
+            Some("Plus de 100 000 habitants")
+        );
+        let tables = db.objects("main", ObjectKind::Table).await.unwrap();
+        let listed = tables.iter().find(|t| t.name == "villes").unwrap();
+        assert_eq!(listed.comment.as_deref(), Some("Villes et leur population"));
+        assert_eq!(listed.detail, None);
+        let views = db.objects("main", ObjectKind::View).await.unwrap();
+        assert_eq!(
+            views[0].comment.as_deref(),
+            Some("Plus de 100 000 habitants")
+        );
+        let columns = db.columns("main", "villes").await.unwrap();
+        assert_eq!(columns[1].comment.as_deref(), Some("Nom usuel"));
+        assert_eq!(columns[0].comment, None);
+        let all = db.schema_columns("main").await.unwrap();
+        let described = all.iter().find(|t| t.table == "villes").unwrap();
+        assert_eq!(
+            described.comment.as_deref(),
+            Some("Villes et leur population")
+        );
+        assert_eq!(described.columns[1].comment.as_deref(), Some("Nom usuel"));
+        db.execute("COMMENT ON COLUMN villes.nom IS NULL", 10)
+            .await
+            .unwrap();
+        assert_eq!(db.columns("main", "villes").await.unwrap()[1].comment, None);
         let indexes = db
             .table_objects("main", "villes", ObjectKind::Index)
             .await

@@ -6,6 +6,7 @@ import {
   edmxDiagram,
   edmxOptions,
   edmxRoutines,
+  edmxSummary,
   edmxTables,
   generateEdmx,
   updateEdmx,
@@ -158,6 +159,27 @@ describe('génération', () => {
       container: 'VentesEntities',
       pluralize: true,
     });
+  });
+});
+
+describe('résumé pour les aides IA', () => {
+  it('entités, tables, clés, propriétés, navigations et associations', () => {
+    const { xml } = generateEdmx([customers, orders, totals], [fk], options);
+    const summary = edmxSummary(xml).split('\n');
+    expect(summary[0]).toBe('Namespace VentesModel, container VentesEntities');
+    expect(summary).toContain('Entity Customer (set Customers) maps dbo.Customers');
+    expect(summary).toContain('  key: Id');
+    expect(summary).toContain('  Name String(100) not null');
+    expect(summary).toContain('  Total Decimal(12,2) null');
+    expect(summary).toContain('  key: CustomerId');
+    expect(summary).toContain('  navigation Orders → Order (*)');
+    expect(summary).toContain('  navigation Customer → Customer (1)');
+    expect(summary).toContain(
+      'Entity CustomerTotal (set CustomerTotals) maps dbo.CustomerTotals (view)',
+    );
+    expect(summary).toContain(
+      'Association FK_Orders_Customers: Customer (1) — Order (*), Order.CustomerId → Customer.Id',
+    );
   });
 });
 

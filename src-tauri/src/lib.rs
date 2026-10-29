@@ -2,20 +2,30 @@
 //! Le moteur (pilotes, sessions, plans, export) est dans `crates/datanuki-core` ; ce crate
 //! ajoute les connexions enregistrées et le trousseau du système.
 
+mod ai;
+mod answers;
 mod applog;
+mod assist;
 mod commands;
 mod connections;
+mod copilot;
 mod diagrams;
+mod environment;
 mod files;
+mod imports;
 mod menu;
 mod secrets;
+mod snippets;
+mod sqlcl_archive;
 mod store;
 #[cfg(target_os = "macos")]
 mod terminate;
 mod worksheets;
+mod workspace;
 
 use std::sync::Arc;
 
+use datanuki_core::compare::Jobs;
 use datanuki_core::Sessions;
 use tauri::Manager;
 
@@ -24,6 +34,7 @@ use connections::ConnectionStore;
 use diagrams::DiagramStore;
 use secrets::KeyringStore;
 use worksheets::WorksheetStore;
+use workspace::WorkspaceFile;
 
 pub fn run() {
     applog::install_panic_hook();
@@ -34,6 +45,7 @@ pub fn run() {
         .setup(|app| {
             log::info!("Datanuki {} démarré", app.package_info().version);
             app.manage(applog::FrontLimiter::default());
+            app.manage(assist::AiState::new());
             let config = app.path().app_config_dir()?;
             let connections = ConnectionStore::load(
                 config.join("connections.json"),
@@ -42,8 +54,13 @@ pub fn run() {
             app.manage(AppState {
                 connections,
                 worksheets: WorksheetStore::load(config.join("worksheets.json")),
+                snippets: snippets::load(config.join("snippets.json")),
+                answers: answers::AnswerStore::load(config.join("ai-answers.json")),
                 diagrams: DiagramStore::load(config.join("diagrams.json")),
+                workspace: WorkspaceFile::new(config.join("workspace.json")),
                 sessions: Arc::new(Sessions::new()),
+                compare_jobs: Jobs::default(),
+                grants: Default::default(),
             });
             // macOS : ⌘Q, le « Quitter » du Dock ou la fin de session ferment la fenêtre,
             // donc passent par la confirmation des transactions ouvertes.
@@ -62,11 +79,15 @@ pub fn run() {
             commands::save_connection,
             commands::delete_connection,
             commands::test_connection,
+            commands::connection_schemas,
+            commands::check_connections,
             commands::open_session,
             commands::close_session,
             commands::execute,
             commands::result_page,
             commands::release_result,
+            commands::retain_result,
+            commands::compare_results,
             commands::cancel,
             commands::set_auto_commit,
             commands::in_transaction,
@@ -79,11 +100,26 @@ pub fn run() {
             commands::columns,
             commands::table_objects,
             commands::completion,
+            commands::routines,
             commands::object_source,
             commands::categories,
             commands::list_worksheets,
+            commands::list_snippets,
+            commands::list_ai_answers,
+            commands::salesforce_device_start,
+            commands::salesforce_device_poll,
+            commands::export_environment,
+            commands::inspect_environment,
+            commands::import_environment,
+            commands::save_ai_answer,
+            commands::delete_ai_answer,
+            commands::clear_ai_answers,
+            commands::save_snippet,
+            commands::delete_snippet,
             commands::save_worksheet,
             commands::delete_worksheet,
+            commands::load_workspace,
+            commands::save_workspace,
             commands::list_diagrams,
             commands::save_diagram,
             commands::delete_diagram,
@@ -91,11 +127,34 @@ pub fn run() {
             commands::schema_columns,
             commands::parameters,
             commands::routine_columns,
+            commands::dependencies,
             commands::table_design,
+            commands::compare_snapshot,
+            commands::compare_data,
+            commands::compare_cancel,
+            commands::preview_data_file,
+            commands::activity,
+            commands::end_session,
+            commands::import_data,
+            commands::import_cancel,
+            commands::find_import_sources,
+            commands::read_import_source,
+            commands::object_comment,
             commands::read_sql_file,
             commands::write_sql_file,
             commands::write_binary_file,
             commands::file_modified,
+            commands::open_url,
+            assist::ai_policy,
+            assist::ai_status,
+            assist::set_ai_key,
+            assist::ai_check,
+            assist::ai_local_models,
+            assist::ai_sql,
+            assist::copilot_status,
+            assist::copilot_login,
+            assist::copilot_login_cancel,
+            assist::ai_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Datanuki");

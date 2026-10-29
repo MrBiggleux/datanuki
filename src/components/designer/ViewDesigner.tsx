@@ -2,6 +2,7 @@ import { Clipboard, Eye, Play } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
+import { COMMENTS } from '../../lib/ddl/comment';
 import { viewQuery, viewStatements } from '../../lib/ddl/view';
 import { refreshSchema, runScript, type ScriptFailure } from '../../lib/ddlActions';
 import { insertIntoSheet } from '../../lib/editors';
@@ -33,6 +34,10 @@ export function ViewDesigner({
   const t = useT();
   const [name, setName] = useState(view ?? '');
   const [query, setQuery] = useState('SELECT ');
+  // Commentaire de la vue, et celui qu'elle a déjà (posé ou changé seulement s'il diffère).
+  const [comment, setComment] = useState('');
+  const [previousComment, setPreviousComment] = useState('');
+  const commentable = COMMENTS[provider].view;
   const [loading, setLoading] = useState(!!view);
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<ScriptFailure | null>(null);
@@ -45,26 +50,34 @@ export function ViewDesigner({
     const sessionId = sessionOf(tabId)?.info?.sessionId;
     if (!sessionId) return;
     let cancelled = false;
-    backend
-      .objectSource(sessionId, { schema, name: view, kind: 'view' })
-      .then((source) => !cancelled && setQuery(viewQuery(source)))
+    const object = { schema, name: view, kind: 'view' as const };
+    Promise.all([
+      backend.objectSource(sessionId, object),
+      commentable ? backend.objectComment(sessionId, object).catch(() => null) : null,
+    ])
+      .then(([source, current]) => {
+        if (cancelled) return;
+        setQuery(viewQuery(source));
+        setComment(current ?? '');
+        setPreviousComment(current ?? '');
+      })
       .catch((error) => notify.error(t('designer.view.edit', { name: view }), error))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [tabId, schema, view, t]);
+  }, [tabId, schema, view, t, commentable]);
 
   const statements = useMemo(
     () =>
       name.trim() && query.trim()
         ? viewStatements(
             provider,
-            { schema, name, query },
-            view ? { schema, name: view } : undefined,
+            { schema, name, query, comment },
+            view ? { schema, name: view, comment: previousComment } : undefined,
           )
         : [],
-    [provider, schema, name, query, view],
+    [provider, schema, name, query, view, comment, previousComment],
   );
 
   const execute = async () => {
@@ -145,6 +158,17 @@ export function ViewDesigner({
               />
             </label>
           </div>
+          {commentable && (
+            <label className="field designer-comment">
+              <span className="field-label">{t('designer.comment')}</span>
+              <input
+                className="input"
+                value={comment}
+                placeholder={t('designer.view.commentPlaceholder')}
+                onChange={(e) => setComment(e.target.value)}
+              />
+            </label>
+          )}
           <div className="designer-section-title">{t('designer.view.query')}</div>
           <div className="designer-query">
             <SqlEditor

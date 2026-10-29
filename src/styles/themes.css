@@ -26,6 +26,16 @@
   --source-4: #5f9e1a;
   --source-5: #3987e5;
   --source-6: #d55181;
+  /* Graphiques des résultats : huit couleurs dans un ordre fixe (validées pour la vision
+     des couleurs, lib/chart.ts). */
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #008300;
+  --chart-7: #9085e9;
+  --chart-8: #e66767;
   /* Groupes d'onglets : couleurs des navigateurs Chromium (thème sombre). */
   --tg-grey: #dadce0;
   --tg-blue: #8ab4f8;
@@ -75,6 +85,14 @@
   --source-4: #008300;
   --source-5: #2a78d6;
   --source-6: #e87ba4;
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+  --chart-7: #6250d6;
+  --chart-8: #e34948;
   --tg-grey: #5f6368;
   --tg-blue: #1a73e8;
   --tg-red: #d93025;
@@ -111,7 +129,7 @@
 
 :root,
 [data-palette='datanuki-dark'] {
-  /* Bleu nuit de l'icône, accent ambre (pelage du tanuki). */
+  /* Bleu nuit, accent bleu du fond de l'icône (identité de Datanuki). */
   --bg: #0e1220;
   --bg-elev: #151a2b;
   --bg-elev-2: #1c2236;
@@ -123,7 +141,7 @@
   --text-faint: #636b85;
   --highlight: #facc15;
   --highlight-text: #1a1a1a;
-  --accent: #e9a35c;
+  --accent: #3d82f0;
   --error: #ef4444;
   --warn: #f59e0b;
   --info: #3b82f6;
@@ -285,6 +303,36 @@
   --syn-path: #a5d6ff;
 }
 
+/* Contraste élevé sombre : blanc sur noir, accent jaune (repris de Makeneko). */
+[data-palette='high-contrast-dark'] {
+  --bg: #000000;
+  --bg-elev: #0a0a0a;
+  --bg-elev-2: #161616;
+  --bg-hover: #2a2a2a;
+  --border: #a0a0a0;
+  --border-strong: #ffffff;
+  --text: #ffffff;
+  --text-muted: #ebebeb;
+  --text-faint: #cfcfcf;
+  --highlight: #ffff00;
+  --highlight-text: #000000;
+  --accent: #ffd400;
+  --row-alt: rgba(255, 255, 255, 0.05);
+  --error: #ff7b7b;
+  --warn: #ffd400;
+  --info: #7cc8ff;
+  --ok: #5cff8a;
+  --syn-keyword: #ffa8ff;
+  --syn-string: #8cffa6;
+  --syn-number: #9ad8ff;
+  --syn-comment: #d6d6d6;
+  --syn-type: #ffe36e;
+  --syn-method: #a8ecff;
+  --syn-key: #ffb8f0;
+  --syn-constant: #ffbf80;
+  --syn-path: #c8ecff;
+}
+
 /* ── Thèmes clairs ──────────────────────────────────────────────────────────── */
 
 [data-palette='datanuki-light'] {
@@ -299,7 +347,7 @@
   --text-faint: #8990a4;
   --highlight: #fde047;
   --highlight-text: #1a1a1a;
-  --accent: #c06a1c;
+  --accent: #2a63c9;
   --error: #ef4444;
   --warn: #f59e0b;
   --info: #3b82f6;
@@ -402,12 +450,42 @@
   --syn-path: #4f6a70;
 }
 
+/* Contraste élevé clair : noir sur blanc, accent bleu profond (repris de Makeneko). */
+[data-palette='high-contrast-light'] {
+  --bg: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f0f0f0;
+  --bg-hover: #dcdcdc;
+  --border: #595959;
+  --border-strong: #000000;
+  --text: #000000;
+  --text-muted: #1a1a1a;
+  --text-faint: #3a3a3a;
+  --highlight: #ffef00;
+  --highlight-text: #000000;
+  --accent: #003db8;
+  --row-alt: rgba(0, 0, 0, 0.045);
+  --error: #b00020;
+  --warn: #7a4f00;
+  --info: #003a9e;
+  --ok: #00661c;
+  --syn-keyword: #6200a0;
+  --syn-string: #005a18;
+  --syn-number: #003db8;
+  --syn-comment: #3a3a3a;
+  --syn-type: #6e4400;
+  --syn-method: #004c84;
+  --syn-key: #850058;
+  --syn-constant: #9c3000;
+  --syn-path: #004a62;
+}
+
 /*
  * Couleurs dérivées de l'accent, recalculées sur chaque élément qui porte une palette
  * (sinon un aperçu hériterait de celles du thème courant).
  */
 [data-palette] {
-  /* Texte sur l'accent (boutons principaux) ; sombre sur l'ambre de Datanuki. */
+  /* Texte sur l'accent (boutons principaux). */
   --on-accent: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --accent-strong: color-mix(in srgb, var(--accent) 80%, white);
@@ -422,7 +500,19 @@
   --accent-strong: color-mix(in srgb, var(--accent) 85%, black);
 }
 
-/* Accent clair : texte sombre sur les boutons principaux (après la règle générale). */
-[data-palette='datanuki-dark'] {
-  --on-accent: #1d1406;
+/*
+ * Contraste élevé : texte et contours très nets, accent du thème (un accent personnalisé
+ * est ignoré), ombres remplacées par un liseré. Choisis par useTheme.ts selon le réglage ou
+ * la préférence du système (`prefers-contrast`, couleurs forcées de Windows).
+ */
+[data-palette='high-contrast-dark'] {
+  --on-accent: #000000;
+  --accent-soft: color-mix(in srgb, var(--accent) 30%, transparent);
+  --accent-strong: #fff27a;
+  --shadow: 0 0 0 1px #ffffff;
+}
+[data-palette='high-contrast-light'] {
+  --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
+  --accent-strong: #002a80;
+  --shadow: 0 0 0 1px #000000;
 }

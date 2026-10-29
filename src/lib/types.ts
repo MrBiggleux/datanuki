@@ -2,7 +2,7 @@
 // (champs en camelCase, énumérations en kebab-case).
 
 export type Provider =
-  'sqlite' | 'postgres' | 'sql-server' | 'oracle' | 'mysql' | 'mariadb' | 'duckdb';
+  'sqlite' | 'postgres' | 'sql-server' | 'oracle' | 'mysql' | 'mariadb' | 'duckdb' | 'salesforce';
 
 /** Ordre du choix de la base (fenêtre de connexion) : serveurs, puis fichiers locaux. */
 export const PROVIDERS: Provider[] = [
@@ -13,6 +13,7 @@ export const PROVIDERS: Provider[] = [
   'mariadb',
   'sqlite',
   'duckdb',
+  'salesforce',
 ];
 
 export const DEFAULT_PORTS: Record<Provider, number | null> = {
@@ -23,13 +24,63 @@ export const DEFAULT_PORTS: Record<Provider, number | null> = {
   mysql: 3306,
   mariadb: 3306,
   duckdb: null,
+  salesforce: null,
 };
 
 /** Base dans un fichier local (SQLite, DuckDB) plutôt que sur un serveur. */
 export const isFileProvider = (provider: Provider) =>
   provider === 'sqlite' || provider === 'duckdb';
 
+/**
+ * La connexion demande-t-elle un mot de passe ? Pas pour un fichier ni en authentification
+ * Windows (champ ou chaîne de connexion). Même règle que `check::needs_password` du moteur.
+ */
+export function needsPassword(
+  c: Pick<ConnectionConfig, 'provider' | 'integrated' | 'connectionString'>,
+) {
+  if (isFileProvider(c.provider) || c.integrated) return false;
+  const raw = (c.connectionString ?? '').toLowerCase().replace(/\s+/g, ' ');
+  return !/integrated security=(true|sspi)|trusted_connection=(yes|true)|integratedsecurity=true/.test(
+    raw,
+  );
+}
+
 export type SslMode = 'disable' | 'prefer' | 'require' | 'verify-full';
+
+/** Privilège d'administration d'une connexion Oracle (`CONNECT … AS SYSDBA`). */
+export type OraclePrivilege =
+  'sysdba' | 'sysoper' | 'sysbackup' | 'sysdg' | 'syskm' | 'sysrac' | 'sysasm';
+
+export const ORACLE_PRIVILEGES: OraclePrivilege[] = [
+  'sysdba',
+  'sysoper',
+  'sysbackup',
+  'sysdg',
+  'syskm',
+  'sysrac',
+  'sysasm',
+];
+
+/** Privilège d'après son nom (« SYSDBA », « sysoper »…), `null` s'il n'en est pas un. */
+export function oraclePrivilege(name: string | null | undefined): OraclePrivilege | null {
+  const value = (name ?? '').trim().toLowerCase();
+  return (ORACLE_PRIVILEGES as string[]).includes(value) ? (value as OraclePrivilege) : null;
+}
+
+/**
+ * Compte Oracle écrit à la manière de SQL*Plus ou de DataGrip (« sys as sysdba ») : nom et
+ * privilège séparés (même règle que `ConnectionConfig::oracle_account` du moteur).
+ */
+export function splitOracleAccount(username: string): {
+  username: string;
+  privilege: OraclePrivilege | null;
+} {
+  const m = /^(.*\S)\s+as\s+(\w+)\s*$/i.exec(username.trim());
+  const privilege = m ? oraclePrivilege(m[2]) : null;
+  return privilege
+    ? { username: m![1], privilege }
+    : { username: username.trim(), privilege: null };
+}
 
 export interface ConnectionConfig {
   id: string;
@@ -43,11 +94,57 @@ export interface ConnectionConfig {
   /** Fichier de la base (SQLite). */
   file: string;
   ssl: SslMode;
-  /** SQL Server : authentification Windows. */
+  /**
+   * SQL Server : authentification Windows ; Oracle : authentification par le système
+   * d'exploitation (`/ AS SYSDBA`, comptes OPS$). Sans compte ni mot de passe.
+   */
   integrated: boolean;
+  /** Oracle : connexion en SYSDBA, SYSOPER… ; absent : connexion normale. */
+  privilege?: OraclePrivilege | null;
   /** Couleur de la connexion (onglet, bandeau) : production en rouge… */
   color: string | null;
+  /** Dossier de rangement ; sous-dossiers séparés par « / » (« Clients/Acme »). */
   folder: string | null;
+  /** Schémas affichés (arborescence, listes de schémas) ; absent : tous. */
+  schemaFilter?: SchemaFilter | null;
+  /**
+   * Schéma courant à l'ouverture (compte applicatif dont les objets sont dans un autre
+   * schéma) : arborescence, auto-complétion et IA ; absent : celui du compte.
+   */
+  schema?: string | null;
+  /** Étiquettes libres (« prod », « client X »…) pour filtrer les connexions. */
+  tags?: string[];
+  /**
+   * Chaîne de connexion gardée telle quelle (bases réseau), sans mot de passe : le moteur s'en
+   * sert à la place de l'hôte, du port et de la base (voir `lib/connectionString.ts`).
+   */
+  connectionString?: string | null;
+  /**
+   * Salesforce : clé du client de l'application connectée (OAuth). Le jeton d'actualisation
+   * obtenu à l'autorisation est rangé au trousseau, comme un mot de passe.
+   */
+  clientId?: string | null;
+}
+
+/** Schémas retenus pour une connexion (souvent un seul sous Oracle : un compte, un schéma). */
+export interface SchemaFilter {
+  /** Schéma courant après connexion (celui du compte), quel que soit son nom. */
+  current: boolean;
+  /** Noms retenus, casse ignorée. */
+  names: string[];
+}
+
+/** Vérification d'une connexion enregistrée (accueil). */
+export interface ConnectionCheck {
+  id: string;
+  /** Répond, en erreur, ou mot de passe absent du trousseau (pas essayée). */
+  status: 'ok' | 'failed' | 'missing-password';
+  /** Durée de l'ouverture (ms). */
+  ms: number | null;
+  /** Produit et version annoncés par le serveur. */
+  version: string | null;
+  /** Erreur du moteur (code et détail). */
+  error: unknown;
 }
 
 /** Connexion enregistrée : le mot de passe reste dans le trousseau du système. */
@@ -86,9 +183,93 @@ export interface SavedWorksheet {
   sql: string;
   /** Schéma courant au moment de l'enregistrement. */
   schema: string | null;
+  /** Dossier de la liste (« a/b » : imbriqués) ; absent : à la racine. */
+  folder?: string | null;
+  /** Épinglée : en tête de la liste et sur la carte de la connexion (accueil). */
+  pinned?: boolean;
   /** Horodatages en millisecondes. */
   createdAt: number;
   updatedAt: number;
+}
+
+/**
+ * Snippet : requête type rangée par dossier, proposée à toutes les bases, à celles d'un type
+ * (`provider`) ou à une seule connexion (`connectionId`). `${nom}` : champ à remplir après
+ * l'insertion.
+ */
+export interface Snippet {
+  /** Vide à la première sauvegarde : le moteur en attribue un. */
+  id: string;
+  name: string;
+  sql: string;
+  folder?: string | null;
+  provider?: Provider | null;
+  /** Une seule connexion ; vide : selon `provider`. */
+  connectionId: string;
+  description?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * Réponse de l'assistant IA gardée dans l'historique de sa connexion (moteur : `answers.rs`,
+ * 300 au plus par connexion).
+ */
+export interface SavedAiAnswer {
+  id: string;
+  connectionId: string;
+  /** Début de l'instruction concernée. */
+  name: string;
+  kind: string;
+  sql: string;
+  /** Tâche envoyée au modèle (`AiSqlTask`). */
+  task: unknown;
+  text: string;
+  sheetId?: string | null;
+  sheetTitle?: string | null;
+  model?: string | null;
+  cancelled?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Code à saisir dans le navigateur pour autoriser Datanuki dans Salesforce (flux « device »). */
+export interface SalesforceDeviceCode {
+  userCode: string;
+  verificationUri: string;
+  deviceCode: string;
+  /** Secondes entre deux interrogations. */
+  interval: number;
+}
+
+/**
+ * État d'une autorisation Salesforce. Donnée : `grant` se passe à la place du mot de passe
+ * (le jeton d'actualisation reste dans le moteur, puis va au trousseau).
+ */
+export interface SalesforcePoll {
+  status: 'pending' | 'slow-down' | 'done';
+  grant?: string;
+  username?: string;
+}
+
+/** Contenu d'un environnement exporté (moteur : `environment.rs`). */
+export interface EnvironmentSummary {
+  appVersion: string;
+  exportedAt: number;
+  connections: number;
+  passwords: number;
+  aiKeys: number;
+  worksheets: number;
+  snippets: number;
+  diagrams: number;
+  answers: number;
+  ui: number;
+}
+
+/** Options d'un export ou d'un import : secrets du trousseau compris ou non. */
+export interface EnvironmentSecrets {
+  passwords: boolean;
+  aiKeys: boolean;
 }
 
 export interface ServerInfo {
@@ -160,6 +341,7 @@ export const CATEGORIES: Record<Provider, ObjectKind[]> = {
   mysql: ['table', 'view', 'procedure', 'function', 'trigger', 'event'],
   mariadb: ['table', 'view', 'procedure', 'function', 'trigger', 'event', 'sequence'],
   duckdb: ['table', 'view', 'function', 'sequence', 'type', 'index'],
+  salesforce: ['table'],
 };
 
 /** Sous-dossiers d'une table ou d'une vue. */
@@ -184,6 +366,8 @@ export interface DbObject {
   parent?: string;
   detail?: string;
   invalid?: boolean;
+  /** Commentaire d'une table ou d'une vue (infobulle de l'arborescence). */
+  comment?: string | null;
 }
 
 /** Clé étrangère : colonnes d'une table qui référencent celles d'une autre. */
@@ -236,6 +420,104 @@ export interface TableDesign {
   checks: CheckInfo[];
 }
 
+/* ── Comparaison de schémas (moteur : `compare.rs`) ─────────────────────── */
+
+/** Ce qu'un instantané lit en plus des tables, vues et colonnes. */
+export interface SnapshotOptions {
+  /** Index, clés étrangères et contraintes CHECK des tables. */
+  design: boolean;
+  /** Routines, séquences, déclencheurs… et définitions (vues comprises). */
+  programmable: boolean;
+}
+
+/** Table, vue ou vue matérialisée d'un instantané, avec ses colonnes. */
+export interface SnapshotTable {
+  name: string;
+  kind: ObjectKind;
+  comment?: string;
+  columns: ColumnInfo[];
+  design?: TableDesign;
+  /** Définition d'une vue. */
+  source?: string;
+}
+
+/** Routine, package, séquence, déclencheur, type, synonyme… d'un instantané. */
+export interface SnapshotObject {
+  name: string;
+  kind: ObjectKind;
+  /** Table d'un déclencheur. */
+  parent?: string;
+  /** Arguments d'une routine surchargée (PostgreSQL) : font partie de son identité. */
+  detail?: string;
+  source?: string;
+}
+
+export interface SchemaSnapshot {
+  provider: Provider;
+  schema: string;
+  tables: SnapshotTable[];
+  objects: SnapshotObject[];
+  /** Durée de la lecture (ms). */
+  elapsed: number;
+}
+
+export type SnapshotStep = 'tables' | 'columns' | 'design' | 'objects' | 'sources';
+
+/**
+ * Comparaison des lignes d'une table : un SELECT par côté, mêmes colonnes dans le même
+ * ordre, les `keyColumns` premières formant la clé (triées par elle).
+ */
+export interface DataRequest {
+  sessionA: string;
+  sqlA: string;
+  sessionB: string;
+  sqlB: string;
+  keyColumns: number;
+  /** Différences gardées (les compteurs comptent tout). */
+  maxDifferences: number;
+}
+
+export type RowDiffKind = 'changed' | 'only-a' | 'only-b';
+
+/** Ligne différente : ses deux versions (une seule d'un côté) et les colonnes qui diffèrent. */
+export interface RowDiff {
+  kind: RowDiffKind;
+  a?: Row;
+  b?: Row;
+  changed?: number[];
+}
+
+export interface DataDiff {
+  rowsA: number;
+  rowsB: number;
+  same: number;
+  changed: number;
+  onlyA: number;
+  onlyB: number;
+  /** Lignes de même clé en double d'un côté (clé non unique). */
+  duplicates: number;
+  differences: RowDiff[];
+  /** Plus de différences que celles gardées. */
+  truncated: boolean;
+  elapsed: number;
+}
+
+/** Comparaison de deux résultats de requête (moteur : `compare_result_rows`). */
+export interface ResultDiff {
+  /** Colonnes comparées, celles de la clé d'abord (ordre des valeurs de `diff`). */
+  columns: string[];
+  keyColumns: number;
+  /** Colonnes d'un seul côté, laissées de côté. */
+  onlyA: string[];
+  onlyB: string[];
+  diff: DataDiff;
+}
+
+export interface DataProgress {
+  rowsA: number;
+  rowsB: number;
+}
+
 export interface RoutineParameter {
   name: string;
   dataType: string;
@@ -274,18 +556,34 @@ export interface ColumnInfo {
   default?: string | null;
   /** Valeur attribuée par la base à l'insertion (IDENTITY, AUTO_INCREMENT, serial, rowid…). */
   autoIncrement?: boolean;
+  /** Commentaire de la colonne (COMMENT ON, MS_Description, COMMENT de MySQL). */
+  comment?: string | null;
 }
 
 /** Colonnes détaillées d'une table ou d'une vue (`schemaColumns` : tout un schéma). */
 export interface TableColumnInfo {
   table: string;
   columns: ColumnInfo[];
+  /** Commentaire de la table ou de la vue. */
+  comment?: string | null;
 }
 
 export interface TableColumns {
   table: string;
   kind: ObjectKind;
   columns: string[];
+}
+
+/**
+ * Fonction, procédure ou package d'un schéma, pour l'auto-complétion. Membre d'un package
+ * (Oracle) : `package` le nomme ; une entrée par surcharge.
+ */
+export interface RoutineName {
+  name: string;
+  package?: string;
+  kind: ObjectKind;
+  /** Noms des paramètres, dans l'ordre. */
+  arguments: string[];
 }
 
 export type ValueKind = 'number' | 'text' | 'bool' | 'date' | 'binary' | 'json' | 'other';
@@ -356,7 +654,7 @@ export interface ExportOptions {
 
 /* Plans d'exécution */
 
-export type WarningKind = 'full-scan' | 'hotspot' | 'misestimate' | 'spill';
+export type WarningKind = 'full-scan' | 'hotspot' | 'misestimate' | 'spill' | 'non-selective';
 
 export interface PlanWarning {
   kind: WarningKind;
@@ -375,6 +673,8 @@ export interface PlanNode {
   loops?: number;
   share?: number;
   warnings?: PlanWarning[];
+  /** Plan retenu par la base parmi des plans candidats (Salesforce). */
+  chosen?: boolean;
   children?: PlanNode[];
 }
 
@@ -385,4 +685,206 @@ export interface Plan {
   analyzed: boolean;
   planningMs?: number;
   executionMs?: number;
+}
+
+/* Aides IA (application : src-tauri/src/ai.rs, assist.rs ; reprises de Makeneko) */
+
+/**
+ * Fournisseur d'IA : Claude, OpenAI, Gemini (clé d'API), GitHub Copilot (sa CLI), modèle
+ * local (serveur compatible OpenAI : LM Studio, Ollama…) ou point d'accès compatible OpenAI
+ * avec une clé personnelle (Azure OpenAI, Mistral, OpenRouter… ; repris de Kodama).
+ */
+export type AiService = 'anthropic' | 'openai' | 'gemini' | 'copilot' | 'local' | 'compatible';
+
+/** Fournisseur à clé d'API et à adresse connue (modèles proposés par l'application). */
+export type AiKeyedService = Exclude<AiService, 'copilot' | 'local' | 'compatible'>;
+
+/** Clés enregistrées (les clés elles-mêmes ne quittent jamais le moteur). */
+export interface AiStatus {
+  anthropicKey: boolean;
+  openaiKey: boolean;
+  geminiKey: boolean;
+  /** Clé du point d'accès compatible OpenAI. */
+  compatibleKey: boolean;
+}
+
+/** GitHub Copilot CLI : installée (trouvée) ou non, et sa version. */
+export interface CopilotStatus {
+  installed: boolean;
+  version: string | null;
+  /**
+   * Identification que la CLI utilisera, lue sur la machine sans requête (`null` ou absente :
+   * aucune, connexion à faire). Ne dit pas si le jeton est encore accepté.
+   */
+  auth?: CopilotAuth | null;
+}
+
+export interface CopilotAuth {
+  /** Variable d'environnement, `copilot login` ou session de GitHub CLI. */
+  source: 'env' | 'login' | 'gh';
+  login: string | null;
+  /** Hôte, ou nom de la variable d'environnement. */
+  detail: string | null;
+}
+
+/** Code à saisir sur la page de GitHub pour connecter la CLI (`copilot login --device-code`). */
+export interface CopilotDeviceCode {
+  url: string;
+  code: string;
+}
+
+/** Règle du poste (`DATANUKI_AI`) : aides désactivées, ou modèle local seulement. */
+export interface AiPolicy {
+  disabled: boolean;
+  localOnly: boolean;
+}
+
+/** Morceau de texte reçu pour la demande `opId` (évènement `datanuki://ai`). */
+export interface AiChunk {
+  opId: string;
+  text: string;
+}
+
+/** Réponse complète, et si elle a été interrompue. */
+export interface AiText {
+  text: string;
+  cancelled: boolean;
+}
+
+/** Fournisseur, modèle et langue d'une demande. */
+export interface AiOptions {
+  provider: AiService;
+  model: string;
+  /** Adresse du serveur, pour un modèle local ou un point d'accès compatible. */
+  endpoint?: string;
+  /** Langue de la réponse, en anglais (« French »). */
+  language: string;
+}
+
+/** Ce qui est demandé au modèle (voir `SqlTask` dans src-tauri/src/ai.rs). */
+export type AiSqlTask =
+  | { kind: 'write'; instruction: string; current: string }
+  | { kind: 'explain-error'; sql: string; error: string }
+  | { kind: 'explain-query'; sql: string }
+  | { kind: 'explain-plan'; sql: string; plan: string }
+  | { kind: 'optimize'; sql: string; plan?: string }
+  | {
+      kind: 'pick-objects';
+      instruction: string;
+      target: AiPickTarget;
+      /** Fonctions et procédures proposées, une par ligne (modèle seulement). */
+      routines?: string;
+      /** Objets déjà retenus (`schéma.nom`). */
+      current?: string[];
+    }
+  | { kind: 'review-model'; model: string; changes?: string }
+  | { kind: 'explain-changes'; model: string; changes: string }
+  | { kind: 'propose-model-changes'; model: string; instruction?: string; review?: string }
+  | { kind: 'propose-comments'; targets: string[]; instruction?: string; overwrite?: boolean };
+
+/** Objets choisis par l'IA pour un modèle Entity Framework, ou pour un diagramme. */
+export type AiPickTarget = 'model' | 'diagram';
+
+/** Demande SQL : base visée et structure du schéma (jamais de données), puis la tâche. */
+export interface AiSqlRequest extends AiOptions {
+  /** Base et version (« PostgreSQL 17.2 »). */
+  database: string;
+  schema: string;
+  /** Tables, colonnes, clés et index utiles, en texte (`lib/aiContext.ts`). */
+  tables: string;
+  task: AiSqlTask;
+}
+
+/* ── Import de données (moteur : `import.rs`) ───────────────────────────── */
+
+/** Lecture d'un fichier à importer ; séparateur et encodage absents : reconnus. */
+export interface ReadOptions {
+  path: string;
+  sheet?: string | null;
+  delimiter?: string | null;
+  encoding?: string | null;
+  header: boolean;
+}
+
+export interface DataPreview {
+  /** Feuilles d'un classeur (vide pour un CSV) et celle lue. */
+  sheets: string[];
+  sheet: string | null;
+  delimiter: string | null;
+  encoding: string | null;
+  columns: string[];
+  rows: (string | null)[][];
+  /** Lignes de données en tout (en-tête exclu). */
+  total: number;
+}
+
+export type ImportKind = 'text' | 'number' | 'date' | 'bool';
+
+export interface ImportColumn {
+  /** Nom tel qu'il s'écrit dans la requête. */
+  name: string;
+  kind: ImportKind;
+  /** Rang de la colonne du fichier. */
+  source: number;
+}
+
+export interface ImportRequest {
+  sessionId: string;
+  /** Table telle qu'elle s'écrit dans la requête. */
+  table: string;
+  columns: ImportColumn[];
+  read: ReadOptions;
+  emptyAsNull: boolean;
+  dayFirst: boolean;
+  truncate: boolean;
+}
+
+/** Nature du lien entre deux objets (moteur : `DependencyKind`). */
+export type DependencyKind =
+  'foreign-key' | 'code' | 'trigger' | 'default' | 'constraint' | 'synonym' | 'other';
+
+/** Objet lié à un autre : celui dont il dépend, ou qui dépend de lui. */
+export interface ObjectDependency {
+  schema: string;
+  name: string;
+  kind: ObjectKind;
+  /** Table d'un déclencheur. */
+  parent?: string;
+  via: DependencyKind;
+  /** Nom de la clé étrangère, signature d'une fonction… */
+  detail?: string;
+}
+
+/** Ce qu'un objet emploie (`uses`) et ce qui l'emploie (`usedBy`, touché par sa suppression). */
+export interface Dependencies {
+  uses: ObjectDependency[];
+  usedBy: ObjectDependency[];
+}
+
+/** Activité d'un serveur ; `limited` : le compte ne peut pas lire la vue des sessions. */
+export interface Activity {
+  sessions: ActivitySession[];
+  limited: boolean;
+}
+
+/** Session du serveur (panneau « Activité », moteur : `Driver::activity`). */
+export interface ActivitySession {
+  /** Identifiant affiché et désigné par `blockedBy` (pid, spid, SID). */
+  id: string;
+  /** Identifiant pour l'arrêter (`sid,serial#` pour Oracle). */
+  killId: string;
+  user: string | null;
+  program: string | null;
+  host: string | null;
+  database: string | null;
+  state: string | null;
+  /** Requête en cours (sinon la session attend le client). */
+  active: boolean;
+  query: string | null;
+  elapsedMs: number | null;
+  wait: string | null;
+  /** Sessions qui la bloquent (verrous). */
+  blockedBy: string[];
+  /** Connexion de Datanuki qui a lu la liste. */
+  current: boolean;
 }

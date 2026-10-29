@@ -228,6 +228,72 @@ export function shopScript(): { schema: string; rows: [string, unknown[][]][] } 
   };
 }
 
+/**
+ * Base « Boutique » de production : la recette avec quelques écarts, pour la comparaison de
+ * schémas (une colonne et une table en plus, un type élargi, un index en moins, une vue
+ * modifiée) et de données (prix, statuts, clients et commandes qui diffèrent).
+ */
+export function shopProductionScript(): { schema: string; rows: [string, unknown[][]][] } {
+  const base = shopScript();
+  const edits: [string, string][] = [
+    ['vip BOOLEAN NOT NULL DEFAULT 0);', 'vip BOOLEAN NOT NULL DEFAULT 0, phone TEXT);'],
+    ['price NUMERIC(10,2) NOT NULL, stock', 'price NUMERIC(12,2) NOT NULL, stock'],
+    ['    CREATE INDEX idx_orders_date ON orders(ordered_at);\n', ''],
+    [
+      "FROM orders WHERE status <> 'annulée' GROUP BY 1 ORDER BY 1;",
+      "FROM orders WHERE status NOT IN ('annulée', 'en préparation') GROUP BY 1 ORDER BY 1;",
+    ],
+  ];
+  let schema = base.schema;
+  for (const [from, to] of edits) schema = schema.replace(from, to);
+  schema += `
+    CREATE TABLE coupons (
+      code TEXT PRIMARY KEY, percent INTEGER NOT NULL CHECK (percent BETWEEN 1 AND 90),
+      valid_until DATE);`;
+  const rows = base.rows.map(([sql, values]): [string, unknown[][]] => {
+    if (sql.startsWith('INSERT INTO customers'))
+      return [
+        'INSERT INTO customers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        values.map((r, i) => {
+          const row = [...r, i % 7 === 0 ? `06 ${String(10000000 + i * 7919).slice(0, 8)}` : null];
+          if (i === 11) row[3] = String(row[3]).replace('@exemple.fr', '@exemple.com');
+          return row;
+        }),
+      ];
+    if (sql.startsWith('INSERT INTO products'))
+      return [
+        sql,
+        values.map((r) =>
+          r[0] === 3
+            ? [r[0], r[1], r[2], 24.9, r[4]]
+            : r[0] === 5
+              ? [r[0], r[1], r[2], r[3], 0]
+              : r,
+        ),
+      ];
+    if (sql.startsWith('INSERT INTO orders'))
+      return [
+        sql,
+        values
+          .filter((r) => (r[0] as number) < 8998)
+          .map((r) =>
+            [15, 42, 108, 4200].includes(r[0] as number) ? [...r.slice(0, 3), 'livrée', r[4]] : r,
+          ),
+      ];
+    if (sql.startsWith('INSERT INTO categories'))
+      return [sql, [...values, [values.length + 1, 'Thés glacés']]];
+    return [sql, values];
+  });
+  rows.push([
+    'INSERT INTO coupons VALUES (?, ?, ?)',
+    [
+      ['BIENVENUE', 10, '2026-12-31'],
+      ['FIDELITE', 15, null],
+    ],
+  ]);
+  return { schema, rows };
+}
+
 /** Base « RH » (façon schéma HR d'Oracle). */
 export function hrScript(): { schema: string; rows: [string, unknown[][]][] } {
   const rand = random(7);
@@ -383,6 +449,8 @@ export interface DemoDatabase {
   otherSchemas: { name: string; isSystem: boolean }[];
   script: () => { schema: string; rows: [string, unknown[][]][] };
   extra: DemoObject[];
+  /** Commentaires de départ (« table » ou « table.colonne »), comme le schéma HR d'Oracle. */
+  comments?: Record<string, string>;
 }
 
 const connection = (
@@ -441,6 +509,41 @@ CREATE OR REPLACE PACKAGE BODY emp_pkg AS
     UPDATE employees SET department_id = p_department_id WHERE employee_id = p_employee_id;
   END transfer;
 END emp_pkg;
+/
+`,
+  },
+  {
+    // Package de constantes wrappé (fictif, produit au format de l'utilitaire wrap) : ses
+    // constantes se lisent une fois déchiffré (« Package de constantes » de l'arborescence).
+    schema: 'HR',
+    name: 'HR_CONSTANTS',
+    kind: 'package',
+    source: `CREATE OR REPLACE PACKAGE hr_constants wrapped 
+a000000
+1
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+abcd
+9
+1c7 111
+a2fUg7WRBRxDLzOSIHo2jXTLPPgwbhCzs/JqfARAONASlJox6FOzlIk4CI8gHycyLgzxnhwC
+ZRWOMv/oh3c08Bl1FF/CspNK5jAZXQfDiSLM1KWD/D2x1J/X6APKiKa3vSVz9C3Oir9VE94t
+eYPik/7aC1VvLNRRKpokc2SE6E5bBcmBGdjwkDndC1h98olYDlFw4WejwCbj1Xq3WixaooaT
+MPSYEl/AQ0MWGRfxp1knr8Vu1xSthgpECon/lEAqw63qVgsVRMTuZ3OZF31o62bB3PEwrWM0
+0dMb1E72oj+nE3zSRFKH6wlJbGRj4gkyo1f93BdK8tROCXZotSgABI+ezHZ8vFeSZFdTzh0c
+lRKB
 /
 `,
   },
@@ -651,6 +754,21 @@ $procedure$
   },
 ];
 
+/** Objets de la base de production : `order_total` arrondi, pas encore d'`archive_orders`. */
+const postgresProductionExtra: DemoObject[] = postgresExtra
+  .filter((o) => o.name !== 'archive_orders')
+  .map((o) =>
+    o.name === 'order_total'
+      ? {
+          ...o,
+          source: o.source.replace(
+            'SELECT coalesce(sum(quantity * unit_price), 0)',
+            'SELECT round(coalesce(sum(quantity * unit_price), 0), 2)',
+          ),
+        }
+      : o,
+  );
+
 const sqlServerExtra: DemoObject[] = [
   {
     schema: 'dbo',
@@ -809,6 +927,7 @@ const duckdbExtra: DemoObject[] = [
 export const DEMO_DATABASES: DemoDatabase[] = [
   {
     connection: connection('demo-sqlserver', 'Ventes — production', 'sql-server', {
+      tags: ['ventes', 'critique'],
       host: 'sql-prod-01',
       database: 'Ventes',
       username: 'app_ventes',
@@ -827,6 +946,7 @@ export const DEMO_DATABASES: DemoDatabase[] = [
   },
   {
     connection: connection('demo-postgres', 'Boutique — recette', 'postgres', {
+      tags: ['boutique'],
       host: 'pg-recette.local',
       database: 'boutique',
       username: 'datanuki',
@@ -844,22 +964,58 @@ export const DEMO_DATABASES: DemoDatabase[] = [
     extra: postgresExtra,
   },
   {
+    connection: connection('demo-postgres-prod', 'Boutique — production', 'postgres', {
+      tags: ['boutique', 'lecture seule'],
+      host: 'pg-prod.local',
+      database: 'boutique',
+      username: 'lecture',
+      color: 'red',
+      folder: 'Production',
+    }),
+    version: 'PostgreSQL 17.2',
+    schema: 'public',
+    otherSchemas: [
+      { name: 'information_schema', isSystem: true },
+      { name: 'pg_catalog', isSystem: true },
+    ],
+    script: shopProductionScript,
+    extra: postgresProductionExtra,
+  },
+  {
     connection: connection('demo-oracle', 'RH — Oracle 19c', 'oracle', {
+      tags: ['rh', 'paie'],
       host: 'ora-rh',
       database: 'RHPDB',
       username: 'HR',
       color: 'orange',
+      folder: 'Production/RH',
     }),
     version: 'Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production',
     schema: 'HR',
     otherSchemas: [
+      // Comme une vraie base partagée : un compte par application, tous visibles.
       { name: 'APEX_PUBLIC_USER', isSystem: true },
+      { name: 'COMPTA', isSystem: false },
+      { name: 'MDSYS', isSystem: true },
       { name: 'OE', isSystem: false },
+      { name: 'PAIE', isSystem: false },
+      { name: 'SH', isSystem: false },
       { name: 'SYS', isSystem: true },
       { name: 'SYSTEM', isSystem: true },
+      { name: 'XDB', isSystem: true },
     ],
     script: hrScript,
     extra: oracleExtra,
+    comments: {
+      employees: 'Employés : identité, poste, salaire, responsable et département de chacun.',
+      'employees.salary': 'Salaire mensuel, en euros.',
+      'employees.commission_pct':
+        'Commission sur les ventes, en pourcentage ; seulement pour les commerciaux.',
+      'employees.manager_id': 'Responsable direct (employé) ; vide pour la direction générale.',
+      departments: 'Départements de l’entreprise et leur responsable.',
+      jobs: 'Postes et fourchette de salaire de chacun.',
+      job_history: 'Postes occupés auparavant par les employés.',
+    },
   },
   {
     connection: connection('demo-sqlite', 'Boutique locale', 'sqlite', {
@@ -875,6 +1031,9 @@ export const DEMO_DATABASES: DemoDatabase[] = [
   },
   {
     connection: connection('demo-mysql', 'Boutique en ligne', 'mysql', {
+      // Démonstration : mot de passe jamais enregistré (vérification des connexions).
+      hasPassword: false,
+      tags: ['boutique'],
       host: 'mysql.boutique.cloud',
       database: 'boutique',
       username: 'app',
@@ -894,6 +1053,7 @@ export const DEMO_DATABASES: DemoDatabase[] = [
   },
   {
     connection: connection('demo-mariadb', 'Stock — entrepôt', 'mariadb', {
+      tags: ['stock'],
       host: 'mariadb-stock',
       database: 'stock',
       username: 'stock',
@@ -910,6 +1070,7 @@ export const DEMO_DATABASES: DemoDatabase[] = [
   },
   {
     connection: connection('demo-duckdb', 'Analyses des ventes', 'duckdb', {
+      tags: ['analyse'],
       file: '~/Documents/ventes.duckdb',
       hasPassword: false,
       color: 'yellow',

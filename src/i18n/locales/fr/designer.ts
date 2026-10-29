@@ -7,6 +7,7 @@ export const designer = {
   failed: 'Échec de l’instruction {n}',
   noChange: 'Aucune modification à appliquer.',
   schema: 'Schéma',
+  comment: 'Commentaire',
   warnings: {
     'sqlite-alter-column':
       'SQLite ne modifie pas une colonne existante (type, NULL, valeur par défaut) : il faut recréer la table.',
@@ -21,6 +22,9 @@ export const designer = {
     new: 'Nouvelle table',
     edit: 'Modifier la table {name}',
     name: 'Nom de la table',
+    commentPlaceholder:
+      'Ce que contient la table, à quoi elle sert (aide aussi l’IA à comprendre la base)',
+    columnComment: 'Commentaire de la colonne {name}',
     column: 'Colonne',
     type: 'Type',
     nullable: 'NULL',
@@ -91,6 +95,7 @@ export const designer = {
     new: 'Nouvelle vue',
     edit: 'Modifier la vue {name}',
     name: 'Nom de la vue',
+    commentPlaceholder: 'Ce que montre la vue, à quoi elle sert',
     query: 'Requête de la vue',
     saved: 'Vue enregistrée',
   },

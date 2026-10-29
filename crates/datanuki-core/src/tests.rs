@@ -18,6 +18,12 @@ fn sqlite_config(file: &str) -> ConnectionConfig {
         integrated: false,
         color: None,
         folder: None,
+        schema_filter: None,
+        schema: None,
+        privilege: None,
+        tags: Vec::new(),
+        connection_string: None,
+        client_id: None,
     }
 }
 
@@ -123,6 +129,97 @@ async fn duckdb_transactions() {
         "CREATE TABLE tx_test (id INTEGER)",
     )
     .await;
+}
+
+/// PostgreSQL réel par une chaîne de connexion gardée telle quelle (URL sans mot de passe,
+/// mot de passe du trousseau ajouté par le pilote).
+#[tokio::test]
+async fn postgres_par_chaine() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let url = format!(
+        "postgresql://{}@{}:{}/{}?application_name=chaine",
+        config.username,
+        config.host,
+        config.port.unwrap_or(5432),
+        config.database
+    );
+    let by_string = ConnectionConfig {
+        host: String::new(),
+        port: None,
+        database: String::new(),
+        username: String::new(),
+        connection_string: Some(url),
+        client_id: None,
+        ..config
+    };
+    let sessions = Sessions::new();
+    let info = sessions.open(&by_string, Some(&password)).await.unwrap();
+    let result = sessions
+        .execute(
+            &info.session_id,
+            "SELECT current_setting('application_name')",
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.first_rows[0][0], Value::Text("chaine".into()));
+    // Mauvais mot de passe : refusé comme avec les champs.
+    let error = Sessions::new()
+        .open(&by_string, Some("faux"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::AuthFailed);
+}
+
+/// Catalogue lu sur des connexions à part : l'arborescence et l'auto-complétion n'attendent
+/// pas la requête en cours dans la feuille, et se lisent en parallèle.
+#[tokio::test(flavor = "multi_thread")]
+async fn postgres_catalogue_en_parallele() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = std::sync::Arc::new(Sessions::new());
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    let id = info.session_id.clone();
+    let busy = {
+        let (sessions, id) = (sessions.clone(), id.clone());
+        tokio::spawn(async move { sessions.execute(&id, "SELECT pg_sleep(3)", 10).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let started = std::time::Instant::now();
+    let schema = info.server.default_schema.clone();
+    let (schemas, tables, views, completion) = tokio::join!(
+        sessions.schemas(&id),
+        sessions.objects(&id, &schema, ObjectKind::Table),
+        sessions.objects(&id, &schema, ObjectKind::View),
+        sessions.completion(&id, &schema),
+    );
+    assert!(schemas.unwrap().iter().any(|s| s.name == schema));
+    tables.unwrap();
+    views.unwrap();
+    completion.unwrap();
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "catalogue bloqué par la feuille : {:?}",
+        started.elapsed()
+    );
+    busy.await.unwrap().unwrap();
+    // Validation manuelle : la table créée, pas encore validée, se voit dans l'arborescence.
+    sessions.set_auto_commit(&id, false).await.unwrap();
+    sessions
+        .execute(&id, "CREATE TABLE catalogue_tx (id int)", 10)
+        .await
+        .unwrap();
+    let tables = sessions
+        .objects(&id, &schema, ObjectKind::Table)
+        .await
+        .unwrap();
+    assert!(tables.iter().any(|t| t.name == "catalogue_tx"));
+    sessions.rollback(&id).await.unwrap();
 }
 
 #[tokio::test]
@@ -428,6 +525,232 @@ fn postgres_config() -> Option<(ConnectionConfig, String)> {
     ))
 }
 
+/// Schéma courant choisi pour la connexion (`search_path`), et schémas sans droit d'usage
+/// absents de la liste.
+#[tokio::test]
+async fn postgres_schema_courant() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let admin = sessions.open(&config, Some(&password)).await.unwrap();
+    for sql in [
+        "DROP SCHEMA IF EXISTS dn_app CASCADE",
+        "DROP SCHEMA IF EXISTS dn_secret CASCADE",
+        "DROP ROLE IF EXISTS dn_lecteur",
+        "CREATE SCHEMA dn_app",
+        "CREATE TABLE dn_app.commandes (id int)",
+        "CREATE SCHEMA dn_secret",
+        "CREATE ROLE dn_lecteur LOGIN PASSWORD 'dn-lecteur'",
+        "GRANT USAGE ON SCHEMA dn_app TO dn_lecteur",
+    ] {
+        sessions.execute(&admin.session_id, sql, 10).await.unwrap();
+    }
+
+    let app = ConnectionConfig {
+        schema: Some("dn_app".into()),
+        ..config.clone()
+    };
+    let info = sessions.open(&app, Some(&password)).await.unwrap();
+    assert_eq!(info.server.default_schema, "dn_app");
+    sessions
+        .execute(&info.session_id, "SELECT * FROM commandes", 10)
+        .await
+        .unwrap();
+    let schemas = sessions.schemas(&info.session_id).await.unwrap();
+    let current: Vec<_> = schemas.iter().filter(|s| s.is_default).collect();
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0].name, "dn_app");
+
+    let reader = ConnectionConfig {
+        username: "dn_lecteur".into(),
+        ..config.clone()
+    };
+    let names: Vec<String> = crate::connection_schemas(&reader, Some("dn-lecteur"))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    assert!(names.contains(&"dn_app".to_string()));
+    assert!(!names.contains(&"dn_secret".to_string()));
+
+    sessions.close(&info.session_id);
+    for sql in [
+        "DROP SCHEMA dn_app CASCADE",
+        "DROP SCHEMA dn_secret CASCADE",
+        "DROP ROLE dn_lecteur",
+    ] {
+        sessions.execute(&admin.session_id, sql, 10).await.unwrap();
+    }
+}
+
+/// Import d'un CSV dans une table : par lots, tout ou rien.
+#[tokio::test]
+async fn postgres_import_csv() {
+    use crate::import::{ImportColumn, ImportKind, ImportRequest, ReadOptions};
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    let id = info.session_id;
+    for sql in [
+        "DROP TABLE IF EXISTS dn_import",
+        "CREATE TABLE dn_import (id int PRIMARY KEY, nom text, prix numeric, le date)",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("produits.csv");
+    let mut csv = String::from("Ref;Nom;Prix;Date\n");
+    for i in 1..=1203 {
+        csv.push_str(&format!("{i};Produit {i};{i},5;31/12/2026\n"));
+    }
+    std::fs::write(&path, &csv).unwrap();
+    let column = |name: &str, kind, source| ImportColumn {
+        name: name.into(),
+        kind,
+        source,
+    };
+    let mut request = ImportRequest {
+        session_id: id.clone(),
+        table: "dn_import".into(),
+        columns: vec![
+            column("id", ImportKind::Number, 0),
+            column("nom", ImportKind::Text, 1),
+            column("prix", ImportKind::Number, 2),
+            column("le", ImportKind::Date, 3),
+        ],
+        read: ReadOptions {
+            path: path.to_string_lossy().into(),
+            header: true,
+            ..ReadOptions::default()
+        },
+        empty_as_null: true,
+        day_first: true,
+        truncate: false,
+    };
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let mut steps = Vec::new();
+    let done = sessions
+        .import_data(&request, &stop, &mut |n| steps.push(n))
+        .await
+        .unwrap();
+    assert_eq!(done.rows, 1203);
+    assert_eq!(steps, [500, 1000, 1203]);
+    let check = sessions
+        .execute(
+            &id,
+            "SELECT count(*), sum(prix), min(le)::text FROM dn_import",
+            10,
+        )
+        .await
+        .unwrap();
+    let texts: Vec<Option<String>> = check.first_rows[0].iter().map(Value::as_text).collect();
+    assert_eq!(
+        texts,
+        [
+            Some("1203".into()),
+            Some("724807.5".into()),
+            Some("2026-12-31".into())
+        ]
+    );
+    // Clé en double au deuxième lot : rien n'est importé (table vidée d'abord, puis rétablie).
+    request.truncate = true;
+    csv.push_str("1;Doublon;1;01/01/2026\n");
+    std::fs::write(&path, &csv).unwrap();
+    let error = sessions
+        .import_data(&request, &stop, &mut |_| {})
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Sql);
+    let count = sessions
+        .execute(&id, "SELECT count(*) FROM dn_import", 10)
+        .await
+        .unwrap();
+    assert_eq!(count.first_rows[0][0].as_text().as_deref(), Some("1203"));
+    sessions
+        .execute(&id, "DROP TABLE dn_import", 10)
+        .await
+        .unwrap();
+}
+
+/// Activité du serveur : session bloquée par une autre (verrou), puis bloquante fermée.
+#[tokio::test(flavor = "multi_thread")]
+async fn postgres_activite() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = std::sync::Arc::new(Sessions::new());
+    let a = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    let b = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "DROP TABLE IF EXISTS dn_verrou",
+        "CREATE TABLE dn_verrou (id int PRIMARY KEY, n int)",
+        "INSERT INTO dn_verrou VALUES (1, 0)",
+    ] {
+        sessions.execute(&a, sql, 10).await.unwrap();
+    }
+    sessions.set_auto_commit(&a, false).await.unwrap();
+    sessions
+        .execute(&a, "UPDATE dn_verrou SET n = 1 WHERE id = 1", 10)
+        .await
+        .unwrap();
+    let blocked = {
+        let (sessions, b) = (sessions.clone(), b.clone());
+        tokio::spawn(async move {
+            sessions
+                .execute(&b, "UPDATE dn_verrou SET n = 2 WHERE id = 1", 10)
+                .await
+        })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    // Une troisième session surveille (comme le panneau « Activité » d'un autre onglet).
+    let watch = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    let list = sessions.activity(&watch).await.unwrap().sessions;
+    assert!(!sessions.activity(&watch).await.unwrap().limited);
+    assert_eq!(list.iter().filter(|s| s.current).count(), 1);
+    let waiting = list
+        .iter()
+        .find(|s| s.query.as_deref() == Some("UPDATE dn_verrou SET n = 2 WHERE id = 1"))
+        .expect("session bloquée listée");
+    assert!(waiting.active);
+    let blocker = waiting
+        .blocked_by
+        .first()
+        .expect("session bloquante")
+        .clone();
+    assert!(list.iter().any(|s| s.id == blocker));
+    // Identifiant douteux : refusé avant d'arriver à la base.
+    assert!(sessions
+        .end_session(&watch, "1; DROP", false)
+        .await
+        .is_err());
+    // Session bloquante fermée : la bloquée passe.
+    sessions.end_session(&watch, &blocker, false).await.unwrap();
+    assert!(blocked.await.unwrap().is_ok());
+    sessions
+        .execute(&watch, "DROP TABLE dn_verrou", 10)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn postgres_end_to_end() {
     let Some((config, password)) = postgres_config() else {
@@ -458,6 +781,16 @@ async fn postgres_end_to_end() {
     )
     .await;
     run("CREATE INDEX lines_qty ON dnk_test.lines (qty DESC, lower(code))").await;
+    run("COMMENT ON TABLE dnk_test.lines IS 'Lignes de commande'").await;
+    run("COMMENT ON COLUMN dnk_test.lines.qty IS 'Quantité commandée'").await;
+    let lines = DbObject::new("dnk_test", "lines", ObjectKind::Table);
+    assert_eq!(
+        sessions.comment(&id, &lines).await.unwrap().as_deref(),
+        Some("Lignes de commande")
+    );
+    let columns = sessions.columns(&id, "dnk_test", "lines").await.unwrap();
+    let qty = columns.iter().find(|c| c.name == "qty").unwrap();
+    assert_eq!(qty.comment.as_deref(), Some("Quantité commandée"));
     let design = sessions
         .table_design(&id, "dnk_test", "lines")
         .await
@@ -956,4 +1289,649 @@ async fn mysql_end_to_end() {
         .execute(&id, "DROP DATABASE dnk_test", 1)
         .await
         .unwrap();
+}
+
+/* ── Comparaison de schémas et de données ─────────────────────────────────── */
+
+use crate::compare::{DataRequest, RowDiffKind, SnapshotOptions};
+use std::sync::atomic::AtomicBool;
+
+const FULL: SnapshotOptions = SnapshotOptions {
+    design: true,
+    programmable: true,
+};
+
+#[tokio::test]
+async fn sqlite_compare() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = Sessions::new();
+    let mut ids = Vec::new();
+    for (file, extra) in [
+        ("a.db", "CREATE INDEX idx_name ON customers(name)"),
+        ("b.db", "ALTER TABLE customers ADD COLUMN city TEXT"),
+    ] {
+        let path = dir.path().join(file);
+        rusqlite::Connection::open(&path).unwrap();
+        let id = sessions
+            .open(&sqlite_config(path.to_str().unwrap()), None)
+            .await
+            .unwrap()
+            .session_id;
+        for sql in [
+            "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
+            "CREATE VIEW names AS SELECT name FROM customers",
+            extra,
+        ] {
+            sessions.execute(&id, sql, 1).await.unwrap();
+        }
+        ids.push(id);
+    }
+    // Données : 2 identiques, 1 modifiée, 1 de chaque côté seulement.
+    for (id, sql) in [
+        (
+            &ids[0],
+            "INSERT INTO customers VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy'), (4, 'Di')",
+        ),
+        (
+            &ids[1],
+            "INSERT INTO customers (id, name) VALUES (1, 'Ana'), (2, 'Bob'), (3, 'Cy'), (5, 'Ed')",
+        ),
+    ] {
+        sessions.execute(id, sql, 1).await.unwrap();
+    }
+
+    let cancel = AtomicBool::new(false);
+    let mut steps = Vec::new();
+    let a = sessions
+        .snapshot(&ids[0], "main", &FULL, &cancel, &mut |s| steps.push(s))
+        .await
+        .unwrap();
+    assert_eq!(steps.len(), 5);
+    let b = sessions
+        .snapshot(&ids[1], "main", &FULL, &cancel, &mut |_| {})
+        .await
+        .unwrap();
+    let customers = |s: &crate::compare::SchemaSnapshot| {
+        s.tables
+            .iter()
+            .find(|t| t.name == "customers")
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(customers(&a).design.unwrap().indexes[0].name, "idx_name");
+    assert_eq!(customers(&b).columns.len(), 3);
+    let view = a.tables.iter().find(|t| t.name == "names").unwrap();
+    assert_eq!(view.kind, ObjectKind::View);
+    assert!(view.source.as_deref().unwrap().contains("SELECT name"));
+
+    let request = DataRequest {
+        session_a: ids[0].clone(),
+        sql_a: "SELECT id, name FROM customers ORDER BY id".into(),
+        session_b: ids[1].clone(),
+        sql_b: "SELECT id, name FROM customers ORDER BY id".into(),
+        key_columns: 1,
+        max_differences: 100,
+    };
+    let diff = sessions
+        .compare_data(&request, &cancel, &mut |_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(
+        (diff.same, diff.changed, diff.only_a, diff.only_b),
+        (2, 1, 1, 1)
+    );
+    assert_eq!(diff.differences[0].kind, RowDiffKind::Changed);
+    assert_eq!(diff.differences[0].changed, vec![1]);
+
+    // Une même session des deux côtés est refusée (elle se bloquerait elle-même).
+    let same = DataRequest {
+        session_b: ids[0].clone(),
+        ..request.clone()
+    };
+    assert!(sessions
+        .compare_data(&same, &cancel, &mut |_, _| {})
+        .await
+        .is_err());
+    // Annulée d'avance : rien n'est comparé.
+    cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    let error = sessions
+        .compare_data(&request, &cancel, &mut |_, _| {})
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+}
+
+#[tokio::test]
+async fn postgres_compare() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let a = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    let b = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for schema in ["dnk_cmp_a", "dnk_cmp_b"] {
+        for sql in [
+            format!("DROP SCHEMA IF EXISTS {schema} CASCADE"),
+            format!("CREATE SCHEMA {schema}"),
+            format!(
+                "CREATE TABLE {schema}.items (id int PRIMARY KEY, label text NOT NULL,
+                   price numeric(10,2) CHECK (price >= 0), code text UNIQUE)"
+            ),
+            format!(
+                "CREATE TABLE {schema}.lines (id int PRIMARY KEY,
+                   item_id int REFERENCES {schema}.items(id) ON DELETE CASCADE, qty int)"
+            ),
+            format!("CREATE INDEX lines_qty ON {schema}.lines (qty DESC, item_id)"),
+            format!("CREATE VIEW {schema}.cheap AS SELECT * FROM {schema}.items WHERE price < 10"),
+            format!(
+                "CREATE FUNCTION {schema}.twice(x int) RETURNS int LANGUAGE sql AS 'SELECT x * 2'"
+            ),
+            format!(
+                "CREATE FUNCTION {schema}.twice(x text) RETURNS text LANGUAGE sql AS 'SELECT x || x'"
+            ),
+            format!(
+                "CREATE FUNCTION {schema}.touch() RETURNS trigger LANGUAGE plpgsql AS
+                 'BEGIN RETURN NEW; END'"
+            ),
+            format!(
+                "CREATE TRIGGER items_touch BEFORE UPDATE ON {schema}.items
+                 FOR EACH ROW EXECUTE FUNCTION {schema}.touch()"
+            ),
+            // Plus de lignes qu'un lot de `scan` : la lecture en flux est vraiment exercée.
+            format!(
+                "INSERT INTO {schema}.items
+                 SELECT g, 'item ' || g, g % 50, 'c' || g FROM generate_series(1, 5000) g"
+            ),
+        ] {
+            sessions.execute(&a, &sql, 1).await.unwrap();
+        }
+    }
+    for sql in [
+        "UPDATE dnk_cmp_b.items SET label = 'changé' WHERE id IN (10, 4000)",
+        "DELETE FROM dnk_cmp_b.items WHERE id = 2500",
+        "INSERT INTO dnk_cmp_b.items VALUES (9999, 'nouveau', 1, 'n')",
+        "ALTER TABLE dnk_cmp_b.lines ADD COLUMN note text",
+        "DROP INDEX dnk_cmp_b.lines_qty",
+    ] {
+        sessions.execute(&a, sql, 1).await.unwrap();
+    }
+
+    let cancel = AtomicBool::new(false);
+    let snap = sessions
+        .snapshot(&a, "dnk_cmp_a", &FULL, &cancel, &mut |_| {})
+        .await
+        .unwrap();
+    // Lectures groupées identiques aux lectures une à une.
+    for table in snap.tables.iter().filter(|t| t.kind == ObjectKind::Table) {
+        let one = sessions
+            .table_design(&a, "dnk_cmp_a", &table.name)
+            .await
+            .unwrap();
+        assert_eq!(table.design.as_ref(), Some(&one), "{}", table.name);
+    }
+    let items = snap.tables.iter().find(|t| t.name == "items").unwrap();
+    let design = items.design.as_ref().unwrap();
+    assert_eq!(design.checks.len(), 1);
+    assert_eq!(design.indexes.len(), 1);
+    let lines = snap.tables.iter().find(|t| t.name == "lines").unwrap();
+    assert_eq!(lines.design.as_ref().unwrap().foreign_keys.len(), 1);
+    let view = snap.tables.iter().find(|t| t.name == "cheap").unwrap();
+    assert_eq!(
+        view.source.as_deref(),
+        Some(
+            sessions
+                .source(&a, &DbObject::new("dnk_cmp_a", "cheap", ObjectKind::View))
+                .await
+                .unwrap()
+                .as_str()
+        )
+    );
+    let objects = sessions
+        .objects(&a, "dnk_cmp_a", ObjectKind::Function)
+        .await
+        .unwrap();
+    for object in objects.iter().chain(
+        &sessions
+            .objects(&a, "dnk_cmp_a", ObjectKind::Trigger)
+            .await
+            .unwrap(),
+    ) {
+        let found = snap
+            .objects
+            .iter()
+            .find(|o| o.kind == object.kind && o.name == object.name && o.detail == object.detail)
+            .unwrap_or_else(|| panic!("{object:?}"));
+        assert_eq!(
+            found.source.as_deref(),
+            Some(sessions.source(&a, object).await.unwrap().as_str()),
+            "{object:?}"
+        );
+    }
+    assert_eq!(snap.objects.iter().filter(|o| o.name == "twice").count(), 2);
+
+    // Données lues en flux des deux côtés (deux sessions).
+    let mut progress = 0;
+    let diff = sessions
+        .compare_data(
+            &DataRequest {
+                session_a: a.clone(),
+                sql_a: "SELECT id, label, price FROM dnk_cmp_a.items ORDER BY id".into(),
+                session_b: b.clone(),
+                sql_b: "SELECT id, label, price FROM dnk_cmp_b.items ORDER BY id".into(),
+                key_columns: 1,
+                max_differences: 10,
+            },
+            &cancel,
+            &mut |_, _| progress += 1,
+        )
+        .await
+        .unwrap();
+    assert!(progress > 1);
+    assert_eq!((diff.rows_a, diff.rows_b), (5000, 5000));
+    assert_eq!(
+        (diff.same, diff.changed, diff.only_a, diff.only_b),
+        (4997, 2, 1, 1)
+    );
+    // Sessions toujours utilisables après la lecture en flux.
+    sessions.execute(&b, "SELECT 1", 1).await.unwrap();
+    for schema in ["dnk_cmp_a", "dnk_cmp_b"] {
+        sessions
+            .execute(&a, &format!("DROP SCHEMA {schema} CASCADE"), 1)
+            .await
+            .unwrap();
+    }
+}
+
+/// Chaînes de connexion gardées telles quelles : relues par chaque pilote, mot de passe du
+/// trousseau ajouté.
+#[test]
+fn chaines_de_connexion() {
+    use crate::drivers::{mysql, postgres, sqlserver};
+
+    let (pg, verify) = postgres::config_from_string(
+        "postgresql://app@db.local:5433/shop?sslmode=verify-full&application_name=rapports",
+    )
+    .unwrap();
+    assert!(verify);
+    assert_eq!(pg.get_ports(), [5433]);
+    assert_eq!(pg.get_dbname(), Some("shop"));
+    assert_eq!(pg.get_application_name(), Some("rapports"));
+    let (pg, verify) = postgres::config_from_string("host=pg1 dbname=paie user=rh").unwrap();
+    assert!(!verify);
+    assert_eq!(pg.get_application_name(), Some("Datanuki"));
+    assert_eq!(
+        postgres::config_from_string("dbname=paie")
+            .unwrap_err()
+            .code,
+        ErrorCode::MissingParameter
+    );
+    assert_eq!(
+        postgres::config_from_string("postgresql://h:x/")
+            .unwrap_err()
+            .code,
+        ErrorCode::InvalidConnectionString
+    );
+
+    // SQL Server : ADO.NET et JDBC, mot de passe à caractères spéciaux.
+    let ms = sqlserver::config_from_string(
+        "Server=tcp:sql-prod,1450;Database=Ventes;User Id=app;Password=ancien;Encrypt=true",
+        "n;o\"u}v'eau",
+        "",
+    )
+    .unwrap();
+    assert_eq!(ms.get_addr(), "sql-prod:1450");
+    let ms = sqlserver::config_from_string(
+        "jdbc:sqlserver://sql-recette:1433;databaseName=Ventes;user=app",
+        "a;b}c",
+        "app",
+    )
+    .unwrap();
+    assert_eq!(ms.get_addr(), "sql-recette:1433");
+    assert_eq!(
+        sqlserver::config_from_string("Server=\"sans fin", "", "")
+            .unwrap_err()
+            .code,
+        ErrorCode::InvalidConnectionString
+    );
+
+    // MySQL / MariaDB : URL, `mariadb://` accepté.
+    let opts =
+        mysql::opts_from_string("mariadb://stock@mariadb.local:3307/stock", "s3cret").unwrap();
+    assert_eq!(opts.ip_or_hostname(), "mariadb.local");
+    assert_eq!(opts.tcp_port(), 3307);
+    assert_eq!(opts.db_name(), Some("stock"));
+    assert_eq!(opts.pass(), Some("s3cret"));
+    assert_eq!(
+        mysql::opts_from_string("Server=x;Uid=y", "")
+            .unwrap_err()
+            .code,
+        ErrorCode::InvalidConnectionString
+    );
+}
+
+#[test]
+fn compte_oracle_avec_privilege() {
+    let account = |username: &str, privilege: Option<OraclePrivilege>| {
+        ConnectionConfig {
+            provider: Provider::Oracle,
+            username: username.into(),
+            privilege,
+            ..sqlite_config("")
+        }
+        .oracle_account()
+    };
+    assert_eq!(account("hr", None), ("hr".into(), None));
+    assert_eq!(
+        account("sys as SYSDBA", None),
+        ("sys".into(), Some(OraclePrivilege::Sysdba))
+    );
+    // Le privilège choisi l'emporte sur celui écrit dans le compte.
+    assert_eq!(
+        account("SYS AS SYSDBA", Some(OraclePrivilege::Sysoper)),
+        ("SYS".into(), Some(OraclePrivilege::Sysoper))
+    );
+    assert_eq!(
+        account("backup", Some(OraclePrivilege::Sysbackup)),
+        ("backup".into(), Some(OraclePrivilege::Sysbackup))
+    );
+    // « as » sans privilège connu : nom gardé tel quel.
+    assert_eq!(account("x as y", None), ("x as y".into(), None));
+}
+
+/// Noms des dépendances, `nature:nom` triés, pour les comparer d'un coup.
+fn dependency_names(list: &[ObjectDependency]) -> Vec<String> {
+    let mut names: Vec<String> = list
+        .iter()
+        .map(|d| {
+            format!(
+                "{}:{}",
+                serde_json::to_value(d.kind).unwrap().as_str().unwrap(),
+                d.name
+            )
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// Dépendances relevées par le texte (SQLite) : clés étrangères, vues, déclencheurs.
+#[tokio::test]
+async fn sqlite_dependances() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("deps.db");
+    rusqlite::Connection::open(&file).unwrap();
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "CREATE TABLE clients (id INTEGER PRIMARY KEY, nom TEXT)",
+        "CREATE TABLE clients_archive (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE commandes (id INTEGER PRIMARY KEY, client INTEGER REFERENCES clients(id))",
+        "CREATE TABLE journal (texte TEXT)",
+        "CREATE VIEW v_clients AS SELECT nom FROM clients -- pas commandes",
+        "CREATE VIEW v_archive AS SELECT id FROM clients_archive",
+        "CREATE TRIGGER trg_clients AFTER INSERT ON clients BEGIN \
+           INSERT INTO journal VALUES ('clients'); END",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    let table = DbObject::new("main", "clients", ObjectKind::Table);
+    let deps = sessions.dependencies(&id, &table).await.unwrap();
+    assert!(deps.uses.is_empty(), "{:?}", deps.uses);
+    assert_eq!(
+        dependency_names(&deps.used_by),
+        ["table:commandes", "trigger:trg_clients", "view:v_clients"]
+    );
+    let fk = deps.used_by.iter().find(|d| d.name == "commandes").unwrap();
+    assert_eq!(fk.via, DependencyKind::ForeignKey);
+
+    let trigger = DbObject::new("main", "trg_clients", ObjectKind::Trigger).parent("clients");
+    let deps = sessions.dependencies(&id, &trigger).await.unwrap();
+    assert_eq!(
+        dependency_names(&deps.uses),
+        ["table:clients", "table:journal"]
+    );
+    assert!(deps.used_by.is_empty());
+
+    let view = DbObject::new("main", "v_clients", ObjectKind::View);
+    let deps = sessions.dependencies(&id, &view).await.unwrap();
+    assert_eq!(dependency_names(&deps.uses), ["table:clients"]);
+}
+
+/// Dépendances lues dans `pg_depend` : vue, clé étrangère, déclencheur et sa fonction,
+/// séquence d'une valeur par défaut, fonction au corps SQL standard.
+#[tokio::test]
+async fn postgres_dependances() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "DROP SCHEMA IF EXISTS dn_deps CASCADE",
+        "CREATE SCHEMA dn_deps",
+        "CREATE SEQUENCE dn_deps.numeros",
+        "CREATE TABLE dn_deps.clients (id int PRIMARY KEY DEFAULT nextval('dn_deps.numeros'), nom text)",
+        "CREATE TABLE dn_deps.commandes (id serial PRIMARY KEY, client int REFERENCES dn_deps.clients)",
+        "CREATE VIEW dn_deps.v_clients AS SELECT nom FROM dn_deps.clients",
+        "CREATE FUNCTION dn_deps.trace() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'",
+        "CREATE TRIGGER trg_clients BEFORE INSERT ON dn_deps.clients \
+           FOR EACH ROW EXECUTE FUNCTION dn_deps.trace()",
+        "CREATE FUNCTION dn_deps.nombre() RETURNS bigint LANGUAGE sql \
+           BEGIN ATOMIC SELECT count(*) FROM dn_deps.clients; END",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    let table = DbObject::new("dn_deps", "clients", ObjectKind::Table);
+    let deps = sessions.dependencies(&id, &table).await.unwrap();
+    assert_eq!(dependency_names(&deps.uses), ["sequence:numeros"]);
+    assert_eq!(deps.uses[0].via, DependencyKind::Default);
+    assert_eq!(
+        dependency_names(&deps.used_by),
+        [
+            "function:nombre",
+            "table:commandes",
+            "trigger:trg_clients",
+            "view:v_clients"
+        ]
+    );
+    let fk = deps.used_by.iter().find(|d| d.name == "commandes").unwrap();
+    assert_eq!(fk.via, DependencyKind::ForeignKey);
+    assert_eq!(fk.detail.as_deref(), Some("commandes_client_fkey"));
+
+    let trigger = DbObject::new("dn_deps", "trg_clients", ObjectKind::Trigger).parent("clients");
+    let deps = sessions.dependencies(&id, &trigger).await.unwrap();
+    assert_eq!(
+        dependency_names(&deps.uses),
+        ["function:trace", "table:clients"]
+    );
+
+    let function = DbObject::new("dn_deps", "trace", ObjectKind::Function).detail("()");
+    let deps = sessions.dependencies(&id, &function).await.unwrap();
+    assert_eq!(dependency_names(&deps.used_by), ["trigger:trg_clients"]);
+    assert_eq!(deps.used_by[0].parent.as_deref(), Some("clients"));
+
+    sessions
+        .execute(&id, "DROP SCHEMA dn_deps CASCADE", 10)
+        .await
+        .unwrap();
+}
+
+/// Dépendances MySQL / MariaDB : clés étrangères et déclencheurs du catalogue, vues et
+/// routines relevées par leur texte.
+#[tokio::test]
+async fn mysql_dependances() {
+    let Some((config, password)) = mysql_config() else {
+        eprintln!("DATANUKI_TEST_MYSQL absent : test MySQL / MariaDB ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "DROP DATABASE IF EXISTS dnk_deps",
+        "CREATE DATABASE dnk_deps",
+        "CREATE TABLE dnk_deps.clients (id int PRIMARY KEY, nom text)",
+        "CREATE TABLE dnk_deps.clients_archive (id int PRIMARY KEY)",
+        "CREATE TABLE dnk_deps.journal (texte text)",
+        "CREATE TABLE dnk_deps.commandes (id int PRIMARY KEY, client int, \
+           CONSTRAINT fk_client FOREIGN KEY (client) REFERENCES dnk_deps.clients (id))",
+        "CREATE VIEW dnk_deps.v_clients AS SELECT nom FROM dnk_deps.clients",
+        "CREATE VIEW dnk_deps.v_archive AS SELECT id FROM dnk_deps.clients_archive",
+        "CREATE TRIGGER dnk_deps.trg_clients AFTER INSERT ON dnk_deps.clients \
+           FOR EACH ROW INSERT INTO journal VALUES ('ajout')",
+        "CREATE FUNCTION dnk_deps.nombre() RETURNS int READS SQL DATA \
+           RETURN (SELECT count(*) FROM clients)",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    let table = DbObject::new("dnk_deps", "clients", ObjectKind::Table);
+    let deps = sessions.dependencies(&id, &table).await.unwrap();
+    assert!(deps.uses.is_empty(), "{:?}", deps.uses);
+    assert_eq!(
+        dependency_names(&deps.used_by),
+        [
+            "function:nombre",
+            "table:commandes",
+            "trigger:trg_clients",
+            "view:v_clients"
+        ]
+    );
+    let view = DbObject::new("dnk_deps", "v_clients", ObjectKind::View);
+    let deps = sessions.dependencies(&id, &view).await.unwrap();
+    assert_eq!(dependency_names(&deps.uses), ["table:clients"]);
+    let trigger = DbObject::new("dnk_deps", "trg_clients", ObjectKind::Trigger).parent("clients");
+    let deps = sessions.dependencies(&id, &trigger).await.unwrap();
+    assert_eq!(
+        dependency_names(&deps.uses),
+        ["table:clients", "table:journal"]
+    );
+    sessions
+        .execute(&id, "DROP DATABASE dnk_deps", 10)
+        .await
+        .unwrap();
+}
+
+/// Deux résultats comparés (avant / après) : résultat gardé malgré sa libération, colonnes
+/// rapprochées par leur nom, clé choisie ou toutes les colonnes.
+#[tokio::test]
+async fn sqlite_comparer_resultats() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("cmp.db");
+    rusqlite::Connection::open(&file).unwrap();
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "CREATE TABLE stock (id INTEGER PRIMARY KEY, article TEXT, qte NUMERIC)",
+        "INSERT INTO stock VALUES (1, 'vis', 10), (2, 'écrou', 5), (3, 'clou', 7)",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    let before = sessions
+        .execute(&id, "SELECT id, article, qte FROM stock", 100)
+        .await
+        .unwrap()
+        .result_id
+        .unwrap();
+    let kept = sessions.retain_result(&before).unwrap();
+    sessions.release(&before);
+    for sql in [
+        "UPDATE stock SET qte = 6 WHERE id = 2",
+        "DELETE FROM stock WHERE id = 3",
+        "INSERT INTO stock VALUES (4, 'boulon', 1)",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    // Colonnes dans un autre ordre, et une de plus.
+    let after = sessions
+        .execute(
+            &id,
+            "SELECT qte, id, article, 'x' AS marque FROM stock",
+            100,
+        )
+        .await
+        .unwrap()
+        .result_id
+        .unwrap();
+    let result = sessions
+        .compare_results(&kept, &after, vec!["ID".into()], 100)
+        .await
+        .unwrap();
+    assert_eq!(result.columns, ["id", "article", "qte"]);
+    assert_eq!(result.key_columns, 1);
+    assert_eq!(result.only_b, ["marque"]);
+    let diff = &result.diff;
+    assert_eq!(
+        (diff.same, diff.changed, diff.only_a, diff.only_b),
+        (1, 1, 1, 1)
+    );
+    let changed = diff
+        .differences
+        .iter()
+        .find(|d| d.kind == crate::compare::RowDiffKind::Changed)
+        .unwrap();
+    assert_eq!(changed.changed, [2]);
+
+    // Sans clé : lignes entières, une ligne modifiée compte des deux côtés.
+    let whole = sessions
+        .compare_results(&kept, &after, Vec::new(), 100)
+        .await
+        .unwrap();
+    assert_eq!(whole.key_columns, 3);
+    assert_eq!(
+        (whole.diff.same, whole.diff.only_a, whole.diff.only_b),
+        (1, 2, 2)
+    );
+}
+
+/// « Transaction ouverte ? » répond en quelques secondes au plus, même quand la connexion
+/// est occupée (ou morte) : la fermeture de l'application n'attend jamais indéfiniment.
+#[tokio::test]
+async fn postgres_transaction_bornee() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = std::sync::Arc::new(Sessions::new());
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    let busy = {
+        let sessions = sessions.clone();
+        let id = id.clone();
+        tokio::spawn(async move { sessions.execute(&id, "SELECT pg_sleep(8)", 1).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let started = std::time::Instant::now();
+    let answer = sessions.in_transaction(&id).await;
+    assert!(started.elapsed() < std::time::Duration::from_secs(6));
+    assert_eq!(answer.unwrap_err().code, ErrorCode::ConnectionLost);
+    busy.await.unwrap().unwrap();
+    assert!(!sessions.in_transaction(&id).await.unwrap());
 }

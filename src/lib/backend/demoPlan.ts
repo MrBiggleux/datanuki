@@ -8,7 +8,7 @@ import type { Plan, PlanNode, PlanWarning, Provider } from '../types';
 export type QueryPlanRow = [number, number, string];
 
 const OPS: Record<
-  Exclude<Provider, 'sqlite'>,
+  Exclude<Provider, 'sqlite' | 'salesforce'>,
   Record<'scan' | 'pk' | 'index' | 'sort' | 'group' | 'nested' | 'hash' | 'root', string>
 > = {
   postgres: {
@@ -110,7 +110,7 @@ export function demoPlan(
     return finish({ root, raw, format: 'text', analyzed: false });
   }
 
-  const ops = OPS[provider];
+  const ops = OPS[provider === 'salesforce' ? 'postgres' : provider];
   const rand = seeded(raw.length + rows.length * 31);
   const tableOf = (name: string) => aliases[name.toLowerCase()] ?? name;
 

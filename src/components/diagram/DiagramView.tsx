@@ -39,6 +39,7 @@ import { hasMod, matchesShortcut, shortcutText, withShortcut } from '../../lib/s
 import { onSchemaChanged } from '../../lib/schemaEvents';
 import { align, ALIGNMENTS, canAlign, type Alignment } from '../../lib/diagram/align';
 import { diagramSvg, type ExportNode } from '../../lib/diagram/svg';
+import { centeredView, validationIssues } from '../../lib/diagram/validation';
 import {
   autoLayout,
   bounds,
@@ -49,7 +50,7 @@ import {
   rowCenter,
   shownHeight,
 } from '../../lib/diagram/layout';
-import { diagramPreview } from '../../lib/diagramPreview';
+import { useDiagramPreview } from '../../lib/diagramPreview';
 import type { ColumnInfo, DiagramNode, Provider, Relation } from '../../lib/types';
 import { useDiagramHistory } from '../../store/diagramHistory';
 import { useDiagrams } from '../../store/diagrams';
@@ -62,6 +63,7 @@ import { openMenu } from '../Menu';
 import { Empty, Spinner } from '../ui';
 import { AddTablesPanel } from './AddTablesPanel';
 import { DiagramNodeView, EdgeView, type NodeEvents } from './DiagramNodeView';
+import { ValidationPanel } from './ValidationPanel';
 import type { DiagramRow } from './NodeBody';
 import { canvasMeasure, iconMarkup, svgToPng, themePalette } from './exportImage';
 
@@ -114,7 +116,7 @@ export function DiagramView({
   const [columns, setColumns] = useState<Record<string, ColumnInfo[] | 'error' | 'missing'>>({});
   // Diagramme créé depuis un EDMX : ses colonnes et relations, affichées en attendant la base
   // puis comparées à elle.
-  const preview = useMemo(() => diagramPreview(diagramId), [diagramId]);
+  const preview = useDiagramPreview(diagramId);
   const [relations, setRelations] = useState<Record<string, Relation[]>>({});
   const [view, setView] = useState<View>({ x: 40, y: 40, zoom: 1 });
   // Tables sélectionnées (clés « schéma.nom ») : clic, Ctrl (⌘) ou Maj + clic, cadre.
@@ -128,6 +130,11 @@ export function DiagramView({
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // Panneau des écarts avec la base (diagramme d'un EDMX) et écart affiché.
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [issueIndex, setIssueIndex] = useState(-1);
+  // Vue qui glisse jusqu'à une table (transition CSS le temps du déplacement).
+  const [gliding, setGliding] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const loading = useRef(new Set<string>());
   const fitted = useRef(false);
@@ -239,6 +246,19 @@ export function DiagramView({
     }
     return { pending, tablesMissing, columnsMissing, columnsAdded, concerned };
   }, [shown, preview]);
+
+  /** Écarts listés par le panneau, dans l'ordre de lecture du diagramme. */
+  const issues = useMemo(
+    () =>
+      preview
+        ? validationIssues(
+            shown,
+            (key) => !!preview.columns[key],
+            new Map(nodes.map((n) => [keyOf(n), n])),
+          )
+        : [],
+    [shown, preview, nodes],
+  );
 
   // Relations : celles de la base, sinon (en attendant) celles de l'EDMX ; une relation de
   // l'EDMX vers ou depuis une table absente de la base reste affichée.
@@ -356,6 +376,25 @@ export function DiagramView({
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
+
+  /** Écart du panneau : sa table sélectionnée, la vue glisse pour la centrer. */
+  const goToIssue = (index: number) => {
+    const issue = issues[index];
+    const node = issue && nodes.find((n) => keyOf(n) === issue.key);
+    const el = canvasRef.current;
+    if (!node || !el) return;
+    // Centrée dans la partie du canevas que le panneau (à droite) ne couvre pas.
+    const { width: full, height } = el.getBoundingClientRect();
+    const panel = el.querySelector('.diagram-panel.right')?.getBoundingClientRect().width ?? 0;
+    const width = Math.max(full / 2, full - panel - 20);
+    setIssueIndex(index);
+    select([issue.key]);
+    setGliding(true);
+    setView((v) =>
+      centeredView(v, { x: node.x, y: node.y, height: heightOf(node) }, { width, height }),
+    );
+    window.setTimeout(() => setGliding(false), 320);
+  };
 
   const zoomBy = (factor: number) => {
     const el = canvasRef.current;
@@ -1044,7 +1083,11 @@ export function DiagramView({
           <Download size={14} /> {t('diagram.toolbar.export')}
         </button>
         {validation && (connected || !validation.pending) && (
-          <ValidationChip validation={validation} onSelect={(keys) => select(keys)} />
+          <ValidationChip
+            validation={validation}
+            open={issuesOpen}
+            onToggle={() => setIssuesOpen((o) => !o)}
+          />
         )}
         <span className="grow" />
         <span className="diagram-help faint ellipsis" title={t('diagram.toolbar.help')}>
@@ -1074,7 +1117,7 @@ export function DiagramView({
 
       <div
         ref={canvasRef}
-        className={`diagram-canvas${dropOver ? ' drop-over' : ''}${linking ? ' linking' : ''}`}
+        className={`diagram-canvas${dropOver ? ' drop-over' : ''}${linking ? ' linking' : ''}${gliding ? ' gliding' : ''}`}
         data-drop-target={dropTarget}
         tabIndex={0}
         onPointerDown={(e) => onPointerDown(e)}
@@ -1086,7 +1129,7 @@ export function DiagramView({
         }}
       >
         <div
-          className="diagram-world"
+          className={`diagram-world${gliding ? ' gliding' : ''}`}
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
         >
           <svg className="diagram-edges" width="1" height="1" aria-hidden>
@@ -1178,6 +1221,26 @@ export function DiagramView({
           </div>
         )}
         <AnimatePresence>
+          {issuesOpen && validation && !validation.pending && (
+            <motion.div
+              className="diagram-panel right"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.14 }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <ValidationPanel
+                issues={issues}
+                current={Math.min(issueIndex, issues.length - 1)}
+                onGo={goToIssue}
+                onSelectAll={() => select(validation.concerned)}
+                onClose={() => setIssuesOpen(false)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
           {adding && connected && (
             <motion.div
               className="diagram-panel"
@@ -1209,11 +1272,12 @@ export function DiagramView({
 
 /**
  * Comparaison d'un diagramme créé depuis un EDMX avec la base : en cours, conforme, ou tables
- * et colonnes du modèle absentes de la base (un clic sélectionne les tables concernées).
+ * et colonnes du modèle absentes de la base (un clic ouvre le panneau des écarts).
  */
 function ValidationChip({
   validation,
-  onSelect,
+  open,
+  onToggle,
 }: {
   validation: {
     pending: number;
@@ -1222,7 +1286,8 @@ function ValidationChip({
     columnsAdded: number;
     concerned: string[];
   };
-  onSelect: (keys: string[]) => void;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const t = useT();
   const { pending, tablesMissing, columnsMissing, columnsAdded, concerned } = validation;
@@ -1246,9 +1311,10 @@ function ValidationChip({
   return (
     <button
       type="button"
-      className="diagram-validation issues"
+      className={`diagram-validation issues${open ? ' open' : ''}`}
+      aria-pressed={open}
       title={[t('diagram.validation.select'), added].filter(Boolean).join('\n')}
-      onClick={() => onSelect(concerned)}
+      onClick={onToggle}
     >
       <TriangleAlert size={13} /> {parts.join(', ')}
     </button>

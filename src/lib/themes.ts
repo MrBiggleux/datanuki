@@ -16,11 +16,19 @@ export const THEMES: ThemeInfo[] = [
   { id: 'nord', kind: 'dark', name: 'Nord' },
   { id: 'solarized-dark', kind: 'dark' },
   { id: 'github-dark', kind: 'dark' },
+  { id: 'high-contrast-dark', kind: 'dark' },
   { id: 'datanuki-light', kind: 'light' },
   { id: 'intellij-light', kind: 'light' },
   { id: 'github-light', kind: 'light' },
   { id: 'solarized-light', kind: 'light' },
+  { id: 'high-contrast-light', kind: 'light' },
 ];
+
+/** Thèmes du contraste élevé (réglage d'accessibilité ou préférence du système). */
+export const HIGH_CONTRAST_THEMES: Record<ThemeKind, string> = {
+  dark: 'high-contrast-dark',
+  light: 'high-contrast-light',
+};
 
 export const DEFAULT_THEMES: Record<ThemeKind, string> = {
   dark: 'datanuki-dark',

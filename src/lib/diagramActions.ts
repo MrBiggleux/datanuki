@@ -6,9 +6,11 @@
 import { t } from '../i18n';
 import { backend } from './backend';
 import { dropForeignKey, dropTables } from './ddl/drop';
+import { brokenBy } from './dependencies';
 import { creationScript, type ScriptTable, type ScriptView } from './ddl/script';
 import { refreshSchema, runScript } from './ddlActions';
-import { autoLayout, nodeHeight, shownHeight } from './diagram/layout';
+import { mergeEdmxNodes } from './diagram/edmxSync';
+import { autoLayout, nodeHeight } from './diagram/layout';
 import { setDiagramPreview } from './diagramPreview';
 import { designerDiagrams, edmxDiagram } from './edmx/edmx';
 import { PROVIDER_DIALECTS } from './sql/dialect';
@@ -102,6 +104,14 @@ export async function diagramFromEdmx(tabId: string) {
     });
     if (!file) return;
     const diagramXml = await readDiagramFile(file.path);
+    // EDMX déjà ouvert : ses diagrammes sont mis à jour plutôt que créés à nouveau.
+    if (edmxGroup(connectionId, file.path).length) {
+      const report = await syncEdmxGroup(connectionId, file.path, file.text, diagramXml);
+      notifySync(report, file.name);
+      const first = edmxGroup(connectionId, file.path)[0];
+      if (first) openDiagram(first);
+      return;
+    }
     const designer = designerDiagrams(file.text, diagramXml);
     const base = file.name.replace(/\.edmx$/i, '');
     // Un seul diagramme du concepteur (ou aucun) : toutes les tables du modèle.
@@ -159,6 +169,102 @@ export async function diagramFromEdmx(tabId: string) {
   }
 }
 
+/** Diagrammes d'une connexion attachés à un même EDMX : le groupe de cet EDMX. */
+export const edmxGroup = (connectionId: string, path: string): Diagram[] =>
+  useDiagrams
+    .getState()
+    .list.filter((d) => d.connectionId === connectionId && d.edmx === path)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+/** Bilan d'une mise à jour des diagrammes d'un EDMX. */
+export interface EdmxSyncReport {
+  /** Diagrammes vérifiés (ceux dont le diagramme du concepteur existe toujours). */
+  checked: number;
+  /** Diagrammes dont les tables ont changé. */
+  updated: Diagram[];
+  /** Diagrammes créés pour des diagrammes du concepteur nouveaux dans l'EDMX. */
+  created: Diagram[];
+  /** Diagrammes dont le diagramme du concepteur n'existe plus dans l'EDMX. */
+  orphans: Diagram[];
+}
+
+/**
+ * Vérifie et met à jour les diagrammes d'un EDMX (son groupe) d'après son contenu : chacun
+ * reprend les tables de son diagramme du concepteur (gardées à leur place, nouvelles ajoutées,
+ * disparues retirées) et revérifie la base ; un diagramme du concepteur nouveau dans un EDMX
+ * à plusieurs diagrammes reçoit le sien.
+ */
+export async function syncEdmxGroup(
+  connectionId: string,
+  path: string,
+  xml: string,
+  diagramXml?: string,
+): Promise<EdmxSyncReport> {
+  const designer = designerDiagrams(xml, diagramXml);
+  const group = edmxGroup(connectionId, path);
+  const report: EdmxSyncReport = { checked: 0, updated: [], created: [], orphans: [] };
+  const key = (x: { schema: string; name: string }) => `${x.schema}.${x.name}`;
+  for (const diagram of group) {
+    const name = diagram.edmxDiagram ?? undefined;
+    if (name && designer.length && !designer.some((d) => d.name === name)) {
+      report.orphans.push(diagram);
+      continue;
+    }
+    report.checked++;
+    // Un seul diagramme du concepteur (ou aucun) : toutes les tables du modèle.
+    const only = designer.length > 1 ? name : undefined;
+    const { tables, links, relations } = edmxDiagram(xml, { diagramXml, diagram: only });
+    const merged = mergeEdmxNodes(diagram.nodes, tables, links);
+    if (merged.added.length || merged.removed.length)
+      report.updated.push(await useDiagrams.getState().save({ ...diagram, nodes: merged.nodes }));
+    setDiagramPreview(diagram.id, {
+      columns: Object.fromEntries(tables.map((x) => [key(x), x.columns])),
+      relations,
+    });
+  }
+  // Groupe d'un diagramme par diagramme du concepteur : les nouveaux reçoivent le leur.
+  const mirrored = new Set(group.map((d) => d.edmxDiagram).filter(Boolean));
+  if (designer.length > 1 && group.length > 1) {
+    const base = (path.split(/[\\/]/).pop() ?? path).replace(/\.edmx$/i, '');
+    for (const d of designer.filter((x) => !mirrored.has(x.name)))
+      report.created.push(
+        await saveEdmxDiagram(connectionId, path, xml, {
+          name: `${base} — ${d.name}`,
+          diagramXml,
+          only: d.name,
+          designerName: d.name,
+        }),
+      );
+  }
+  return report;
+}
+
+/** Message du bilan d'une mise à jour des diagrammes d'un EDMX. */
+export function notifySync(report: EdmxSyncReport, file: string) {
+  const parts = [
+    t('diagram.group.checked', { count: report.checked }),
+    report.updated.length && t('diagram.group.updated', { count: report.updated.length }),
+    report.created.length && t('diagram.group.created', { count: report.created.length }),
+    report.orphans.length && t('diagram.group.orphans', { count: report.orphans.length }),
+  ].filter(Boolean);
+  const message = report.orphans.length
+    ? `${parts.join(' ; ')} (${report.orphans.map((d) => d.name).join(', ')})`
+    : parts.join(' ; ');
+  if (report.orphans.length) notify.info(message, file);
+  else notify.success(message, file);
+}
+
+/** Relit l'EDMX d'un groupe sur le disque et met ses diagrammes à jour. */
+export async function refreshEdmxGroup(connectionId: string, path: string) {
+  try {
+    const file = await backend.readSqlFile(path);
+    const report = await syncEdmxGroup(connectionId, path, file.text, await readDiagramFile(path));
+    notifySync(report, file.name);
+  } catch (error) {
+    notify.error(t('diagram.group.refresh'), error);
+  }
+}
+
 /** Enregistre le diagramme d'un EDMX (ou de l'un de ses sous-diagrammes). */
 async function saveEdmxDiagram(
   connectionId: string,
@@ -178,25 +284,7 @@ async function saveEdmxDiagram(
     diagram: options.only,
   });
   const key = (x: { schema: string; name: string }) => `${x.schema}.${x.name}`;
-  // Tables sans position (EDMX sans concepteur, ou ajoutées hors de Visual Studio) :
-  // disposées automatiquement, à droite des autres.
-  const placed = tables.filter((x) => x.position);
-  const right = Math.max(0, ...placed.map((x) => x.position!.x + 320));
-  const auto = autoLayout(
-    tables
-      .filter((x) => !x.position)
-      .map((x) => ({ id: key(x), height: shownHeight(x.columns.length) })),
-    links,
-  );
-  const nodes: DiagramNode[] = tables.map((x) => ({
-    schema: x.schema,
-    name: x.name,
-    kind: x.kind,
-    ...(x.position ?? {
-      x: (auto[key(x)]?.x ?? 0) + (placed.length ? right : 0),
-      y: auto[key(x)]?.y ?? 0,
-    }),
-  }));
+  const { nodes } = mergeEdmxNodes([], tables, links);
   const diagram = await useDiagrams.getState().save({
     id: '',
     connectionId,
@@ -321,6 +409,29 @@ export async function dropTablesFromDiagram(
   ).flat();
   const statements = dropTables(provider, objects, relations);
   const referenced = statements.length > objects.length;
+  // Vues et routines qui emploient ces tables : invalidées (ou suppression refusée).
+  const dropped = (d: { schema: string; name: string }) =>
+    objects.some((o) => o.schema === d.schema && o.name === d.name);
+  const broken = (
+    await Promise.all(
+      objects.map((o) =>
+        backend
+          .dependencies(info.sessionId, { ...o, kind: 'table' })
+          .then(brokenBy)
+          .catch(() => []),
+      ),
+    )
+  )
+    .flat()
+    .filter((d, i, all) => !dropped(d) && all.findIndex((x) => x.name === d.name) === i);
+  const warnings = broken.length
+    ? [
+        t('dependencies.diagramBroken', {
+          count: broken.length,
+          names: broken.map((d) => d.name).join(', '),
+        }),
+      ]
+    : [];
   const names = objects.map((o) => o.name).join(', ');
   const one = objects.length === 1;
   confirm({
@@ -341,7 +452,7 @@ export async function dropTablesFromDiagram(
         ),
     confirm: t('common.delete'),
     danger: true,
-    script: { dialect: PROVIDER_DIALECTS[provider], statements },
+    script: { dialect: PROVIDER_DIALECTS[provider], statements, warnings },
     async onConfirm() {
       const done = one
         ? t('diagram.node.dropped', { name: names })

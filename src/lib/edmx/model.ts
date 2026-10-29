@@ -33,6 +33,7 @@ export const EF_PROVIDERS: Record<Provider, { name: string; token: string }> = {
   mariadb: { name: 'MySql.Data.MySqlClient', token: '5.7' },
   sqlite: { name: 'System.Data.SQLite.EF6', token: 'data source=database.db' },
   duckdb: { name: 'DuckDB.NET.Data', token: '1.0' },
+  salesforce: { name: 'Salesforce', token: '62.0' },
 };
 
 /* ── Noms ────────────────────────────────────────────────────────────────── */

@@ -1,7 +1,14 @@
 import { create } from 'zustand';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
-import { isFileProvider, type SessionInfo, type TableColumns } from '../lib/types';
+import { forgetSchemaIndex, scheduleIndex } from '../lib/schemaIndex';
+import {
+  isFileProvider,
+  type Relation,
+  type RoutineName,
+  type SessionInfo,
+  type TableColumns,
+} from '../lib/types';
 import { connectionById, useConnections } from './connections';
 import { useSettings } from './settings';
 import { tabById, useTabs } from './tabs';
@@ -20,6 +27,10 @@ export interface TabSession {
   error?: unknown;
   /** Tables et colonnes par schéma, pour l'auto-complétion. */
   completion: Record<string, TableColumns[]>;
+  /** Clés étrangères par schéma (conditions proposées après un JOIN). */
+  relations?: Record<string, Relation[]>;
+  /** Fonctions, procédures, packages et leurs membres par schéma (auto-complétion). */
+  routines?: Record<string, RoutineName[]>;
   /**
    * Validation automatique de chaque instruction ; sinon manuelle (`lib/transactions.ts`).
    * Absente : celle des réglages. Gardée quand la session est rouverte.
@@ -42,6 +53,9 @@ interface SessionsState {
 }
 
 const EMPTY: TabSession = { status: 'idle', completion: {} };
+
+/** Lectures de l'auto-complétion en cours, par session et schéma. */
+const completing = new Map<string, Promise<void>>();
 
 /** Ouvertures en cours, pour ne pas ouvrir deux sessions pour le même onglet. */
 const pending = new Map<string, Promise<SessionInfo | null>>();
@@ -74,9 +88,12 @@ export const useSessions = create<SessionsState>()((set, get) => {
       if (!autoCommit) await backend.setAutoCommit(info.sessionId, false);
       patch(tabId, { status: 'connected', info, completion: {}, autoCommit, transaction: false });
       useConnections.getState().touch(connection.id);
-      // Schéma courant : celui choisi pour l'onglet, sinon celui du serveur.
-      const schema = tabById(tabId)?.schema ?? info.server.defaultSchema;
-      if (!tabById(tabId)?.schema) useTabs.getState().setSchema(tabId, schema);
+      // Schéma courant : celui choisi pour la connexion (appliqué par le moteur), sinon
+      // celui de l'onglet, sinon celui du compte.
+      const schema = connection.schema?.trim()
+        ? info.server.defaultSchema
+        : tabById(tabId)?.schema || info.server.defaultSchema;
+      if (tabById(tabId)?.schema !== schema) useTabs.getState().setSchema(tabId, schema);
       void get().loadCompletion(tabId, schema);
       return info;
     } catch (error) {
@@ -93,6 +110,49 @@ export const useSessions = create<SessionsState>()((set, get) => {
       return null;
     }
   };
+
+  /**
+   * Tables et colonnes du schéma (auto-complétion), puis ses clés étrangères (conditions des
+   * JOIN) et ses routines (fonctions, procédures, packages et leurs membres) ; la structure
+   * complète pour l'IA suit en arrière-plan. Le moteur les lit sur ses
+   * connexions de catalogue, sans attendre les requêtes de la feuille.
+   */
+  async function readCompletion(tabId: string, info: SessionInfo, schema: string, force: boolean) {
+    const sessionId = info.sessionId;
+    const put = (value: Partial<TabSession>) =>
+      set((s) => {
+        const session = s.byTab[tabId];
+        if (!session || session.info?.sessionId !== sessionId) return s;
+        return { byTab: { ...s.byTab, [tabId]: { ...session, ...value } } };
+      });
+    try {
+      const tables = await backend.completion(sessionId, schema);
+      put({ completion: { ...get().byTab[tabId]?.completion, [schema]: tables } });
+    } catch (error) {
+      // Sans tables, seuls les mots-clés sont proposés : dit, plutôt que de rester muet.
+      const connection = tabById(tabId)?.connectionId;
+      record(
+        'error',
+        t('workspace.status.completionFailed', { schema }),
+        errorText(error),
+        error,
+        connection ? { connectionId: connection } : undefined,
+      );
+    }
+    scheduleIndex(sessionId, schema, force);
+    try {
+      const relations = await backend.relations(sessionId, schema);
+      put({ relations: { ...get().byTab[tabId]?.relations, [schema]: relations } });
+    } catch {
+      // Sans clés étrangères : pas de conditions proposées après un JOIN.
+    }
+    try {
+      const routines = await backend.routines(sessionId, schema);
+      put({ routines: { ...get().byTab[tabId]?.routines, [schema]: routines } });
+    } catch {
+      // Sans routines : ni fonctions ni membres de packages proposés.
+    }
+  }
 
   return {
     byTab: {},
@@ -119,27 +179,24 @@ export const useSessions = create<SessionsState>()((set, get) => {
           };
         return { byTab };
       });
-      if (info) await backend.closeSession(info.sessionId).catch(() => undefined);
+      if (info) {
+        forgetSchemaIndex(info.sessionId);
+        await backend.closeSession(info.sessionId).catch(() => undefined);
+      }
     },
     setTransaction: (tabId, value) => patch(tabId, value),
-    async loadCompletion(tabId, schema, force = false) {
+    loadCompletion(tabId, schema, force = false) {
       const info = get().byTab[tabId]?.info;
-      if (!info || (!force && get().byTab[tabId]?.completion[schema])) return;
-      try {
-        const tables = await backend.completion(info.sessionId, schema);
-        set((s) => {
-          const session = s.byTab[tabId];
-          if (!session) return s;
-          return {
-            byTab: {
-              ...s.byTab,
-              [tabId]: { ...session, completion: { ...session.completion, [schema]: tables } },
-            },
-          };
-        });
-      } catch {
-        // Sans auto-complétion des tables : les mots-clés restent proposés.
-      }
+      if (!info || (!force && get().byTab[tabId]?.completion[schema])) return Promise.resolve();
+      // Même lecture déjà en cours (connexion, arborescence, définition…) : attendue.
+      const key = `${info.sessionId}\n${schema}`;
+      const running = completing.get(key);
+      if (running && !force) return running;
+      const loading = readCompletion(tabId, info, schema, force).finally(() => {
+        if (completing.get(key) === loading) completing.delete(key);
+      });
+      completing.set(key, loading);
+      return loading;
     },
   };
 });

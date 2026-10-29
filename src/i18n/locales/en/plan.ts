@@ -29,6 +29,7 @@ export const plan: Messages['plan'] = {
     hotspot: 'Hotspot',
     misestimate: 'Estimate ×{value}',
     spill: 'Spill to disk',
+    'non-selective': 'Not selective ({value})',
   },
   advice: {
     'full-scan':
@@ -37,10 +38,15 @@ export const plan: Messages['plan'] = {
     misestimate:
       'Actual rows are far from the estimate (×{value}): the statistics of {object} may need refreshing.',
     spill: '{operation} spills to disk: working memory is insufficient for this sort or hash.',
+    'non-selective':
+      'Query is not selective: relative cost {value}, above 1 Salesforce scans the whole {object}. Filter on an indexed field (Id, Name, OwnerId, CreatedDate, SystemModstamp, lookups, External ID or unique field) or narrow the range.',
   },
   loops: '× {count} executions',
   raw: 'Raw plan',
   copyRaw: 'Copy raw plan',
   details: 'Details',
-  oracleAnalyze: 'Oracle: actual plans are not supported yet, the plan shown is estimated.',
+  estimatedOnly: 'Actual plans are not available for this database: the plan shown is estimated.',
+  chosen: 'Chosen',
+  chosenHelp:
+    'Plan chosen by the optimizer; the next ones are the other plans it considered, from cheapest to most expensive.',
 };

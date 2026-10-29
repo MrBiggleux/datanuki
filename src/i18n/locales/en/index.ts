@@ -14,6 +14,21 @@ import { diagram } from './diagram';
 import { edmx } from './edmx';
 import { efcore } from './efcore';
 import { notifications } from './notifications';
+import { assist } from './assist';
+import { compare } from './compare';
+import { imports } from './import';
+import { schemaFilter } from './schemaFilter';
+import { search } from './search';
+import { check } from './check';
+import { params } from './params';
+import { dataImport } from './dataImport';
+import { activity } from './activity';
+import { dependencies } from './dependencies';
+import { resultCompare } from './resultCompare';
+import { chart } from './chart';
+import { snippets } from './snippets';
+import { constants } from './constants';
+import { gridFormat } from './gridFormat';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const en: Messages = {
@@ -32,4 +47,19 @@ export const en: Messages = {
   edmx,
   efcore,
   notifications,
+  assist,
+  compare,
+  import: imports,
+  schemaFilter,
+  search,
+  check,
+  params,
+  dataImport,
+  activity,
+  dependencies,
+  resultCompare,
+  chart,
+  snippets,
+  constants,
+  gridFormat,
 };

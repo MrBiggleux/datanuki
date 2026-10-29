@@ -1,7 +1,12 @@
+import { snippet } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import { splitStatements, statementAt, type Statement } from './sql/split';
 import type { Dialect } from './sql/dialect';
 import { tabById, useTabs } from '../store/tabs';
+import { t } from '../i18n';
+import { useSettings } from '../store/settings';
+import { notify } from '../store/toasts';
+import { formatScript } from './sql/format';
 
 /** Éditeurs montés, par feuille : pour insérer du texte depuis l'arborescence. */
 const editors = new Map<string, EditorView>();
@@ -29,6 +34,19 @@ export function insertIntoSheet(tabId: string, text: string) {
   if (sheet) useTabs.getState().updateSheet(tabId, sheet.id, { sql: sheet.sql + text });
 }
 
+/**
+ * Insère un snippet à la place de la sélection de la feuille active : ses champs `${nom}`
+ * se remplissent ensuite l'un après l'autre (Tab, Échap pour finir).
+ */
+export function insertSnippet(tabId: string, template: string) {
+  const tab = tabById(tabId);
+  const view = tab && editors.get(tab.activeSheet);
+  if (!view) return insertIntoSheet(tabId, template.replace(/\$\{(?:\d+:)?([^}]*)\}/g, '$1'));
+  const { from, to } = view.state.selection.main;
+  snippet(template)(view, null, from, to);
+  view.focus();
+}
+
 /** Instructions à exécuter : la sélection, sinon l'instruction sous le curseur. */
 export function statementsToRun(view: EditorView, dialect: Dialect, all: boolean): Statement[] {
   const { state } = view;
@@ -46,4 +64,39 @@ export function statementsToRun(view: EditorView, dialect: Dialect, all: boolean
   if (all) return statements;
   const current = statementAt(statements, text, selection.head);
   return current ? [current] : [];
+}
+
+/**
+ * Met en forme la sélection, sinon l'instruction sous le curseur, ou tout le script (`all`) ;
+ * une seule modification de l'éditeur (une annulation la défait). Instructions que le
+ * formateur ne comprend pas : laissées telles quelles, et signalées.
+ */
+export async function formatInEditor(view: EditorView, dialect: Dialect, all = false) {
+  const { state } = view;
+  if (state.readOnly) return;
+  const selection = state.selection.main;
+  const text = state.doc.toString();
+  let from = 0;
+  let to = text.length;
+  if (!selection.empty) ({ from, to } = selection);
+  else if (!all) {
+    const current = statementAt(splitStatements(text, dialect), text, selection.head);
+    if (!current) return;
+    ({ from, to } = current);
+  }
+  const uppercase = useSettings.getState().uppercaseKeywords;
+  const { text: formatted, skipped } = await formatScript(text.slice(from, to), dialect, {
+    uppercase,
+  });
+  // Texte changé entre-temps (formateur chargé à la première demande) : rien n'est écrit.
+  if (view.state.doc !== state.doc) return;
+  if (formatted !== text.slice(from, to))
+    view.dispatch({
+      changes: { from, to, insert: formatted },
+      selection: { anchor: from, head: from + formatted.length },
+      userEvent: 'input.format',
+      scrollIntoView: true,
+    });
+  if (skipped) notify.flash(t('workspace.editor.formatSkipped', { count: skipped }));
+  view.focus();
 }

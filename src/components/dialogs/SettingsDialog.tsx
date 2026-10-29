@@ -1,5 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Accessibility,
+  ArrowLeftRight,
   Check,
   Code,
   FolderOpen,
@@ -10,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Settings,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -19,29 +22,53 @@ import { backend } from '../../lib/backend';
 import { shortcutText } from '../../lib/shortcuts';
 import { themeName } from '../../lib/themeName';
 import { THEMES, type ThemeInfo } from '../../lib/themes';
-import { useThemeKind } from '../../hooks/useTheme';
+import { useHighContrast, useThemeKind } from '../../hooks/useTheme';
 import {
   CODE_FONTS,
   MAX_ROWS_CHOICES,
   useSettings,
+  type AutoSaveMode,
   type CodeFont,
+  type ContrastMode,
   type Density,
   type ThemeMode,
 } from '../../store/settings';
 import { Modal, Segmented, Setting, Switch } from '../ui';
+import { AiSettings } from './AiSettings';
+import { TransferSettings } from './TransferSettings';
 import { LanguageSelect } from './LanguageSelect';
+import type { SettingsSection } from '../../store/ui';
+import { Select } from '../Select';
 
-type Section = 'appearance' | 'editor' | 'about';
+type Section = SettingsSection;
 
 const SECTIONS: { id: Section; icon: ReactNode }[] = [
   { id: 'appearance', icon: <Palette size={16} /> },
   { id: 'editor', icon: <Code size={16} /> },
+  { id: 'ai', icon: <Sparkles size={16} /> },
+  { id: 'transfer', icon: <ArrowLeftRight size={16} /> },
   { id: 'about', icon: <Info size={16} /> },
 ];
 
-export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsDialog({
+  open,
+  section: initial,
+  onClose,
+}: {
+  open: boolean;
+  /** Section ouverte d'abord (Réglages › IA depuis une aide IA non configurée). */
+  section?: Section;
+  onClose: () => void;
+}) {
   const t = useT();
-  const [section, setSection] = useState<Section>('appearance');
+  const [section, setSection] = useState<Section>(initial ?? 'appearance');
+  // Fenêtre rouverte vers une section donnée (« Ouvrir Réglages › IA »). Astuce React :
+  // l'état suit la prop pendant le rendu, à l'ouverture, plutôt que dans un effet.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && initial) setSection(initial);
+  }
   return (
     <Modal
       open={open}
@@ -84,6 +111,8 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             >
               {section === 'appearance' && <Appearance />}
               {section === 'editor' && <EditorSettings />}
+              {section === 'ai' && <AiSettings />}
+              {section === 'transfer' && <TransferSettings />}
               {section === 'about' && <About />}
             </motion.div>
           </AnimatePresence>
@@ -110,6 +139,7 @@ function Appearance() {
   const t = useT();
   const s = useSettings();
   const kind = useThemeKind();
+  const highContrast = useHighContrast();
   const dark = THEMES.filter((theme) => theme.kind === 'dark');
   const light = THEMES.filter((theme) => theme.kind === 'light');
 
@@ -247,15 +277,17 @@ function Appearance() {
         />
       </Setting>
       <Setting title={t('dialogs.settings.codeFont')} desc={t('dialogs.settings.codeFontDesc')}>
-        <select
-          className="select settings-select"
+        <Select<CodeFont>
+          className="settings-select"
           value={s.codeFont}
-          onChange={(e) => s.set({ codeFont: e.target.value as CodeFont })}
-        >
-          <option value="system">{t('dialogs.settings.codeFontSystem')}</option>
-          <option value="jetbrains">JetBrains Mono</option>
-          <option value="fira">Fira Code</option>
-        </select>
+          aria-label={t('dialogs.settings.codeFont')}
+          onChange={(codeFont) => s.set({ codeFont })}
+          options={[
+            { value: 'system', label: t('dialogs.settings.codeFontSystem') },
+            { value: 'jetbrains', label: 'JetBrains Mono' },
+            { value: 'fira', label: 'Fira Code' },
+          ]}
+        />
       </Setting>
       <Setting
         title={t('dialogs.settings.codeSize')}
@@ -270,6 +302,33 @@ function Appearance() {
           value={s.codeSize}
           onChange={(e) => s.set({ codeSize: Number(e.target.value) })}
           style={{ fontFamily: CODE_FONTS[s.codeFont] }}
+        />
+      </Setting>
+
+      <h3>
+        <Accessibility size={14} /> {t('dialogs.settings.accessibility')}
+      </h3>
+      <Setting
+        title={t('dialogs.settings.contrast')}
+        desc={t(highContrast ? 'dialogs.settings.contrastOn' : 'dialogs.settings.contrastDesc')}
+      >
+        <Segmented<ContrastMode>
+          value={s.contrast}
+          onChange={(contrast) => s.set({ contrast })}
+          options={[
+            { value: 'system', label: t('dialogs.settings.contrastSystem') },
+            { value: 'more', label: t('dialogs.settings.contrastMore') },
+            { value: 'normal', label: t('dialogs.settings.contrastNormal') },
+          ]}
+        />
+      </Setting>
+      <Setting
+        title={t('dialogs.settings.strongFocus')}
+        desc={t('dialogs.settings.strongFocusDesc')}
+      >
+        <Switch
+          on={s.strongFocus || highContrast}
+          onChange={(strongFocus) => s.set({ strongFocus })}
         />
       </Setting>
       <Setting title={t('dialogs.settings.animations')} desc={t('dialogs.settings.animationsDesc')}>
@@ -353,23 +412,34 @@ function EditorSettings() {
   return (
     <div className="settings-section">
       <Setting title={t('dialogs.settings.maxRows')} desc={t('dialogs.settings.maxRowsDesc')}>
-        <select
-          className="select settings-select"
-          value={s.maxRows}
-          onChange={(e) => s.set({ maxRows: Number(e.target.value) })}
-        >
-          {MAX_ROWS_CHOICES.map((n) => (
-            <option key={n} value={n}>
-              {n.toLocaleString()}
-            </option>
-          ))}
-        </select>
+        <Select
+          className="settings-select"
+          value={String(s.maxRows)}
+          aria-label={t('dialogs.settings.maxRows')}
+          onChange={(value) => s.set({ maxRows: Number(value) })}
+          options={MAX_ROWS_CHOICES.map((n) => ({ value: String(n), label: n.toLocaleString() }))}
+        />
+      </Setting>
+      <Setting title={t('dialogs.settings.mapTiles')} desc={t('dialogs.settings.mapTilesDesc')}>
+        <Switch on={s.mapTiles} onChange={(mapTiles) => s.set({ mapTiles })} />
       </Setting>
       <Setting
         title={t('dialogs.settings.stopOnError')}
         desc={t('dialogs.settings.stopOnErrorDesc')}
       >
         <Switch on={s.stopOnError} onChange={(stopOnError) => s.set({ stopOnError })} />
+      </Setting>
+      <Setting title={t('dialogs.settings.autoSave')} desc={t('dialogs.settings.autoSaveDesc')}>
+        <Select<AutoSaveMode>
+          className="settings-select"
+          value={s.autoSave}
+          aria-label={t('dialogs.settings.autoSave')}
+          onChange={(autoSave) => s.set({ autoSave })}
+          options={(['off', 'worksheets', 'all'] as const).map((value) => ({
+            value,
+            label: t(`dialogs.settings.autoSaveModes.${value}`),
+          }))}
+        />
       </Setting>
       <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
         <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />
@@ -389,6 +459,17 @@ function EditorSettings() {
           onChange={(highlightStatement) => s.set({ highlightStatement })}
         />
       </Setting>
+      {s.highlightStatement && (
+        <Setting
+          title={t('dialogs.settings.statementGuides')}
+          desc={t('dialogs.settings.statementGuidesDesc')}
+        >
+          <Switch
+            on={s.statementGuides}
+            onChange={(statementGuides) => s.set({ statementGuides })}
+          />
+        </Setting>
+      )}
       <Setting
         title={t('dialogs.settings.lineNumbers')}
         desc={t('dialogs.settings.lineNumbersDesc')}

@@ -9,7 +9,12 @@ export const errors: Messages['errors'] = {
   oracleClientMissing:
     'Oracle klijent nije pronađen: instalirajte Oracle Instant Client (64-bitni) i dodajte ga u PATH',
   sessionNotFound: 'Sesija je zatvorena: ponovo se povežite',
+  connectionLost:
+    'Veza sa serverom je prekinuta tokom naredbe (mreža, Azure SQL): biće ponovo otvorena, ponovo izvršite naredbu',
+  transactionLost:
+    'Veza sa serverom je prekinuta i ponovo otvorena: server je poništio otvorenu transakciju, ponovo izvršite njene naredbe',
   missingParameter: 'Nedostaje parametar: {subject}',
+  invalidConnectionString: 'Nečitljiv niz za povezivanje',
   sql: 'SQL greška',
   cancelled: 'Upit otkazan',
   cancelUnsupported: 'Ova baza ne podržava otkazivanje upita koji je u toku',
@@ -19,10 +24,30 @@ export const errors: Messages['errors'] = {
     'Stvarni plan nije moguć u otvorenoj transakciji: najpre je potvrdite ili poništite',
   planParse: 'Plan izvršavanja nije čitljiv',
   objectNotFound: 'Objekat nije pronađen: {subject}',
+  aiDisabled: 'AI funkcije su isključene {subject}',
+  aiKeyMissing: 'Nema API ključa za {subject}: dodajte ga u Podešavanja › AI',
+  aiKeyRejected: '{subject} je odbio API ključ: proverite ga u Podešavanja › AI',
+  aiBusy:
+    '{subject} je preopterećen ili je dostignuto ograničenje zahteva: pokušajte ponovo za trenutak',
+  aiRefused: 'Model je odbio da odgovori ({subject})',
+  aiProvider: 'Neočekivan odgovor od {subject}',
+  aiServerUnreachable:
+    'Lokalni server modela ne odgovara na „{subject}”: pokrenite ga (LM Studio: Developer › Start Server; Ollama: pokrenite aplikaciju) ili ispravite adresu u Podešavanja › AI',
+  aiModelMissing:
+    'Model „{subject}” nije pronađen na lokalnom serveru: preuzmite ga ili učitajte, ili izaberite drugi u Podešavanja › AI',
+  aiContextExceeded:
+    'Zahtev prelazi kontekstni prozor modela {subject}: povećajte ga na lokalnom serveru (LM Studio: Context Length; Ollama: num_ctx)',
+  copilotMissing:
+    'GitHub Copilot CLI nije pronađen: instalirajte ga (vidi Podešavanja › AI), zatim ponovo pokrenite Datanuki',
+  copilotLogin:
+    'GitHub Copilot CLI nije prijavljen: koristite „Prijavi se” u Podešavanja › AI, ili pokrenite `copilot login` u terminalu',
+  aiNetwork: 'Nije moguće povezati se sa {subject}: proverite internet vezu ili proksi',
+  aiTimeout: '{subject} ne odgovara na vreme: pokušajte ponovo za trenutak',
   io: 'Greška pri čitanju ili pisanju',
   export: 'Izvoz nije uspeo',
   keyring: 'Sistemski privezak ključeva nije dostupan',
   task: 'Interna greška',
+  wrongPassword: 'Pogrešna lozinka ili oštećena datoteka',
   unsupported: 'Operacija nije podržana',
   unknown: 'Neočekivana greška',
   withDetail: '{message}: {detail}',

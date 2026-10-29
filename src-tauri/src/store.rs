@@ -44,6 +44,15 @@ impl<T: Record> RecordStore<T> {
         }
     }
 
+    /// Magasin qui commence avec `list` (sans fichier encore) ; écrit à la première
+    /// modification.
+    pub fn with(path: PathBuf, list: Vec<T>) -> Self {
+        Self {
+            path,
+            list: Mutex::new(list),
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<T>> {
         self.list.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -99,6 +108,24 @@ impl<T: Record> RecordStore<T> {
         }
         self.persist(&list)?;
         Ok(record)
+    }
+
+    /// Reprend des enregistrements tels quels (identifiants et dates gardés) : ajoutés, ou
+    /// remplaçant ceux de même identifiant (environnement importé).
+    pub fn import(&self, records: Vec<T>) -> Result<usize, Error> {
+        let count = records.len();
+        if count == 0 {
+            return Ok(0);
+        }
+        let mut list = self.lock();
+        for record in records {
+            match list.iter_mut().find(|r| r.id() == record.id()) {
+                Some(existing) => *existing = record,
+                None => list.push(record),
+            }
+        }
+        self.persist(&list)?;
+        Ok(count)
     }
 
     pub fn delete(&self, id: &str) -> Result<(), Error> {

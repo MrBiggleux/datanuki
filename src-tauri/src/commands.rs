@@ -5,21 +5,60 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use datanuki_core::compare::{
+    DataDiff, DataRequest, Jobs, ResultDiff, SchemaSnapshot, SnapshotOptions, SnapshotStep,
+};
 use datanuki_core::plan::Plan;
 use datanuki_core::types::*;
 use datanuki_core::{Error, Sessions};
+use tauri::ipc::Channel;
 use tauri::State;
 
+use std::collections::{BTreeMap, HashMap};
+
+use datanuki_core::drivers::salesforce;
+
+use crate::answers::{AiAnswer, AnswerStore};
 use crate::connections::{ConnectionStore, SavedConnection};
 use crate::diagrams::{Diagram, DiagramStore};
+use crate::environment::{self, Environment, EnvironmentSummary};
 use crate::files::{self, FileEncoding, FileInfo, SqlFile};
+use crate::snippets::{Snippet, SnippetStore};
 use crate::worksheets::{Worksheet, WorksheetStore};
+use crate::workspace::WorkspaceFile;
 
 pub struct AppState {
     pub connections: ConnectionStore,
     pub worksheets: WorksheetStore,
+    pub snippets: SnippetStore,
+    /// Historique de l'assistant IA, par connexion.
+    pub answers: AnswerStore,
     pub diagrams: DiagramStore,
+    /// Onglets et feuilles ouverts, rouverts au démarrage.
+    pub workspace: WorkspaceFile,
     pub sessions: Arc<Sessions>,
+    /// Comparaisons de schémas ou de données en cours (annulation).
+    pub compare_jobs: Jobs,
+    /// Autorisations Salesforce obtenues, pas encore enregistrées : jeton d'actualisation par
+    /// identifiant (l'interface ne voit que l'identifiant, `salesforce-grant:<id>`).
+    pub grants: std::sync::Mutex<HashMap<String, String>>,
+}
+
+/// Préfixe d'une autorisation Salesforce passée à la place d'un mot de passe.
+const GRANT: &str = "salesforce-grant:";
+
+/// Secret à utiliser : jeton d'actualisation d'une autorisation Salesforce, sinon le texte.
+fn resolve_secret(state: &AppState, secret: String) -> CmdResult<String> {
+    match secret.strip_prefix(GRANT) {
+        Some(id) => state
+            .grants
+            .lock()
+            .map_err(|e| datanuki_core::err!(Task).detail(e))?
+            .get(id)
+            .cloned()
+            .ok_or_else(|| datanuki_core::err!(AuthFailed).detail("grant")),
+        None => Ok(secret),
+    }
 }
 
 /// Erreurs structurées `{ code, subject?, detail? }`, traduites par l'interface.
@@ -28,7 +67,7 @@ type CmdResult<T> = Result<T, Error>;
 /// Mot de passe saisi, sinon celui du trousseau.
 fn password_for(state: &AppState, id: &str, typed: Option<String>) -> CmdResult<Option<String>> {
     match typed {
-        Some(password) => Ok(Some(password)),
+        Some(password) => resolve_secret(state, password).map(Some),
         None if id.is_empty() => Ok(None),
         None => state.connections.password(id),
     }
@@ -58,6 +97,18 @@ pub fn open_log_dir(app: tauri::AppHandle) -> bool {
     })
 }
 
+/// Ouvre une page web (http ou https seulement) dans le navigateur par défaut.
+#[tauri::command]
+pub fn open_url(app: tauri::AppHandle, url: String) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(Error::new(datanuki_core::ErrorCode::Unsupported).subject(url));
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))
+}
+
 /* ── Connexions enregistrées ─────────────────────────────────────────────── */
 
 #[tauri::command]
@@ -71,7 +122,71 @@ pub fn save_connection(
     config: ConnectionConfig,
     password: Option<String>,
 ) -> CmdResult<SavedConnection> {
+    let password = password.map(|p| resolve_secret(&state, p)).transpose()?;
     state.connections.save(config, password)
+}
+
+/* ── Salesforce : autorisation OAuth (flux « device ») ───────────────────── */
+
+/// Commence l'autorisation : code à saisir sur la page de Salesforce.
+#[tauri::command]
+pub async fn salesforce_device_start(
+    host: String,
+    client_id: String,
+) -> CmdResult<salesforce::DeviceCode> {
+    salesforce::device_start(&host, &client_id).await
+}
+
+/// État d'une autorisation Salesforce : en attente, ou donnée (identifiant à passer comme mot
+/// de passe, compte autorisé). Le jeton d'actualisation reste dans le moteur.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SalesforcePoll {
+    pub status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+}
+
+#[tauri::command]
+pub async fn salesforce_device_poll(
+    state: State<'_, AppState>,
+    host: String,
+    client_id: String,
+    device_code: String,
+) -> CmdResult<SalesforcePoll> {
+    Ok(
+        match salesforce::device_poll(&host, &client_id, &device_code).await? {
+            salesforce::DevicePoll::Pending => SalesforcePoll {
+                status: "pending",
+                grant: None,
+                username: None,
+            },
+            salesforce::DevicePoll::SlowDown => SalesforcePoll {
+                status: "slow-down",
+                grant: None,
+                username: None,
+            },
+            salesforce::DevicePoll::Done {
+                refresh_token,
+                username,
+                ..
+            } => {
+                let id = uuid::Uuid::new_v4().to_string();
+                state
+                    .grants
+                    .lock()
+                    .map_err(|e| datanuki_core::err!(Task).detail(e))?
+                    .insert(id.clone(), refresh_token);
+                SalesforcePoll {
+                    status: "done",
+                    grant: Some(format!("{GRANT}{id}")),
+                    username: Some(username),
+                }
+            }
+        },
+    )
 }
 
 #[tauri::command]
@@ -79,6 +194,7 @@ pub fn delete_connection(state: State<'_, AppState>, id: String) -> CmdResult<()
     state.connections.delete(&id)?;
     // Les feuilles et diagrammes de la connexion disparaissent avec elle.
     state.worksheets.delete_for_connection(&id)?;
+    state.answers.delete_for_connection(&id)?;
     state.diagrams.delete_for_connection(&id)
 }
 
@@ -100,6 +216,188 @@ pub fn save_worksheet(state: State<'_, AppState>, worksheet: Worksheet) -> CmdRe
 #[tauri::command]
 pub fn delete_worksheet(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.worksheets.delete(&id)
+}
+
+/* ── Snippets ─────────────────────────────────────────────────────────────── */
+
+#[tauri::command]
+pub fn list_snippets(state: State<'_, AppState>) -> Vec<Snippet> {
+    state.snippets.list(None)
+}
+
+#[tauri::command]
+pub fn save_snippet(state: State<'_, AppState>, snippet: Snippet) -> CmdResult<Snippet> {
+    state.snippets.save(snippet)
+}
+
+#[tauri::command]
+pub fn delete_snippet(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    state.snippets.delete(&id)
+}
+
+/* ── Historique de l'assistant IA ─────────────────────────────────────────── */
+
+#[tauri::command]
+pub fn list_ai_answers(state: State<'_, AppState>, connection_id: String) -> Vec<AiAnswer> {
+    state.answers.list(&connection_id)
+}
+
+#[tauri::command]
+pub fn save_ai_answer(state: State<'_, AppState>, answer: AiAnswer) -> CmdResult<AiAnswer> {
+    state.answers.save(answer)
+}
+
+#[tauri::command]
+pub fn delete_ai_answer(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    state.answers.delete(&id)
+}
+
+#[tauri::command]
+pub fn clear_ai_answers(state: State<'_, AppState>, connection_id: String) -> CmdResult<()> {
+    state.answers.delete_for_connection(&connection_id)
+}
+
+/* ── Environnement (export et import chiffrés) ───────────────────────────── */
+
+/// Clés des services IA au trousseau.
+fn ai_key_names() -> Vec<&'static str> {
+    use crate::ai::Provider;
+    [
+        Provider::Anthropic,
+        Provider::Openai,
+        Provider::Gemini,
+        Provider::Compatible,
+    ]
+    .into_iter()
+    .filter_map(Provider::key_name)
+    .collect()
+}
+
+/// Écrit l'environnement (connexions, feuilles, snippets, diagrammes, historique IA, réglages
+/// `ui` de l'interface) dans `path`, chiffré par `password` ; mots de passe des connexions et
+/// clés IA seulement si demandés.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn export_environment(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    ai: State<'_, crate::assist::AiState>,
+    path: String,
+    password: String,
+    passwords: bool,
+    ai_keys: bool,
+    ui: BTreeMap<String, String>,
+) -> CmdResult<EnvironmentSummary> {
+    let connections = state.connections.list();
+    let mut env = Environment {
+        app_version: app.package_info().version.to_string(),
+        exported_at: chrono::Utc::now().timestamp_millis(),
+        worksheets: state.worksheets.list(None),
+        snippets: state.snippets.list(None),
+        diagrams: state.diagrams.list(None),
+        answers: state.answers.all(),
+        ui,
+        ..Default::default()
+    };
+    if passwords {
+        for c in connections.iter().filter(|c| c.has_password) {
+            if let Some(pw) = state.connections.password(&c.config.id)? {
+                env.passwords.insert(c.config.id.clone(), pw);
+            }
+        }
+    }
+    if ai_keys {
+        let keys = ai.keys();
+        for name in ai_key_names() {
+            if let Some(key) = keys.get(name)? {
+                env.ai_keys.insert(name.to_string(), key);
+            }
+        }
+    }
+    env.connections = connections;
+    let summary = env.summary();
+    // PBKDF2 (600 000 itérations) : hors du fil des commandes.
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = environment::seal(&env, &password, environment::ITERATIONS)?;
+        std::fs::write(&path, text)?;
+        Ok::<_, Error>(())
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))??;
+    Ok(summary)
+}
+
+async fn read_environment(path: String, password: String) -> CmdResult<Environment> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = std::fs::read_to_string(&path)
+            .map_err(|_| datanuki_core::err!(FileNotFound).subject(&path))?;
+        environment::open(&text, &password)
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))?
+}
+
+/// Contenu d'un environnement exporté (mot de passe vérifié), avant de l'importer.
+#[tauri::command]
+pub async fn inspect_environment(path: String, password: String) -> CmdResult<EnvironmentSummary> {
+    Ok(read_environment(path, password).await?.summary())
+}
+
+/// Environnement importé : bilan, et réglages de l'interface à reprendre.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedEnvironment {
+    pub summary: EnvironmentSummary,
+    pub ui: BTreeMap<String, String>,
+}
+
+/// Importe un environnement : connexions et enregistrements ajoutés, ou remplaçant ceux de
+/// même identifiant ; mots de passe et clés IA remis au trousseau si demandés.
+#[tauri::command]
+pub async fn import_environment(
+    state: State<'_, AppState>,
+    ai: State<'_, crate::assist::AiState>,
+    path: String,
+    password: String,
+    passwords: bool,
+    ai_keys: bool,
+) -> CmdResult<ImportedEnvironment> {
+    let env = read_environment(path, password).await?;
+    let summary = env.summary();
+    for connection in env.connections {
+        let pw = passwords
+            .then(|| env.passwords.get(&connection.config.id).cloned())
+            .flatten();
+        state.connections.save(connection.config, pw)?;
+    }
+    state.worksheets.import(env.worksheets)?;
+    state.snippets.import(env.snippets)?;
+    state.diagrams.import(env.diagrams)?;
+    state.answers.import(env.answers)?;
+    if ai_keys {
+        let keys = ai.keys();
+        for (name, key) in &env.ai_keys {
+            if ai_key_names().contains(&name.as_str()) {
+                keys.set(name, key)?;
+            }
+        }
+    }
+    Ok(ImportedEnvironment {
+        summary,
+        ui: env.ui,
+    })
+}
+
+/* ── Espace de travail (onglets et feuilles ouverts) ─────────────────────── */
+
+#[tauri::command]
+pub fn load_workspace(state: State<'_, AppState>) -> Option<String> {
+    state.workspace.load()
+}
+
+#[tauri::command]
+pub fn save_workspace(state: State<'_, AppState>, text: String) -> CmdResult<()> {
+    state.workspace.save(&text)
 }
 
 /* ── Diagrammes ──────────────────────────────────────────────────────────── */
@@ -127,6 +425,43 @@ pub async fn test_connection(
 ) -> CmdResult<ServerInfo> {
     let password = password_for(&state, &config.id, password)?;
     datanuki_core::test_connection(&config, password.as_deref()).await
+}
+
+/// Schémas d'une connexion en cours de saisie (choix du schéma courant).
+#[tauri::command]
+pub async fn connection_schemas(
+    state: State<'_, AppState>,
+    config: ConnectionConfig,
+    password: Option<String>,
+) -> CmdResult<Vec<SchemaInfo>> {
+    let password = password_for(&state, &config.id, password)?;
+    datanuki_core::connection_schemas(&config, password.as_deref()).await
+}
+
+/// Vérifie des connexions enregistrées (accueil) : chaque résultat arrive par `on_result`
+/// dès qu'il est connu ; une connexion sans mot de passe enregistré n'est pas essayée.
+#[tauri::command]
+pub async fn check_connections(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    on_result: Channel<datanuki_core::check::ConnectionCheck>,
+) -> CmdResult<()> {
+    let items = ids
+        .iter()
+        .filter_map(|id| {
+            let connection = state.connections.get(id).ok()?;
+            Some(datanuki_core::check::CheckItem {
+                config: connection.config,
+                // Trousseau illisible : comme sans mot de passe (signalé, pas essayé).
+                password: state.connections.password(id).ok().flatten(),
+            })
+        })
+        .collect();
+    datanuki_core::check::check_all(items, std::time::Duration::from_secs(15), move |result| {
+        let _ = on_result.send(result);
+    })
+    .await;
+    Ok(())
 }
 
 /* ── Sessions et exécution ───────────────────────────────────────────────── */
@@ -172,6 +507,25 @@ pub async fn result_page(
     limit: usize,
 ) -> CmdResult<Vec<Row>> {
     state.sessions.page(&result_id, offset, limit)
+}
+
+#[tauri::command]
+pub fn retain_result(state: State<'_, AppState>, result_id: String) -> CmdResult<String> {
+    state.sessions.retain_result(&result_id)
+}
+
+#[tauri::command]
+pub async fn compare_results(
+    state: State<'_, AppState>,
+    result_a: String,
+    result_b: String,
+    key: Vec<String>,
+    max_differences: usize,
+) -> CmdResult<ResultDiff> {
+    state
+        .sessions
+        .compare_results(&result_a, &result_b, key, max_differences)
+        .await
 }
 
 #[tauri::command]
@@ -283,6 +637,15 @@ pub async fn completion(
 }
 
 #[tauri::command]
+pub async fn routines(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+) -> CmdResult<Vec<RoutineName>> {
+    state.sessions.routines(&session_id, &schema).await
+}
+
+#[tauri::command]
 pub async fn schema_columns(
     state: State<'_, AppState>,
     session_id: String,
@@ -300,6 +663,145 @@ pub async fn relations(
     state.sessions.relations(&session_id, &schema).await
 }
 
+/* ── Import des connexions d'autres outils ─────────────────────────────── */
+
+/// Fichiers de connexions d'autres outils trouvés sur ce poste.
+#[tauri::command]
+pub async fn find_import_sources() -> Vec<crate::imports::ImportSource> {
+    tauri::async_runtime::spawn_blocking(
+        || crate::imports::find(&crate::imports::Places::current()),
+    )
+    .await
+    .unwrap_or_default()
+}
+
+/// Fichier de connexions d'un autre outil, avec ses fichiers voisins utiles ; `key` : clé
+/// de chiffrement d'un export de SQL Developer.
+#[tauri::command]
+pub async fn read_import_source(
+    path: PathBuf,
+    key: Option<String>,
+) -> CmdResult<crate::imports::ImportFile> {
+    let places = crate::imports::Places::current();
+    crate::imports::read(&path, &places, key.as_deref()).await
+}
+
+/* ── Comparaison de schémas ───────────────────────────────────────────────── */
+
+/// Instantané d'un schéma ; chaque étape est annoncée par `on_step`.
+#[tauri::command]
+pub async fn compare_snapshot(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+    options: SnapshotOptions,
+    op_id: String,
+    on_step: Channel<SnapshotStep>,
+) -> CmdResult<SchemaSnapshot> {
+    let cancel = state.compare_jobs.start(&op_id);
+    let result = state
+        .sessions
+        .snapshot(&session_id, &schema, &options, &cancel, &mut |step| {
+            let _ = on_step.send(step);
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+/// Lignes lues de chaque côté, envoyées pendant une comparaison de données.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DataProgress {
+    rows_a: u64,
+    rows_b: u64,
+}
+
+/// Lignes d'une table rapprochées de celles d'une autre ; la lecture avance par `on_progress`
+/// (au plus une fois toutes les 100 ms).
+#[tauri::command]
+pub async fn compare_data(
+    state: State<'_, AppState>,
+    request: DataRequest,
+    op_id: String,
+    on_progress: Channel<DataProgress>,
+) -> CmdResult<DataDiff> {
+    let cancel = state.compare_jobs.start(&op_id);
+    let mut last = std::time::Instant::now();
+    let result = state
+        .sessions
+        .compare_data(&request, &cancel, &mut |rows_a, rows_b| {
+            if last.elapsed() >= std::time::Duration::from_millis(100) {
+                last = std::time::Instant::now();
+                let _ = on_progress.send(DataProgress { rows_a, rows_b });
+            }
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+/// Sessions du serveur (panneau « Activité »).
+#[tauri::command]
+pub async fn activity(state: State<'_, AppState>, session_id: String) -> CmdResult<Activity> {
+    state.sessions.activity(&session_id).await
+}
+
+/// Arrête une session du serveur, ou seulement sa requête en cours.
+#[tauri::command]
+pub async fn end_session(
+    state: State<'_, AppState>,
+    session_id: String,
+    kill_id: String,
+    query_only: bool,
+) -> CmdResult<()> {
+    state
+        .sessions
+        .end_session(&session_id, &kill_id, query_only)
+        .await
+}
+
+/// Aperçu d'un fichier à importer (CSV, classeur) : colonnes et premières lignes.
+#[tauri::command]
+pub async fn preview_data_file(
+    options: datanuki_core::import::ReadOptions,
+) -> CmdResult<datanuki_core::import::DataPreview> {
+    tauri::async_runtime::spawn_blocking(move || datanuki_core::import::preview(&options))
+        .await
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))?
+}
+
+/// Importe un fichier dans une table ; la progression (lignes insérées) arrive par
+/// `on_progress`, l'annulation par `import_cancel`.
+#[tauri::command]
+pub async fn import_data(
+    state: State<'_, AppState>,
+    request: datanuki_core::import::ImportRequest,
+    op_id: String,
+    on_progress: Channel<usize>,
+) -> CmdResult<datanuki_core::import::ImportResult> {
+    let cancel = state.compare_jobs.start(&op_id);
+    let result = state
+        .sessions
+        .import_data(&request, &cancel, &mut |rows| {
+            let _ = on_progress.send(rows);
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+#[tauri::command]
+pub fn import_cancel(state: State<'_, AppState>, op_id: String) {
+    state.compare_jobs.cancel(&op_id);
+}
+
+/// Arrête une comparaison en cours (la requête en cours est annulée par `cancel`).
+#[tauri::command]
+pub fn compare_cancel(state: State<'_, AppState>, op_id: String) {
+    state.compare_jobs.cancel(&op_id);
+}
+
 #[tauri::command]
 pub async fn table_design(
     state: State<'_, AppState>,
@@ -311,6 +813,24 @@ pub async fn table_design(
         .sessions
         .table_design(&session_id, &schema, &table)
         .await
+}
+
+#[tauri::command]
+pub async fn object_comment(
+    state: State<'_, AppState>,
+    session_id: String,
+    object: DbObject,
+) -> CmdResult<Option<String>> {
+    state.sessions.comment(&session_id, &object).await
+}
+
+#[tauri::command]
+pub async fn dependencies(
+    state: State<'_, AppState>,
+    session_id: String,
+    object: DbObject,
+) -> CmdResult<Dependencies> {
+    state.sessions.dependencies(&session_id, &object).await
 }
 
 #[tauri::command]

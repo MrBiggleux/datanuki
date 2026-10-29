@@ -1,22 +1,46 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CircleAlert, FolderOpen, Plug, PlugZap } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Check,
+  CircleAlert,
+  FolderOpen,
+  KeyRound,
+  ListChecks,
+  Plug,
+  PlugZap,
+  TriangleAlert,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
+import { parseConnectionString, type ParsedConnection } from '../../lib/connectionString';
 import {
   DEFAULT_PORTS,
   isFileProvider,
-  PROVIDERS,
+  ORACLE_PRIVILEGES,
+  splitOracleAccount,
   type ConnectionConfig,
+  type OraclePrivilege,
   type Provider,
   type SavedConnection,
   type SslMode,
 } from '../../lib/types';
+import { forgetCheck } from '../../store/health';
 import { useConnections } from '../../store/connections';
 import { useTabs } from '../../store/tabs';
 import { errorText, notify } from '../../store/toasts';
+import {
+  allFolders,
+  folderTree,
+  normalizeFolder,
+  normalizeTags,
+  tagCounts,
+} from '../../lib/connectionList';
+import { TagInput } from '../home/Tags';
+import { ProviderSelect } from '../ProviderSelect';
+import { Combobox, Select } from '../Select';
 import { CONNECTION_COLORS, ProviderBadge } from '../objectIcons';
 import { Field, Modal, Spinner } from '../ui';
+import { SalesforceFields } from './SalesforceFields';
 
 const EMPTY: ConnectionConfig = {
   id: '',
@@ -35,26 +59,56 @@ const EMPTY: ConnectionConfig = {
 
 const SSL_MODES: SslMode[] = ['disable', 'prefer', 'require', 'verify-full'];
 
+/** Bases dont la connexion peut choisir un schéma courant. */
+const SCHEMA_PROVIDERS: Provider[] = ['oracle', 'postgres', 'sql-server'];
+
+/** Schémas proposés dans la fenêtre : lus une fois, à la demande. */
+type SchemaChoices =
+  | { status: 'idle' | 'loading' | 'done'; names: string[] }
+  | { status: 'error'; names: string[]; message: string };
+const NO_CHOICES: SchemaChoices = { status: 'idle', names: [] };
+
+/** Saisie de l'adresse : champs séparés, ou chaîne de connexion entière. */
+type Mode = 'fields' | 'string';
+
+/** Ressemble à une chaîne de connexion plutôt qu'à un nom d'hôte (collée dans « Hôte »). */
+const looksLikeString = (text: string) => /:\/\/|[;=@(]|^jdbc:/i.test(text.trim());
+
 type Test =
   { status: 'running' } | { status: 'ok'; version: string } | { status: 'error'; message: string };
 
 /** Création ou modification d'une connexion, avec test avant enregistrement. */
 export function ConnectionDialog({
   connection,
+  folder,
   openAfter,
   onClose,
 }: {
   connection?: SavedConnection;
+  folder?: string;
   openAfter?: boolean;
   onClose: () => void;
 }) {
   const t = useT();
+  const all = useConnections((s) => s.list);
+  const knownFolders = useConnections((s) => s.folders);
+  // Dossiers et étiquettes déjà utilisés, proposés à la saisie.
+  const folders = useMemo(() => allFolders(folderTree(all, knownFolders)), [all, knownFolders]);
+  const tags = useMemo(() => tagCounts(all).map((x) => x.tag), [all]);
   const [config, setConfig] = useState<ConnectionConfig>(() => {
-    if (!connection) return EMPTY;
+    if (!connection) return { ...EMPTY, folder: folder || null };
     const { hasPassword: _hasPassword, ...rest } = connection;
     return rest;
   });
   const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<Mode>(connection?.connectionString ? 'string' : 'fields');
+  const [text, setText] = useState(connection?.connectionString ?? '');
+  // Nom proposé d'après la chaîne tant que l'utilisateur n'en a pas tapé un.
+  const [autoName, setAutoName] = useState(!connection?.name);
+  const parsed = useMemo(
+    () => parseConnectionString(text, config.provider),
+    [text, config.provider],
+  );
   const [savePassword, setSavePassword] = useState(true);
   const [forget, setForget] = useState(false);
   const [test, setTest] = useState<Test | null>(null);
@@ -62,26 +116,132 @@ export function ConnectionDialog({
   const [touched, setTouched] = useState(false);
   const editing = !!connection?.id;
   const hasPassword = !!connection?.hasPassword && !forget;
+  const newFolder =
+    normalizeFolder(config.folder) !== '' && !folders.includes(normalizeFolder(config.folder));
   const isFile = isFileProvider(config.provider);
-  const needsPassword = !isFile && !config.integrated;
+  // Salesforce : ni chaîne de connexion ni mot de passe, une autorisation OAuth.
+  const isSalesforce = config.provider === 'salesforce';
+  const stringMode = mode === 'string' && !isFile && !isSalesforce;
+  const isOracle = config.provider === 'oracle';
+  // Oracle : authentification du système choisie à part (la chaîne ne la donne pas toujours).
+  const integrated = stringMode && !isOracle ? !!parsed?.fields.integrated : config.integrated;
+  const needsPassword = !isFile && !integrated;
+  /** Mot de passe saisi, sinon celui trouvé dans la chaîne. */
+  const effectivePassword = password || (stringMode ? (parsed?.password ?? '') : '');
+  // Schéma courant à l'ouverture : bases à schémas (MySQL, MariaDB : la base en tient lieu).
+  const provider = stringMode && parsed ? parsed.provider : config.provider;
+  const withSchema = SCHEMA_PROVIDERS.includes(provider);
+  const [schemaChoices, setSchemaChoices] = useState<SchemaChoices>(NO_CHOICES);
+
+  /** Schémas où le compte a accès, lus à la première ouverture de la liste. */
+  const loadSchemas = async () => {
+    if (schemaChoices.status !== 'idle' || missing.host || missing.string) return;
+    setSchemaChoices({ status: 'loading', names: [] });
+    try {
+      const list = await backend.connectionSchemas(effective(), effectivePassword || undefined);
+      setSchemaChoices({
+        status: 'done',
+        names: list.filter((s) => !s.isSystem).map((s) => s.name),
+      });
+    } catch (error) {
+      setSchemaChoices({ status: 'error', names: [], message: errorText(error) });
+    }
+  };
 
   const set = (patch: Partial<ConnectionConfig>) => {
     setConfig((c) => ({ ...c, ...patch }));
     setTest(null);
+    // Serveur ou compte changés : la liste des schémas est à relire.
+    if (!('schema' in patch)) setSchemaChoices(NO_CHOICES);
   };
 
   const missing = {
     name: !config.name.trim(),
-    host: !isFile && !config.host.trim(),
+    host: !isFile && !stringMode && !isSalesforce && !config.host.trim(),
+    clientId: isSalesforce && !config.clientId?.trim(),
+    authorization: isSalesforce && !password && !hasPassword,
     file: isFile && !config.file.trim(),
-    database: config.provider === 'oracle' && !config.database.trim(),
+    database: !stringMode && config.provider === 'oracle' && !config.database.trim(),
+    string: stringMode && !parsed?.raw,
+  };
+
+  /**
+   * Configuration enregistrée : en mode chaîne, la chaîne gardée (sans mot de passe) et les
+   * champs qu'elle donne (affichage de l'accueil, doublons) ; sinon les champs seuls.
+   */
+  const effective = (): ConnectionConfig => {
+    // Privilège : Oracle seulement.
+    const privilege = isOracle ? (config.privilege ?? null) : null;
+    const schema = withSchema ? config.schema?.trim() || null : null;
+    const clientId = isSalesforce ? config.clientId?.trim() || null : null;
+    if (!stringMode || !parsed)
+      return { ...config, privilege, schema, clientId, connectionString: null };
+    const f = parsed.fields;
+    const oracle = parsed.provider === 'oracle';
+    return {
+      ...config,
+      provider: parsed.provider,
+      host: f.host ?? '',
+      port: f.port ?? null,
+      database: f.database ?? '',
+      username: f.username || config.username,
+      integrated: oracle ? config.integrated : !!f.integrated,
+      privilege: oracle ? (config.privilege ?? null) : null,
+      schema,
+      ...(f.ssl ? { ssl: f.ssl } : {}),
+      connectionString: parsed.raw,
+    };
+  };
+
+  /** Nouvelle chaîne : base reconnue choisie, nom proposé. */
+  const changeText = (value: string) => {
+    setText(value);
+    setTest(null);
+    setSchemaChoices(NO_CHOICES);
+    const next = parseConnectionString(value, config.provider);
+    if (!next) return;
+    const patch: Partial<ConnectionConfig> = {};
+    if (next.provider !== config.provider)
+      Object.assign(patch, { provider: next.provider, port: null });
+    // Oracle : « … as sysdba », « User Id=/ » (ODP.NET) repris dans les choix de la fenêtre.
+    if (next.fields.privilege) patch.privilege = next.fields.privilege;
+    if (next.provider === 'oracle' && next.fields.integrated) patch.integrated = true;
+    if (autoName) {
+      const f = next.fields;
+      const name = f.file?.split(/[\\/]/).pop() || f.database || f.host;
+      if (name) patch.name = name;
+    }
+    if (Object.keys(patch).length) set(patch);
+    // Fichier d'une base embarquée : pas de mode chaîne, les champs suffisent.
+    if (isFileProvider(next.provider)) fill(next);
+  };
+
+  /** Remplit les champs avec ce que donne la chaîne (elle n'est plus gardée). */
+  const fill = (from: ParsedConnection) => {
+    const f = from.fields;
+    set({
+      provider: from.provider,
+      host: f.host ?? '',
+      port: f.port ?? null,
+      database: f.database ?? '',
+      username: f.username || config.username,
+      file: f.file ?? '',
+      integrated: from.provider === 'oracle' ? (f.integrated ?? config.integrated) : !!f.integrated,
+      ...(f.privilege ? { privilege: f.privilege } : {}),
+      ...(f.ssl ? { ssl: f.ssl } : {}),
+      connectionString: null,
+    });
+    if (from.password) setPassword(from.password);
+    setMode('fields');
   };
   const invalid = Object.values(missing).some(Boolean);
 
   /** Mot de passe à transmettre : saisi, effacé, ou inchangé (`undefined`). */
   const passwordToSave = () => {
+    // Salesforce : l'autorisation obtenue est toujours gardée (jeton au trousseau).
+    if (isSalesforce) return password || undefined;
     if (!needsPassword) return connection?.hasPassword ? '' : undefined;
-    if (password) return savePassword ? password : undefined;
+    if (effectivePassword) return savePassword ? effectivePassword : undefined;
     return forget ? '' : undefined;
   };
 
@@ -90,7 +250,7 @@ export function ConnectionDialog({
     if (invalid) return;
     setTest({ status: 'running' });
     try {
-      const info = await backend.testConnection(config, password || undefined);
+      const info = await backend.testConnection(effective(), effectivePassword || undefined);
       setTest({ status: 'ok', version: info.version });
     } catch (error) {
       setTest({ status: 'error', message: errorText(error) });
@@ -102,12 +262,17 @@ export function ConnectionDialog({
     if (invalid) return;
     setSaving(true);
     try {
-      const saved = await useConnections
-        .getState()
-        .save(
-          { ...config, name: config.name.trim(), folder: config.folder?.trim() || null },
-          passwordToSave(),
-        );
+      const saved = await useConnections.getState().save(
+        {
+          ...effective(),
+          name: config.name.trim(),
+          folder: normalizeFolder(config.folder) || null,
+          tags: normalizeTags(config.tags),
+        },
+        passwordToSave(),
+      );
+      // Serveur ou mot de passe changés : l'ancienne vérification ne dit plus rien.
+      forgetCheck(saved.id);
       notify.success(t('connection.saved'), saved.name);
       onClose();
       if (openAfter) useTabs.getState().open(saved.id);
@@ -152,29 +317,12 @@ export function ConnectionDialog({
         </>
       }
     >
-      <div className="provider-picker" role="radiogroup" aria-label={t('connection.provider')}>
-        {PROVIDERS.map((provider: Provider) => (
-          <button
-            key={provider}
-            type="button"
-            role="radio"
-            aria-checked={config.provider === provider}
-            className={`provider-option${config.provider === provider ? ' selected' : ''}`}
-            onClick={() => set({ provider, port: null })}
-          >
-            {config.provider === provider && (
-              <motion.span
-                layoutId="provider-pill"
-                layoutDependency={config.provider}
-                className="provider-pill"
-              />
-            )}
-            <ProviderBadge provider={provider} size={28} />
-            <span>{t(`common.providers.${provider}`)}</span>
-          </button>
-        ))}
-      </div>
-      <p className="provider-compatible faint">{t(`connection.compatible.${config.provider}`)}</p>
+      <Field label={t('connection.provider')}>
+        <ProviderSelect
+          value={config.provider}
+          onChange={(provider) => set({ provider, port: null })}
+        />
+      </Field>
 
       <div className="form-grid">
         <Field label={t('connection.name')}>
@@ -183,19 +331,38 @@ export function ConnectionDialog({
             autoFocus
             value={config.name}
             placeholder={t('connection.namePlaceholder')}
-            onChange={(e) => set({ name: e.target.value })}
+            onChange={(e) => {
+              setAutoName(false);
+              set({ name: e.target.value });
+            }}
           />
           {error('name')}
         </Field>
-        <Field label={t('connection.folder')}>
-          <input
-            className="input"
+        <Field
+          label={t('connection.folder')}
+          help={
+            newFolder
+              ? t('connection.folderNew', { name: normalizeFolder(config.folder) })
+              : undefined
+          }
+        >
+          {/* Dossier existant (liste) ou nouveau (saisie libre, « Clients/Acme »). */}
+          <Combobox
             value={config.folder ?? ''}
+            suggestions={folders}
             placeholder={t('connection.folderPlaceholder')}
-            onChange={(e) => set({ folder: e.target.value })}
+            aria-label={t('connection.folder')}
+            onChange={(folder) => set({ folder })}
           />
         </Field>
       </div>
+      <Field label={t('home.tags.label')} help={t('home.tags.help')}>
+        <TagInput
+          tags={config.tags ?? []}
+          suggestions={tags}
+          onChange={(next) => set({ tags: next })}
+        />
+      </Field>
 
       {isFile ? (
         <Field
@@ -229,82 +396,189 @@ export function ConnectionDialog({
           </div>
           {error('file')}
         </Field>
+      ) : isSalesforce ? (
+        <SalesforceFields
+          config={config}
+          set={set}
+          grant={password}
+          saved={hasPassword}
+          touched={touched}
+          onAuthorized={(grant, username) => {
+            setPassword(grant);
+            set({ username: username || config.username });
+          }}
+        />
       ) : (
         <>
-          <div className="form-grid host-grid">
-            <Field label={t('connection.host')}>
-              <input
-                className="input mono"
-                value={config.host}
-                placeholder={t(`connection.hostPlaceholder.${config.provider}`)}
-                onChange={(e) => set({ host: e.target.value })}
-              />
-              {error('host')}
-            </Field>
-            <Field label={t('connection.port')}>
-              <input
-                className="input mono"
-                inputMode="numeric"
-                value={config.port ?? ''}
-                placeholder={String(DEFAULT_PORTS[config.provider] ?? '')}
-                onChange={(e) => {
-                  const port = Number(e.target.value.replace(/\D/g, ''));
-                  set({ port: port > 0 && port < 65536 ? port : null });
+          <div
+            className="segmented connection-mode"
+            role="radiogroup"
+            aria-label={t('connection.mode.label')}
+          >
+            {(['fields', 'string'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mode === value}
+                className={mode === value ? 'active' : ''}
+                onClick={() => {
+                  setMode(value);
+                  setTest(null);
                 }}
-              />
-            </Field>
-          </div>
-          <div className="form-grid">
-            <Field
-              label={
-                config.provider === 'oracle' ? t('connection.service') : t('connection.database')
-              }
-              help={config.provider === 'oracle' ? t('connection.oracleHelp') : undefined}
-            >
-              <input
-                className="input mono"
-                value={config.database}
-                placeholder={config.provider === 'oracle' ? t('connection.servicePlaceholder') : ''}
-                onChange={(e) => set({ database: e.target.value })}
-              />
-              {error('database')}
-            </Field>
-            <Field label={t('connection.ssl')} help={t('connection.sslHelp')}>
-              <select
-                className="select"
-                value={config.ssl}
-                onChange={(e) => set({ ssl: e.target.value as SslMode })}
-                disabled={config.provider === 'oracle'}
               >
-                {SSL_MODES.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {t(`connection.sslModes.${mode}`)}
-                  </option>
-                ))}
-              </select>
-            </Field>
+                {t(`connection.mode.${value}`)}
+              </button>
+            ))}
           </div>
-          {config.provider === 'sql-server' && (
-            <label className="check integrated">
-              <input
-                type="checkbox"
-                checked={config.integrated}
-                onChange={(e) => set({ integrated: e.target.checked })}
-              />
-              <span>
-                {t('connection.integrated')}
-                <span className="field-help"> — {t('connection.integratedHelp')}</span>
-              </span>
-            </label>
+          {stringMode ? (
+            <>
+              <Field label={t('connection.string.label')} help={t('connection.string.help')}>
+                <textarea
+                  className="textarea mono connection-string"
+                  rows={3}
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={text}
+                  placeholder={t(`connection.string.placeholder.${config.provider}`)}
+                  onChange={(e) => changeText(e.target.value)}
+                />
+                {touched && missing.string && !parsed && (
+                  <span className="field-error">{t('connection.required')}</span>
+                )}
+              </Field>
+              {parsed ? (
+                <StringSummary parsed={parsed} onFill={() => fill(parsed)} />
+              ) : (
+                text.trim() && (
+                  <div className="connection-string-summary warn">
+                    <TriangleAlert size={14} /> {t('connection.string.unknown')}
+                  </div>
+                )
+              )}
+            </>
+          ) : (
+            <>
+              <div className="form-grid host-grid">
+                <Field label={t('connection.host')}>
+                  <input
+                    className="input mono"
+                    value={config.host}
+                    placeholder={t(`connection.hostPlaceholder.${config.provider}`)}
+                    onChange={(e) => set({ host: e.target.value })}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (!looksLikeString(pasted)) return;
+                      const next = parseConnectionString(pasted, config.provider);
+                      if (!next || isFileProvider(next.provider)) return;
+                      e.preventDefault();
+                      setMode('string');
+                      changeText(pasted.trim());
+                    }}
+                  />
+                  {error('host')}
+                </Field>
+                <Field label={t('connection.port')}>
+                  <input
+                    className="input mono"
+                    inputMode="numeric"
+                    value={config.port ?? ''}
+                    placeholder={String(DEFAULT_PORTS[config.provider] ?? '')}
+                    onChange={(e) => {
+                      const port = Number(e.target.value.replace(/\D/g, ''));
+                      set({ port: port > 0 && port < 65536 ? port : null });
+                    }}
+                  />
+                </Field>
+              </div>
+              <div className="form-grid">
+                <Field
+                  label={
+                    config.provider === 'oracle'
+                      ? t('connection.service')
+                      : t('connection.database')
+                  }
+                  help={config.provider === 'oracle' ? t('connection.oracleHelp') : undefined}
+                >
+                  <input
+                    className="input mono"
+                    value={config.database}
+                    placeholder={
+                      config.provider === 'oracle' ? t('connection.servicePlaceholder') : ''
+                    }
+                    onChange={(e) => set({ database: e.target.value })}
+                  />
+                  {error('database')}
+                </Field>
+                <Field label={t('connection.ssl')} help={t('connection.sslHelp')}>
+                  <Select
+                    value={config.ssl}
+                    options={SSL_MODES.map((mode) => ({
+                      value: mode,
+                      label: t(`connection.sslModes.${mode}`),
+                    }))}
+                    disabled={config.provider === 'oracle'}
+                    aria-label={t('connection.ssl')}
+                    onChange={(ssl) => set({ ssl })}
+                  />
+                </Field>
+              </div>
+              {config.provider === 'sql-server' && (
+                <label className="check integrated">
+                  <input
+                    type="checkbox"
+                    checked={config.integrated}
+                    onChange={(e) => set({ integrated: e.target.checked })}
+                  />
+                  <span>
+                    {t('connection.integrated')}
+                    <span className="field-help"> — {t('connection.integratedHelp')}</span>
+                  </span>
+                </label>
+              )}
+            </>
           )}
-          {!config.integrated && (
+          {isOracle && (
+            <div className="form-grid oracle-auth">
+              <Field label={t('connection.privilege.label')} help={t('connection.privilege.help')}>
+                <Select<OraclePrivilege | ''>
+                  value={config.privilege ?? ''}
+                  options={[
+                    { value: '', label: t('connection.privilege.none') },
+                    ...ORACLE_PRIVILEGES.map((p) => ({ value: p, label: p.toUpperCase() })),
+                  ]}
+                  aria-label={t('connection.privilege.label')}
+                  onChange={(value) => set({ privilege: value || null })}
+                />
+              </Field>
+              <label className="check integrated">
+                <input
+                  type="checkbox"
+                  checked={config.integrated}
+                  onChange={(e) => set({ integrated: e.target.checked })}
+                />
+                <span>
+                  {t('connection.osAuth')}
+                  <span className="field-help"> — {t('connection.osAuthHelp')}</span>
+                </span>
+              </label>
+            </div>
+          )}
+          {!integrated && (
             <div className="form-grid">
               <Field label={t('connection.username')}>
                 <input
                   className="input mono"
                   value={config.username}
                   autoComplete="off"
+                  placeholder={stringMode ? (parsed?.fields.username ?? '') : ''}
                   onChange={(e) => set({ username: e.target.value })}
+                  // « sys as sysdba » tapé comme dans SQL*Plus : privilège choisi à part.
+                  onBlur={() => {
+                    if (!isOracle) return;
+                    const account = splitOracleAccount(config.username);
+                    if (account.privilege) set(account);
+                  }}
                 />
               </Field>
               <Field
@@ -316,10 +590,17 @@ export function ConnectionDialog({
                   type="password"
                   value={password}
                   autoComplete="new-password"
-                  placeholder={hasPassword ? '••••••••' : ''}
+                  placeholder={
+                    stringMode && parsed?.password
+                      ? t('connection.string.passwordFromString')
+                      : hasPassword
+                        ? '••••••••'
+                        : ''
+                  }
                   onChange={(e) => {
                     setPassword(e.target.value);
                     setTest(null);
+                    setSchemaChoices(NO_CHOICES);
                   }}
                 />
               </Field>
@@ -348,6 +629,30 @@ export function ConnectionDialog({
             </div>
           )}
         </>
+      )}
+
+      {withSchema && (
+        <Field
+          label={t('connection.schema.label')}
+          help={
+            schemaChoices.status === 'loading'
+              ? t('connection.schema.loading')
+              : schemaChoices.status === 'error'
+                ? t('connection.schema.failed', { message: schemaChoices.message })
+                : t('connection.schema.help')
+          }
+        >
+          {/* Liste lue sur le serveur à la première ouverture ; saisie libre aussi. */}
+          <Combobox
+            className="mono"
+            value={config.schema ?? ''}
+            suggestions={schemaChoices.names}
+            placeholder={t('connection.schema.placeholder')}
+            aria-label={t('connection.schema.label')}
+            onFocus={() => void loadSchemas()}
+            onChange={(schema) => set({ schema })}
+          />
+        </Field>
       )}
 
       <Field label={t('connection.color')} help={t('connection.colorHelp')}>
@@ -392,5 +697,68 @@ export function ConnectionDialog({
         )}
       </AnimatePresence>
     </Modal>
+  );
+}
+
+/** Ce que dit la chaîne : base, format, champs trouvés, gardée telle quelle ou non. */
+function StringSummary({ parsed, onFill }: { parsed: ParsedConnection; onFill: () => void }) {
+  const t = useT();
+  const f = parsed.fields;
+  const items: [string, string][] = [
+    [t('connection.host'), f.host ?? ''],
+    [t('connection.port'), f.port ? String(f.port) : ''],
+    [
+      parsed.provider === 'oracle' ? t('connection.service') : t('connection.database'),
+      f.database ?? '',
+    ],
+    [t('connection.username'), f.username ?? ''],
+    [t('connection.privilege.label'), f.privilege?.toUpperCase() ?? ''],
+    [t('connection.ssl'), f.ssl ? t(`connection.sslModes.${f.ssl}`) : ''],
+  ];
+  return (
+    <div className={`connection-string-summary${parsed.raw ? '' : ' warn'}`}>
+      <div className="connection-string-head">
+        <ProviderBadge provider={parsed.provider} size={18} />
+        <strong>
+          {t('connection.string.detected', {
+            provider: t(`common.providers.${parsed.provider}`),
+            format: t(`connection.string.formats.${parsed.format}`),
+          })}
+        </strong>
+        <span className="grow" />
+        <button type="button" className="btn small" onClick={onFill}>
+          <ListChecks size={14} /> {t('connection.string.fill')}
+        </button>
+      </div>
+      <div className="connection-string-fields">
+        {items
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <span key={label}>
+              <span className="faint">{label}</span> <span className="mono">{value}</span>
+            </span>
+          ))}
+        {f.integrated && <span>{t('connection.integrated')}</span>}
+      </div>
+      <p>
+        {parsed.raw ? (
+          <>
+            <Check size={13} /> {t('connection.string.kept')}
+          </>
+        ) : (
+          <>
+            <TriangleAlert size={13} />{' '}
+            {t('connection.string.notUsable', {
+              provider: t(`common.providers.${parsed.provider}`),
+            })}
+          </>
+        )}
+      </p>
+      {parsed.password && (
+        <p>
+          <KeyRound size={13} /> {t('connection.string.passwordFound')}
+        </p>
+      )}
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { FileCode2, KeyRound, Network, PenLine, TriangleAlert } from 'lucide-react';
+import { FileCode2, KeyRound, Network, PenLine, TriangleAlert, Variable } from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../../i18n';
 import { connectionTarget } from '../../lib/format';
@@ -7,13 +7,25 @@ import { useConnections } from '../../store/connections';
 import { useUi, type Choice } from '../../store/ui';
 import { connectionColor, ProviderBadge } from '../objectIcons';
 import { Modal } from '../ui';
+import { Combobox } from '../Select';
+import { CommentsDialog } from '../designer/CommentsDialog';
 import { EdmxDialog } from '../designer/EdmxDialog';
 import { RoutineRunner } from '../designer/RoutineRunner';
 import { SqlPreview } from '../designer/SqlPreview';
+import { CompareResultsDialog } from './CompareResultsDialog';
+import { SnippetDialog } from './SnippetDialog';
+import { DependenciesDialog } from './DependenciesDialog';
+import { ParamFields } from '../workspace/ParamFields';
+import type { ParamValue } from '../../lib/sql/params';
 import { TableDesigner } from '../designer/TableDesigner';
 import { ViewDesigner } from '../designer/ViewDesigner';
 import { useTabs } from '../../store/tabs';
+import { ConnectionCheckDialog } from './ConnectionCheckDialog';
 import { ConnectionDialog } from './ConnectionDialog';
+import { ImportConnectionsDialog } from './ImportConnectionsDialog';
+import { GridFormatDialog } from './GridFormatDialog';
+import { ImportDataDialog } from './ImportDataDialog';
+import { SchemaFilterDialog } from './SchemaFilterDialog';
 import { SettingsDialog } from './SettingsDialog';
 
 /** Fenêtre de dialogue courante, et confirmation éventuelle par-dessus. */
@@ -38,12 +50,59 @@ export function Dialogs() {
           onClose={close}
         />
       )}
+      {dialog?.kind === 'snippet' && (
+        <SnippetDialog
+          snippet={dialog.snippet}
+          connectionId={dialog.connectionId}
+          tabId={dialog.tabId}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'grid-format' && (
+        <GridFormatDialog
+          column={dialog.column}
+          columnKind={dialog.columnKind}
+          connectionId={dialog.connectionId}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'compare-results' && (
+        <CompareResultsDialog a={dialog.a} b={dialog.b} onClose={close} />
+      )}
+      {dialog?.kind === 'dependencies' && provider && (
+        <DependenciesDialog
+          tabId={dialog.tabId}
+          provider={provider}
+          object={dialog.object}
+          drop={dialog.drop}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'import-data' && provider && (
+        <ImportDataDialog
+          tabId={dialog.tabId}
+          provider={provider}
+          schema={dialog.schema}
+          table={dialog.table}
+          path={dialog.path}
+          onClose={close}
+        />
+      )}
       {dialog?.kind === 'view' && provider && (
         <ViewDesigner
           tabId={dialog.tabId}
           provider={provider}
           schema={dialog.schema}
           view={dialog.view}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'comments' && provider && (
+        <CommentsDialog
+          tabId={dialog.tabId}
+          provider={provider}
+          schema={dialog.schema}
+          object={dialog.object}
           onClose={close}
         />
       )}
@@ -69,11 +128,27 @@ export function Dialogs() {
         <ConnectionDialog
           key={dialog.connection?.id ?? 'new'}
           connection={dialog.connection}
+          folder={dialog.folder}
           openAfter={dialog.open}
           onClose={close}
         />
       )}
-      <SettingsDialog open={dialog?.kind === 'settings'} onClose={close} />
+      {dialog?.kind === 'import-connections' && <ImportConnectionsDialog onClose={close} />}
+      {dialog?.kind === 'check-connections' && (
+        <ConnectionCheckDialog ids={dialog.ids} onClose={close} />
+      )}
+      {dialog?.kind === 'schema-filter' && (
+        <SchemaFilterDialog
+          connectionId={dialog.connectionId}
+          schemas={dialog.schemas}
+          onClose={close}
+        />
+      )}
+      <SettingsDialog
+        open={dialog?.kind === 'settings'}
+        section={dialog?.kind === 'settings' ? dialog.section : undefined}
+        onClose={close}
+      />
       {dialog?.kind === 'prompt' && (
         <PromptDialog
           key={dialog.nonce}
@@ -82,6 +157,7 @@ export function Dialogs() {
           initial={dialog.value}
           confirmLabel={dialog.confirm}
           raw={dialog.raw}
+          suggestions={dialog.suggestions}
           alternative={
             dialog.alternative && {
               label: dialog.alternative.label,
@@ -130,8 +206,67 @@ export function Dialogs() {
           }}
         />
       )}
+      {dialog?.kind === 'parameters' && (
+        <ParametersDialog
+          sql={dialog.sql}
+          names={dialog.names}
+          initial={dialog.values}
+          onDone={(values) => {
+            close();
+            dialog.resolve(values);
+          }}
+        />
+      )}
       <ConfirmDialog />
     </>
+  );
+}
+
+/** Valeurs des paramètres d'une instruction, demandées avant de l'exécuter. */
+function ParametersDialog({
+  sql,
+  names,
+  initial,
+  onDone,
+}: {
+  sql: string;
+  names: string[];
+  initial: Record<string, ParamValue>;
+  onDone: (values: Record<string, ParamValue> | null) => void;
+}) {
+  const t = useT();
+  const [values, setValues] = useState(initial);
+  const submit = () => onDone(values);
+  return (
+    <Modal
+      open
+      onClose={() => onDone(null)}
+      title={t('params.title')}
+      icon={<Variable size={18} />}
+      width={560}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={() => onDone(null)}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" className="btn primary" onClick={submit}>
+            {t('params.run')}
+          </button>
+        </>
+      }
+    >
+      <pre className="param-sql">{sql.length > 600 ? `${sql.slice(0, 600)}…` : sql}</pre>
+      <p className="muted">{t('params.body')}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <ParamFields names={names} values={values} onChange={setValues} autoFocus />
+        <button type="submit" hidden />
+      </form>
+    </Modal>
   );
 }
 
@@ -143,6 +278,7 @@ function PromptDialog({
   confirmLabel,
   alternative,
   raw = false,
+  suggestions,
   onDone,
 }: {
   title: string;
@@ -151,6 +287,7 @@ function PromptDialog({
   confirmLabel: string;
   alternative?: { label: string; onSelect: () => void };
   raw?: boolean;
+  suggestions?: string[];
   onDone: (value: string | null) => void;
 }) {
   const t = useT();
@@ -182,14 +319,24 @@ function PromptDialog({
     >
       <label className="field">
         <span className="field-label">{label}</span>
-        <input
-          className="input"
-          autoFocus
-          value={value}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-        />
+        {suggestions ? (
+          <Combobox
+            autoFocus
+            value={value}
+            suggestions={suggestions}
+            onChange={setValue}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+          />
+        ) : (
+          <input
+            className="input"
+            autoFocus
+            value={value}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+          />
+        )}
       </label>
     </Modal>
   );

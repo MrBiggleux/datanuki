@@ -9,6 +9,7 @@ import {
   type TableDraft,
 } from '../../lib/ddl/table';
 import type { Provider, ReferentialAction } from '../../lib/types';
+import { Select } from '../Select';
 
 /** Table de la base proposée comme référence d'une clé étrangère. */
 export interface RefTable {
@@ -78,18 +79,14 @@ function ColumnPicker({
       {rest.length > 0 && (
         // astuce React : `value=""` fixe garde la liste sur « Colonne… » après chaque choix :
         // c'est un composant contrôlé dont seul l'événement nous intéresse.
-        <select
-          className="select column-picker-add"
+        <Select
+          className="column-picker-add"
           value=""
-          onChange={(e) => e.target.value && onChange([...value, e.target.value])}
-        >
-          <option value="">{t('designer.index.addColumn')}</option>
-          {rest.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
+          placeholder={t('designer.index.addColumn')}
+          aria-label={t('designer.index.addColumn')}
+          onChange={(column) => onChange([...value, column])}
+          options={rest.map((o) => ({ value: o, label: o }))}
+        />
       )}
     </div>
   );
@@ -229,18 +226,15 @@ export function ForeignKeyList({
       <span className="field-label">
         {t(field === 'onDelete' ? 'designer.foreignKey.onDelete' : 'designer.foreignKey.onUpdate')}
       </span>
-      <select
-        className="select"
+      <Select<ReferentialAction>
         value={key[field]}
         disabled={list.length < 2}
-        onChange={(e) => onPatch(key.key, { [field]: e.target.value as ReferentialAction })}
-      >
-        {list.map((a) => (
-          <option key={a} value={a}>
-            {t(`designer.foreignKey.actions.${a}`)}
-          </option>
-        ))}
-      </select>
+        aria-label={t(
+          field === 'onDelete' ? 'designer.foreignKey.onDelete' : 'designer.foreignKey.onUpdate',
+        )}
+        onChange={(action) => onPatch(key.key, { [field]: action })}
+        options={list.map((a) => ({ value: a, label: t(`designer.foreignKey.actions.${a}`) }))}
+      />
     </label>
   );
 
@@ -280,8 +274,8 @@ export function ForeignKeyList({
                   onChange={(cols) => onPatch(key.key, { columns: cols })}
                 />
                 <ArrowRight size={14} className="fk-arrow" />
-                <select
-                  className="select fk-table"
+                <Select
+                  className="fk-table"
                   value={
                     ref
                       ? id(ref)
@@ -289,25 +283,28 @@ export function ForeignKeyList({
                         ? id({ schema: key.refSchema, name: key.refTable })
                         : ''
                   }
-                  onChange={(e) => {
-                    const table = choices.find((x) => id(x) === e.target.value);
+                  placeholder={t('designer.foreignKey.pickTable')}
+                  aria-label={t('designer.foreignKey.pickTable')}
+                  onChange={(value) => {
+                    const table = choices.find((x) => id(x) === value);
                     if (table) onReference(key.key, table);
                   }}
-                >
-                  <option value="" disabled>
-                    {t('designer.foreignKey.pickTable')}
-                  </option>
-                  {!ref && key.refTable && (
-                    <option value={id({ schema: key.refSchema, name: key.refTable })}>
-                      {key.refSchema}.{key.refTable}
-                    </option>
-                  )}
-                  {choices.map((x) => (
-                    <option key={id(x)} value={id(x)}>
-                      {x.schema === draft.schema ? x.name : id(x)}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    // Table référencée absente des choix (autre schéma non lu) : gardée affichée.
+                    ...(!ref && key.refTable
+                      ? [
+                          {
+                            value: id({ schema: key.refSchema, name: key.refTable }),
+                            label: `${key.refSchema}.${key.refTable}`,
+                          },
+                        ]
+                      : []),
+                    ...choices.map((x) => ({
+                      value: id(x),
+                      label: x.schema === draft.schema ? x.name : id(x),
+                    })),
+                  ]}
+                />
                 <ColumnPicker
                   value={key.refColumns}
                   options={ref?.columns ?? []}

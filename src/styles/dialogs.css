@@ -1202,3 +1202,1174 @@
 .edmx-change.relation-skipped svg {
   color: var(--warn);
 }
+
+/* ── Réglages › IA (AiSettings, repris de Makeneko) ───────────────────────── */
+
+.provider-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--text);
+  line-height: 1;
+}
+.provider-mark > svg,
+.provider-mark > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ai-provider-select .lang-button {
+  min-width: 240px;
+}
+.ai-provider-option {
+  height: auto;
+  min-height: 40px;
+  padding: 5px 9px;
+}
+.ai-provider-option[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ai-provider-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.ai-provider-hint {
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.ai-select {
+  min-width: 240px;
+}
+.ai-key-actions,
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-local-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--error);
+}
+.ai-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+/* Code de connexion de Copilot à saisir sur github.com. */
+.copilot-code {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 12px;
+}
+.copilot-code .copilot-code-value {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text);
+  user-select: all;
+}
+.callout.info {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
+}
+.callout.info > svg {
+  color: var(--accent);
+  flex: none;
+  margin-top: 1px;
+}
+
+/* Aides IA du modèle Entity Framework : choix des objets, relecture, changements expliqués. */
+/* Fenêtre plus haute que l'écran : elle défile, sans écraser la liste des objets. */
+.edmx-dialog .ai-pick,
+.edmx-dialog .edmx-tables,
+.edmx-dialog .edmx-changes,
+.edmx-ai {
+  flex: none;
+}
+.ai-action.active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.ai-pick-done {
+  color: var(--accent-strong);
+}
+.edmx-changes .designer-section-title {
+  align-items: center;
+}
+.edmx-ai {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg-elev));
+}
+.edmx-ai-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 4px 10px;
+  color: var(--accent);
+}
+.edmx-ai-head strong {
+  color: var(--text);
+  font-size: 12.5px;
+}
+.edmx-ai .ai-answer {
+  max-height: 340px;
+  overflow: auto;
+}
+.edmx-ai-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 10px 8px;
+  font-size: 11.5px;
+}
+
+/* « Améliorer avec l'IA » : modifications du modèle en revue (approuver, refuser, corriger). */
+.edmx-dialog .model-changes {
+  flex: none;
+}
+.model-changes-review {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+.model-changes-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+.model-changes-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.model-changes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.model-change {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  font-size: 12.5px;
+}
+.model-change-icon {
+  flex: none;
+  margin-top: 5px;
+  color: var(--accent);
+}
+.model-change-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.model-change-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.model-change-line code {
+  font-family: var(--font-code);
+}
+.model-change-name {
+  width: 220px;
+  max-width: 100%;
+  height: 26px;
+  padding: 2px 6px;
+}
+.model-change-reason {
+  font-size: 11.5px;
+}
+.model-change-error {
+  color: var(--error);
+}
+.model-change.approved {
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+  background: color-mix(in srgb, var(--ok) 7%, var(--bg-elev));
+}
+.model-change.refused {
+  opacity: 0.6;
+}
+.model-change.refused code {
+  text-decoration: line-through;
+}
+.model-change.invalid {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+}
+.model-change-approve:not(:disabled) {
+  color: var(--ok);
+}
+.model-change-refuse {
+  color: var(--error);
+}
+.model-change-decision {
+  flex: none;
+  align-self: center;
+}
+.model-change-decision.approved {
+  color: var(--ok);
+}
+
+/* Fenêtre plus haute que l'écran : elle défile, sans que ses parties se chevauchent. */
+.designer > .modal-body > * {
+  flex-shrink: 0;
+}
+.designer-comment {
+  margin: 0;
+}
+
+/* Commentaires des colonnes : dernière colonne du tableau, la plus large. */
+.designer-columns.with-comments .designer-row {
+  grid-template-columns: 1.1fr 1.1fr 46px 46px 46px 1fr 1.5fr 92px;
+}
+
+/* « Documenter avec l'IA » : objets à documenter, commentaires proposés groupés par objet. */
+.comments-dialog .edmx-tables {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+.comments-dialog .add-tables-item .ellipsis {
+  min-width: 80px;
+}
+.comments-missing {
+  flex: none;
+  margin-left: auto;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.comments-missing.done {
+  color: var(--ok);
+}
+.comments-dialog .ai-write-form {
+  padding: 0;
+}
+.comments-dialog .ai-write-note {
+  padding: 0;
+}
+.comments-review {
+  padding: 0;
+}
+.comments-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 420px;
+  overflow: auto;
+}
+.comments-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+}
+.comments-group .model-changes-list {
+  max-height: none;
+  overflow: visible;
+}
+.comment-target {
+  font-size: 12px;
+}
+.comment-current {
+  overflow-wrap: anywhere;
+}
+.comment-text {
+  width: 100%;
+  height: 28px;
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.comment-change.refused .comment-target {
+  text-decoration: line-through;
+}
+
+/* ── Import des connexions d'autres outils ───────────────────────────────── */
+
+.import-intro {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.import-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.import-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+}
+.import-sources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.import-source {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s var(--ease),
+    background 0.15s var(--ease),
+    transform 0.15s var(--ease);
+}
+.import-source:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+  transform: translateX(2px);
+}
+.import-source:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.import-source-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 13px;
+}
+.import-source-text .mono {
+  font-size: 11px;
+}
+.import-source-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  font-size: 12px;
+}
+.import-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--error);
+}
+.import-formats {
+  margin-top: 14px;
+  font-size: 11.5px;
+}
+/* Tuile d'un outil : monogramme sur une couleur du thème. */
+.import-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tool) 20%, transparent);
+  color: var(--tool);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.import-mark.tool-sql-developer {
+  --tool: var(--ft-red);
+}
+.import-mark.tool-dbeaver {
+  --tool: var(--ft-orange);
+}
+.import-mark.tool-datagrip {
+  --tool: var(--ft-purple);
+}
+.import-mark.tool-ssms {
+  --tool: var(--ft-yellow);
+}
+.import-mark.tool-azure-data-studio,
+.import-mark.tool-vscode {
+  --tool: var(--ft-blue);
+}
+.import-mark.tool-pgadmin {
+  --tool: var(--ft-cyan);
+}
+.import-mark.tool-mysql-workbench {
+  --tool: var(--ft-green);
+}
+
+.import-review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.import-review-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.import-list {
+  max-height: min(48vh, 420px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.import-row:first-child {
+  border-top: none;
+}
+.import-row:hover {
+  background: var(--bg-hover);
+}
+.import-row.unsupported {
+  cursor: default;
+  opacity: 0.6;
+}
+.import-row input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.import-unknown {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--bg-elev-2);
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 700;
+}
+.import-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.import-row-name {
+  font-size: 13px;
+}
+.import-row-text .mono {
+  font-size: 11px;
+}
+.import-row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 45%;
+}
+.import-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.import-tag.key {
+  color: var(--syn-type);
+}
+.import-tag.note {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+  cursor: help;
+}
+.import-tag.same {
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+  color: var(--info);
+}
+.import-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+.import-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.import-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: 12px;
+}
+
+/* Schémas affichés d'une connexion */
+.schema-filter-dialog .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.schema-filter-intro {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.schema-filter-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.schema-filter-row {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.schema-filter-row .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Mots de passe d'un export de SQL Developer chiffrés par une clé */
+.import-locked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+  font-size: 12.5px;
+}
+.import-locked .grow {
+  flex: 1;
+  min-width: 0;
+}
+.import-locked .input {
+  width: 180px;
+  height: 28px;
+  font-size: 12px;
+}
+
+/* Réglages › IA › Copilot : état de la connexion et bouton, sur une ligne. */
+.ai-copilot-auth {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.ai-copilot-auth .badge {
+  white-space: nowrap;
+}
+
+/* Vérification des connexions */
+.check-dialog .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.check-intro {
+  margin: 0;
+  font-size: 12.5px;
+}
+.check-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.2s;
+}
+.check-chip.zero {
+  opacity: 0.5;
+}
+.check-chip.ok:not(.zero) {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+.check-chip.failed:not(.zero) {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+}
+.check-chip.missing-password:not(.zero) {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+}
+.check-list {
+  max-height: min(52vh, 460px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.check-list > div + div .check-row {
+  border-top: 1px solid var(--border);
+}
+.check-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1.1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  transition: background 0.12s;
+}
+.check-row:hover {
+  background: var(--bg-hover);
+}
+.check-row.failed {
+  background: color-mix(in srgb, var(--error) 5%, transparent);
+}
+.check-row.missing-password {
+  background: color-mix(in srgb, var(--warn) 5%, transparent);
+}
+.check-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.check-row-name {
+  font-size: 13px;
+}
+.check-row-text .mono {
+  font-size: 11.5px;
+}
+.check-row-detail {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.check-ms {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ok);
+}
+.check-error {
+  color: var(--error);
+}
+.check-row-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0.55;
+  transition: opacity 0.12s;
+}
+.check-row:hover .check-row-actions,
+.check-row-actions:focus-within {
+  opacity: 1;
+}
+.check-password {
+  grid-column: 3 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.check-password .input {
+  flex: 1;
+  min-width: 0;
+}
+.check-problems {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.health-icon {
+  flex: none;
+}
+.health-icon.ok {
+  color: var(--ok);
+}
+.health-icon.failed {
+  color: var(--error);
+}
+.health-icon.missing-password {
+  color: var(--warn);
+}
+.health-icon.unknown {
+  color: var(--text-faint);
+}
+
+/* Oracle : rôle et authentification du système, case alignée sur la liste */
+.oracle-auth {
+  align-items: start;
+}
+.oracle-auth .check.integrated {
+  margin-top: 24px;
+  align-items: flex-start;
+}
+.oracle-auth .check.integrated input {
+  margin-top: 3px;
+}
+
+/* Import de données dans une table. */
+.import-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.import-file code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.import-checks {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px 18px;
+}
+.import-mapping {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(90px, 0.7fr) minmax(160px, 1.3fr);
+  gap: 4px 10px;
+  max-height: 220px;
+  margin-bottom: 12px;
+  overflow: auto;
+}
+.import-map-row {
+  display: contents;
+}
+.import-map-row > span {
+  align-self: center;
+}
+.import-key {
+  margin-left: 4px;
+  color: var(--warn);
+  vertical-align: -1px;
+}
+.import-preview {
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.import-preview table {
+  border-collapse: collapse;
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+.import-preview th,
+.import-preview td {
+  padding: 3px 8px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.import-preview th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-elev-2);
+}
+.import-preview td.null {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.import-progress {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+.import-progress progress {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+/* ── Dépendances d'un objet ───────────────────────────────────────────── */
+
+.dependencies-dialog {
+  --dep-foreign-key: var(--ft-blue);
+  --dep-code: var(--ft-purple);
+  --dep-trigger: var(--ft-orange);
+  --dep-default: var(--ft-green);
+  --dep-constraint: var(--ft-yellow);
+  --dep-synonym: var(--ft-cyan);
+  --dep-other: var(--ft-grey);
+}
+.dependencies-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.dependencies-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 0;
+  color: var(--text-muted);
+}
+.dep-graph-scroll {
+  overflow-x: auto;
+  padding: 4px 0 2px;
+}
+.dep-graph {
+  position: relative;
+  margin: 0 auto;
+}
+.dep-graph > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.dep-edge {
+  fill: none;
+  stroke: var(--dep-other);
+  stroke-width: 1.5;
+  opacity: 0.85;
+}
+.dep-arrow {
+  fill: var(--text-muted);
+}
+.dep-node {
+  position: absolute;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--dep-other);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-code);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px var(--shadow);
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform 0.15s;
+}
+button.dep-node:hover,
+button.dep-node:focus-visible {
+  background: var(--bg-hover);
+  transform: translateY(-1px);
+}
+.dep-node.center {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+  cursor: default;
+}
+.dep-side-empty {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 12px;
+  font-style: italic;
+}
+.dep-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin: 8px 0 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.dep-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dep-legend-item i {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--dep-other);
+}
+.via-foreign-key {
+  --dep-color: var(--dep-foreign-key);
+}
+.via-code {
+  --dep-color: var(--dep-code);
+}
+.via-trigger {
+  --dep-color: var(--dep-trigger);
+}
+.via-default {
+  --dep-color: var(--dep-default);
+}
+.via-constraint {
+  --dep-color: var(--dep-constraint);
+}
+.via-synonym {
+  --dep-color: var(--dep-synonym);
+}
+.via-other {
+  --dep-color: var(--dep-other);
+}
+.dep-edge[class*='via-'] {
+  stroke: var(--dep-color);
+}
+.dep-node[class*='via-'] {
+  border-left-color: var(--dep-color);
+}
+.dep-legend-item[class*='via-'] i {
+  background: var(--dep-color);
+}
+.dependencies-lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 6px;
+}
+.dependencies-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 180px;
+  overflow: auto;
+}
+.dependencies-list button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.dependencies-list button:hover {
+  background: var(--bg-hover);
+}
+.dep-via {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dep-color) 16%, transparent);
+  color: var(--dep-color);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.dependencies-note {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+}
+.dependencies-drop {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.dependencies-drop .check {
+  margin-bottom: 8px;
+}
+
+/* ── Comparaison de deux résultats ────────────────────────────────────── */
+
+/* A : avant (retiré en rouge), B : après (ajouté en vert) ; mêmes couleurs de côtés que
+   l'onglet Comparaison. */
+.result-compare-dialog {
+  --side-a: var(--source-5);
+  --side-b: var(--source-1);
+  --st-changed: var(--warn);
+  --st-only-a: var(--error);
+  --st-only-b: var(--ok);
+  --st-same: var(--text-faint);
+}
+.result-compare-sides {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.result-compare-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--side-a);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  font-size: 12px;
+}
+.result-compare-side.side-b {
+  border-left-color: var(--side-b);
+}
+.result-compare-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.result-compare-side-head .faint {
+  margin-left: auto;
+  flex: none;
+}
+.result-compare-letter {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--side-a);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+}
+.side-b .result-compare-letter {
+  background: var(--side-b);
+}
+.result-compare-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.result-compare-key > .faint:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.result-compare-key .chip.active {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.result-compare-dialog .compare-data {
+  min-height: 360px;
+  transition: opacity 0.15s;
+}
+.result-compare-dialog .compare-data.stale {
+  opacity: 0.55;
+}
+.result-compare-dialog .compare-rows {
+  max-height: 46vh;
+}
+.btn.compare-armed {
+  color: var(--accent-strong);
+}
+
+/* Fenêtre d'un snippet. */
+.snippet-form {
+  grid-template-columns: 1fr 1fr;
+}
+.snippet-dialog .snippet-sql {
+  height: 220px;
+}
+.snippet-help {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+/* Connexion Salesforce : autorisation OAuth dans le navigateur (code à saisir). */
+.salesforce-auth {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+.salesforce-auth > p {
+  margin: 0;
+}
+.salesforce-code,
+.salesforce-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.salesforce-code strong {
+  padding: 2px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+.salesforce-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.salesforce-done {
+  color: var(--ok);
+}
+.salesforce-done span:not(.grow) {
+  color: var(--text);
+}

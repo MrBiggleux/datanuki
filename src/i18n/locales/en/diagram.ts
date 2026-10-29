@@ -63,9 +63,47 @@ export const diagram: Messages['diagram'] = {
       one: '{count} database column missing from the EDMX',
       other: '{count} database columns missing from the EDMX',
     },
-    select: 'Click to select the affected tables',
+    select: 'Click for the list of differences',
+    panel: {
+      title: 'Differences with the database',
+      count: { one: '{count} difference', other: '{count} differences' },
+      position: '{index} of {count}',
+      previous: 'Previous difference',
+      next: 'Next difference',
+      tableMissing: 'Table missing from the database',
+      columnsMissing: {
+        one: 'Column missing from the database: {columns}',
+        other: 'Columns missing from the database: {columns}',
+      },
+      columnsAdded: {
+        one: 'Database column missing from the EDMX: {columns}',
+        other: 'Database columns missing from the EDMX: {columns}',
+      },
+      hint: 'Click or ↑ ↓: center the table',
+      selectAll: 'Select the tables',
+    },
     tableMissing: 'EDMX table missing from the database',
     column: { missing: 'missing from the database', added: 'missing from the EDMX' },
+  },
+  group: {
+    update: 'Update from the EDMX',
+    expand: 'Expand',
+    collapse: 'Collapse',
+    openAll: 'Open all diagrams',
+    checked: {
+      one: '{count} EDMX diagram checked',
+      other: '{count} EDMX diagrams checked',
+    },
+    updated: { one: '{count} updated', other: '{count} updated' },
+    created: {
+      one: '{count} diagram created for a new designer diagram',
+      other: '{count} diagrams created for new designer diagrams',
+    },
+    orphans: {
+      one: '{count} diagram without a matching designer diagram',
+      other: '{count} diagrams without a matching designer diagram',
+    },
+    refresh: 'Unable to update the EDMX diagrams',
   },
   edmxDiagrams: {
     message: 'This EDMX has {count} designer diagrams. Which one should be used?',

@@ -120,7 +120,7 @@ impl ConnectionStore {
 mod tests {
     use super::*;
     use crate::secrets::MemoryStore;
-    use datanuki_core::types::{Provider, SslMode};
+    use datanuki_core::types::{Provider, SchemaFilter, SslMode};
 
     fn config(id: &str) -> ConnectionConfig {
         ConnectionConfig {
@@ -136,6 +136,12 @@ mod tests {
             integrated: false,
             color: Some("red".into()),
             folder: None,
+            schema_filter: None,
+            schema: None,
+            privilege: None,
+            tags: Vec::new(),
+            connection_string: None,
+            client_id: None,
         }
     }
 
@@ -174,5 +180,34 @@ mod tests {
         assert_eq!(reloaded.list()[0].config.name, "Production");
         reloaded.delete(&id).unwrap();
         assert!(reloaded.list().is_empty());
+    }
+
+    #[test]
+    fn schema_filter_kept_and_optional() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("connections.json");
+        let secrets = Arc::new(MemoryStore::default());
+        // Fichier d'une version précédente : pas de filtre, tous les schémas.
+        std::fs::write(
+            &path,
+            r#"[{"id":"a","name":"Ancienne","provider":"oracle","host":"ora","database":"XE"}]"#,
+        )
+        .unwrap();
+        let store = ConnectionStore::load(path.clone(), secrets.clone());
+        assert_eq!(store.list()[0].config.schema_filter, None);
+
+        let mut config = store.list()[0].config.clone();
+        config.schema_filter = Some(SchemaFilter {
+            current: true,
+            names: vec!["RH_COMMUN".into()],
+        });
+        store.save(config.clone(), None).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"schemaFilter\""), "{text}");
+        let reloaded = ConnectionStore::load(path, secrets);
+        assert_eq!(
+            reloaded.list()[0].config.schema_filter,
+            config.schema_filter
+        );
     }
 }

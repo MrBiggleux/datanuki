@@ -2,9 +2,11 @@ import { motion } from 'motion/react';
 import {
   ArrowDownAZ,
   ArrowUpDown,
+  CheckCircle2,
   ChevronRight,
   Circle,
   Copy,
+  Filter,
   Flame,
   Gauge,
   HardDrive,
@@ -43,6 +45,7 @@ const WARNING_ICONS: Record<WarningKind, LucideIcon> = {
   hotspot: Flame,
   misestimate: Gauge,
   spill: HardDrive,
+  'non-selective': Filter,
 };
 
 interface FlatNode {
@@ -99,10 +102,10 @@ export function PlanView({ state }: { state?: PlanState }) {
         <pre>{errorText(state.error)}</pre>
       </div>
     );
-  return <PlanDetails plan={state.plan} />;
+  return <PlanDetails plan={state.plan} wantedActual={state.analyze} />;
 }
 
-function PlanDetails({ plan }: { plan: Plan }) {
+function PlanDetails({ plan, wantedActual }: { plan: Plan; wantedActual: boolean }) {
   const t = useT();
   const animations = useAnimations();
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
@@ -170,6 +173,12 @@ function PlanDetails({ plan }: { plan: Plan }) {
         </button>
       </div>
 
+      {wantedActual && !plan.analyzed && (
+        <div className="plan-note">
+          <Gauge size={13} />
+          {t('plan.estimatedOnly')}
+        </div>
+      )}
       {issues.length > 0 ? (
         <ul className="plan-issues">
           {issues.map(({ node, warning }, i) => {
@@ -230,6 +239,12 @@ function PlanDetails({ plan }: { plan: Plan }) {
                   <Icon size={14} className="plan-icon" />
                   <span className="plan-operation">{node.operation}</span>
                   {node.object && <span className="plan-object mono">{node.object}</span>}
+                  {node.chosen && (
+                    <span className="plan-chosen" title={t('plan.chosenHelp')}>
+                      <CheckCircle2 size={11} />
+                      {t('plan.chosen')}
+                    </span>
+                  )}
                   {node.warnings?.map((w) => {
                     const WarningIcon = WARNING_ICONS[w.kind];
                     return (

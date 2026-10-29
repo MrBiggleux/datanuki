@@ -1,8 +1,17 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import type { FileInfo, SqlFile } from '../types';
+import type {
+  AiChunk,
+  ConnectionCheck,
+  CopilotDeviceCode,
+  DataProgress,
+  FileInfo,
+  SnapshotStep,
+  SqlFile,
+} from '../types';
 import type { Backend } from './index';
 
 /** Extensions des scripts SQL (PL/SQL compris : packages, procédures, déclencheurs…). */
@@ -42,7 +51,9 @@ export const tauriBackend: Backend = {
   logFrontend: (level, message) => call<void>('log_frontend')({ level, message }),
   openLogDir: () => call<boolean>('open_log_dir')(),
   async openTextFile(title, filter) {
-    const path = await open({ title, multiple: false, directory: false, filters: [filter] });
+    const { allFiles, ...first } = filter;
+    const filters = allFiles ? [first, { name: allFiles, extensions: ['*'] }] : [first];
+    const path = await open({ title, multiple: false, directory: false, filters });
     return typeof path === 'string' ? readSqlFile(path) : null;
   },
   writeSqlFile: (path, text, encoding) =>
@@ -103,10 +114,58 @@ export const tauriBackend: Backend = {
   saveConnection: (config, password) => call<never>('save_connection')({ config, password }),
   deleteConnection: (id) => call<void>('delete_connection')({ id }),
   testConnection: (config, password) => call<never>('test_connection')({ config, password }),
+  connectionSchemas: (config, password) => call<never>('connection_schemas')({ config, password }),
+  checkConnections(ids, onResult) {
+    // Canal Tauri : les résultats arrivent pendant que la commande attend les autres.
+    const channel = new Channel<ConnectionCheck>();
+    channel.onmessage = onResult;
+    return call<void>('check_connections')({ ids, onResult: channel });
+  },
+  findImportSources: () => call<never>('find_import_sources')(),
+  readImportSource: (path, key) => call<never>('read_import_source')({ path, key }),
 
   listWorksheets: (connectionId) => call<never>('list_worksheets')({ connectionId }),
   saveWorksheet: (worksheet) => call<never>('save_worksheet')({ worksheet }),
   deleteWorksheet: (id) => call<void>('delete_worksheet')({ id }),
+  listSnippets: () => call<never>('list_snippets')({}),
+  saveSnippet: (snippet) => call<never>('save_snippet')({ snippet }),
+  deleteSnippet: (id) => call<void>('delete_snippet')({ id }),
+  salesforceDeviceStart: (host, clientId) =>
+    call<never>('salesforce_device_start')({ host, clientId }),
+  salesforceDevicePoll: (host, clientId, deviceCode) =>
+    call<never>('salesforce_device_poll')({ host, clientId, deviceCode }),
+  pickEnvironmentFile: async (title) => {
+    const result = await open({
+      title,
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'Datanuki', extensions: ['datanuki'] }],
+    });
+    return typeof result === 'string' ? result : null;
+  },
+  exportEnvironment: (path, password, secrets, ui) =>
+    call<never>('export_environment')({
+      path,
+      password,
+      passwords: secrets.passwords,
+      aiKeys: secrets.aiKeys,
+      ui,
+    }),
+  inspectEnvironment: (path, password) => call<never>('inspect_environment')({ path, password }),
+  importEnvironment: (path, password, secrets) =>
+    call<never>('import_environment')({
+      path,
+      password,
+      passwords: secrets.passwords,
+      aiKeys: secrets.aiKeys,
+    }),
+  listAiAnswers: (connectionId) => call<never>('list_ai_answers')({ connectionId }),
+  saveAiAnswer: (answer) => call<never>('save_ai_answer')({ answer }),
+  deleteAiAnswer: (id) => call<void>('delete_ai_answer')({ id }),
+  clearAiAnswers: (connectionId) => call<void>('clear_ai_answers')({ connectionId }),
+
+  loadWorkspace: () => call<string | null>('load_workspace')(),
+  saveWorkspace: (text) => call<void>('save_workspace')({ text }),
 
   listDiagrams: (connectionId) => call<never>('list_diagrams')({ connectionId }),
   saveDiagram: (diagram) => call<never>('save_diagram')({ diagram }),
@@ -118,6 +177,9 @@ export const tauriBackend: Backend = {
     call<never>('execute')({ sessionId, sql, maxRows, binds }),
   resultPage: (resultId, offset, limit) => call<never>('result_page')({ resultId, offset, limit }),
   releaseResult: (resultId) => call<void>('release_result')({ resultId }),
+  retainResult: (resultId) => call<string>('retain_result')({ resultId }),
+  compareResults: (resultA, resultB, key, maxDifferences) =>
+    call<never>('compare_results')({ resultA, resultB, key, maxDifferences }),
   cancel: (sessionId) => call<void>('cancel')({ sessionId }),
   setAutoCommit: (sessionId, on) => call<void>('set_auto_commit')({ sessionId, on }),
   inTransaction: (sessionId) => call<boolean>('in_transaction')({ sessionId }),
@@ -134,10 +196,71 @@ export const tauriBackend: Backend = {
   tableObjects: (sessionId, schema, table, kind) =>
     call<never>('table_objects')({ sessionId, schema, table, kind }),
   completion: (sessionId, schema) => call<never>('completion')({ sessionId, schema }),
+  routines: (sessionId, schema) => call<never>('routines')({ sessionId, schema }),
   relations: (sessionId, schema) => call<never>('relations')({ sessionId, schema }),
   parameters: (sessionId, object) => call<never>('parameters')({ sessionId, object }),
   routineColumns: (sessionId, object) => call<never>('routine_columns')({ sessionId, object }),
+  compareSnapshot: (sessionId, schema, options, opId, onStep) => {
+    const channel = new Channel<SnapshotStep>();
+    channel.onmessage = onStep;
+    return invoke('compare_snapshot', { sessionId, schema, options, opId, onStep: channel });
+  },
+  compareData: (request, opId, onProgress) => {
+    const channel = new Channel<DataProgress>();
+    channel.onmessage = onProgress;
+    return invoke('compare_data', { request, opId, onProgress: channel });
+  },
+  compareCancel: (opId) => invoke('compare_cancel', { opId }),
+  async pickDataFile(title) {
+    const result = await open({
+      title,
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: 'CSV, Excel, OpenDocument',
+          extensions: ['csv', 'tsv', 'txt', 'xlsx', 'xlsm', 'xls', 'xlsb', 'ods'],
+        },
+        { name: '*', extensions: ['*'] },
+      ],
+    });
+    return typeof result === 'string' ? result : null;
+  },
+  dependencies: (sessionId, object) => call<never>('dependencies')({ sessionId, object }),
+  activity: (sessionId) => call<never>('activity')({ sessionId }),
+  endSession: (sessionId, killId, queryOnly) =>
+    call<void>('end_session')({ sessionId, killId, queryOnly }),
+  previewDataFile: (options) => call<never>('preview_data_file')({ options }),
+  importData: (request, opId, onProgress) => {
+    const channel = new Channel<number>();
+    channel.onmessage = onProgress;
+    return invoke('import_data', { request, opId, onProgress: channel });
+  },
+  importCancel: (opId) => invoke('import_cancel', { opId }),
   tableDesign: (sessionId, schema, table) =>
     call<never>('table_design')({ sessionId, schema, table }),
+  objectComment: (sessionId, object) => call<never>('object_comment')({ sessionId, object }),
   objectSource: (sessionId, object) => call<string>('object_source')({ sessionId, object }),
+  openUrl: (url) => invoke('open_url', { url }),
+
+  aiPolicy: () => invoke('ai_policy'),
+  aiStatus: () => invoke('ai_status'),
+  setAiKey: (provider, key) => invoke('set_ai_key', { provider, key }),
+  aiCheck: (provider, key) => invoke('ai_check', { provider, key }),
+  aiLocalModels: (endpoint, provider, key) =>
+    invoke('ai_local_models', { endpoint, provider: provider ?? null, key: key ?? null }),
+  copilotStatus: () => invoke('copilot_status'),
+  copilotLogin: (onCode) => {
+    // Canal Tauri : le code arrive pendant que la commande attend l'autorisation.
+    const channel = new Channel<CopilotDeviceCode>();
+    channel.onmessage = onCode;
+    return invoke('copilot_login', { onCode: channel });
+  },
+  copilotLoginCancel: () => invoke('copilot_login_cancel'),
+  aiSql: (request, opId) => invoke('ai_sql', { request, opId }),
+  aiCancel: (opId) => invoke('ai_cancel', { opId }),
+  onAiChunk(callback) {
+    const unlisten = listen<AiChunk>('datanuki://ai', (e) => callback(e.payload));
+    return () => void unlisten.then((stop) => stop());
+  },
 };

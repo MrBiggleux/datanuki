@@ -9,6 +9,7 @@ export const designer: Messages['designer'] = {
   failed: 'Naredba {n} nije uspela',
   noChange: 'Nema izmena za primenu.',
   schema: 'Šema',
+  comment: 'Komentar',
   warnings: {
     'sqlite-alter-column':
       'SQLite ne menja postojeću kolonu (tip, NULL, podrazumevana vrednost): tabelu treba napraviti ponovo.',
@@ -23,6 +24,8 @@ export const designer: Messages['designer'] = {
     new: 'Nova tabela',
     edit: 'Izmena tabele {name}',
     name: 'Naziv tabele',
+    commentPlaceholder: 'Šta tabela sadrži i čemu služi (pomaže i AI-ju da razume bazu)',
+    columnComment: 'Komentar kolone {name}',
     column: 'Kolona',
     type: 'Tip',
     nullable: 'NULL',
@@ -93,6 +96,7 @@ export const designer: Messages['designer'] = {
     new: 'Novi pogled',
     edit: 'Izmena pogleda {name}',
     name: 'Naziv pogleda',
+    commentPlaceholder: 'Šta pogled prikazuje i čemu služi',
     query: 'Upit pogleda',
     saved: 'Pogled je sačuvan',
   },

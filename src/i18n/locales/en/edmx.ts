@@ -52,6 +52,10 @@ export const edmx: Messages['edmx'] = {
       'This designer diagram will show exactly the tables of this diagram; the others stay in the model.',
     mainHint: 'New entities are added to the “{name}” diagram.',
     separateFile: 'Diagrams stored in the .edmx.diagram file, which is rewritten too.',
+    groupHint: {
+      one: 'The {count} diagram of this EDMX is checked and updated after saving.',
+      other: 'The {count} diagrams of this EDMX are checked and updated after saving.',
+    },
   },
   kinds: {
     'entity-added': 'Entity added: {name}',
