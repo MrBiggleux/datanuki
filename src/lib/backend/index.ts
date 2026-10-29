@@ -3,6 +3,9 @@ import type {
   Activity,
   DataPreview,
   ImportRequest,
+  DbNotification,
+  ListenRequest,
+  NotifyMessage,
   ReadOptions,
   AiChunk,
   AiKeyedService,
@@ -52,8 +55,14 @@ import type {
   SavedAiAnswer,
   EnvironmentSecrets,
   EnvironmentSummary,
+  SharePreview,
   SalesforceDeviceCode,
   SalesforcePoll,
+  CompileOutcome,
+  InvalidObject,
+  RunStatus,
+  DesignPart,
+  DependencyDirection,
 } from '../types';
 
 /**
@@ -154,6 +163,21 @@ export interface Backend {
   salesforceDeviceStart(host: string, clientId: string): Promise<SalesforceDeviceCode>;
   /** Salesforce : état de l'autorisation commencée. */
   salesforceDevicePoll(host: string, clientId: string, deviceCode: string): Promise<SalesforcePoll>;
+  /**
+   * Partage d'une connexion : texte `DNK1.…` chiffré par `passphrase` (mot de passe du
+   * trousseau compris si `includePassword`), valable `expiresInHours` heures (`null` : sans
+   * limite). Le texte tient dans un QR code.
+   */
+  shareConnection(
+    id: string,
+    passphrase: string,
+    includePassword: boolean,
+    expiresInHours: number | null,
+  ): Promise<string>;
+  /** Contenu d'un partage (phrase vérifiée, expiration contrôlée), avant l'import. */
+  inspectShare(text: string, passphrase: string): Promise<SharePreview>;
+  /** Importe un partage en nouvelle connexion (sous `name` si donné), mot de passe au trousseau. */
+  importShare(text: string, passphrase: string, name?: string): Promise<SavedConnection>;
   /** Fichier d'environnement à importer. */
   pickEnvironmentFile(title: string): Promise<string | null>;
   /**
@@ -196,13 +220,26 @@ export interface Backend {
   closeSession(sessionId: string): Promise<void>;
   /** Exécute une instruction ; au plus `maxRows` lignes sont gardées par le moteur. */
   /** `binds` : variables de liaison (VARIABLE de SQL*Plus), Oracle seulement. */
+  /**
+   * `run` : nom de l'exécution (feuille), pour l'annuler seule avec `cancel`. Une instruction
+   * lancée pendant qu'une autre occupe la connexion part sur une connexion de plus (validation
+   * automatique) ou attend son tour (validation manuelle).
+   */
   execute(
     sessionId: string,
     sql: string,
     maxRows: number,
     binds?: BindVariable[],
+    run?: string,
   ): Promise<ExecOutcome>;
   resultPage(resultId: string, offset: number, limit: number): Promise<Row[]>;
+  /** Contenu complet d'une cellule binaire (visionneuse) ; NULL : vide. */
+  cellBytes(resultId: string, row: number, column: number): Promise<Uint8Array>;
+  /**
+   * Ouvre le contenu d'une cellule binaire avec l'application du système (fichier temporaire,
+   * `extension` parmi les documents, images et sons admis par le moteur).
+   */
+  openCellFile(resultId: string, row: number, column: number, extension: string): Promise<void>;
   releaseResult(resultId: string): Promise<void>;
   /** Garde un résultat sous un autre identifiant (comparaison avant / après). */
   retainResult(resultId: string): Promise<string>;
@@ -213,7 +250,13 @@ export interface Backend {
     key: string[],
     maxDifferences: number,
   ): Promise<ResultDiff>;
-  cancel(sessionId: string): Promise<void>;
+  /**
+   * État d'une exécution nommée : `waiting` quand une autre feuille occupe la connexion
+   * (validation manuelle avec des modifications, plus de connexion libre…).
+   */
+  runState(sessionId: string, run: string): Promise<RunStatus>;
+  /** Annule l'exécution `run`, sinon l'instruction en cours sur la connexion de la feuille. */
+  cancel(sessionId: string, run?: string): Promise<void>;
   /**
    * Validation automatique de chaque instruction (par défaut), ou manuelle : les
    * modifications attendent `commit` ou `rollback`.
@@ -251,6 +294,13 @@ export interface Backend {
   routineColumns(sessionId: string, object: DbObject): Promise<ColumnInfo[]>;
   /** Index, clés étrangères et contraintes CHECK d'une table. */
   tableDesign(sessionId: string, schema: string, table: string): Promise<TableDesign>;
+  /** Une partie de `tableDesign` (index, clés étrangères ou CHECK), lue à part. */
+  tableDesignPart(
+    sessionId: string,
+    schema: string,
+    table: string,
+    part: DesignPart,
+  ): Promise<TableDesign>;
   /**
    * Instantané d'un schéma (comparaison de schémas), lu en quelques requêtes groupées ;
    * `onStep` annonce chaque étape. `opId` permet de l'arrêter (`compareCancel`).
@@ -272,6 +322,24 @@ export interface Backend {
   compareCancel(opId: string): Promise<void>;
   /** Dépendances d'un objet (fenêtre « Dépendances », avertissement avant une suppression). */
   dependencies(sessionId: string, object: DbObject): Promise<Dependencies>;
+  /** Un sens des dépendances (« Emploie » ou « Employé par »), lu à part. */
+  dependenciesPart(
+    sessionId: string,
+    object: DbObject,
+    direction: DependencyDirection,
+  ): Promise<Dependencies>;
+  /** Objets invalides d'un schéma et leurs erreurs de compilation (Oracle). */
+  invalidObjects(sessionId: string, schema: string): Promise<InvalidObject[]>;
+  /**
+   * Recompile un objet (`objectType` : « PACKAGE BODY », « VIEW »…), sur une connexion à part
+   * (le DDL d'Oracle validerait la transaction de la feuille).
+   */
+  recompile(
+    sessionId: string,
+    schema: string,
+    name: string,
+    objectType: string,
+  ): Promise<CompileOutcome>;
   /** Sessions du serveur (panneau « Activité »), sur une connexion de catalogue. */
   activity(sessionId: string): Promise<Activity>;
   /** Arrête une session du serveur, ou seulement sa requête en cours (`queryOnly`). */
@@ -290,6 +358,19 @@ export interface Backend {
     onProgress: (rows: number) => void,
   ): Promise<{ rows: number }>;
   importCancel(opId: string): Promise<void>;
+  /**
+   * Écoute des notifications de la base (LISTEN, DBMS_ALERT, DBMS_PIPE, files AQ ou Service
+   * Broker, changements CQN) sur une connexion à part, jusqu'à `listenStop` : la promesse se
+   * résout à l'arrêt, chaque notification arrive par `onNotification`.
+   */
+  listen(
+    request: ListenRequest,
+    opId: string,
+    onNotification: (notification: DbNotification) => void,
+  ): Promise<void>;
+  listenStop(opId: string): Promise<void>;
+  /** Envoie une notification d'essai (validée aussitôt, sur une connexion à part). */
+  notifySend(message: NotifyMessage): Promise<void>;
   /** Commentaire d'une table, d'une vue ou d'une vue matérialisée (`null` : aucun). */
   objectComment(sessionId: string, object: DbObject): Promise<string | null>;
 

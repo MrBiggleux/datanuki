@@ -65,6 +65,8 @@ export const connection: Messages['connection'] = {
   testing: 'Testiranje…',
   testOk: 'Povezivanje uspešno',
   testFailed: 'Povezivanje nije uspelo',
+  testNeedsPassword:
+    'Unesite lozinku da biste proverili vezu: bez nje se baza ne pokušava (odbijanje bi moglo da zaključa nalog).',
   saveAndConnect: 'Sačuvaj i otvori',
   required: 'Obavezno polje',
   sqliteHelp: 'Postojeći .db, .sqlite ili .sqlite3 fajl.',

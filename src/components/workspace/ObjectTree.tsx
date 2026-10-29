@@ -29,6 +29,7 @@ import {
   StarOff,
   Check,
   Pi,
+  Hammer,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
@@ -37,6 +38,8 @@ import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
 import { insertIntoSheet } from '../../lib/editors';
 import { COMMENTS } from '../../lib/ddl/comment';
 import { DROPPABLE } from '../../lib/dependencies';
+import { COMPILE_TYPES } from '../../lib/invalidObjects';
+import { recompileObject } from '../../lib/invalidActions';
 import {
   ALL_SCHEMAS,
   connectionFilter,
@@ -75,7 +78,7 @@ import {
 } from '../../store/tree';
 import { openMenu, type MenuEntry, type MenuItem } from '../Menu';
 import { useUi } from '../../store/ui';
-import { flaggedOf, packageKey, useConstants } from '../../store/constants';
+import { useIsConstantPackage } from '../../hooks/useConstantPackages';
 import { refreshConstants, toggleConstantPackage } from '../../lib/constantActions';
 import { bookmarksOf, isBookmarked, useBookmarks, type Bookmark } from '../../store/bookmarks';
 import { ColumnIcon, ObjectIcon } from '../objectIcons';
@@ -496,7 +499,7 @@ function TreeRowView({
 }) {
   const t = useT();
   const bookmarks = useBookmarks((s) => bookmarksOf(s, connectionId));
-  const constantPackages = useConstants((s) => flaggedOf(s, connectionId));
+  const isConstants = useIsConstantPackage(connectionId);
   // « Documenter avec l'IA » : aides IA affichées, et base qui a des commentaires.
   const documentable = useAiEnabled() && COMMENTS[provider].table;
   const indent = { paddingLeft: 6 + row.depth * 14 };
@@ -550,6 +553,14 @@ function TreeRowView({
                   refreshCategories(tabId, row.schema.name, CATEGORIES[provider]);
                   void useSessions.getState().loadCompletion(tabId, row.schema.name, true);
                 },
+              },
+              provider === 'oracle' && {
+                label: t('invalid.menu'),
+                icon: <Hammer size={15} />,
+                onClick: () =>
+                  useUi
+                    .getState()
+                    .open({ kind: 'invalid-objects', tabId, schema: row.schema.name }),
               },
               '-',
               ...designItems(t, tabId, provider, row.schema.name),
@@ -737,9 +748,7 @@ function TreeRowView({
       const isData = EXPANDABLE.includes(object.kind);
       const hasSource = !['column', 'foreign-key', 'constraint'].includes(object.kind);
       const marked = isBookmarked(bookmarks, object);
-      const constants =
-        object.kind === 'package' &&
-        constantPackages.includes(packageKey(object.schema, object.name));
+      const constants = object.kind === 'package' && isConstants(object.schema, object.name);
       const menu: MenuItem[] = [
         isData && {
           label: t('workspace.tree.menu.showData'),
@@ -761,6 +770,13 @@ function TreeRowView({
           icon: <FileCode2 size={15} />,
           onClick: () => void openSource(tabId, object),
         },
+        provider === 'oracle' &&
+          object.invalid &&
+          COMPILE_TYPES[object.kind] && {
+            label: t('invalid.recompile'),
+            icon: <Hammer size={15} />,
+            onClick: () => void recompileObject(tabId, object),
+          },
         object.kind === 'table' && {
           label: t('dataImport.menu'),
           icon: <FileUp size={15} />,

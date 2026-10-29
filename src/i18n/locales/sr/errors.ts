@@ -48,6 +48,7 @@ export const errors: Messages['errors'] = {
   keyring: 'Sistemski privezak ključeva nije dostupan',
   task: 'Interna greška',
   wrongPassword: 'Pogrešna lozinka ili oštećena datoteka',
+  shareExpired: 'Ovo deljenje je isteklo: zatražite novo',
   unsupported: 'Operacija nije podržana',
   unknown: 'Neočekivana greška',
   withDetail: '{message}: {detail}',

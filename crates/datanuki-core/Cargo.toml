@@ -13,6 +13,7 @@ serde_json.workspace = true
 chrono.workspace = true
 tokio.workspace = true
 uuid.workspace = true
+log = "0.4"
 async-trait = "0.1"
 futures-util = "0.3"
 # SQLite compilé avec l'application : rien à installer.
@@ -31,7 +32,10 @@ socket2 = "0.6"
 connection-string = "0.2"
 # Oracle par ODPI-C (compilé avec l'application) ; le client Oracle (Instant Client) est
 # chargé à l'exécution, seulement pour les connexions Oracle.
-oracle = "0.6"
+# `aq_unstable` : files Advanced Queuing (écoute des notifications) ; odpic-sys, la même
+# bibliothèque que la crate `oracle` (version identique), pour les abonnements CQN.
+oracle = { version = "0.6", features = ["aq_unstable"] }
+odpic-sys = "=0.1.1"
 # MySQL et MariaDB en Rust pur (même protocole), TLS par rustls.
 mysql_async = { version = "0.37", default-features = false, features = ["default-rustls-ring"] }
 # DuckDB (base analytique dans un fichier local), compilé avec l'application.

@@ -24,6 +24,8 @@ export interface Run {
   query?: string;
   /** Toutes les lignes en cours de lecture. */
   fetching?: boolean;
+  /** Début de la lecture de toutes les lignes (temps écoulé affiché). */
+  fetchStartedAt?: number;
 }
 
 /** Onglets de résultats gardés au plus, par feuille (les plus anciens sont fermés). */

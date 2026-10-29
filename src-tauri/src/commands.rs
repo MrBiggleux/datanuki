@@ -23,6 +23,7 @@ use crate::connections::{ConnectionStore, SavedConnection};
 use crate::diagrams::{Diagram, DiagramStore};
 use crate::environment::{self, Environment, EnvironmentSummary};
 use crate::files::{self, FileEncoding, FileInfo, SqlFile};
+use crate::share::{self, SharePreview, Shared};
 use crate::snippets::{Snippet, SnippetStore};
 use crate::worksheets::{Worksheet, WorksheetStore};
 use crate::workspace::WorkspaceFile;
@@ -327,6 +328,72 @@ pub async fn export_environment(
     Ok(summary)
 }
 
+/// Partage d'une connexion : texte chiffré par `passphrase` (mot de passe du trousseau inclus
+/// si demandé, jamais renvoyé en clair), valable `expires_in_hours` heures (sans limite :
+/// `None`).
+#[tauri::command]
+pub async fn share_connection(
+    state: State<'_, AppState>,
+    id: String,
+    passphrase: String,
+    include_password: bool,
+    expires_in_hours: Option<u32>,
+) -> CmdResult<String> {
+    let saved = state.connections.get(&id)?;
+    let password = if include_password && saved.has_password {
+        state.connections.password(&id)?
+    } else {
+        None
+    };
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut config = saved.config;
+    config.id = String::new();
+    let shared = Shared {
+        config,
+        password,
+        shared_at: now,
+        expires_at: expires_in_hours.map(|h| now + i64::from(h) * 3_600_000),
+    };
+    // PBKDF2 (600 000 itérations) : hors du fil des commandes.
+    tauri::async_runtime::spawn_blocking(move || {
+        share::seal(&shared, &passphrase, environment::ITERATIONS)
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))?
+}
+
+async fn open_share(text: String, passphrase: String) -> CmdResult<Shared> {
+    tauri::async_runtime::spawn_blocking(move || {
+        share::open(&text, &passphrase, chrono::Utc::now().timestamp_millis())
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))?
+}
+
+/// Contenu d'un partage (phrase de passe vérifiée), avant de l'importer : jamais le mot de
+/// passe lui-même.
+#[tauri::command]
+pub async fn inspect_share(text: String, passphrase: String) -> CmdResult<SharePreview> {
+    Ok(open_share(text, passphrase).await?.preview())
+}
+
+/// Importe une connexion partagée (sous `name` si donné), son mot de passe au trousseau.
+#[tauri::command]
+pub async fn import_share(
+    state: State<'_, AppState>,
+    text: String,
+    passphrase: String,
+    name: Option<String>,
+) -> CmdResult<SavedConnection> {
+    let shared = open_share(text, passphrase).await?;
+    let mut config = shared.config;
+    config.id = String::new();
+    if let Some(name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
+        config.name = name;
+    }
+    state.connections.save(config, shared.password)
+}
+
 async fn read_environment(path: String, password: String) -> CmdResult<Environment> {
     tauri::async_runtime::spawn_blocking(move || {
         let text = std::fs::read_to_string(&path)
@@ -492,10 +559,17 @@ pub async fn execute(
     sql: String,
     max_rows: usize,
     binds: Option<Vec<BindVariable>>,
+    run: Option<String>,
 ) -> CmdResult<ExecOutcome> {
     state
         .sessions
-        .execute_binds(&session_id, &sql, max_rows, &binds.unwrap_or_default())
+        .execute_run(
+            &session_id,
+            run.as_deref(),
+            &sql,
+            max_rows,
+            &binds.unwrap_or_default(),
+        )
         .await
 }
 
@@ -507,6 +581,53 @@ pub async fn result_page(
     limit: usize,
 ) -> CmdResult<Vec<Row>> {
     state.sessions.page(&result_id, offset, limit)
+}
+
+/// Contenu binaire complet d'une cellule (visionneuse) : les octets bruts, sans JSON
+/// (`ArrayBuffer` côté interface), lus dans le résultat gardé par le moteur.
+#[tauri::command]
+pub async fn cell_bytes(
+    state: State<'_, AppState>,
+    result_id: String,
+    row: usize,
+    column: usize,
+) -> CmdResult<tauri::ipc::Response> {
+    let bytes = state.sessions.cell_bytes(&result_id, row, column)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Extensions qu'un contenu binaire peut prendre pour être ouvert par l'application du système :
+/// des documents, images, sons et vidéos, jamais un programme ni un script (ni SVG, HTML ou XML,
+/// que le navigateur ouvrirait avec leurs scripts).
+const OPENABLE: &[&str] = &[
+    "pdf", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "epub", "rtf", "txt",
+    "md", "eml", "msg", "json", "png", "jpg", "gif", "webp", "bmp", "mp3", "wav", "mp4", "zip",
+];
+
+/// Ouvre le contenu d'une cellule binaire avec l'application du système (lecteur PDF,
+/// traitement de texte…) : écrit dans un fichier temporaire du dossier de Datanuki.
+#[tauri::command]
+pub fn open_cell_file(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    result_id: String,
+    row: usize,
+    column: usize,
+    extension: String,
+) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    if !OPENABLE.contains(&extension.as_str()) {
+        return Err(Error::new(datanuki_core::ErrorCode::Unsupported).subject(extension));
+    }
+    let bytes = state.sessions.cell_bytes(&result_id, row, column)?;
+    let dir = std::env::temp_dir().join("datanuki");
+    let io = |e: std::io::Error| Error::new(datanuki_core::ErrorCode::Io).detail(e);
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let path = dir.join(format!("{}.{extension}", uuid::Uuid::new_v4()));
+    std::fs::write(&path, bytes).map_err(io)?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))
 }
 
 #[tauri::command]
@@ -533,9 +654,28 @@ pub fn release_result(state: State<'_, AppState>, result_id: String) {
     state.sessions.release(&result_id);
 }
 
+/// État d'une exécution nommée : en attente d'une connexion, commencée ou finie.
 #[tauri::command]
-pub async fn cancel(state: State<'_, AppState>, session_id: String) -> CmdResult<()> {
-    state.sessions.cancel(&session_id).await
+pub fn run_state(
+    state: State<'_, AppState>,
+    session_id: String,
+    run: String,
+) -> CmdResult<RunStatus> {
+    state.sessions.run_state(&session_id, &run)
+}
+
+/// Annule l'exécution `run` (celle d'une feuille), sinon l'instruction en cours sur la
+/// connexion de la feuille.
+#[tauri::command]
+pub async fn cancel(
+    state: State<'_, AppState>,
+    session_id: String,
+    run: Option<String>,
+) -> CmdResult<()> {
+    match run {
+        Some(run) => state.sessions.cancel_run(&session_id, &run).await,
+        None => state.sessions.cancel(&session_id).await,
+    }
 }
 
 #[tauri::command]
@@ -633,7 +773,18 @@ pub async fn completion(
     session_id: String,
     schema: String,
 ) -> CmdResult<Vec<TableColumns>> {
-    state.sessions.completion(&session_id, &schema).await
+    // Durée et taille notées au journal : une auto-complétion vide ou lente s'explique.
+    let started = std::time::Instant::now();
+    let result = state.sessions.completion(&session_id, &schema).await;
+    let ms = started.elapsed().as_millis();
+    match &result {
+        Ok(tables) => log::info!(
+            "Auto-complétion {schema} : {} tables, vues et synonymes en {ms} ms",
+            tables.len()
+        ),
+        Err(error) => log::warn!("Auto-complétion {schema} : échec après {ms} ms ({error:?})"),
+    }
+    result
 }
 
 #[tauri::command]
@@ -796,6 +947,40 @@ pub fn import_cancel(state: State<'_, AppState>, op_id: String) {
     state.compare_jobs.cancel(&op_id);
 }
 
+/// Écoute des notifications de la base (LISTEN, DBMS_ALERT, files…) jusqu'à `listen_stop` ;
+/// chaque notification arrive par `on_notification`.
+#[tauri::command]
+pub async fn listen(
+    state: State<'_, AppState>,
+    request: datanuki_core::notifications::ListenRequest,
+    op_id: String,
+    on_notification: Channel<datanuki_core::notifications::Notification>,
+) -> CmdResult<()> {
+    let stop = state.compare_jobs.start(&op_id);
+    let result = state
+        .sessions
+        .listen(&request, stop, &mut |notification| {
+            let _ = on_notification.send(notification);
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+#[tauri::command]
+pub fn listen_stop(state: State<'_, AppState>, op_id: String) {
+    state.compare_jobs.cancel(&op_id);
+}
+
+/// Envoie une notification d'essai (NOTIFY, DBMS_ALERT.SIGNAL, DBMS_PIPE, file AQ).
+#[tauri::command]
+pub async fn notify_send(
+    state: State<'_, AppState>,
+    message: datanuki_core::notifications::NotifyMessage,
+) -> CmdResult<()> {
+    state.sessions.notify(&message).await
+}
+
 /// Arrête une comparaison en cours (la requête en cours est annulée par `cancel`).
 #[tauri::command]
 pub fn compare_cancel(state: State<'_, AppState>, op_id: String) {
@@ -816,6 +1001,20 @@ pub async fn table_design(
 }
 
 #[tauri::command]
+pub async fn table_design_part(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+    table: String,
+    part: DesignPart,
+) -> CmdResult<TableDesign> {
+    state
+        .sessions
+        .table_design_part(&session_id, &schema, &table, part)
+        .await
+}
+
+#[tauri::command]
 pub async fn object_comment(
     state: State<'_, AppState>,
     session_id: String,
@@ -831,6 +1030,42 @@ pub async fn dependencies(
     object: DbObject,
 ) -> CmdResult<Dependencies> {
     state.sessions.dependencies(&session_id, &object).await
+}
+
+#[tauri::command]
+pub async fn dependencies_part(
+    state: State<'_, AppState>,
+    session_id: String,
+    object: DbObject,
+    direction: DependencyDirection,
+) -> CmdResult<Dependencies> {
+    state
+        .sessions
+        .dependencies_part(&session_id, &object, direction)
+        .await
+}
+
+#[tauri::command]
+pub async fn invalid_objects(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+) -> CmdResult<Vec<InvalidObject>> {
+    state.sessions.invalid_objects(&session_id, &schema).await
+}
+
+#[tauri::command]
+pub async fn recompile(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+    name: String,
+    object_type: String,
+) -> CmdResult<CompileOutcome> {
+    state
+        .sessions
+        .recompile(&session_id, &schema, &name, &object_type)
+        .await
 }
 
 #[tauri::command]

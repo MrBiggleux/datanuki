@@ -8,6 +8,11 @@
   max-width: 1180px;
   margin: 0 auto;
   padding: 34px 32px 40px;
+  transition: max-width 0.25s var(--ease);
+}
+/* Toute la largeur de la fenêtre (bouton de la barre de l'accueil). */
+.home-inner.wide {
+  max-width: 100%;
 }
 .home-header {
   display: flex;
@@ -381,16 +386,18 @@
 
 /* Vue liste : grille de colonnes partagée par l'en-tête et les lignes. */
 .connection-table {
-  --columns: minmax(200px, 2fr) 104px minmax(140px, 1.5fr) minmax(150px, 1.7fr) 100px 86px 96px 86px
-    32px;
+  /* --columns et --table-min : gabarit calculé par ConnectionTable (largeurs, colonnes
+     masquées) ; trop étroit, le tableau défile horizontalement. */
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-elev);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 .connection-table-head,
 .connection-table-row {
   display: grid;
+  min-width: var(--table-min, 0);
   grid-template-columns: var(--columns);
   align-items: center;
   gap: 10px;
@@ -425,6 +432,49 @@
 }
 .connection-table-th.numeric {
   justify-content: flex-end;
+}
+.connection-table-th-cell {
+  position: relative;
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+}
+.connection-table-th-cell > .connection-table-th {
+  flex: 1;
+  min-width: 0;
+}
+/* Poignée de largeur : sur le bord droit de l'en-tête, dans l'écart entre deux colonnes. */
+.connection-table-resize {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: -8px;
+  width: 7px;
+  border-radius: 3px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.connection-table-resize::after {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  background: var(--border-strong);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.connection-table-head:hover .connection-table-resize::after {
+  opacity: 0.8;
+}
+.connection-table-resize:hover::after,
+.connection-table-resize:active::after {
+  background: var(--accent);
+  opacity: 1;
+}
+.connection-table-columns {
+  justify-self: center;
+  color: var(--text-faint);
 }
 .connection-table-row {
   position: relative;

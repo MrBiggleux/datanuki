@@ -21,6 +21,10 @@ export const designer: Messages['designer'] = {
       'This database does not change the auto-increment of an existing column: recreate the table, or add a new column.',
   },
   table: {
+    ddl: 'DDL script',
+    ddlHint: 'Open the table’s CREATE TABLE in a sheet',
+    inSheet: 'Open in a tab',
+    partsLoading: 'Indexes, foreign keys or CHECKs still loading',
     new: 'New table',
     edit: 'Edit table {name}',
     name: 'Table name',

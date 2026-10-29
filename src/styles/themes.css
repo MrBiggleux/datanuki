@@ -495,6 +495,10 @@
   --diff-del: color-mix(in srgb, var(--error) 15%, transparent);
   --diff-del-strong: color-mix(in srgb, var(--error) 32%, transparent);
   --modified: var(--warn);
+  /* QR codes (partage d'une connexion) : toujours sombre sur clair, comme sur papier ; les
+     lecteurs des téléphones ne lisent pas toujours un code inversé. */
+  --qr-ink: #000000;
+  --qr-paper: #ffffff;
 }
 [data-kind='light'] {
   --accent-strong: color-mix(in srgb, var(--accent) 85%, black);

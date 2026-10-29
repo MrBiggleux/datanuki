@@ -7,6 +7,7 @@ import { splitStatements } from '../../lib/sql/split';
 import { useTabs, type Sheet } from '../../store/tabs';
 import { Empty } from '../ui';
 import { ParamFields } from './ParamFields';
+import { useParamChoices } from '../../hooks/useParamChoices';
 
 /**
  * Panneau « Paramètres » : marques de paramètres des requêtes de la feuille (`:id`, `@p0`,
@@ -35,6 +36,7 @@ export function ParametersView({
     [sql, dialect],
   );
   const values = sheet.params ?? {};
+  const choices = useParamChoices(tabId, sql, dialect);
   if (names.length === 0)
     return (
       <Empty icon={<Variable size={26} />} title={t('params.panelEmpty')}>
@@ -48,6 +50,8 @@ export function ParametersView({
         names={names}
         values={values}
         onChange={(params) => useTabs.getState().updateSheet(tabId, sheet.id, { params })}
+        tabId={tabId}
+        choices={choices}
       />
       {Object.keys(values).length > 0 && (
         <button

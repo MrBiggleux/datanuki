@@ -26,7 +26,14 @@ export const sqlHighlight = HighlightStyle.define([
   { tag: [tags.function(tags.variableName), tags.special(tags.name)], color: 'var(--syn-method)' },
   { tag: [tags.special(tags.variableName), tags.labelName], color: 'var(--syn-constant)' },
   { tag: [tags.quote, tags.propertyName], color: 'var(--syn-key)' },
-  { tag: [tags.punctuation, tags.bracket, tags.operator], color: 'var(--text-muted)' },
+  // Textes longs (visionneuse) : balises XML et HTML, attributs.
+  { tag: tags.tagName, color: 'var(--syn-keyword)' },
+  { tag: tags.attributeName, color: 'var(--syn-key)' },
+  { tag: tags.attributeValue, color: 'var(--syn-string)' },
+  {
+    tag: [tags.punctuation, tags.bracket, tags.operator, tags.angleBracket],
+    color: 'var(--text-muted)',
+  },
 ]);
 
 export const sqlTheme = EditorView.theme({

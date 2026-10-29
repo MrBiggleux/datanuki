@@ -49,8 +49,18 @@ export interface SettingsState {
    * embarqué : la zone affichée est demandée à tile.openstreetmap.org.
    */
   mapTiles: boolean;
+  /**
+   * Dates avec fuseau (timestamptz, TIMESTAMP WITH TIME ZONE, datetimeoffset) montrées dans le
+   * fuseau du poste ; sinon telles que stockées.
+   */
+  localTimes: boolean;
   /** Mots-clés proposés en majuscules par l'auto-complétion. */
   uppercaseKeywords: boolean;
+  /**
+   * Packages de constantes reconnus par leur nom, pour toutes les connexions Oracle
+   * (`*CONSTANTS`, `/^K_.+$/` ; `lib/constantPatterns.ts`).
+   */
+  constantPatterns: string[];
   /** Surligne l'instruction que Ctrl+Entrée exécutera. */
   highlightStatement: boolean;
   /** Avec `highlightStatement` : toutes les instructions délimitées (fine bordure à gauche). */
@@ -103,7 +113,9 @@ export const useSettings = create<SettingsState>()(
       strongFocus: false,
       maxRows: 1000,
       mapTiles: false,
+      localTimes: true,
       uppercaseKeywords: true,
+      constantPatterns: [],
       highlightStatement: true,
       statementGuides: false,
       lineNumbers: true,

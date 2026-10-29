@@ -25,8 +25,13 @@ import {
   X,
   Check,
   Paintbrush,
+  ArrowUpRight,
+  Binary,
+  FileText,
+  Link2,
+  Download,
 } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { currentLocale, useT } from '../../i18n';
 import {
   findRanges,
@@ -60,6 +65,13 @@ import {
 import { ROW_HEIGHTS, useSettings } from '../../store/settings';
 import { notify } from '../../store/toasts';
 import { useGridSearch } from '../../store/gridSearch';
+import { linkValues, type ResultLink } from '../../lib/foreignKeys';
+import { viewableText } from '../../lib/longText';
+import { blobFamily, byteSize, previewInfo } from '../../lib/blob';
+import { BlobIcon } from '../blobIcons';
+import { inTimeZone, isZonedType, localTimeZone } from '../../lib/timeZones';
+import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
+import { connectionById } from '../../store/connections';
 import { openMenu } from '../Menu';
 import { SearchBar } from '../SearchBar';
 import { Select } from '../Select';
@@ -67,6 +79,10 @@ import { Select } from '../Select';
 type Sort = { column: number; dir: 'asc' | 'desc' } | null;
 
 /** Modification des données (résultat d'une table avec sa clé primaire : `lib/gridEdit.ts`). */
+// Astuce React : `lazy` charge la visionneuse (CodeMirror, langages JSON et XML) à sa
+// première ouverture seulement ; `Suspense` attend ce morceau sans rien afficher.
+const TextViewer = lazy(() => import('./TextViewer'));
+
 export interface GridEditProps {
   target: EditTarget;
   /** Colonnes du résultat modifiables (pas calculées, pas binaires). */
@@ -138,6 +154,10 @@ export const ResultGrid = memo(function ResultGrid({
   searchKey,
   edit,
   connectionId = null,
+  links,
+  onOpenLink,
+  onViewBytes,
+  onDownloadBytes,
 }: {
   columns: ColumnMeta[];
   rows: Row[];
@@ -149,10 +169,24 @@ export const ResultGrid = memo(function ResultGrid({
   edit?: GridEditProps;
   /** Connexion du résultat : ses règles de mise en forme conditionnelle. */
   connectionId?: string | null;
+  /** Colonnes clés étrangères (`lib/foreignKeys.ts`) : enregistrement lié à la demande. */
+  links?: Record<number, ResultLink>;
+  /** Ouvre l'enregistrement lié d'une ligne, près de la cellule `anchor`. */
+  onOpenLink?: (link: ResultLink, row: Row, anchor: HTMLElement) => void;
+  /** Visionneuse d'une valeur binaire (indice de la ligne dans `rows`, colonne). */
+  onViewBytes?: (row: number, col: number) => void;
+  /** Enregistre directement le contenu d'une valeur binaire (bouton de la cellule). */
+  onDownloadBytes?: (row: number, col: number) => void;
 }) {
   const t = useT();
   const density = useSettings((s) => s.density);
   const codeSize = useSettings((s) => s.codeSize);
+  const localTimes = useSettings((s) => s.localTimes);
+  // Colonnes datées avec fuseau, montrées dans celui du poste (`lib/timeZones.ts`).
+  const zoned = useMemo(
+    () => columns.map((c) => localTimes && isZonedType(c.typeName)),
+    [columns, localTimes],
+  );
   const rowHeight = ROW_HEIGHTS[density];
   const scrollRef = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState<Sort>(null);
@@ -171,6 +205,8 @@ export const ResultGrid = memo(function ResultGrid({
   const [formulas, setFormulas] = useState<Record<number, Aggregate>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [focusNonce, setFocusNonce] = useState(0);
+  // Texte long ouvert dans la visionneuse (ligne de `viewRows`, colonne).
+  const [textView, setTextView] = useState<{ row: number; col: number } | null>(null);
   const request = useGridSearch((s) => (searchKey ? (s.requests[searchKey] ?? 0) : 0));
   const [lastRequest, setLastRequest] = useState(request);
   if (request !== lastRequest) {
@@ -397,9 +433,55 @@ export const ResultGrid = memo(function ResultGrid({
     copy(`INSERT INTO ${tableName} (${names}) VALUES (${values});`, 'INSERT');
   };
 
+  /** Enregistrement lié de la cellule, s'il y en a un (valeurs de la clé non nulles). */
+  const linkAt = (visual: number, col: number) => {
+    const link = links?.[col];
+    return link && onOpenLink && linkValues(link, rowAt(visual)) ? link : null;
+  };
+  /** Valeur binaire non nulle d'une ligne du résultat (pas d'une ligne ajoutée) : visible. */
+  const viewable = (row: number | undefined, col: number) =>
+    !!onViewBytes &&
+    row !== undefined &&
+    row < rows.length &&
+    columns[col]?.kind === 'binary' &&
+    rows[row][col] !== null;
+  /** Texte long (CLOB, TEXT, XML…) ou sur plusieurs lignes : visionneuse de texte. */
+  const textAt = (row: number | undefined, col: number) =>
+    row !== undefined && viewableText(viewRows[row]?.[col] ?? null, columns[col]);
   const cellMenu = (e: React.MouseEvent, visual: number, col: number) => {
     setSelected({ row: visual, col });
     const row = order[visual];
+    const viewItems = viewable(row, col)
+      ? [
+          {
+            label: t('workspace.blob.open'),
+            icon: <Binary size={15} />,
+            onClick: () => onViewBytes?.(row, col),
+          },
+          '-' as const,
+        ]
+      : textAt(row, col)
+        ? [
+            {
+              label: t(editable(row, col) ? 'workspace.text.edit' : 'workspace.text.open'),
+              icon: <FileText size={15} />,
+              onClick: () => setTextView({ row, col }),
+            },
+            '-' as const,
+          ]
+        : [];
+    const anchor = e.currentTarget as HTMLElement;
+    const link = linkAt(visual, col);
+    const linkItems = link
+      ? [
+          {
+            label: t('workspace.results.linked', { table: link.relation.refTable }),
+            icon: <ArrowUpRight size={15} />,
+            onClick: () => onOpenLink?.(link, rowAt(visual), anchor),
+          },
+          '-' as const,
+        ]
+      : [];
     const editItems = edit
       ? [
           editable(row, col) && {
@@ -433,6 +515,8 @@ export const ResultGrid = memo(function ResultGrid({
         ]
       : [];
     openMenu(e, [
+      ...viewItems,
+      ...linkItems,
       ...editItems,
       {
         label: t('workspace.results.copyCell'),
@@ -782,6 +866,16 @@ export const ResultGrid = memo(function ResultGrid({
                 </span>
               )}
               <span className="ellipsis">{column.name}</span>
+              {links?.[col] && (
+                <span
+                  className="grid-link-mark"
+                  title={t('workspace.results.linkedMark', {
+                    table: links[col].relation.refTable,
+                  })}
+                >
+                  <Link2 size={11} />
+                </span>
+              )}
               {formats.columns.has(col) && (
                 <Paintbrush
                   size={11}
@@ -892,6 +986,7 @@ export const ResultGrid = memo(function ResultGrid({
                       key={col}
                       value={value}
                       kind={columns[col]?.kind ?? 'other'}
+                      zoned={zoned[col]}
                       width={widths[col]}
                       selected={selected?.row === visual && selected.col === col}
                       needle={column === null || column === col ? needle : null}
@@ -900,8 +995,33 @@ export const ResultGrid = memo(function ResultGrid({
                       format={formats.cell(real, col)}
                       fallback={added && changes?.inserted[real - rows.length]?.[col] === undefined}
                       onSelect={() => setSelected({ row: visual, col })}
-                      onEdit={() => startEdit(visual, col)}
+                      onEdit={() =>
+                        // Texte long : modifié dans la visionneuse ; valeur binaire (jamais
+                        // modifiable) : le double-clic l'ouvre.
+                        textAt(real, col)
+                          ? setTextView({ row: real, col })
+                          : startEdit(visual, col) ||
+                            (viewable(real, col) && onViewBytes?.(real, col))
+                      }
                       onMenu={(e) => cellMenu(e, visual, col)}
+                      onLink={
+                        !added && linkAt(visual, col)
+                          ? (anchor) => onOpenLink?.(links![col], row, anchor)
+                          : undefined
+                      }
+                      onView={
+                        viewable(real, col)
+                          ? () => onViewBytes?.(real, col)
+                          : textAt(real, col)
+                            ? () => setTextView({ row: real, col })
+                            : undefined
+                      }
+                      viewKind={columns[col]?.kind === 'binary' ? 'binary' : 'text'}
+                      onDownload={
+                        onDownloadBytes && viewable(real, col)
+                          ? () => onDownloadBytes(real, col)
+                          : undefined
+                      }
                     />
                   ),
                 )}
@@ -943,6 +1063,28 @@ export const ResultGrid = memo(function ResultGrid({
           </div>
         )}
       </div>
+      {textView && typeof viewRows[textView.row]?.[textView.col] === 'string' && (
+        <Suspense fallback={null}>
+          <TextViewer
+            value={viewRows[textView.row][textView.col] as string}
+            columnName={columns[textView.col].name}
+            typeName={columns[textView.col].typeName}
+            row={textView.row + 1}
+            dialect={
+              PROVIDER_DIALECTS[connectionById(connectionId ?? '')?.provider ?? 'sqlite'] ?? 'sql'
+            }
+            onApply={
+              editable(textView.row, textView.col)
+                ? (text) => setValue(textView.row, textView.col, text)
+                : undefined
+            }
+            onClose={() => {
+              setTextView(null);
+              scrollRef.current?.focus();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });
@@ -1036,9 +1178,16 @@ function Cell({
   onSelect,
   onEdit,
   onMenu,
+  onLink,
+  onView,
+  viewKind = 'binary',
+  zoned,
+  onDownload,
 }: {
   value: CellValue;
   kind: ColumnMeta['kind'];
+  /** Date avec fuseau : montrée dans celui du poste, la valeur stockée en infobulle. */
+  zoned?: boolean;
   width: number;
   selected: boolean;
   /** Texte cherché (préparé), surligné dans la cellule. */
@@ -1053,6 +1202,13 @@ function Cell({
   onSelect: () => void;
   onEdit?: () => void;
   onMenu: (e: React.MouseEvent) => void;
+  /** Clé étrangère : ouvre l'enregistrement lié (bouton à gauche de la valeur). */
+  onLink?: (anchor: HTMLElement) => void;
+  /** Valeur binaire ou texte long : ouvre la visionneuse (bouton à gauche de l'aperçu). */
+  onView?: () => void;
+  viewKind?: 'binary' | 'text';
+  /** Valeur binaire : enregistre le contenu dans un fichier (second bouton). */
+  onDownload?: () => void;
 }) {
   const t = useT();
   const text = fallback
@@ -1063,20 +1219,95 @@ function Cell({
         ? value
           ? 'true'
           : 'false'
-        : String(value);
+        : zoned && typeof value === 'string'
+          ? inTimeZone(value)
+          : String(value);
   const long = text.length * 7 > width;
-  const shown = text.length > 500 ? `${text.slice(0, 500)}…` : text;
+  // Valeur binaire : sa nature et sa taille plutôt que l'hexadécimal (gardé en infobulle).
+  const blob = kind === 'binary' && typeof value === 'string' ? previewInfo(value) : null;
+  const family = blob ? blobFamily(blob.kind) : null;
+  const blobLabel = blob
+    ? `${t(`workspace.blob.kinds.${blob.kind}`)} · ${byteSize(blob.size, currentLocale(), [
+        t('workspace.blob.units.b'),
+        t('workspace.blob.units.kb'),
+        t('workspace.blob.units.mb'),
+        t('workspace.blob.units.gb'),
+      ])}`
+    : null;
+  const zonedHint =
+    zoned && typeof value === 'string' && text !== value
+      ? t('workspace.results.zonedHint', { zone: localTimeZone(), value: String(value) })
+      : undefined;
+  const shown = blobLabel ?? (text.length > 500 ? `${text.slice(0, 500)}…` : text);
   const ranges = needle && value !== null ? findRanges(shown, needle, exact) : [];
+  const content = ranges.length ? <Marked text={shown} ranges={ranges} /> : shown;
   return (
     <div
-      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${formatClass(format)}`}
+      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${onLink || onView ? ' has-link' : ''}${formatClass(format)}`}
       style={formatStyle(width, format)}
-      title={long ? text.slice(0, 2000) : undefined}
+      title={zonedHint ?? (blob ? text : long ? text.slice(0, 2000) : undefined)}
       onMouseDown={onSelect}
       onDoubleClick={onEdit}
       onContextMenu={onMenu}
     >
-      {ranges.length ? <Marked text={shown} ranges={ranges} /> : shown}
+      {onLink && (
+        <button
+          type="button"
+          className="cell-link"
+          title={t('workspace.results.linkedHint')}
+          aria-label={t('workspace.results.linkedHint')}
+          // Astuce React : sans `stopPropagation`, le clic sélectionnerait aussi la cellule
+          // (et le double-clic ouvrirait la saisie).
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onLink(e.currentTarget.parentElement ?? e.currentTarget);
+          }}
+        >
+          <ArrowUpRight size={12} />
+        </button>
+      )}
+      {!onLink && onView && (
+        <button
+          type="button"
+          className="cell-link"
+          title={t(viewKind === 'text' ? 'workspace.text.open' : 'workspace.blob.open')}
+          aria-label={t(viewKind === 'text' ? 'workspace.text.open' : 'workspace.blob.open')}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onView();
+          }}
+        >
+          {viewKind === 'text' ? (
+            <FileText size={12} />
+          ) : family ? (
+            <BlobIcon family={family} />
+          ) : (
+            <Binary size={12} />
+          )}
+        </button>
+      )}
+      {onDownload && (
+        <button
+          type="button"
+          className="cell-link cell-download"
+          title={t('workspace.blob.download')}
+          aria-label={t('workspace.blob.download')}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDownload();
+          }}
+        >
+          <Download size={12} />
+        </button>
+      )}
+      {/* Avec un bouton, la valeur a son propre élément pour garder ses points de suspension. */}
+      {onLink || onView ? <span className="cell-text">{content}</span> : content}
     </div>
   );
 }

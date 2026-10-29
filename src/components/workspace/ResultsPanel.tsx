@@ -29,22 +29,30 @@ import {
   Pin,
   PinOff,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useT, type Translate } from '../../i18n';
-import { cancelRun, closeRuns, exportRun, fetchAllRows } from '../../lib/actions';
+import { cancelRun, closeRuns, currentRun, exportRun, fetchAllRows } from '../../lib/actions';
 import { explainError } from '../../lib/aiActions';
+import { blobFileName } from '../../lib/blob';
+import { downloadCell } from '../../lib/blobActions';
+import { backend } from '../../lib/backend';
 import { isEngineError } from '../../i18n/errors';
 import { useAiEnabled } from '../../store/assist';
-import { formatDuration, relativeTime } from '../../lib/format';
+import { formatDuration, formatElapsed, relativeTime } from '../../lib/format';
 import { withShortcut } from '../../lib/shortcuts';
 import { requestGridSearch } from '../../store/gridSearch';
 import { useHistory } from '../../store/history';
 import { EMPTY_RESULTS, useResults, type Run } from '../../store/results';
+import { useSessions } from '../../store/sessions';
 import { useSettings } from '../../store/settings';
 import { errorText, notify } from '../../store/toasts';
 import { openMenu, openMenuBelow } from '../Menu';
 import { Empty, Segmented, Spinner } from '../ui';
 import { ResultGrid } from './ResultGrid';
+import { LinkedRecordCard } from './LinkedRecord';
+import { linkTarget, useResultLinks, type LinkTarget } from '../../hooks/useResultLinks';
+import type { ResultLink } from '../../lib/foreignKeys';
+import type { Row } from '../../lib/types';
 import {
   changeCount,
   editableColumn,
@@ -164,6 +172,7 @@ function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; acti
               <CircleCheck size={11} />
             )}
             <span className="ellipsis">{runLabel(r, t)}</span>
+            {(r.status === 'running' || r.fetching) && <Elapsed run={r} after={1000} />}
             {r.status !== 'running' && !r.fetching && (
               <button
                 type="button"
@@ -229,7 +238,7 @@ function RunInfo({
       <button
         type="button"
         className="btn small ghost danger-text"
-        onClick={() => void cancelRun(tabId)}
+        onClick={() => void cancelRun(tabId, sheetId)}
       >
         <CircleStop size={14} /> {t('workspace.toolbar.cancel')}
       </button>
@@ -407,6 +416,59 @@ function CompareButton({ run, tabId }: { run: Run; tabId: string }) {
   );
 }
 
+/**
+ * Temps écoulé d'une exécution en cours (ou de la lecture de toutes les lignes), mis à jour
+ * dix fois par seconde ; rien avant `after` ms, pour ne pas faire clignoter les requêtes
+ * rapides.
+ */
+function Elapsed({
+  run,
+  after = 0,
+  className = 'run-chip-elapsed',
+}: {
+  run: Run;
+  after?: number;
+  className?: string;
+}) {
+  const since = run.fetching ? (run.fetchStartedAt ?? run.startedAt) : run.startedAt;
+  // astuce React : l'heure courante vit dans un état que l'intervalle met à jour ; le
+  // composant seul se redessine, pas tout le panneau des résultats.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(timer);
+  }, []);
+  const elapsed = Math.max(0, now - since);
+  if (elapsed < after) return null;
+  return <span className={className}>{formatElapsed(elapsed)}</span>;
+}
+
+/**
+ * Exécution qui attend la connexion de l'onglet (une autre feuille l'occupe : validation
+ * manuelle avec des modifications, plus de connexion libre…) : dit plutôt que de laisser
+ * croire que la requête tourne. État relu chaque seconde auprès du moteur.
+ */
+function WaitingNote({ tabId, sheetId }: { tabId: string; sheetId: string }) {
+  const t = useT();
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      const sessionId = useSessions.getState().byTab[tabId]?.info?.sessionId;
+      const run = currentRun(sheetId);
+      if (!sessionId || !run) return;
+      backend
+        .runState(sessionId, run)
+        .then((state) => setWaiting(state === 'waiting'))
+        .catch(() => setWaiting(false));
+    };
+    const timer = window.setInterval(check, 1000);
+    check();
+    return () => window.clearInterval(timer);
+  }, [tabId, sheetId]);
+  if (!waiting) return null;
+  return <p className="run-waiting faint">{t('workspace.results.waiting')}</p>;
+}
+
 function RunView({ run, tabId, sheetId }: { run?: Run; tabId: string; sheetId: string }) {
   const t = useT();
   const ai = useAiEnabled();
@@ -417,7 +479,9 @@ function RunView({ run, tabId, sheetId }: { run?: Run; tabId: string; sheetId: s
         icon={<Spinner size={22} />}
         title={t(run.fetching ? 'workspace.results.fetching' : 'workspace.results.running')}
       >
-        <button type="button" className="btn small" onClick={() => void cancelRun(tabId)}>
+        <Elapsed run={run} className="run-elapsed" />
+        {!run.fetching && <WaitingNote tabId={tabId} sheetId={sheetId} />}
+        <button type="button" className="btn small" onClick={() => void cancelRun(tabId, sheetId)}>
           <CircleStop size={14} /> {t('workspace.toolbar.cancel')}
         </button>
       </Empty>
@@ -498,6 +562,46 @@ function ViewedRun({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: 
  */
 function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: string }) {
   const key = editKey(sheetId, run.id);
+  // Clés étrangères du résultat ; l'enregistrement lié n'est lu qu'à l'ouverture de sa fiche.
+  const links = useResultLinks(tabId, run);
+  const [linked, setLinked] = useState<{ target: LinkTarget; anchor: DOMRect } | null>(null);
+  const openLink = useCallback(
+    (link: ResultLink, row: Row, anchor: HTMLElement) => {
+      const target = linkTarget(link, row, run.outcome!.columns);
+      if (target) setLinked({ target, anchor: anchor.getBoundingClientRect() });
+    },
+    [run.outcome],
+  );
+  // Visionneuse d'une valeur binaire : contenu complet lu dans le résultat gardé par le moteur.
+  const viewBytes = useCallback(
+    (row: number, column: number) => {
+      const outcome = run.outcome;
+      const meta = outcome?.columns[column];
+      if (!outcome?.resultId || !meta) return;
+      // Nom proposé à l'enregistrement : celui d'une colonne voisine (`file_name`…), sans
+      // extension ici (celle du contenu, connue de la visionneuse).
+      const named = blobFileName(outcome.columns, run.rows[row], column, '', row + 1);
+      useUi.getState().open({
+        kind: 'blob',
+        resultId: outcome.resultId,
+        row,
+        column,
+        columnName: meta.name,
+        typeName: meta.typeName,
+        fileName: named.endsWith('.') ? named.slice(0, -1) : named,
+      });
+    },
+    [run.outcome, run.rows],
+  );
+  // « Télécharger » d'une cellule binaire : enregistré directement, sans la visionneuse.
+  const downloadBytes = useCallback(
+    (row: number, column: number) => {
+      const outcome = run.outcome;
+      if (!outcome?.resultId) return;
+      void downloadCell(outcome.resultId, outcome.columns, run.rows[row], row, column);
+    },
+    [run.outcome, run.rows],
+  );
   const state = useGridEdits((s) => s.byRun[key]);
   // Astuce React : l'effet lance la recherche de la table hors du rendu (lecture du catalogue).
   useEffect(() => {
@@ -522,14 +626,30 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
     [target, editable, state, key],
   );
   return (
-    <ResultGrid
-      columns={outcome.columns}
-      rows={run.rows}
-      tableName={tableOf(run.sql)}
-      searchKey={`${sheetId}:${run.id}`}
-      edit={edit}
-      connectionId={tabById(tabId)?.connectionId ?? null}
-    />
+    <>
+      <ResultGrid
+        columns={outcome.columns}
+        rows={run.rows}
+        tableName={tableOf(run.sql)}
+        searchKey={`${sheetId}:${run.id}`}
+        edit={edit}
+        connectionId={tabById(tabId)?.connectionId ?? null}
+        links={links}
+        onOpenLink={openLink}
+        onViewBytes={viewBytes}
+        onDownloadBytes={downloadBytes}
+      />
+      {linked && (
+        <LinkedRecordCard
+          // Astuce React : la clé recrée la fiche (et sa pile) pour une autre cellule.
+          key={`${linked.anchor.left}:${linked.anchor.top}`}
+          tabId={tabId}
+          start={linked.target}
+          anchor={linked.anchor}
+          onClose={() => setLinked(null)}
+        />
+      )}
+    </>
   );
 }
 

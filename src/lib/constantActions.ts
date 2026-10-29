@@ -3,8 +3,9 @@
 // l'exécution (`withConstants`) et proposées par l'auto-complétion.
 
 import { t } from '../i18n';
-import { flaggedOf, packageKey, useConstants } from '../store/constants';
+import { excludedOf, flaggedOf, packageKey, useConstants } from '../store/constants';
 import { sessionOf } from '../store/sessions';
+import { useSettings } from '../store/settings';
 import { tabById } from '../store/tabs';
 import { errorText, notify, record } from '../store/toasts';
 import { backend } from './backend';
@@ -15,7 +16,48 @@ import {
   type ConstantPackage,
 } from './sql/packages';
 import { isWrapped, unwrapPlsql } from './sql/unwrap';
-import type { DbObject } from './types';
+import { compilePatterns, constantPackageKeys, toggledChoices } from './constantPatterns';
+import type { DbObject, RoutineName } from './types';
+
+/** Motifs compilés des réglages, gardés tant que la liste ne change pas. */
+let compiled: { source: readonly string[]; patterns: RegExp[] } | null = null;
+
+/** Motifs des packages de constantes (Réglages › Éditeur), compilés une fois. */
+export function constantPatterns(
+  source: readonly string[] = useSettings.getState().constantPatterns,
+) {
+  if (compiled?.source !== source) compiled = { source, patterns: compilePatterns(source) };
+  return compiled.patterns;
+}
+
+/** Packages des routines lues d'une session (tous les schémas lus), sans doublon. */
+export function sessionPackages(routines: Record<string, RoutineName[]> | undefined) {
+  const out: { schema: string; name: string }[] = [];
+  for (const [schema, list] of Object.entries(routines ?? {})) {
+    const names = new Set<string>();
+    for (const r of list) {
+      if (r.kind === 'package') names.add(r.name);
+      if (r.package) names.add(r.package);
+    }
+    for (const name of names) out.push({ schema, name });
+  }
+  return out;
+}
+
+/**
+ * Packages de constantes de l'onglet (« SCHÉMA.PACKAGE ») : marqués à la main, ou reconnus
+ * par un motif parmi les packages des schémas lus, moins ceux démarqués.
+ */
+export function constantKeys(tabId: string): string[] {
+  const connectionId = tabById(tabId)?.connectionId;
+  if (!connectionId) return [];
+  const state = useConstants.getState();
+  return constantPackageKeys(
+    { flagged: flaggedOf(state, connectionId), excluded: excludedOf(state, connectionId) },
+    constantPatterns(),
+    sessionPackages(sessionOf(tabId)?.routines),
+  );
+}
 
 /** Lectures en cours, par session et package. */
 const reading = new Map<string, Promise<ConstantPackage | null>>();
@@ -67,9 +109,7 @@ export async function loadConstants(
   const tab = tabById(tabId);
   const sessionId = sessionOf(tabId)?.info?.sessionId;
   if (!tab?.connectionId || !sessionId) return [];
-  const flagged = flaggedOf(useConstants.getState(), tab.connectionId).filter(
-    (k) => !keys || keys.includes(k),
-  );
+  const flagged = keys ?? constantKeys(tabId);
   const loaded = useConstants.getState().loaded[sessionId] ?? {};
   const found = await Promise.all(
     flagged.map((key) => loaded[key] ?? readPackage(sessionId, key, tab.connectionId!, loud)),
@@ -83,7 +123,14 @@ export async function toggleConstantPackage(tabId: string, object: DbObject) {
   const sessionId = sessionOf(tabId)?.info?.sessionId;
   if (!tab?.connectionId) return;
   const key = packageKey(object.schema, object.name);
-  const on = useConstants.getState().toggle(tab.connectionId, object.schema, object.name);
+  const state = useConstants.getState();
+  const { flagged, excluded, on } = toggledChoices(
+    { flagged: flaggedOf(state, tab.connectionId), excluded: excludedOf(state, tab.connectionId) },
+    constantPatterns(),
+    object.schema,
+    object.name,
+  );
+  state.setChoices(tab.connectionId, flagged, excluded);
   if (!sessionId) return;
   useConstants.getState().forget(sessionId, key);
   if (!on) return;
@@ -102,7 +149,7 @@ export async function toggleConstantPackage(tabId: string, object: DbObject) {
   else notify.info(t('constants.none', { name: object.name }), undefined, source);
 }
 
-/** Relit les constantes des packages marqués (après une modification d'un package). */
+/** Relit les constantes des packages de constantes (après une modification d'un package). */
 export function refreshConstants(tabId: string) {
   const sessionId = sessionOf(tabId)?.info?.sessionId;
   if (!sessionId) return;
@@ -121,7 +168,7 @@ export async function withConstants(
   log: (text: string) => void,
 ): Promise<string> {
   const tab = tabById(tabId);
-  const flagged = flaggedOf(useConstants.getState(), tab?.connectionId);
+  const flagged = constantKeys(tabId);
   if (!tab || !flagged.length || !substitutable(sql)) return sql;
   // Seuls les packages cités dans la requête sont lus.
   const upper = sql.toUpperCase();

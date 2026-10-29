@@ -8,12 +8,13 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use futures_util::{FutureExt, TryStreamExt};
+use std::sync::atomic::AtomicBool;
 use tiberius::{
     AuthMethod, Client, ColumnData, ColumnType, Config, EncryptionLevel, FromSql, QueryItem,
     SqlBrowser,
 };
 use tokio::net::TcpStream;
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, UnboundedSender};
 use tokio::sync::Notify;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
@@ -21,6 +22,9 @@ use super::tls;
 use crate::driver::{
     first_keyword, missing, opens_transaction, returns_rows, transaction_keyword, Canceller,
     Driver, ScanItem, SCAN_BATCH,
+};
+use crate::notifications::{
+    self, hex, sqlserver_object, ListenKind, ListenRequest, Notification, NotificationField,
 };
 use crate::plan::{self, Plan};
 use crate::types::*;
@@ -114,6 +118,85 @@ pub(crate) fn config_from_string(text: &str, password: &str, username: &str) -> 
 }
 
 impl SqlServerDriver {
+    /// Index, clés étrangères et contraintes CHECK d'une table, seulement les parties
+    /// demandées (le concepteur les lit en parallèle, chacune sur sa connexion).
+    async fn design(
+        &mut self,
+        schema: &str,
+        table: &str,
+        parts: &[DesignPart],
+    ) -> Result<TableDesign> {
+        let text = |r: &tiberius::Row, i: usize| {
+            r.try_get::<&str, _>(i)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_string()
+        };
+        let sql = format!(
+            "SELECT i.name, c.name, i.is_unique, i.is_unique_constraint, ic.is_descending_key
+             FROM sys.indexes i
+             JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+             JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+             WHERE i.object_id = {OBJECT_ID} AND i.name IS NOT NULL AND i.is_primary_key = 0
+               AND ic.is_included_column = 0
+             ORDER BY i.name, ic.key_ordinal"
+        );
+        let indexes = if parts.contains(&DesignPart::Indexes) {
+            let rows = self.rows(&sql, &[&schema, &table]).await?;
+            super::group_indexes(rows.iter().map(|r| {
+                let flag = |i| r.try_get::<bool, _>(i).ok().flatten().unwrap_or_default();
+                let column = if flag(4) {
+                    format!("{} DESC", text(r, 1))
+                } else {
+                    text(r, 1)
+                };
+                (text(r, 0), column, flag(2), flag(3))
+            }))
+        } else {
+            Vec::new()
+        };
+        let sql = format!(
+            "SELECT f.name, c.name, OBJECT_SCHEMA_NAME(f.referenced_object_id),
+                    OBJECT_NAME(f.referenced_object_id), rc.name,
+                    f.delete_referential_action_desc, f.update_referential_action_desc
+             FROM sys.foreign_keys f
+             JOIN sys.foreign_key_columns fc ON fc.constraint_object_id = f.object_id
+             JOIN sys.columns c ON c.object_id = fc.parent_object_id
+               AND c.column_id = fc.parent_column_id
+             JOIN sys.columns rc ON rc.object_id = fc.referenced_object_id
+               AND rc.column_id = fc.referenced_column_id
+             WHERE f.parent_object_id = {OBJECT_ID}
+             ORDER BY f.name, fc.constraint_column_id"
+        );
+        let foreign_keys = if parts.contains(&DesignPart::ForeignKeys) {
+            let rows = self.rows(&sql, &[&schema, &table]).await?;
+            super::group_foreign_keys(rows.iter().map(|r| std::array::from_fn(|i| text(r, i))))
+        } else {
+            Vec::new()
+        };
+        let sql = format!(
+            "SELECT k.name, k.definition FROM sys.check_constraints k
+             WHERE k.parent_object_id = {OBJECT_ID} ORDER BY k.name"
+        );
+        let checks = if parts.contains(&DesignPart::Checks) {
+            let rows = self.rows(&sql, &[&schema, &table]).await?;
+            rows.iter()
+                .map(|r| CheckInfo {
+                    name: text(r, 0),
+                    expression: text(r, 1),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(TableDesign {
+            indexes,
+            foreign_keys,
+            checks,
+        })
+    }
+
     pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
         tls::ensure_provider();
         if let Some(text) = config.raw_connection_string() {
@@ -397,7 +480,7 @@ fn value(data: &ColumnData<'static>) -> Value {
         ColumnData::Guid(v) => {
             opt(v.map(|g| Value::Text(g.hyphenated().to_string().to_uppercase())))
         }
-        ColumnData::Binary(v) => opt(v.as_ref().map(|b| Value::Text(super::hex_preview(b)))),
+        ColumnData::Binary(v) => opt(v.as_ref().map(|b| Value::Bytes(b.to_vec()))),
         ColumnData::Numeric(v) => opt(v.map(|n| Value::Text(n.to_string()))),
         ColumnData::Xml(v) => opt(v.as_ref().map(|x| Value::Text(x.to_string()))),
         ColumnData::DateTime(_) | ColumnData::SmallDateTime(_) | ColumnData::DateTime2(_) => {
@@ -608,6 +691,60 @@ impl Driver for SqlServerDriver {
         }
         if open && !batch.is_empty() {
             let _ = tx.send(ScanItem::Rows(batch)).await;
+        }
+        Ok(())
+    }
+
+    async fn listen(
+        &mut self,
+        request: &ListenRequest,
+        tx: UnboundedSender<Notification>,
+        stop: Arc<AtomicBool>,
+    ) -> Result<()> {
+        let Some(name) = request.sources().into_iter().next() else {
+            return Err(err!(MissingParameter).subject("sources"));
+        };
+        let queue = sqlserver_object(&name);
+        // RECEIVE retire les messages de la file (lecture d'un consommateur) ; l'attente
+        // rend la main régulièrement pour voir l'arrêt.
+        let sql = format!(
+            "WAITFOR (RECEIVE TOP (100) CAST(conversation_handle AS nvarchar(36)), \
+             message_type_name, message_body FROM {queue}), TIMEOUT {}",
+            notifications::POLL.as_millis()
+        );
+        while !notifications::stopped(&stop) {
+            let rows = self.rows(&sql, &[]).await?;
+            for row in rows {
+                let conversation: Option<&str> = row.try_get(0).ok().flatten();
+                let message_type: Option<&str> = row.try_get(1).ok().flatten();
+                let body: Option<&[u8]> = row.try_get(2).ok().flatten();
+                let payload = body.map(|b| notifications::body_text(b).unwrap_or_else(|| hex(b)));
+                let ended = message_type.is_some_and(|t| {
+                    t.ends_with("/ServiceBroker/EndDialog") || t.ends_with("/ServiceBroker/Error")
+                });
+                let _ = tx.send(
+                    Notification::new(ListenKind::SqlServerQueue, &name, payload)
+                        .with(
+                            NotificationField::MessageType,
+                            message_type.unwrap_or_default(),
+                        )
+                        .with(
+                            NotificationField::Conversation,
+                            conversation.unwrap_or_default(),
+                        ),
+                );
+                // Fin ou erreur de l'autre côté : la conversation est fermée de ce côté aussi,
+                // comme le ferait le service destinataire.
+                if let (true, Some(handle)) = (ended, conversation) {
+                    let _ = self
+                        .rows(
+                            "DECLARE @h uniqueidentifier = CAST(@P1 AS uniqueidentifier); \
+                             END CONVERSATION @h;",
+                            &[&handle.to_string()],
+                        )
+                        .await;
+                }
+            }
         }
         Ok(())
     }
@@ -1146,65 +1283,16 @@ impl Driver for SqlServerDriver {
     }
 
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
-        let text = |r: &tiberius::Row, i: usize| {
-            r.try_get::<&str, _>(i)
-                .ok()
-                .flatten()
-                .unwrap_or_default()
-                .to_string()
-        };
-        let sql = format!(
-            "SELECT i.name, c.name, i.is_unique, i.is_unique_constraint, ic.is_descending_key
-             FROM sys.indexes i
-             JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-             JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-             WHERE i.object_id = {OBJECT_ID} AND i.name IS NOT NULL AND i.is_primary_key = 0
-               AND ic.is_included_column = 0
-             ORDER BY i.name, ic.key_ordinal"
-        );
-        let rows = self.rows(&sql, &[&schema, &table]).await?;
-        let indexes = super::group_indexes(rows.iter().map(|r| {
-            let flag = |i| r.try_get::<bool, _>(i).ok().flatten().unwrap_or_default();
-            let column = if flag(4) {
-                format!("{} DESC", text(r, 1))
-            } else {
-                text(r, 1)
-            };
-            (text(r, 0), column, flag(2), flag(3))
-        }));
-        let sql = format!(
-            "SELECT f.name, c.name, OBJECT_SCHEMA_NAME(f.referenced_object_id),
-                    OBJECT_NAME(f.referenced_object_id), rc.name,
-                    f.delete_referential_action_desc, f.update_referential_action_desc
-             FROM sys.foreign_keys f
-             JOIN sys.foreign_key_columns fc ON fc.constraint_object_id = f.object_id
-             JOIN sys.columns c ON c.object_id = fc.parent_object_id
-               AND c.column_id = fc.parent_column_id
-             JOIN sys.columns rc ON rc.object_id = fc.referenced_object_id
-               AND rc.column_id = fc.referenced_column_id
-             WHERE f.parent_object_id = {OBJECT_ID}
-             ORDER BY f.name, fc.constraint_column_id"
-        );
-        let rows = self.rows(&sql, &[&schema, &table]).await?;
-        let foreign_keys =
-            super::group_foreign_keys(rows.iter().map(|r| std::array::from_fn(|i| text(r, i))));
-        let sql = format!(
-            "SELECT k.name, k.definition FROM sys.check_constraints k
-             WHERE k.parent_object_id = {OBJECT_ID} ORDER BY k.name"
-        );
-        let rows = self.rows(&sql, &[&schema, &table]).await?;
-        let checks = rows
-            .iter()
-            .map(|r| CheckInfo {
-                name: text(r, 0),
-                expression: text(r, 1),
-            })
-            .collect();
-        Ok(TableDesign {
-            indexes,
-            foreign_keys,
-            checks,
-        })
+        self.design(schema, table, &DesignPart::ALL).await
+    }
+
+    async fn table_design_part(
+        &mut self,
+        schema: &str,
+        table: &str,
+        part: DesignPart,
+    ) -> Result<TableDesign> {
+        self.design(schema, table, &[part]).await
     }
 
     async fn schema_design(

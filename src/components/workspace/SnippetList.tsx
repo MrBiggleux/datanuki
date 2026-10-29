@@ -1,5 +1,7 @@
 import {
+  ArrowDownUp,
   Braces,
+  Check,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -17,33 +19,37 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../../i18n';
 import { editorOf, insertSnippet, statementsToRun } from '../../lib/editors';
 import {
   deleteSnippetFolder,
   draftSnippet,
+  dropInSnippetFolder,
   moveSnippet,
   newSnippetFolder,
   openSnippet,
   renameSnippetFolder,
 } from '../../lib/snippetActions';
-import { groupSnippets, scopeOf } from '../../lib/snippets';
+import { groupSnippets, scopeOf, snippetRows, SNIPPET_SORTS } from '../../lib/snippets';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import type { SavedConnection, Snippet } from '../../lib/types';
-import { hiddenBy } from '../../lib/worksheetGroups';
+import { useSnippetDrag, useSnippetDropTarget, startSnippetDrag } from '../../store/snippetDrag';
 import { useSnippetFolders, useSnippets } from '../../store/snippets';
 import type { SessionTab } from '../../store/tabs';
 import { notify } from '../../store/toasts';
 import { confirm } from '../../store/ui';
-import { openMenu, type MenuItem } from '../Menu';
-import { ProviderBadge } from '../objectIcons';
+import { openMenu, openMenuBelow, type MenuItem } from '../Menu';
+import { CONNECTION_COLORS, ProviderBadge, connectionColor } from '../objectIcons';
+import { SnippetIcon } from '../snippetIcons';
 import { Empty, Segmented } from '../ui';
 
 /**
  * Snippets de la base de l'onglet (ou tous), rangés par dossier : un clic les insère dans la
  * feuille, leurs champs `${nom}` se remplissent ensuite (Tab). Clic droit partout (fond,
  * dossier, snippet) : créer un dossier, un sous-dossier, un snippet, renommer, déplacer,
- * supprimer.
+ * colorer un dossier, supprimer. Un snippet ou un dossier se glisse sur un autre dossier
+ * (ou sous la liste : hors dossier).
  */
 export function SnippetList({
   tab,
@@ -55,6 +61,11 @@ export function SnippetList({
   const t = useT();
   const list = useSnippets((s) => s.list);
   const emptyFolders = useSnippetFolders((s) => s.empty);
+  const colors = useSnippetFolders((s) => s.colors);
+  // Astuce React : un sélecteur zustand étroit (un booléen) ne redessine le panneau qu'au
+  // début et à la fin du glisser, pas à chaque mouvement du pointeur.
+  const dragging = useSnippetDrag((s) => s.dragged !== null);
+  const dropRoot = useSnippetDropTarget('');
   const [filter, setFilter] = useState('');
   const [all, setAll] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -65,6 +76,13 @@ export function SnippetList({
   const groups = useMemo(
     () => groupSnippets(list, target, filter, all, emptyFolders),
     [list, target, filter, all, emptyFolders],
+  );
+  const sort = useSnippetFolders((s) => s.sort);
+  // Lignes du panneau : à chaque niveau, sous-dossiers puis snippets triés ; pendant un
+  // filtre, tout est déplié (rien de trouvé ne reste caché).
+  const rows = useMemo(
+    () => snippetRows(groups, sort, filter ? undefined : collapsed),
+    [groups, sort, filter, collapsed],
   );
   const toggle = (path: string) =>
     setCollapsed((set) => {
@@ -140,6 +158,17 @@ export function SnippetList({
         icon: <Pencil size={15} />,
         onClick: () => void renameSnippetFolder(path),
       },
+      `#${t('snippets.folders.color')}`,
+      {
+        colors: CONNECTION_COLORS,
+        value: colors[path] ?? null,
+        css: (color) => connectionColor(color) ?? '',
+        label: (color) =>
+          color
+            ? t(`common.colors.${color as (typeof CONNECTION_COLORS)[number]}`)
+            : t('snippets.folders.noColor'),
+        onPick: (color) => useSnippetFolders.getState().setColor(path, color),
+      },
       '-',
       {
         label: t('snippets.folders.delete'),
@@ -167,6 +196,21 @@ export function SnippetList({
         label: t('snippets.move'),
         icon: <FolderInput size={15} />,
         onClick: () => void moveSnippet(snippet),
+      },
+      `#${t('snippets.look.color')}`,
+      {
+        colors: CONNECTION_COLORS,
+        value: snippet.color ?? null,
+        css: (color) => connectionColor(color) ?? '',
+        label: (color) =>
+          color
+            ? t(`common.colors.${color as (typeof CONNECTION_COLORS)[number]}`)
+            : t('snippets.look.noColor'),
+        onPick: (color) =>
+          void useSnippets
+            .getState()
+            .save({ ...snippet, color })
+            .catch((error: unknown) => notify.error(t('snippets.title'), error)),
       },
       '-',
       ...creation(snippet.folder ?? null),
@@ -196,6 +240,16 @@ export function SnippetList({
       className="worksheet-item snippet-item"
       style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
       title={`${snippet.description ? `${snippet.description}\n\n` : ''}${snippet.sql}`}
+      // Déposé sur un snippet : rangé dans le même dossier que lui.
+      data-snippet-drop={snippet.folder ?? ''}
+      data-snippet-drag=""
+      onPointerDown={(e) =>
+        startSnippetDrag(
+          e,
+          { kind: 'snippet', id: snippet.id, label: snippet.name, folder: snippet.folder ?? null },
+          (dragged, folder) => void dropInSnippetFolder(dragged, folder),
+        )
+      }
       onClick={() => insertSnippet(tab.id, snippet.sql)}
       onDoubleClick={() => open(snippet)}
       onContextMenu={(e) => {
@@ -203,7 +257,7 @@ export function SnippetList({
         menu(e, snippet);
       }}
     >
-      <Braces size={15} className="worksheet-icon" />
+      <SnippetIcon snippet={snippet} />
       <span className="worksheet-text">
         <span className="worksheet-name ellipsis">{snippet.name}</span>
         <span className="worksheet-preview mono ellipsis">
@@ -251,6 +305,24 @@ export function SnippetList({
         >
           <FolderPlus size={14} />
         </button>
+        <button
+          type="button"
+          className="icon-btn small"
+          title={t('snippets.sort.title')}
+          aria-label={t('snippets.sort.title')}
+          onClick={(e) =>
+            openMenuBelow(e.currentTarget, [
+              `#${t('snippets.sort.title')}`,
+              ...SNIPPET_SORTS.map((value): MenuItem => ({
+                label: t(`snippets.sort.${value}`),
+                icon: value === sort ? <Check size={15} /> : <span className="menu-check-space" />,
+                onClick: () => useSnippetFolders.getState().setSort(value),
+              })),
+            ])
+          }
+        >
+          <ArrowDownUp size={14} />
+        </button>
       </div>
       <div className="snippet-scope">
         <Segmented
@@ -265,7 +337,7 @@ export function SnippetList({
           <span className="faint">{t('snippets.hidden', { count: groups.hidden })}</span>
         )}
       </div>
-      <div className="worksheet-scroll">
+      <div className="worksheet-scroll" data-snippet-drop="">
         {empty ? (
           <Empty icon={<Braces size={26} />} title={t('snippets.empty')}>
             {t('snippets.emptyHint')}
@@ -275,36 +347,109 @@ export function SnippetList({
           </Empty>
         ) : (
           <>
-            {groups.folders.map((folder) => {
-              if (!filter && hiddenBy(folder.path, collapsed)) return null;
-              const closed = !filter && collapsed.has(folder.path);
-              return [
-                <button
-                  key={`#${folder.path}`}
-                  type="button"
-                  className="worksheet-folder"
-                  style={{ paddingLeft: 8 + folder.depth * 14 }}
-                  aria-expanded={!closed}
-                  onClick={() => toggle(folder.path)}
-                  onContextMenu={(e) => {
-                    e.stopPropagation();
-                    folderMenu(e, folder.path);
-                  }}
-                >
-                  <ChevronRight size={13} className={`tree-chevron${closed ? '' : ' open'}`} />
-                  {closed ? <Folder size={14} /> : <FolderOpen size={14} />}
-                  <span className="ellipsis">{folder.path.split('/').pop()}</span>
-                  <span className="faint">{folder.total}</span>
-                </button>,
-                ...(closed ? [] : folder.items.map((s) => item(s, folder.depth + 1))),
-              ];
-            })}
-            {groups.root.map((s) => item(s, 0))}
+            {rows.map((row) =>
+              row.kind === 'folder' ? (
+                <FolderRow
+                  key={`#${row.folder.path}`}
+                  path={row.folder.path}
+                  depth={row.folder.depth}
+                  total={row.folder.total}
+                  closed={!filter && collapsed.has(row.folder.path)}
+                  color={colors[row.folder.path]}
+                  onToggle={toggle}
+                  onMenu={folderMenu}
+                />
+              ) : (
+                item(row.snippet, row.depth)
+              ),
+            )}
+            {dragging && (
+              <div className={`snippet-root-drop${dropRoot ? ' drop-over' : ''}`}>
+                {t('snippets.folders.dropRoot')}
+              </div>
+            )}
           </>
         )}
       </div>
       <p className="faint snippet-footnote">{t('snippets.completion')}</p>
+      <SnippetDragGhost />
     </div>
+  );
+}
+
+/**
+ * En-tête d'un dossier : replier (clic), menu (clic droit), glisser vers un autre dossier ;
+ * cible de dépôt, mise en avant quand l'élément glissé le survole.
+ */
+function FolderRow({
+  path,
+  depth,
+  total,
+  closed,
+  color,
+  onToggle,
+  onMenu,
+}: {
+  path: string;
+  depth: number;
+  total: number;
+  closed: boolean;
+  color: string | undefined;
+  onToggle: (path: string) => void;
+  onMenu: (e: React.MouseEvent, path: string) => void;
+}) {
+  const over = useSnippetDropTarget(path);
+  const name = path.split('/').pop() ?? path;
+  return (
+    <button
+      type="button"
+      className={`worksheet-folder${color ? ' colored' : ''}${over ? ' drop-over' : ''}`}
+      style={
+        {
+          paddingLeft: 8 + depth * 14,
+          '--folder-color': connectionColor(color),
+        } as React.CSSProperties
+      }
+      aria-expanded={!closed}
+      data-snippet-drop={path}
+      data-snippet-drag=""
+      onPointerDown={(e) =>
+        startSnippetDrag(
+          e,
+          { kind: 'folder', path, label: name },
+          (dragged, folder) => void dropInSnippetFolder(dragged, folder),
+        )
+      }
+      onClick={() => onToggle(path)}
+      onContextMenu={(e) => {
+        e.stopPropagation();
+        onMenu(e, path);
+      }}
+    >
+      <ChevronRight size={13} className={`tree-chevron${closed ? '' : ' open'}`} />
+      {closed ? <Folder size={14} /> : <FolderOpen size={14} />}
+      <span className="ellipsis">{name}</span>
+      <span className="faint">{total}</span>
+    </button>
+  );
+}
+
+/** Étiquette qui suit le pointeur pendant le glisser d'un snippet ou d'un dossier. */
+function SnippetDragGhost() {
+  const dragged = useSnippetDrag((s) => s.dragged);
+  const x = useSnippetDrag((s) => s.x);
+  const y = useSnippetDrag((s) => s.y);
+  const over = useSnippetDrag((s) => s.over !== null);
+  if (!dragged) return null;
+  return createPortal(
+    <div
+      className={`drag-ghost${over ? ' over' : ''}`}
+      style={{ transform: `translate(${x + 14}px, ${y + 10}px)` }}
+    >
+      {dragged.kind === 'folder' ? <Folder size={14} /> : <Braces size={14} />}
+      <span className="ellipsis">{dragged.label}</span>
+    </div>,
+    document.body,
   );
 }
 

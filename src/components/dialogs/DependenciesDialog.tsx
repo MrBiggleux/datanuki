@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, FileCode2, Network, Trash2, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { openSource } from '../../lib/actions';
 import { backend } from '../../lib/backend';
@@ -16,7 +16,13 @@ import {
   edgePath,
 } from '../../lib/dependencies';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
-import type { DbObject, Dependencies, ObjectDependency, Provider } from '../../lib/types';
+import type {
+  DbObject,
+  Dependencies,
+  DependencyDirection,
+  ObjectDependency,
+  Provider,
+} from '../../lib/types';
 import { useSessions } from '../../store/sessions';
 import { errorText, notify } from '../../store/toasts';
 import { SqlPreview } from '../designer/SqlPreview';
@@ -25,6 +31,19 @@ import { Modal, Spinner } from '../ui';
 
 /** Bases dont les dépendances sont relevées par le texte du code (pas de catalogue). */
 const TEXTUAL: Provider[] = ['sqlite', 'duckdb', 'mysql', 'mariadb'];
+
+/** Dépendances d'un objet lues jusqu'ici : chaque sens dès qu'il arrive, ou l'erreur. */
+interface Found {
+  uses?: ObjectDependency[];
+  usedBy?: ObjectDependency[];
+  error?: string;
+}
+
+const DIRECTIONS: DependencyDirection[] = ['uses', 'used-by'];
+
+/** Les deux sens lus : de quoi dessiner la suppression. */
+const complete = (f: Found | undefined): Dependencies | null =>
+  f?.uses && f.usedBy ? { uses: f.uses, usedBy: f.usedBy } : null;
 
 const keyOf = (o: DbObject) =>
   [o.kind, o.schema, o.name, o.parent ?? '', o.detail ?? ''].join('\u0001');
@@ -51,15 +70,19 @@ export function DependenciesDialog({
   const t = useT();
   const [trail, setTrail] = useState<DbObject[]>([object]);
   const current = trail[trail.length - 1];
-  const [found, setFound] = useState<Map<string, Dependencies | string>>(() => new Map());
+  const [found, setFound] = useState<Map<string, Found>>(() => new Map());
+  // Lectures déjà lancées (objet et sens) : revenir sur un objet ne relit rien.
+  const requested = useRef(new Set<string>());
   const [dropTarget, setDropTarget] = useState<DbObject | null>(dropAtOpen ? object : null);
   const [cascade, setCascade] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Dépendances de l'objet affiché (et de celui à supprimer), lues une fois chacune.
-  // Astuce React : l'état n'est écrit qu'à l'arrivée de la réponse, jamais dans le corps
-  // de l'effet ; `found` n'est pas une dépendance (l'effet ne relit que ce qui manque).
+  // Dépendances de l'objet affiché (et de celui à supprimer), lues une fois chacune : « Emploie »
+  // et « Employé par » en même temps, chacun sur une connexion de lecture, affichés dès qu'ils
+  // arrivent (le second, qui parcourt tout le schéma, est souvent le plus lent).
+  // Astuce React : l'état n'est écrit qu'à l'arrivée des réponses, jamais dans le corps de
+  // l'effet ; ce qui a déjà été demandé est noté dans une référence, pas dans l'état.
   const wanted = useMemo(
     () => [current, ...(dropTarget ? [dropTarget] : [])],
     [current, dropTarget],
@@ -67,26 +90,29 @@ export function DependenciesDialog({
   useEffect(() => {
     const sessionId = useSessions.getState().byTab[tabId]?.info?.sessionId;
     if (!sessionId) return;
-    let live = true;
-    for (const target of wanted) {
-      const key = keyOf(target);
-      void backend
-        .dependencies(sessionId, target)
-        .then((deps): Dependencies | string => deps)
-        .catch((e: unknown) => errorText(e))
-        .then((value) => {
-          if (live) setFound((m) => (m.has(key) ? m : new Map(m).set(key, value)));
-        });
-    }
-    return () => {
-      live = false;
-    };
+    for (const target of wanted)
+      for (const direction of DIRECTIONS) {
+        const key = keyOf(target);
+        if (requested.current.has(`${key}|${direction}`)) continue;
+        requested.current.add(`${key}|${direction}`);
+        void backend
+          .dependenciesPart(sessionId, target, direction)
+          .then((deps): Found =>
+            direction === 'uses' ? { uses: deps.uses } : { usedBy: deps.usedBy },
+          )
+          .catch((e: unknown): Found => ({ error: errorText(e) }))
+          .then((value) => setFound((m) => new Map(m).set(key, { ...m.get(key), ...value })));
+      }
   }, [tabId, wanted]);
 
   const result = found.get(keyOf(current));
-  const deps = typeof result === 'object' ? result : null;
+  // Ce qui est arrivé, l'autre sens vide en attendant.
+  const deps: Dependencies | null =
+    result?.uses || result?.usedBy
+      ? { uses: result.uses ?? [], usedBy: result.usedBy ?? [] }
+      : null;
   const dropResult = dropTarget ? found.get(keyOf(dropTarget)) : undefined;
-  const dropDeps = typeof dropResult === 'object' ? dropResult : null;
+  const dropDeps = complete(dropResult);
 
   const recenter = (dep: ObjectDependency) => setTrail((list) => [...list, dependencyObject(dep)]);
   const back = () => setTrail((list) => list.slice(0, -1));
@@ -188,13 +214,13 @@ export function DependenciesDialog({
         )}
       </div>
 
-      {result === undefined ? (
+      {result?.error && !deps ? (
+        <div className="designer-warning">
+          <TriangleAlert size={14} /> {t('dependencies.failed')} {result.error}
+        </div>
+      ) : !deps ? (
         <div className="dependencies-empty">
           <Spinner size={14} /> {t('dependencies.loading')}
-        </div>
-      ) : typeof result === 'string' ? (
-        <div className="designer-warning">
-          <TriangleAlert size={14} /> {t('dependencies.failed')} {result}
         </div>
       ) : (
         deps && (
@@ -211,6 +237,7 @@ export function DependenciesDialog({
                 title={t('dependencies.uses')}
                 hint={t('dependencies.usesHint', { name: current.name })}
                 list={deps.uses}
+                loading={!result?.uses && !result?.error}
                 label={name}
                 onPick={recenter}
               />
@@ -218,6 +245,7 @@ export function DependenciesDialog({
                 title={t('dependencies.usedBy')}
                 hint={t('dependencies.usedByHint', { name: current.name })}
                 list={deps.usedBy}
+                loading={!result?.usedBy && !result?.error}
                 label={name}
                 onPick={recenter}
               />
@@ -238,7 +266,7 @@ export function DependenciesDialog({
           cascade={cascade}
           onCascade={setCascade}
           label={name}
-          error={typeof dropResult === 'string' ? dropResult : error}
+          error={dropResult?.error ?? error}
         />
       )}
     </Modal>
@@ -360,12 +388,15 @@ function DependencyList({
   title,
   hint,
   list,
+  loading,
   label,
   onPick,
 }: {
   title: string;
   hint: string;
   list: ObjectDependency[];
+  /** Ce sens n'est pas encore arrivé. */
+  loading?: boolean;
   label: (o: { schema: string; name: string }) => string;
   onPick: (dep: ObjectDependency) => void;
 }) {
@@ -373,9 +404,11 @@ function DependencyList({
   return (
     <section className="dependencies-list">
       <div className="designer-section-title" title={hint}>
-        {title} <span className="faint">({list.length})</span>
+        {title} {loading ? <Spinner size={11} /> : <span className="faint">({list.length})</span>}
       </div>
-      {list.length === 0 ? (
+      {loading ? (
+        <p className="faint">{t('dependencies.loading')}</p>
+      ) : list.length === 0 ? (
         <p className="faint">{t('dependencies.none')}</p>
       ) : (
         <ul>

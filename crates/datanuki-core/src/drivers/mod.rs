@@ -3,6 +3,7 @@
 pub mod duckdb;
 pub mod mysql;
 pub mod oracle;
+pub mod oracle_notify;
 pub mod postgres;
 pub mod salesforce;
 pub mod sqlite;
@@ -16,19 +17,7 @@ use crate::types::{
     ReferentialAction, TableColumnInfo, TableColumns, TableDesign,
 };
 
-/// Aperçu hexadécimal d'une valeur binaire (les 64 premiers octets).
-pub(crate) fn hex_preview(bytes: &[u8]) -> String {
-    const MAX: usize = 64;
-    let mut text = String::with_capacity(2 + bytes.len().min(MAX) * 2);
-    text.push_str("0x");
-    for b in bytes.iter().take(MAX) {
-        text.push_str(&format!("{b:02X}"));
-    }
-    if bytes.len() > MAX {
-        text.push_str(&format!("… ({} octets)", bytes.len()));
-    }
-    text
-}
+pub(crate) use crate::types::hex_preview;
 
 /// Regroupe des lignes (table, type, colonne) triées par table.
 pub(crate) fn group_columns(

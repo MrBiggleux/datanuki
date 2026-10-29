@@ -13,6 +13,7 @@ import { notify } from '../../store/toasts';
 import { ProviderBadge } from '../objectIcons';
 import { Combobox, Select } from '../Select';
 import { Field, Modal } from '../ui';
+import { SnippetLook } from './SnippetLook';
 import { SqlEditor, type EditorActions } from '../workspace/SqlEditor';
 
 const NO_ACTIONS: EditorActions = {
@@ -175,6 +176,13 @@ export function SnippetDialog({
             onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
           />
         </Field>
+        <div className="field snippet-look-field">
+          <span className="field-label">{t('snippets.look.title')}</span>
+          <SnippetLook
+            value={{ icon: draft.icon ?? null, color: draft.color ?? null }}
+            onChange={(look) => setDraft((d) => ({ ...d, ...look }))}
+          />
+        </div>
       </div>
       <div className="designer-section-title">{t('snippets.sql')}</div>
       <div className="designer-script snippet-sql">

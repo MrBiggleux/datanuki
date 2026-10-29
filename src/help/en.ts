@@ -1,0 +1,685 @@
+import type { HelpContent } from './types';
+
+/** Help in English (same topics and blocks as fr.ts). */
+export const en: HelpContent = {
+  title: 'Datanuki Help',
+  search: 'Search the help…',
+  noResults: 'No matching topic.',
+  groups: { use: 'Using Datanuki', advanced: 'Going further' },
+  copy: 'Copy',
+  copied: 'Copied',
+  shortcuts: {
+    head: ['Action', 'Shortcut'],
+    extra: [
+      ['Go to an object’s definition', '{key:mod} + click on its name'],
+      ['Accept an autocomplete suggestion', 'Tab or Enter'],
+      ['Next field of an inserted snippet or routine', 'Tab'],
+      ['Tab n (1 to 9)', '{key:mod} + 1…9'],
+      ['Previous tab', 'Shift + {key:nextTab}'],
+      ['Close a result tab', 'Middle click'],
+      ['Set a cell to NULL (data editing)', 'Delete'],
+    ],
+  },
+  shortcutNames: {
+    run: 'Run the statement under the cursor (or the selection)',
+    runAll: 'Run and fetch all rows',
+    aiWrite: 'Write a query with AI',
+    runScript: 'Run the script',
+    explain: 'Execution plan',
+    analyze: 'Actual plan (query run, then rolled back)',
+    cancel: 'Cancel the running query',
+    format: 'Format the SQL',
+    definition: 'Go to definition',
+    commit: 'Commit the transaction',
+    rollback: 'Roll back the transaction',
+    complete: 'Open autocomplete',
+    save: 'Save the sheet',
+    saveAs: 'Save as…',
+    open: 'Open a .sql file',
+    newSheet: 'New sheet',
+    closeSheet: 'Close the sheet',
+    nextTab: 'Next tab',
+    settings: 'Settings',
+    help: 'Help',
+    copy: 'Copy (results grid)',
+    find: 'Find (sheet or results)',
+    findNext: 'Find next',
+    replace: 'Replace',
+    undo: 'Undo (diagram)',
+    selectAll: 'Select all (diagram)',
+    redo: 'Redo (diagram)',
+    removeSelection: 'Remove from the diagram',
+    dropTable: 'Drop the table from the database (diagram)',
+    toggleObjects: 'Show or collapse the objects',
+    toggleResults: 'Show or collapse the results',
+    toggleConsole: 'Show or collapse the console',
+  },
+  topics: {
+    start: {
+      title: 'Getting started',
+      summary: 'What Datanuki does, and where to begin.',
+      keywords: 'begin start introduction getting started tour walkthrough',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Datanuki is a desktop database client: SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite, DuckDB and Salesforce (read-only), with the same editor, the same results grid and the same tools for all of them.',
+        },
+        { type: 'tour', label: 'Start the guided tour' },
+        { type: 'h', text: 'First steps' },
+        {
+          type: 'steps',
+          items: [
+            '**Create a connection** from the home page (“New connection”), or import yours from SQL Developer, DBeaver, SSMS… (see [Connections](#connections)).',
+            '**Open it** with a double-click: a session tab opens, with the object tree on the left and a SQL sheet in the middle.',
+            '**Write a query** and run it with {key:run}: the result appears below the editor (see [SQL editor](#editor) and [Results](#results)).',
+            '**Arrange your workspace**: each panel moves by dragging its tab (see [Panels](#panels)).',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Your tabs and their sheets are kept automatically: you pick up your work where you left it at the next launch. Datanuki runs only once: launching it again brings its window to the front. {key:help} opens this help at any time.',
+        },
+      ],
+    },
+    connections: {
+      title: 'Connections',
+      summary: 'Create, organise, import and check your connections.',
+      keywords:
+        'database server password keychain folder tag import connection string tns share qr code colleague',
+      blocks: [
+        {
+          type: 'p',
+          text: 'A connection describes a database: the database type, the address (field by field or through a pasted **connection string**), the account and, if needed, the current schema. Passwords are stored in the **system keychain**, never in a file.',
+        },
+        { type: 'h', text: 'Organise' },
+        {
+          type: 'list',
+          items: [
+            '**Nested folders** (“Production/Customers”): created, renamed, collapsed, with connections dragged from one folder to another.',
+            '**Tags**: a filter on the home page, editable from a connection’s menu.',
+            '**Colour**: a marker on the tabs (production in red, for example).',
+            'Home page as **tiles** or a sortable **list**, with usage statistics; in the list, widen a column by dragging the edge of its title (double-click: original width) and hide columns with the button at the end of the header or a right-click. The “<>” button of the bar stretches the home page to the full window width, “><” centres it again.',
+          ],
+        },
+        { type: 'h', text: 'Import from other tools' },
+        {
+          type: 'p',
+          text: '“+” menu or the home page “File” menu › **Import connections**: SQL Developer (TNS aliases, passwords, SQLcl `.backup` archives), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Connections are reviewed before the import, with duplicates unticked.',
+        },
+        { type: 'h', text: 'Share with a colleague' },
+        {
+          type: 'p',
+          text: 'Connection menu › **Share…**: the connection, and its password if you wish, is **encrypted** with a passphrase (suggested, editable) and becomes a text to copy or a **QR code** to show or save as an image. The share can expire after 1 hour, 24 hours or 7 days.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Send the text or QR code through one channel and the **passphrase through another** (phone, another messenger): one without the other reveals nothing.',
+            'To receive it: “+” menu › **Import a share…** (or the home page “File” menu), then paste the text, open a photo or screenshot of the QR code, or paste the copied image. Share text pasted straight onto the home page opens this window too.',
+            'The received connection is shown before importing (the password is never displayed); on import, its password goes to the system keychain.',
+          ],
+        },
+        { type: 'h', text: 'Check' },
+        {
+          type: 'p',
+          text: '“Check connections” (home page “Tools” menu, a folder’s menu) opens each one and closes it again: those that answer, those in error, and those missing a password (not tried, so as not to lock the account). “Test”, in a connection’s window, gives the same result, kept for the connection when it is saved.',
+        },
+        {
+          type: 'tip',
+          text: 'Oracle: the connection’s **current schema** is for application accounts whose objects live in another schema; only that schema is shown in the object tree by default.',
+        },
+      ],
+    },
+    editor: {
+      title: 'SQL editor',
+      summary: 'Write, run and find your queries again.',
+      keywords:
+        'sheet worksheet script run execute autocomplete completion definition format uppercase sql file search find',
+      blocks: [
+        { type: 'h', text: 'Run' },
+        {
+          type: 'table',
+          head: ['Action', 'Shortcut'],
+          rows: [
+            ['Statement under the cursor, or the selection', '{key:run}'],
+            ['Same, with no row limit', '{key:runAll}'],
+            ['Whole script (output console)', '{key:runScript}'],
+            ['Cancel the running query', '{key:cancel}'],
+          ],
+        },
+        {
+          type: 'p',
+          text: 'The statement that {key:run} will run is **outlined** in the gutter. Each connection’s history keeps the statements that were run.',
+        },
+        { type: 'h', text: 'Write faster' },
+        {
+          type: 'list',
+          items: [
+            '**Clause-aware autocomplete**: columns after `SELECT`, `WHERE`, `SET`, tables after `FROM` or `JOIN`, and `ON` conditions suggested from the foreign keys ({key:complete} to open it).',
+            '**Functions, procedures and packages** of the current schema, inserted with their parameters to fill in (Tab).',
+            '**Go to definition**: {key:mod} + click on an object’s underlined name, or {key:definition}. A table opens in its designer, in a sheet of the tab (“DDL script” button for its CREATE TABLE); a view or a routine, in its code.',
+            '**Formatting** of the selection or the statement for the database: {key:format}.',
+            '**Uppercase keywords** as you type (Settings › Editor).',
+            '**Find** {key:find} and **replace** {key:replace} (match case, whole word, regular expression).',
+          ],
+        },
+        { type: 'h', text: 'Sheets and files' },
+        {
+          type: 'list',
+          items: [
+            '**Saved sheets** ({key:save}): attached to their connection, organised in folders, pinned on the connection’s card.',
+            '**.sql files** ({key:open}): opened in the “Files” tab with their dialect’s highlighting, saved in their original encoding; “Link to a connection…” to run them.',
+          ],
+        },
+      ],
+    },
+    results: {
+      title: 'Results',
+      summary: 'Grid, export, data editing, sections, formulas and charts.',
+      keywords: 'grid export excel csv edit sections group formulas sum chart map compare colour',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Each run opens a **result tab** (earlier ones stay open). The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported to **Excel** or **CSV**.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**All rows**: the result is limited by the settings; “All rows” runs the query again with no limit ({key:runAll}).',
+            '**Edit the data** of a table that includes its primary key: double-click a cell, add or delete rows from the menu, and the script is shown before “Apply”.',
+            '**Sections**: a column header’s menu › “Group by…”; rows are gathered under expandable bands, without touching the query.',
+            '**Formulas in the grid footer**: click a column’s footer (count, sum, average, minimum, maximum…).',
+            '**Conditional formatting**: the header’s menu › colours by value, data bars, colour scales.',
+            '**Chart and map**: buttons at the top of the result; the map reads latitude / longitude or geometries (WKT, GeoJSON, WKB).',
+            '**Compare two results**: keep a result (A), run again or switch database, then compare (B).',
+            '**Long texts** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), multi-line texts): the button left of the value or a double-click open the viewer, highlighted for the recognised (JSON, XML, HTML, SQL, Markdown) or chosen language; “Format” indents the text, “Preview” shows Markdown text formatted. In an editable grid, the text is edited there and applied to the cell, along with the other changes.',
+            '**Zoned dates** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset): shown in this computer’s time with its offset, the stored value in the tooltip; the “Zoned dates in this computer’s time zone” setting shows them as stored.',
+            '**Binary values** (BLOB, RAW, bytea, varbinary): the cell shows the kind of content and its size (PNG image, PDF document, Word document, Excel workbook, text…). The button on the left, a double-click or “View content…” in the menu open the viewer: image (zoom and rotation with the sliders, zoom also with Ctrl and the mouse wheel); document (PDF drawn in the application, Word and OpenDocument as formatted text, Excel and Calc workbooks as tables, presentations slide by slide, older .doc, .xls and .ppt files read too, the files of a ZIP archive, formatted Markdown); .eml or .msg email (headers, message shown without scripts or remote images, attachments to save); text in the chosen encoding; hexadecimal. The content can be copied, saved to a file or opened with the system’s application. The cell’s second button saves the file directly, named after a neighbouring column (`FILE_NAME`, `FILENAME`…) when there is one.',
+            '**Linked record**: a foreign key column is marked in the header; the button left of the value opens the referenced record, read only at that moment, and its own keys lead further.',
+            '**Search** the grid: {key:find}.',
+          ],
+        },
+      ],
+    },
+    params: {
+      title: 'Parameterised queries',
+      summary: 'Run a query taken from a log, without its values.',
+      keywords: 'parameter placeholder bind :name @name ? $1 log ef core hibernate values',
+      blocks: [
+        {
+          type: 'p',
+          text: 'A query copied from a log often contains **placeholders** instead of its values: `:name`, `:1`, `@name`, `?` or `$1`. Datanuki spots them when running and asks for their values once, then keeps them with the sheet.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Each value has a **kind**: text, number, date, NULL or raw SQL expression, written for the database.',
+            'The **Parameters** panel lists the sheet’s placeholders and their values, to change before the next run.',
+            '“**Read values from a log**”: paste the log excerpt (EF Core, EF6, Hibernate, Spring, PostgreSQL); values are matched by name.',
+          ],
+        },
+        { type: 'h', text: 'Pick a value from the database' },
+        {
+          type: 'p',
+          text: 'When the parameter is compared with a **foreign key** (`WHERE SqlScriptKey = :key`), a button at the end of the field opens the list of rows of the referenced table: the key and a readable column (`ScriptName`). Picking a row puts its key in the parameter, with the right type. The same goes for the **primary key** of the queried table.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Rows are only read when the list opens (200 at most); type to search the database, in the readable column as well as the key.',
+            'The readable column is guessed (`…Name`, `Label`, `Title`, `Code`…); change it at the top of the list, it is kept for the table.',
+            'A value can always be typed by hand.',
+          ],
+        },
+        {
+          type: 'code',
+          title: 'Example',
+          code: 'SELECT * FROM orders\nWHERE customer_id = :customer AND order_date >= :since',
+        },
+        {
+          type: 'tip',
+          text: 'The query actually run, values included, appears in the console and the history.',
+        },
+      ],
+    },
+    snippets: {
+      title: 'Snippets',
+      summary: 'Reusable query templates, with fields to fill in.',
+      keywords: 'template snippet boilerplate folder colour drag field',
+      blocks: [
+        {
+          type: 'p',
+          text: 'A snippet is a query template: inserted into the sheet with a click, or suggested by autocomplete under its name. Its `${name}` fields are then filled in with Tab (fields with the same name change together).',
+        },
+        {
+          type: 'code',
+          title: 'Snippet “Duplicates in a column”',
+          code: 'SELECT ${column}, COUNT(*) AS total\nFROM ${table}\nGROUP BY ${column}\nHAVING COUNT(*) > 1',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Scope**: all databases, one database type (every Oracle connection…) or a single connection.',
+            '**Tree managed from the panel**: right-click anywhere to create a folder, a subfolder or a snippet, rename, **colour a folder**, delete.',
+            '**Drag and drop**: a snippet or a folder can be dragged onto another folder, or below the list to take it out of its folder.',
+            '**Order**: at each level, subfolders then snippets, sorted by name, last change or date added (the panel’s sort button).',
+            '**Appearance**: an icon from the list or an emoji, and a colour, in the snippet’s window; the colour can also be changed with a right-click.',
+            '“New snippet from selection” takes the selection or the statement under the cursor.',
+          ],
+        },
+      ],
+    },
+    panels: {
+      title: 'Panels and layout',
+      summary: 'Put the panels wherever you like, as in Visual Studio.',
+      keywords: 'dock docking zone group tab layout drag',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Objects, sheets, snippets, diagrams, results, console, plan, history, parameters and AI assistant are **dockable panels**. There are four zones: left, right, below the editor, and along the bottom across the full width.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Drag a panel’s tab**: guides appear (window edges, a compass in the middle, and the centre of each group) to dock it elsewhere or open it next to another one.',
+            '**Dialogs** (viewers, designers, comparison…): maximised with the button in their title bar or a double-click on it, resized from their bottom-right corner; the chosen size is kept.',
+            'A zone holds one or more **tab groups**; the handle between two groups shares out the space.',
+            '**Right-click** a tab: dock it, open it alongside, close it or collapse its zone.',
+            'Shortcuts: {key:toggleObjects} (objects), {key:toggleResults} (results), {key:toggleConsole} (console).',
+            '“Panels” button on the toolbar: reopen a closed panel, or go back to the original layout.',
+          ],
+        },
+      ],
+    },
+    transactions: {
+      title: 'Transactions',
+      summary: 'Automatic or manual commit, commit and roll back.',
+      keywords: 'commit rollback roll back auto autocommit manual close quit',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Each tab is in **automatic** commit (each statement is committed straight away) or **manual** commit: the “Auto / Manual” button on the toolbar, with the default in the settings.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Commit**: {key:commit}; **Roll back**: {key:rollback} (as in SQL Developer).',
+            'A badge flags uncommitted changes.',
+            '**Several sheets at once**: in auto-commit, a query started while another runs in the tab goes to an extra connection (without the settings made in the sheet, `ALTER SESSION`…); in manual commit, a read (SELECT) goes there too while no change is waiting to be committed; otherwise it waits its turn, in the same transaction, and the screen says so. “Cancel query” stops only the sheet’s own query; the elapsed time is shown while it runs.',
+            'Before closing the tab, disconnecting or **quitting the application**, Datanuki asks what to do with open transactions.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Changes made in the results grid follow the tab’s transaction in manual commit.',
+        },
+      ],
+    },
+    shortcuts: {
+      title: 'Keyboard shortcuts',
+      summary: 'Every shortcut, with your system’s keys.',
+      keywords: 'keyboard keys shortcut hotkey',
+      blocks: [
+        {
+          type: 'p',
+          text: 'On macOS, awkward function keys have a variant with ⌘; the editor accepts both forms everywhere.',
+        },
+        { type: 'shortcuts' },
+      ],
+    },
+    releases: {
+      title: 'Release notes',
+      summary: 'What’s new in each version.',
+      keywords: 'new features version changelog update release',
+      blocks: [{ type: 'releases' }],
+    },
+    constants: {
+      title: 'Constants packages',
+      summary:
+        'Write `PKG.CONSTANT` in a query: Datanuki replaces it with its value before running it (Oracle).',
+      keywords: 'oracle package constant pl/sql ora-06553 value replace specification wrapped',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Many Oracle applications keep their codes and types in a **constants package**: `CASETYPE_PATENT CONSTANT INTEGER := 1;` rather than a `1` lost in the code. PL/SQL reads these constants, but **SQL does not**: `WHERE type = PKG.CASETYPE_PATENT` fails with ORA-06553 or ORA-00904. Datanuki fills that gap.',
+        },
+        {
+          type: 'code',
+          title: 'Package specification',
+          code: "CREATE OR REPLACE PACKAGE APP_CONSTANTS AS\n  CASETYPE_PATENT    CONSTANT INTEGER      := 1;\n  CASETYPE_TRADEMARK CONSTANT INTEGER      := 2;\n  STATUS_ACTIVE      CONSTANT VARCHAR2(10) := 'ACTIVE';\nEND APP_CONSTANTS;",
+        },
+        { type: 'h', text: 'Mark the package' },
+        {
+          type: 'steps',
+          items: [
+            'In the object tree, expand **Packages** and **right-click** the package.',
+            'Choose “**Constants package**”: its public constants are read from the specification, and a notification says how many were found.',
+            'The package now carries a π badge in the object tree. The marking is kept for the connection.',
+          ],
+        },
+        { type: 'h', text: 'Recognise packages by name' },
+        {
+          type: 'p',
+          text: 'If your constants packages follow a naming rule, there is no need to mark them one by one: in **Settings › Editor and results › Constants packages**, write one pattern per line. It applies to every Oracle connection, and recognised packages get the π badge on their own.',
+        },
+        {
+          type: 'table',
+          head: ['Pattern', 'Recognises'],
+          rows: [
+            ['`*CONSTANTS`', '`APP_CONSTANTS`, `CASE_CONSTANTS`… (`*`: any sequence)'],
+            ['`PKG_?_CST`', '`PKG_A_CST`, `PKG_B_CST`… (`?`: a single character)'],
+            ['`APP.*CONSTANTS`', 'the same, in the `APP` schema only'],
+            ['`/^K_.+$/`', 'a regular expression, between slashes'],
+          ],
+        },
+        {
+          type: 'p',
+          text: 'Case is ignored. A package recognised by a pattern can be unmarked for a connection (right-click › “Constants package”); any other package is still marked by hand.',
+        },
+        { type: 'h', text: 'Write the query' },
+        {
+          type: 'p',
+          text: 'Write the constant as you would in PL/SQL. After `APP_CONSTANTS.`, autocomplete suggests the package’s constants with their values.',
+        },
+        {
+          type: 'code',
+          title: 'SQL sheet',
+          code: 'SELECT *\nFROM cases\nWHERE case_type = APP_CONSTANTS.CASETYPE_PATENT\n  AND status = APP_CONSTANTS.STATUS_ACTIVE',
+        },
+        {
+          type: 'p',
+          text: "When running, Datanuki replaces each constant with its value: the database receives `WHERE case_type = 1 AND status = 'ACTIVE'`. The **console** shows the values used.",
+        },
+        { type: 'h', text: 'What is replaced, and what is not' },
+        {
+          type: 'list',
+          items: [
+            'Queries and DML (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`): yes, outside strings and comments, whatever the case.',
+            '`SCHEMA.PACKAGE.CONSTANT` is recognised; if two schemas have a package with the same name, the one in the current schema wins.',
+            'A constant computed from another one in the same package (`C2 CONSTANT NUMBER := C1 * 2`) gets its value.',
+            '**PL/SQL blocks** (`BEGIN … END`) and **DDL** (`CREATE`, `ALTER`…) are left as they are: the database reads the constant itself.',
+            'An unknown name, a call to a package function or a longer path are not touched.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'A **wrapped** package is unwrapped to read its constants. After changing the package, right-click › “**Reload constants**”.',
+        },
+      ],
+    },
+    oracle: {
+      title: 'Oracle and SQL*Plus',
+      summary: 'SQL*Plus scripts, variables, routines, wrapped PL/SQL.',
+      keywords:
+        'sqlplus prompt define variable spool show errors exec @ start plsql wrap unwrap sysdba',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Oracle scripts run with their **SQL*Plus commands** ({key:runScript} for the whole script):',
+        },
+        {
+          type: 'list',
+          items: [
+            '`PROMPT`, `EXEC`, scripts called with `@file`, `@@file` and `START` (with their arguments).',
+            'Substitution variables `&name`, `&&name`, `&1` (`DEFINE`, `UNDEFINE`, `ACCEPT`): the value is asked for if it is not defined.',
+            'Bind variables (`VARIABLE`, `:name`, `PRINT`, `REFCURSOR` shown in the grid).',
+            '`SHOW ERRORS` and compilation errors of procedures, functions and packages (line, column).',
+            '`SPOOL` formatted by `COLUMN` and `SET LINESIZE`, `PAGESIZE`…; `SET AUTOCOMMIT`, `SHOW USER`, `WHENEVER SQLERROR`, `EXIT`.',
+          ],
+        },
+        { type: 'h', text: 'Routines and packages' },
+        {
+          type: 'list',
+          items: [
+            'A function’s or procedure’s menu › **Run**: enter the parameters (in, out), passed by name; a returned cursor (`SYS_REFCURSOR`, a package’s `REF CURSOR`) is shown in the results grid.',
+            '**Wrapped** code (Oracle 10g and later): unwrapped into a new sheet from the object’s menu.',
+            '**Invalid objects**: schema menu › “Invalid objects…” lists the packages, views, procedures and triggers to recompile with their errors (like SHOW ERRORS); “Recompile” one by one or “Recompile all” in several passes. An object marked invalid in the tree can also be recompiled from its menu. Recompiling uses a separate connection: the sheet’s transaction is not committed.',
+            'Constants packages: see [Constants packages](#constants).',
+          ],
+        },
+      ],
+    },
+    plans: {
+      title: 'Execution plans',
+      summary: 'Understand how the database runs a query.',
+      keywords: 'explain plan cost index full scan analyze query plan',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Estimated plan**: {key:explain}. **Actual plan**: {key:analyze} (the query is run, then its effects rolled back).',
+            'Tree of operations with costs, estimated and actual rows, time and the share of each operation.',
+            '**Warnings explained**: full scans, hot spots, estimates far from reality, spills to disk.',
+            '“Raw plan”: the plan as the database returned it, ready to copy.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'With AI help turned on, “Optimize” suggests indexes and rewrites, backed by the plan. Salesforce: see [Salesforce](#salesforce).',
+        },
+      ],
+    },
+    design: {
+      title: 'Design and diagrams',
+      summary: 'Tables, views, diagrams, Entity Framework.',
+      keywords: 'table view column index foreign key diagram edmx entity framework ef core comment',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Design windows** for tables (columns, primary key, auto-increment, indexes, foreign keys, CHECK, comments) and views: the SQL script is shown in the database’s dialect, then run or copied into the sheet. Columns show right away, indexes, foreign keys and CHECKs as soon as they arrive; “Open in a tab” moves the window into a sheet.',
+            '**Diagrams**: tables dragged from the object tree, relationships drawn with the mouse, alignment, undo / redo, export to PNG, SVG or SQL script.',
+            '**Entity Framework 6**: EDMX model generated from a diagram or a schema, updated from the database while keeping the renames made in Visual Studio.',
+            '**EF Core**: classes and context like `dotnet ef dbcontext scaffold`.',
+          ],
+        },
+      ],
+    },
+    compare: {
+      title: 'Schema comparison',
+      summary:
+        'Structure and data differences between two databases, and a synchronisation script.',
+      keywords: 'compare schema data differences synchronise synchronize diff script',
+      blocks: [
+        {
+          type: 'steps',
+          items: [
+            'Open the comparison tab: home page “Tools” menu, “+” menu, or a schema’s menu.',
+            'Choose two connections and two schemas (A and B), even from different databases.',
+            'Go through the differences: structure (columns, types, indexes, keys…), view and routine definitions side by side, and **data** matched by key.',
+            'Generate the **synchronisation script** that makes B match A, to review in a sheet on B before running it.',
+          ],
+        },
+      ],
+    },
+    tools: {
+      title: 'Database tools',
+      summary: 'Dependencies, activity, data import, bookmarks.',
+      keywords: 'dependencies activity sessions locks import csv excel bookmarks drop delete',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Dependencies…** (an object’s menu): what it uses and what uses it, as a mini-diagram; “**Drop…**” shows what dropping it affects.',
+            '**Database activity** (button next to the bell): sessions, running queries, blocked and blocking sessions; cancel a query or end a session with one click.',
+            '**Import data…** (a table’s menu): CSV file or Excel workbook, preview, columns matched by name, all or nothing.',
+            '**Bookmarks** (an object’s menu): objects kept at the top of the object tree.',
+          ],
+        },
+      ],
+    },
+    notifications: {
+      title: 'Notification listener',
+      summary: 'Receive the database’s “push” notifications, and send some to try them out.',
+      keywords:
+        'notifications push listen notify dbms_alert dbms_pipe advanced queuing aq cqn dcn change notification service broker queue alert pipe',
+      blocks: [
+        {
+          type: 'p',
+          text: 'The **Listener** panel (panels menu) listens on demand to the notifications the database sends, over a separate connection: the worksheet stays free and its transaction is left alone. Listening stops with “Stop”, when the session or the tab closes, and never resumes on its own.',
+        },
+        {
+          type: 'table',
+          head: ['Database', 'Mechanism', 'Sources'],
+          rows: [
+            ['PostgreSQL', '`LISTEN` / `NOTIFY` (`pg_notify`)', 'Channels (case matters)'],
+            ['Oracle', '`DBMS_ALERT` alerts (received on commit)', 'Alert names'],
+            ['Oracle', '`DBMS_PIPE` pipes', 'Pipe names'],
+            [
+              'Oracle',
+              'Advanced Queuing queues (RAW or object payload)',
+              'One queue; subscriber, browse without removing',
+            ],
+            ['Oracle', 'CQN / DCN changes (ROWIDs of the rows touched)', 'Registered queries'],
+            ['SQL Server', 'Service Broker queues (`RECEIVE`)', 'One queue'],
+          ],
+        },
+        {
+          type: 'list',
+          items: [
+            '**Test**: “Send” publishes a notification to the first source (committed at once, over a separate connection); “Script in the worksheet” inserts a sending script to run or adapt (always there, and the only way for Service Broker and CQN).',
+            '**Received**: newest first, to the millisecond, with the sender, the message type or the operation and the row; a click expands the content (indented JSON). “Copy all” gives one line per notification.',
+            'Panel closed while listening: its tab counts the notifications not seen yet.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Oracle privileges: EXECUTE on DBMS_ALERT, DBMS_PIPE or DBMS_AQ, and CHANGE NOTIFICATION for CQN. With Oracle 19.4 and later, the CQN subscription is initiated by this computer: no port to open; otherwise the server must be able to call this computer back. Reading a queue (AQ in normal mode, Service Broker) removes its messages. MySQL, MariaDB, SQLite and DuckDB have no equivalent mechanism.',
+        },
+      ],
+    },
+    salesforce: {
+      title: 'Salesforce',
+      summary: 'Read a Salesforce org with SOQL, read-only.',
+      keywords: 'salesforce soql oauth api query plan sobject org',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Datanuki reads a Salesforce org through its REST API: objects and fields in the object tree, **SOQL** queries in the sheets (with their own highlighting), results in the grid. Only `SELECT` statements are accepted.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Sign-in through a connected app of the org and an authorisation in the browser (OAuth “device” flow); the token stays in the keychain.',
+            'No `SELECT *`: `SELECT FIELDS(ALL) FROM Account LIMIT 200`, or the list of fields.',
+            '{key:explain} shows the **Query Plan**: candidate plans, the chosen plan, non-selective queries flagged.',
+          ],
+        },
+      ],
+    },
+    ai: {
+      title: 'AI help',
+      summary: 'Write, explain and optimise queries with an AI model (optional).',
+      keywords:
+        'ai artificial intelligence claude copilot gemini chatgpt local assistant optimise optimize explain',
+      blocks: [
+        {
+          type: 'p',
+          text: 'AI help is **turned off by default** (Settings › AI). Once turned on: write a query from a request ({key:aiWrite}), explain an error, a query or a plan, help optimise, document a database, work on an EDMX model.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Providers: Claude, GitHub Copilot, Gemini, ChatGPT, an OpenAI-compatible service or a local model; keys in the keychain.',
+            'Only the **structure** is sent (tables, columns, keys, indexes, comments), **never the data**.',
+            'Answers are kept per connection in the **AI Assistant** panel (“This sheet” / “History”).',
+          ],
+        },
+      ],
+    },
+    transfer: {
+      title: 'Environment transfer',
+      summary: 'Take your connections and settings to another machine.',
+      keywords: 'export import backup migration machine encrypted password transfer',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Settings › **Transfer**: connections, saved sheets, snippets, diagrams, AI assistant history and settings in a `.datanuki` file **encrypted with a password**. Connection passwords are only included if you ask for them, and go back to the keychain on import.',
+        },
+        {
+          type: 'tip',
+          text: 'The file’s contents are shown before the import: additions, or replacements where the identifier matches.',
+        },
+      ],
+    },
+  },
+  releases: {
+    installed: 'Installed',
+    isNew: 'New',
+    note: 'Release notes are written in French.',
+    empty: 'No release notes yet.',
+    sections: {
+      '✨': 'New features',
+      '🐛': 'Fixes',
+      '⚡': 'Performance',
+      '♻️': 'Refactoring',
+      '📚': 'Documentation',
+      '📦': 'Build and dependencies',
+    },
+  },
+  tour: {
+    title: 'Guided tour',
+    step: 'Step {current} of {total}',
+    previous: 'Previous',
+    next: 'Next',
+    skip: 'Skip',
+    finish: 'Let’s go',
+    steps: [
+      {
+        icon: 'welcome',
+        title: 'Welcome to Datanuki',
+        text: 'A fast database client for SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite, DuckDB and Salesforce. Here are the essentials in a few steps.',
+      },
+      {
+        icon: 'connection',
+        title: 'Your connections',
+        text: 'Everything starts from the home page: create a connection, or bring in the ones from your current tools.',
+        points: [
+          'Passwords stored in the system keychain.',
+          'Folders, tags and colours to find your way around.',
+        ],
+        actions: [
+          { action: 'newConnection', label: 'New connection' },
+          { action: 'importConnections', label: 'Import connections' },
+        ],
+      },
+      {
+        icon: 'editor',
+        title: 'The SQL editor',
+        text: '{key:run} runs the statement under the cursor, {key:runScript} the whole script.',
+        points: [
+          'Clause-aware autocomplete, with JOIN conditions suggested.',
+          '{key:mod} + click on a name: go to its definition.',
+        ],
+      },
+      {
+        icon: 'results',
+        title: 'The results',
+        text: 'A fast grid to sort, filter, export or edit.',
+        points: [
+          'Sections, formulas in the grid footer, conditional formatting.',
+          'Chart, map, and comparison of two results.',
+        ],
+      },
+      {
+        icon: 'panels',
+        title: 'Your layout',
+        text: 'Drag a panel’s tab to dock it wherever you like: left, right, below the editor or along the bottom.',
+      },
+      {
+        icon: 'ai',
+        title: 'AI help, if you want it',
+        text: 'Turned off by default. Once turned on in the settings, it writes, explains and optimises your queries, without ever seeing your data.',
+      },
+      {
+        icon: 'done',
+        title: 'Over to you',
+        text: 'Help is always at hand with {key:help}.',
+        actions: [
+          { action: 'help', label: 'Open the help' },
+          { action: 'releases', label: 'See what’s new' },
+        ],
+      },
+    ],
+  },
+};

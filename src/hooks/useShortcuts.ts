@@ -5,6 +5,7 @@ import { useLayout } from '../store/layout';
 import { openSqlFiles } from '../lib/fileActions';
 import { closeSheet, saveSheet } from '../lib/worksheetActions';
 import { useUi } from '../store/ui';
+import { useHelp } from '../store/help';
 
 /**
  * Raccourcis globaux (voir lib/shortcuts.ts ; « mod » = ⌘ sur macOS, Ctrl ailleurs) :
@@ -12,11 +13,16 @@ import { useUi } from '../store/ui';
  * mod+1…9 (onglet n), mod+T (nouvelle feuille), mod+W (fermer la feuille), mod+S / mod+Maj+S
  * (enregistrer la feuille / sous un autre nom), mod+O (ouvrir un fichier .sql), mod+, (réglages),
  * panneaux ancrables (Ctrl+Alt+L, R, O ; ⌘⌃ sur macOS). Les raccourcis d'exécution
- * (mod+Entrée, F5, F10…) sont ceux de l'éditeur.
+ * (mod+Entrée, F5, F10…) sont ceux de l'éditeur. F1 (⌘⇧? sur macOS) : l'aide.
  */
 export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (matchesShortcut(e, 'help')) {
+        useHelp.getState().show();
+        e.preventDefault();
+        return;
+      }
       if (useUi.getState().dialog || useUi.getState().confirmation) return;
       const tabs = useTabs.getState();
       if (e.key === 'Tab' && e.ctrlKey && !e.metaKey && !e.altKey) {

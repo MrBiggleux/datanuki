@@ -11,6 +11,7 @@ export const app: Messages['app'] = {
     reconnect: 'Reconnect',
     disconnect: 'Disconnect',
     editConnection: 'Edit connection',
+    help: 'Help',
     settings: 'Settings',
     openMenu: 'Home, new connection, recent',
   },

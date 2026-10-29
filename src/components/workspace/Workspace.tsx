@@ -1,3 +1,4 @@
+import { TableDesigner } from '../designer/TableDesigner';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Braces,
@@ -33,10 +34,18 @@ import {
   Zap,
   LockOpen,
   TextAlignStart,
+  Table2,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
-import { cancelRun, explain, runStatements, switchSchema, unwrapSheet } from '../../lib/actions';
+import {
+  cancelRun,
+  explain,
+  loadOtherSchema,
+  runStatements,
+  switchSchema,
+  unwrapSheet,
+} from '../../lib/actions';
 import { isWrapped } from '../../lib/sql/unwrap';
 import { backend } from '../../lib/backend';
 import { goToDefinition, knownDefinition, prefetchDefinitions } from '../../lib/definition';
@@ -60,7 +69,7 @@ import { PANELS } from '../../store/layout';
 import { useSettings } from '../../store/settings';
 import { EMPTY_RESULTS, useResults } from '../../store/results';
 import { sheetTitle, useSessions } from '../../store/sessions';
-import { useTabs, type SessionTab, type Sheet } from '../../store/tabs';
+import { tabById, useTabs, type SessionTab, type Sheet, isEditorSheet } from '../../store/tabs';
 import { errorText } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
 import { useUi } from '../../store/ui';
@@ -82,6 +91,7 @@ import { DockGuides, DockZone, type DockContent } from './Dock';
 import { dockMenu } from './dockMenu';
 import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from './AssistantPanel';
 import { SqlAiPanel } from './SqlAiPanel';
+import { ListenerBadge, ListenerPanel } from './ListenerPanel';
 import { ParametersView } from './ParametersView';
 import { explainQuery, optimizeQuery, explainPlan as explainPlanAi } from '../../lib/aiActions';
 import { setAiWritePanel, useAiWritePanel, useAiWriting } from '../../store/aiAnswers';
@@ -91,7 +101,8 @@ import { WorksheetList } from './WorksheetList';
 import { SnippetList } from './SnippetList';
 import { useSnippets } from '../../store/snippets';
 import { loadConstants } from '../../lib/constantActions';
-import { flaggedOf, useConstants } from '../../store/constants';
+import { useConstants } from '../../store/constants';
+import { useConstantKeys } from '../../hooks/useConstantPackages';
 import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
 import { DiagramView } from '../diagram/DiagramView';
@@ -161,7 +172,7 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
     // Diagramme : pas de résultats, toute la place pour le plan. Assistant IA : seulement
     // avec les fonctions IA activées.
     available: (panel) =>
-      (panel !== 'assistant' || ai) && (!sheet.diagramId || !SQL_PANELS.includes(panel)),
+      (panel !== 'assistant' || ai) && (isEditorSheet(sheet) || !SQL_PANELS.includes(panel)),
     body: (panel) => {
       switch (panel) {
         case 'objects':
@@ -204,6 +215,14 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
               dialect={PROVIDER_DIALECTS[connection.provider]}
             />
           );
+        case 'listener':
+          return (
+            <ListenerPanel
+              tabId={tab.id}
+              connectionId={connection.id}
+              provider={connection.provider}
+            />
+          );
         case 'assistant':
           return (
             <AssistantView
@@ -233,6 +252,8 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
         <PlanBadge sheetId={sheet.id} />
       ) : panel === 'assistant' ? (
         <AssistantBadge connectionId={connection.id} sheetId={sheet.id} />
+      ) : panel === 'listener' ? (
+        <ListenerBadge tabId={tab.id} />
       ) : null,
   };
 
@@ -248,7 +269,7 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
           <SheetBar tab={tab} connection={connection} />
           <DisconnectedBanner tab={tab} connection={connection} />
           <AnimatePresence>
-            {ai && writing && !sheet.diagramId && (
+            {ai && writing && isEditorSheet(sheet) && (
               <SqlAiPanel
                 key={sheet.id}
                 tabId={tab.id}
@@ -259,7 +280,26 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
           </AnimatePresence>
           <div className="ws-editors">
             {tab.sheets.map((s) =>
-              s.diagramId ? (
+              s.design ? (
+                <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                  <TableDesigner
+                    // Clé : une exécution (`rev`) ou un renommage relit la table.
+                    key={`${s.design.table ?? ''}:${s.design.rev ?? 0}`}
+                    tabId={tab.id}
+                    provider={connection.provider}
+                    schema={s.design.schema}
+                    table={s.design.table}
+                    inSheet
+                    onSaved={(name) =>
+                      useTabs.getState().updateSheet(tab.id, s.id, {
+                        title: name,
+                        design: { ...s.design!, table: name, rev: (s.design!.rev ?? 0) + 1 },
+                      })
+                    }
+                    onClose={() => closeSheet(tab.id, s.id)}
+                  />
+                </div>
+              ) : s.diagramId ? (
                 // Astuce React : les diagrammes restent montés comme les éditeurs (structure
                 // chargée, position du plan gardée) ; seul l'affichage bascule.
                 <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
@@ -379,13 +419,13 @@ function SheetTabs({ tab }: { tab: SessionTab }) {
               onContextMenu={(e) =>
                 openMenu(e, [
                   // Diagramme : enregistré automatiquement, sans SQL à copier ni à détacher.
-                  !s.diagramId && {
+                  isEditorSheet(s) && {
                     label: tab.connectionId ? t('worksheets.save') : t('common.save'),
                     icon: <Save size={15} />,
                     shortcut: shortcutText('save', t),
                     onClick: () => void saveSheet(tab.id, s.id),
                   },
-                  !s.diagramId && {
+                  isEditorSheet(s) && {
                     label:
                       s.file || !tab.connectionId ? t('files.saveTitle') : t('worksheets.saveAs'),
                     icon: <SaveAll size={15} />,
@@ -393,14 +433,14 @@ function SheetTabs({ tab }: { tab: SessionTab }) {
                     onClick: () => void saveSheet(tab.id, s.id, true),
                   },
                   !s.file &&
-                    !s.diagramId &&
+                    isEditorSheet(s) &&
                     !!tab.connectionId && {
                       label: t('files.saveToFile'),
                       icon: <FileText size={15} />,
                       onClick: () => void saveSheetToFile(tab.id, s.id, true),
                     },
                   '-',
-                  s.diagramId
+                  !isEditorSheet(s)
                     ? null
                     : tab.connectionId
                       ? {
@@ -418,7 +458,7 @@ function SheetTabs({ tab }: { tab: SessionTab }) {
                     icon: <Pencil size={15} />,
                     onClick: () => setRenaming(s.id),
                   },
-                  !s.diagramId && {
+                  isEditorSheet(s) && {
                     label: t('workspace.sheets.duplicate'),
                     icon: <Plus size={15} />,
                     onClick: () => store.addSheet(tab.id, { sql: s.sql, dialect: s.dialect }),
@@ -454,6 +494,8 @@ function SheetTabs({ tab }: { tab: SessionTab }) {
                 <ObjectIcon kind={s.source.kind as never} size={13} />
               ) : s.diagramId ? (
                 <Network size={13} className="sheet-icon diagram" />
+              ) : s.design ? (
+                <Table2 size={13} className="sheet-icon design" />
               ) : s.file ? (
                 <FileText size={13} className="sheet-icon file" />
               ) : (
@@ -568,7 +610,7 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
       <SheetTabs tab={tab} />
       <div className="sheet-toolbar">
         {/* Diagramme : ses propres outils, pas d’exécution. */}
-        {!sheet.diagramId && (
+        {isEditorSheet(sheet) && (
           <>
             <button
               type="button"
@@ -738,7 +780,7 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.8 }}
-                  onClick={() => void cancelRun(tab.id)}
+                  onClick={() => void cancelRun(tab.id, sheet.id)}
                   title={withShortcut(t('workspace.toolbar.cancel'), 'cancel', t)}
                 >
                   <CircleStop size={16} />
@@ -857,6 +899,24 @@ function SheetEditor({
   visible: boolean;
 }) {
   const tables = useSessions((s) => s.byTab[tab.id]?.completion[tab.schema ?? ''] ?? NO_TABLES);
+  // Autres schémas cités dans la feuille (`HR.`, `FROM hr.employees`) : lus à la demande.
+  // Astuce React : `useCallback` garde des fonctions stables, l'éditeur n'est pas reconfiguré
+  // à chaque rendu ; elles lisent le store au moment de l'appel (toujours à jour).
+  const otherSchema = useCallback(
+    (name: string) => {
+      const loaded = useSessions.getState().byTab[tab.id]?.completion ?? {};
+      const key = Object.keys(loaded).find(
+        (k) => k === name || k.toLowerCase() === name.toLowerCase(),
+      );
+      return key ? loaded[key] : undefined;
+    },
+    [tab.id],
+  );
+  const loadSchema = useCallback((name: string) => loadOtherSchema(tab.id, name), [tab.id]);
+  const reloadTables = useCallback(() => {
+    const schema = tabById(tab.id)?.schema;
+    if (schema) void useSessions.getState().loadCompletion(tab.id, schema);
+  }, [tab.id]);
   const relations = useSessions(
     (s) => s.byTab[tab.id]?.relations?.[tab.schema ?? ''] ?? NO_RELATIONS,
   );
@@ -864,7 +924,7 @@ function SheetEditor({
   // Packages de constantes lus pour la session de l'onglet (lus dès la connexion).
   const sessionId = useSessions((s) => s.byTab[tab.id]?.info?.sessionId);
   const loadedConstants = useConstants((s) => (sessionId ? s.loaded[sessionId] : undefined));
-  const flagged = useConstants((s) => flaggedOf(s, tab.connectionId));
+  const flagged = useConstantKeys(tab.id, tab.connectionId);
   const constants = useMemo(
     () => (loadedConstants ? Object.values(loadedConstants) : NO_CONSTANTS),
     [loadedConstants],
@@ -894,7 +954,7 @@ function SheetEditor({
             { all: allRows },
           ),
         explain: (sql, analyze) => void explain(tab.id, sheet.id, sql, analyze),
-        cancel: () => void cancelRun(tab.id),
+        cancel: () => void cancelRun(tab.id, sheet.id),
         commit: () => void commitTransaction(tab.id, sheet.id),
         rollback: () => void rollbackTransaction(tab.id, sheet.id),
         aiWrite: ai ? () => setAiWritePanel(sheet.id, true) : undefined,
@@ -927,6 +987,9 @@ function SheetEditor({
         routines={routines}
         constants={constants}
         defaultSchema={tab.schema}
+        otherSchema={otherSchema}
+        loadSchema={loadSchema}
+        reloadTables={reloadTables}
         readOnly={writing}
         actions={actions}
         onChange={(sql, selection) =>

@@ -1,9 +1,9 @@
 import {
   ArrowDownToLine,
+  Braces,
   Check,
-  Columns2,
-  Rows2,
   ChevronsDownUp,
+  Columns2,
   Database,
   FileCode2,
   Gauge,
@@ -12,14 +12,15 @@ import {
   PanelBottom,
   PanelLeft,
   PanelRight,
+  Radio,
   RotateCcw,
+  Rows2,
   Rows3,
   Sparkles,
   SquareTerminal,
+  Variable,
   X,
   type LucideIcon,
-  Variable,
-  Braces,
 } from 'lucide-react';
 import { type MessageKey, type Translate } from '../../i18n';
 import {
@@ -54,6 +55,7 @@ export const PANEL_INFO: Record<
   history: { icon: History, label: 'workspace.results.tabs.history' },
   assistant: { icon: Sparkles, label: 'assist.panel.title' },
   parameters: { icon: Variable, label: 'params.panel' },
+  listener: { icon: Radio, label: 'listen.panel' },
 };
 
 export const ZONE_ICONS: Record<Zone, LucideIcon> = {

@@ -4,12 +4,13 @@
 //! lisible, sinon en hexadécimal. Les messages NOTICE (RAISE NOTICE) sont recueillis.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use futures_util::{pin_mut, StreamExt, TryStreamExt};
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, UnboundedSender};
 use tokio_postgres::types::{FromSql, Kind, ToSql, Type};
 use tokio_postgres::{AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage};
 use tokio_postgres_rustls::MakeRustlsConnect;
@@ -17,6 +18,9 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 use super::tls;
 use crate::driver::{
     missing, opens_transaction, transaction_keyword, Canceller, Driver, ScanItem, SCAN_BATCH,
+};
+use crate::notifications::{
+    self, pg_identifier, ListenKind, ListenRequest, Notification, NotificationField, NotifyMessage,
 };
 use crate::plan::{self, Plan};
 use crate::types::*;
@@ -26,6 +30,8 @@ pub struct PostgresDriver {
     client: Client,
     tls: MakeRustlsConnect,
     notices: Arc<Mutex<Vec<String>>>,
+    /// Écoute en cours (`listen`) : les notifications NOTIFY reçues partent ici.
+    listener: Arc<Mutex<Option<UnboundedSender<Notification>>>>,
     /// Validation manuelle : une modification ouvre une transaction (`opens_transaction`).
     manual: bool,
     /// Transaction ouverte, suivie d'après les instructions exécutées (tokio-postgres ne
@@ -88,6 +94,79 @@ pub(crate) fn config_from_string(text: &str) -> Result<(Config, bool)> {
 }
 
 impl PostgresDriver {
+    /// Index, clés étrangères et contraintes CHECK d'une table, seulement les parties
+    /// demandées (le concepteur les lit en parallèle, chacune sur sa connexion).
+    async fn design(
+        &mut self,
+        schema: &str,
+        table: &str,
+        parts: &[DesignPart],
+    ) -> Result<TableDesign> {
+        const RELATION: &str = "(SELECT c.oid FROM pg_class c JOIN pg_namespace n
+            ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2)";
+        let sql = format!(
+            "SELECT i.relname::text, pg_get_indexdef(ix.indexrelid, k + 1, true)
+                      || CASE WHEN ix.indoption[k] & 1 = 1 THEN ' DESC' ELSE '' END,
+                    ix.indisunique,
+                    EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = ix.indexrelid
+                            AND c.conrelid = ix.indrelid AND c.contype IN ('u', 'x'))
+             FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid,
+                  generate_series(0, ix.indnkeyatts - 1) k
+             WHERE ix.indrelid = {RELATION} AND NOT ix.indisprimary
+             ORDER BY i.relname, k"
+        );
+        let indexes = if parts.contains(&DesignPart::Indexes) {
+            let rows = self.rows(&sql, &[&schema, &table]).await?;
+            super::group_indexes(rows.iter().map(|r| {
+                let (unique, constraint): (bool, bool) = (r.get(2), r.get(3));
+                (r.get(0), r.get(1), unique, constraint)
+            }))
+        } else {
+            Vec::new()
+        };
+        let sql = format!(
+            "SELECT c.conname::text, a.attname::text, rn.nspname::text, r.relname::text,
+                    ra.attname::text, c.confdeltype::text, c.confupdtype::text
+             FROM pg_constraint c
+             CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY k(col, ref, i)
+             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.col
+             JOIN pg_class r ON r.oid = c.confrelid
+             JOIN pg_namespace rn ON rn.oid = r.relnamespace
+             JOIN pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = k.ref
+             WHERE c.conrelid = {RELATION} AND c.contype = 'f'
+             ORDER BY c.conname, k.i"
+        );
+        let foreign_keys = if parts.contains(&DesignPart::ForeignKeys) {
+            let rows = self.rows(&sql, &[&schema, &table]).await?;
+            super::group_foreign_keys(
+                rows.iter()
+                    .map(|r| std::array::from_fn(|i| r.get::<_, String>(i))),
+            )
+        } else {
+            Vec::new()
+        };
+        let sql = format!(
+            "SELECT conname::text, pg_get_constraintdef(oid, true) FROM pg_constraint
+             WHERE conrelid = {RELATION} AND contype = 'c' ORDER BY conname"
+        );
+        let checks = if parts.contains(&DesignPart::Checks) {
+            let rows = self.rows(&sql, &[&schema, &table]).await?;
+            rows.iter()
+                .map(|r| CheckInfo {
+                    name: r.get(0),
+                    expression: check_expression(&r.get::<_, String>(1)),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(TableDesign {
+            indexes,
+            foreign_keys,
+            checks,
+        })
+    }
+
     pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
         let (mut pg, verify) = match config.raw_connection_string() {
             Some(text) => {
@@ -113,6 +192,8 @@ impl PostgresDriver {
         // le résultat de l'instruction en cours.
         let notices = Arc::new(Mutex::new(Vec::new()));
         let sink = notices.clone();
+        let listener: Arc<Mutex<Option<UnboundedSender<Notification>>>> = Arc::default();
+        let notified = listener.clone();
         tokio::spawn(async move {
             let messages = futures_util::stream::poll_fn(move |cx| connection.poll_message(cx));
             pin_mut!(messages);
@@ -121,6 +202,16 @@ impl PostgresDriver {
                     Ok(AsyncMessage::Notice(notice)) => {
                         if let Ok(mut list) = sink.lock() {
                             list.push(format!("{}: {}", notice.severity(), notice.message()));
+                        }
+                    }
+                    // NOTIFY : vers l'écoute en cours, s'il y en a une.
+                    Ok(AsyncMessage::Notification(n)) => {
+                        if let Some(tx) = notified.lock().ok().and_then(|l| l.clone()) {
+                            let payload = (!n.payload().is_empty()).then(|| n.payload().into());
+                            let _ = tx.send(
+                                Notification::new(ListenKind::PgNotify, n.channel(), payload)
+                                    .with(NotificationField::Sender, n.process_id().to_string()),
+                            );
                         }
                     }
                     Ok(_) => {}
@@ -132,6 +223,7 @@ impl PostgresDriver {
             client,
             tls,
             notices,
+            listener,
             manual: false,
             open: false,
         })
@@ -409,7 +501,7 @@ fn decode_typed(ty: &Type, raw: &[u8]) -> Option<Value> {
         Type::CHAR => Value::Text((*raw.first()? as char).to_string()),
         Type::UUID => Value::Text(uuid(raw)?),
         Type::JSONB => Value::Text(std::str::from_utf8(raw.get(1..)?).ok()?.to_string()),
-        Type::BYTEA => Value::Text(super::hex_preview(raw)),
+        Type::BYTEA => Value::Bytes(raw.to_vec()),
         Type::DATE => Value::Text(date(i32_at(raw, 0)?)),
         Type::TIME => Value::Text(time(i64_at(raw, 0)?)?),
         Type::TIMETZ => {
@@ -418,7 +510,8 @@ fn decode_typed(ty: &Type, raw: &[u8]) -> Option<Value> {
             Value::Text(format!("{}{}", time(i64_at(raw, 0)?)?, utc_offset(offset)))
         }
         Type::TIMESTAMP => Value::Text(timestamp(i64_at(raw, 0)?)?),
-        Type::TIMESTAMPTZ => Value::Text(format!("{}+00", timestamp(i64_at(raw, 0)?)?)),
+        // Instant en UTC, décalage explicite : affiché dans le fuseau du poste par l'interface.
+        Type::TIMESTAMPTZ => Value::Text(format!("{}+00:00", timestamp(i64_at(raw, 0)?)?)),
         Type::INTERVAL => Value::Text(interval(i64_at(raw, 0)?, i32_at(raw, 8)?, i32_at(raw, 12)?)),
         Type::INET | Type::CIDR => Value::Text(inet(raw)?),
         _ => match ty.kind() {
@@ -943,6 +1036,50 @@ impl Driver for PostgresDriver {
         Ok(())
     }
 
+    async fn listen(
+        &mut self,
+        request: &ListenRequest,
+        tx: UnboundedSender<Notification>,
+        stop: Arc<AtomicBool>,
+    ) -> Result<()> {
+        if let Ok(mut listener) = self.listener.lock() {
+            *listener = Some(tx);
+        }
+        let mut result = Ok(());
+        for channel in request.sources() {
+            let sql = format!("LISTEN {}", pg_identifier(&channel));
+            result = self.client.batch_execute(&sql).await.map_err(sql_error);
+            if result.is_err() {
+                break;
+            }
+        }
+        // Les notifications arrivent par la tâche de la connexion ; ici, l'attente de l'arrêt.
+        while result.is_ok() && !notifications::stopped(&stop) {
+            tokio::time::sleep(notifications::POLL).await;
+            if self.client.is_closed() {
+                result = Err(err!(ConnectionLost));
+            }
+        }
+        if !self.client.is_closed() {
+            let _ = self.client.batch_execute("UNLISTEN *").await;
+        }
+        if let Ok(mut listener) = self.listener.lock() {
+            *listener = None;
+        }
+        result
+    }
+
+    async fn notify(&mut self, message: &NotifyMessage) -> Result<()> {
+        self.client
+            .execute(
+                "SELECT pg_notify($1, $2)",
+                &[&message.target.trim(), &message.payload],
+            )
+            .await
+            .map_err(sql_error)?;
+        Ok(())
+    }
+
     async fn use_schema(&mut self, schema: &str) -> Result<()> {
         // Le schéma choisi d'abord, `public` ensuite (extensions, fonctions communes).
         let quoted = format!("\"{}\"", schema.replace('"', "\"\""));
@@ -1271,58 +1408,16 @@ impl Driver for PostgresDriver {
     }
 
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
-        const RELATION: &str = "(SELECT c.oid FROM pg_class c JOIN pg_namespace n
-            ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2)";
-        let sql = format!(
-            "SELECT i.relname::text, pg_get_indexdef(ix.indexrelid, k + 1, true)
-                      || CASE WHEN ix.indoption[k] & 1 = 1 THEN ' DESC' ELSE '' END,
-                    ix.indisunique,
-                    EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = ix.indexrelid
-                            AND c.conrelid = ix.indrelid AND c.contype IN ('u', 'x'))
-             FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid,
-                  generate_series(0, ix.indnkeyatts - 1) k
-             WHERE ix.indrelid = {RELATION} AND NOT ix.indisprimary
-             ORDER BY i.relname, k"
-        );
-        let rows = self.rows(&sql, &[&schema, &table]).await?;
-        let indexes = super::group_indexes(rows.iter().map(|r| {
-            let (unique, constraint): (bool, bool) = (r.get(2), r.get(3));
-            (r.get(0), r.get(1), unique, constraint)
-        }));
-        let sql = format!(
-            "SELECT c.conname::text, a.attname::text, rn.nspname::text, r.relname::text,
-                    ra.attname::text, c.confdeltype::text, c.confupdtype::text
-             FROM pg_constraint c
-             CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY k(col, ref, i)
-             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.col
-             JOIN pg_class r ON r.oid = c.confrelid
-             JOIN pg_namespace rn ON rn.oid = r.relnamespace
-             JOIN pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = k.ref
-             WHERE c.conrelid = {RELATION} AND c.contype = 'f'
-             ORDER BY c.conname, k.i"
-        );
-        let rows = self.rows(&sql, &[&schema, &table]).await?;
-        let foreign_keys = super::group_foreign_keys(
-            rows.iter()
-                .map(|r| std::array::from_fn(|i| r.get::<_, String>(i))),
-        );
-        let sql = format!(
-            "SELECT conname::text, pg_get_constraintdef(oid, true) FROM pg_constraint
-             WHERE conrelid = {RELATION} AND contype = 'c' ORDER BY conname"
-        );
-        let rows = self.rows(&sql, &[&schema, &table]).await?;
-        let checks = rows
-            .iter()
-            .map(|r| CheckInfo {
-                name: r.get(0),
-                expression: check_expression(&r.get::<_, String>(1)),
-            })
-            .collect();
-        Ok(TableDesign {
-            indexes,
-            foreign_keys,
-            checks,
-        })
+        self.design(schema, table, &DesignPart::ALL).await
+    }
+
+    async fn table_design_part(
+        &mut self,
+        schema: &str,
+        table: &str,
+        part: DesignPart,
+    ) -> Result<TableDesign> {
+        self.design(schema, table, &[part]).await
     }
 
     async fn schema_design(

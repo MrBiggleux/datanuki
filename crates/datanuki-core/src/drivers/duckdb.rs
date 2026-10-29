@@ -114,14 +114,24 @@ impl DuckDbDriver {
                     .collect(),
                 ..StatementResult::default()
             };
+            // TIMESTAMPTZ : instants lus en UTC, décalage ajouté (affichés dans le fuseau du
+            // poste par l'interface).
+            let zoned: Vec<bool> = types
+                .iter()
+                .map(|ty| matches!(ty, DataType::Timestamp(_, Some(_))))
+                .collect();
             while let Some(row) = rows.next().map_err(sql_error)? {
                 if result.rows.len() >= max_rows {
                     result.truncated = true;
                     break;
                 }
                 let mut values = Vec::with_capacity(names.len());
-                for i in 0..names.len() {
-                    values.push(value(row.get::<_, Duck>(i).map_err(sql_error)?));
+                for (i, zoned) in zoned.iter().enumerate() {
+                    let mut cell = value(row.get::<_, Duck>(i).map_err(sql_error)?);
+                    if let (true, Value::Text(text)) = (zoned, &mut cell) {
+                        text.push_str("+00:00");
+                    }
+                    values.push(cell);
                 }
                 result.rows.push(values);
             }
@@ -386,6 +396,7 @@ fn value(raw: Duck) -> Value {
         }
         Duck::Float(f) => Value::Float(f.into()),
         Duck::Double(f) => Value::Float(f),
+        Duck::Blob(b) => Value::Bytes(b),
         // Décimaux et très grands entiers : exacts, en texte.
         other => Value::Text(format_value(&other)),
     }
@@ -971,6 +982,26 @@ mod tests {
                 Value::Text("bien".into()),
                 Value::Text("{'a': 1}".into()),
                 Value::Text("01:30:00".into()),
+            ]
+        );
+
+        // TIMESTAMPTZ : l'instant en UTC, avec son décalage.
+        db.execute("SET TimeZone = 'Europe/Paris'", 1)
+            .await
+            .unwrap();
+        let zoned = db
+            .execute(
+                "SELECT TIMESTAMPTZ '2026-10-21 08:30:00+02' AS t, TIMESTAMP '2026-10-21 08:30' AS n",
+                1,
+            )
+            .await
+            .unwrap();
+        assert_eq!(zoned.columns[0].type_name, "TIMESTAMPTZ");
+        assert_eq!(
+            zoned.rows[0],
+            vec![
+                Value::Text("2026-10-21 06:30:00+00:00".into()),
+                Value::Text("2026-10-21 08:30:00".into()),
             ]
         );
 

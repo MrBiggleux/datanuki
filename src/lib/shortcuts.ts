@@ -58,6 +58,8 @@ export const SHORTCUTS = {
   closeSheet: { mod: true, key: 'W' },
   nextTab: { ctrl: true, key: 'Tab' },
   settings: { mod: true, key: ',' },
+  // Aide intégrée ; F1 est réservée par macOS : ⌘⇧? comme le menu Aide des applications Mac.
+  help: { key: 'F1', mac: { mod: true, shift: true, key: '?' } },
   copy: { mod: true, key: 'C' },
   // Recherche dans la feuille ou les résultats ; ⌘H masque l'application sur macOS.
   find: { mod: true, key: 'F' },

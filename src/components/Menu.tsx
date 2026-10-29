@@ -13,8 +13,18 @@ export interface MenuEntry {
   onClick: () => void;
 }
 
+/** Rangée de pastilles de couleur (couleur d'un dossier…) ; `null` : sans couleur. */
+export interface MenuColors {
+  colors: readonly string[];
+  value: string | null;
+  /** Couleur CSS d'une pastille (variable du thème). */
+  css: (color: string) => string;
+  label: (color: string | null) => string;
+  onPick: (color: string | null) => void;
+}
+
 /** `'-'` : séparateur ; une chaîne commençant par `#` : titre de section. */
-export type MenuItem = MenuEntry | '-' | `#${string}` | false | null | undefined | '';
+export type MenuItem = MenuEntry | MenuColors | '-' | `#${string}` | false | null | undefined | '';
 
 interface MenuState {
   menu: { x: number; y: number; items: MenuItem[] } | null;
@@ -103,6 +113,38 @@ export function ContextMenu() {
               return (
                 <div key={i} className="menu-title">
                   {item.slice(1)}
+                </div>
+              );
+            }
+            if ('colors' in item) {
+              const pick = (color: string | null) => {
+                hide();
+                item.onPick(color);
+              };
+              return (
+                <div key={i} className="menu-colors" role="group">
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={!item.value}
+                    className={`color-dot small none${item.value ? '' : ' selected'}`}
+                    title={item.label(null)}
+                    aria-label={item.label(null)}
+                    onClick={() => pick(null)}
+                  />
+                  {item.colors.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={item.value === color}
+                      className={`color-dot small${item.value === color ? ' selected' : ''}`}
+                      style={{ background: item.css(color) }}
+                      title={item.label(color)}
+                      aria-label={item.label(color)}
+                      onClick={() => pick(color)}
+                    />
+                  ))}
                 </div>
               );
             }

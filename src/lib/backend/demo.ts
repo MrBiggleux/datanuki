@@ -1,4 +1,6 @@
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
+import { zipKind } from '../zip';
+import { oleKind, readCfb } from '../cfb';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import type { EngineError } from '../../i18n/errors';
 import type {
@@ -27,6 +29,7 @@ import type {
   TableDesign,
   SchemaInfo,
   ValueKind,
+  InvalidObject,
 } from '../types';
 import { needsPassword } from '../types';
 import { textDependencies } from '../dependencies';
@@ -43,9 +46,11 @@ import {
   withFunctionCalls,
 } from './demoRoutines';
 import { demoAi } from './demoAi';
+import { demoDataChanged, demoListen, demoListenStop, demoNotify } from './demoListen';
 import { compareResultRows, demoSnapshot, matchRows } from './demoCompare';
 import { demoImportFile, demoImportSources } from './demoImport';
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
+import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
 
 /**
@@ -88,7 +93,53 @@ const opensTransaction = (sql: string) =>
       );
 
 const sessions = new Map<string, DemoSession>();
-const results = new Map<string, { columns: ColumnMeta[]; rows: Row[] }>();
+/** Résultats gardés : lignes envoyées à l'interface, et valeurs d'origine (octets des BLOB). */
+const results = new Map<string, { columns: ColumnMeta[]; rows: Row[]; raw?: unknown[][] }>();
+
+/** Aperçu hexadécimal d'un BLOB, comme le moteur (`hex_preview`). */
+function hexPreview(bytes: Uint8Array): string {
+  const head = Array.from(bytes.subarray(0, 64), (b) =>
+    b.toString(16).padStart(2, '0').toUpperCase(),
+  );
+  if (bytes.length <= 64) return `0x${head.join('')}`;
+  // Comme `blob_preview` du moteur : la nature d'une archive (document Word…) ou d'un
+  // conteneur OLE (.doc, .msg…) après la taille.
+  const cfb = readCfb(bytes);
+  const ole = cfb && oleKind(cfb);
+  const kind = zipKind(bytes) ?? (ole && ole !== 'ole' ? ole : null);
+  return `0x${head.join('')}… (${bytes.length} octets${kind ? `, ${kind}` : ''})`;
+}
+/** Objets invalides simulés par connexion (Oracle de démonstration), retirés une fois recompilés. */
+const invalidByConnection = new Map<string, InvalidObject[]>();
+
+function demoInvalid(connectionId: string): InvalidObject[] {
+  let list = invalidByConnection.get(connectionId);
+  if (!list) {
+    const payroll = { schema: 'HR', name: 'PAYROLL_PKG', kind: 'package' as const, invalid: true };
+    list = [
+      { object: payroll, objectType: 'PACKAGE', errors: [] },
+      {
+        object: payroll,
+        objectType: 'PACKAGE BODY',
+        errors: [
+          {
+            line: 4,
+            position: 5,
+            text: 'PL/SQL: SQL Statement ignored',
+          },
+          {
+            line: 5,
+            position: 19,
+            text: 'PL/SQL: ORA-00942: table or view "HR"."PAYROLL_RULES" does not exist',
+          },
+        ],
+      },
+    ];
+    invalidByConnection.set(connectionId, list);
+  }
+  return list;
+}
+
 /** Comparaisons en cours (une comparaison retirée d'ici est annulée). */
 const comparing = new Set<string>();
 let counter = 0;
@@ -101,6 +152,38 @@ const engineError = (code: string, detail?: string, subject?: string): EngineErr
 
 /** Petite latence, pour voir les indicateurs de chargement comme avec un vrai serveur. */
 const latency = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms + Math.random() * ms));
+
+/** Attente demandée par la requête : `pg_sleep(n)`, `SLEEP(n)`, `DBMS_SESSION.SLEEP(n)`. */
+const SLEEP_CALL =
+  /\b(?:pg_sleep|sleep|dbms_session\.sleep|dbms_lock\.sleep)\s*\(\s*([\d.]+)\s*\)/gi;
+/** `WAITFOR DELAY 'hh:mm:ss'` de SQL Server. */
+const WAITFOR = /^\s*waitfor\s+delay\s+'(\d+):(\d+):(\d+(?:\.\d+)?)'\s*;?\s*$/i;
+
+/** Secondes d'attente simulées par une instruction (requêtes longues de la démonstration). */
+function sleepSeconds(sql: string): number {
+  const waitfor = WAITFOR.exec(sql);
+  if (waitfor) return Number(waitfor[1]) * 3600 + Number(waitfor[2]) * 60 + Number(waitfor[3]);
+  return [...sql.matchAll(SLEEP_CALL)].reduce((sum, m) => sum + Number(m[1]), 0);
+}
+
+/** Attentes en cours, par session et exécution : `cancel` les interrompt. */
+const sleeping = new Map<string, () => void>();
+
+/** Attend `seconds` ; rejetée par `cancel` de cette exécution (ou de la session). */
+function demoSleep(sessionId: string, run: string | undefined, seconds: number) {
+  const key = `${sessionId}|${run ?? crypto.randomUUID()}`;
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      sleeping.delete(key);
+      resolve();
+    }, seconds * 1000);
+    sleeping.set(key, () => {
+      clearTimeout(timer);
+      sleeping.delete(key);
+      reject(engineError('cancelled'));
+    });
+  });
+}
 
 function userConnections(): SavedConnection[] {
   try {
@@ -359,20 +442,36 @@ function runQuery(
       };
     }
     const rows: Row[] = [];
+    const raw: unknown[][] = [];
     let truncated = false;
     while (stmt.step()) {
       if (rows.length >= maxRows) {
         truncated = true;
         break;
       }
-      rows.push(stmt.get() as Row);
+      const values = stmt.get();
+      raw.push(values);
+      rows.push(values.map((v) => (v instanceof Uint8Array ? hexPreview(v) : v)) as Row);
     }
     const columns: ColumnMeta[] = names.map((name, i) => {
-      const kind = kindOf(rows.slice(0, 50).map((r) => r[i]));
-      return { name: upper(provider, name), typeName: typeName(kind, provider), kind };
+      const sample = raw.slice(0, 50).map((r) => r[i]);
+      const kind = kindOf(sample);
+      // Texte long ou sur plusieurs lignes : le type des textes longs de la base (CLOB…).
+      const long =
+        kind === 'text' &&
+        sample.some((v) => typeof v === 'string' && (v.length > 200 || v.includes('\n')));
+      const zoned = sample.some((v) => typeof v === 'string' && ZONED_DATE.test(v));
+      return {
+        name: upper(provider, name),
+        typeName:
+          (zoned && ZONED_TYPES[provider]) ||
+          (long && LONG_TEXT[provider]) ||
+          typeName(kind, provider),
+        kind: zoned ? 'date' : kind,
+      };
     });
     const resultId = `r${++counter}`;
-    results.set(resultId, { columns, rows });
+    results.set(resultId, { columns, rows, raw });
     return {
       resultId,
       columns,
@@ -421,6 +520,8 @@ function toSqlite(sql: string): string {
       .replace(/\b(?:date|timestamp)\s+('(?:[^']|'')*')/gi, '$1')
       // Chaînes Unicode de SQL Server (N'…') : chaînes ordinaires pour SQLite.
       .replace(/\bN('(?:[^']|'')*')/g, '$1')
+      // TO_CHAR(colonne) d'Oracle : texte de la valeur.
+      .replace(/\bto_char\s*\(([^(),]*)\)/gi, 'CAST($1 AS TEXT)')
       .replace(/\bnvl\s*\(/gi, 'ifnull(')
       .replace(/\bisnull\s*\(/gi, 'ifnull(')
       .replace(/\[([^\]]+)\]/g, '"$1"')
@@ -432,9 +533,12 @@ function toSqlite(sql: string): string {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/;
+/** Date avec décalage (« 2026-03-12 09:15:00+00:00 ») : colonne datée avec fuseau. */
+const ZONED_DATE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?\s*[+-]\d{2}:\d{2}$/;
 
-function kindOf(values: CellValue[]): ValueKind {
+function kindOf(values: unknown[]): ValueKind {
   const sample = values.find((v) => v !== null);
+  if (sample instanceof Uint8Array) return 'binary';
   if (typeof sample === 'number') return 'number';
   if (typeof sample === 'string') {
     if (DATE.test(sample)) return 'date';
@@ -443,14 +547,48 @@ function kindOf(values: CellValue[]): ValueKind {
   return 'text';
 }
 
+/** Type des dates avec fuseau par base (démonstration). */
+const ZONED_TYPES: Record<string, string> = {
+  oracle: 'TIMESTAMP WITH TIME ZONE',
+  postgres: 'timestamptz',
+  'sql-server': 'datetimeoffset',
+  duckdb: 'TIMESTAMPTZ',
+};
+
+/** Type des textes longs par base, pour les colonnes de la démonstration. */
+const LONG_TEXT: Record<string, string> = {
+  oracle: 'CLOB',
+  'sql-server': 'nvarchar(max)',
+  mysql: 'longtext',
+  mariadb: 'longtext',
+};
+
 function typeName(kind: ValueKind, provider: string): string {
   const names: Record<string, Partial<Record<ValueKind, string>>> = {
-    oracle: { number: 'NUMBER', text: 'VARCHAR2', date: 'DATE', json: 'CLOB' },
-    postgres: { number: 'numeric', text: 'text', date: 'timestamp', json: 'jsonb' },
-    'sql-server': { number: 'decimal', text: 'nvarchar', date: 'datetime2', json: 'nvarchar' },
-    mysql: { number: 'decimal', text: 'varchar', date: 'datetime', json: 'json' },
-    mariadb: { number: 'decimal', text: 'varchar', date: 'datetime', json: 'longtext' },
-    duckdb: { number: 'DECIMAL', text: 'VARCHAR', date: 'TIMESTAMP', json: 'JSON' },
+    oracle: { number: 'NUMBER', text: 'VARCHAR2', date: 'DATE', json: 'CLOB', binary: 'BLOB' },
+    postgres: {
+      number: 'numeric',
+      text: 'text',
+      date: 'timestamp',
+      json: 'jsonb',
+      binary: 'bytea',
+    },
+    'sql-server': {
+      number: 'decimal',
+      text: 'nvarchar',
+      date: 'datetime2',
+      json: 'nvarchar',
+      binary: 'varbinary',
+    },
+    mysql: { number: 'decimal', text: 'varchar', date: 'datetime', json: 'json', binary: 'blob' },
+    mariadb: {
+      number: 'decimal',
+      text: 'varchar',
+      date: 'datetime',
+      json: 'longtext',
+      binary: 'blob',
+    },
+    duckdb: { number: 'DECIMAL', text: 'VARCHAR', date: 'TIMESTAMP', json: 'JSON', binary: 'BLOB' },
   };
   return names[provider]?.[kind] ?? kind;
 }
@@ -993,6 +1131,30 @@ export const demoBackend: Backend = {
       ? { status: 'pending' }
       : { status: 'done', grant: 'salesforce-grant:demo', username: 'vous@exemple.com' };
   },
+  async shareConnection(id, passphrase, includePassword, expiresInHours) {
+    const saved = (await this.listConnections()).find((c) => c.id === id);
+    if (!saved) throw engineError('objectNotFound', undefined, id);
+    const { hasPassword, ...config } = saved;
+    const sharedAt = Date.now();
+    return sealShare(
+      {
+        config: { ...config, id: '' },
+        // Démonstration : les mots de passe ne sont pas gardés ; celui des bases est « demo ».
+        ...(includePassword && hasPassword ? { password: 'demo' } : {}),
+        sharedAt,
+        ...(expiresInHours !== null ? { expiresAt: sharedAt + expiresInHours * 3_600_000 } : {}),
+      },
+      passphrase,
+    );
+  },
+  async inspectShare(text, passphrase) {
+    return sharePreview(await openShare(text, passphrase));
+  },
+  async importShare(text, passphrase, name) {
+    const shared = await openShare(text, passphrase);
+    const config = { ...shared.config, id: '', name: name?.trim() || shared.config.name };
+    return this.saveConnection(config, shared.password ?? undefined);
+  },
   pickEnvironmentFile: (title) =>
     new Promise((resolve) => {
       const input = document.createElement('input');
@@ -1209,14 +1371,32 @@ export const demoBackend: Backend = {
     sessions.delete(sessionId);
   },
 
-  async execute(sessionId, statement, maxRows, binds) {
+  async execute(sessionId, statement, maxRows, binds, run) {
     const current = session(sessionId);
     const { demo, db } = current;
     const started = performance.now();
     await latency(40);
+    // Requête longue simulée : l'attente, puis l'instruction sans elle.
+    const seconds = sleepSeconds(statement);
+    if (seconds > 0) {
+      await demoSleep(sessionId, run, seconds);
+      if (WAITFOR.test(statement))
+        return {
+          resultId: null,
+          columns: [],
+          firstRows: [],
+          rowCount: 0,
+          truncated: false,
+          affected: null,
+          messages: [],
+          elapsedMs: performance.now() - started,
+        };
+    }
     const provider = demo.connection.provider;
     // Variables de liaison (Oracle) : bloc PL/SQL émulé, sinon valeurs écrites dans la requête.
-    let sql = statement;
+    let sql = /^\s*(begin|declare)\b/i.test(statement)
+      ? statement
+      : statement.replace(SLEEP_CALL, 'NULL');
     if (provider === 'oracle' && binds?.length) {
       if (/^\s*(begin|declare)\b/i.test(sql)) return bindBlock(db, sql, binds, maxRows, started);
       sql = inlineBinds(sql, binds);
@@ -1377,13 +1557,38 @@ export const demoBackend: Backend = {
           added.filter((k) => k.table.toLowerCase() !== name),
         );
     }
-    return runQuery(
+    const outcome = runQuery(
       db,
       provider,
       toSqlite(withFunctionCalls(sql, demo.extra).trim().replace(/;\s*$/, '')),
       maxRows,
       started,
     );
+    // Écoutes CQN de la connexion : la modification leur est signalée.
+    demoDataChanged(demo.connection.id, sql, outcome.affected);
+    return outcome;
+  },
+  async openCellFile(resultId, row, column, extension) {
+    // Navigateur : le contenu ouvert dans un nouvel onglet (lecteur PDF, image…).
+    const bytes = await demoBackend.cellBytes(resultId, row, column);
+    const types: Record<string, string> = {
+      pdf: 'application/pdf',
+      png: 'image/png',
+      svg: 'image/svg+xml',
+    };
+    const url = URL.createObjectURL(
+      new Blob([bytes as BlobPart], { type: types[extension] ?? 'application/octet-stream' }),
+    );
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+  async cellBytes(resultId, row, column) {
+    const result = results.get(resultId);
+    if (!result) throw engineError('resultNotFound', undefined, resultId);
+    const value = result.raw?.[row]?.[column];
+    if (value === null || value === undefined) return new Uint8Array();
+    if (value instanceof Uint8Array) return value.slice();
+    throw engineError('unsupported', undefined, 'bytes');
   },
   async resultPage(resultId, offset, limit) {
     const result = results.get(resultId);
@@ -1407,8 +1612,17 @@ export const demoBackend: Backend = {
   async releaseResult(resultId) {
     results.delete(resultId);
   },
-  async cancel() {
-    throw engineError('cancelUnsupported');
+  async runState() {
+    // Démonstration : les requêtes simulées s'exécutent toutes en même temps.
+    return 'started' as const;
+  },
+  async cancel(sessionId, run) {
+    // Seules les attentes simulées s'annulent (les autres requêtes sont immédiates).
+    const keys = [...sleeping.keys()].filter((key) =>
+      run ? key === `${sessionId}|${run}` : key.startsWith(`${sessionId}|`),
+    );
+    if (!keys.length && !run) throw engineError('cancelUnsupported');
+    for (const key of keys) sleeping.get(key)?.();
   },
   async setAutoCommit(sessionId, on) {
     session(sessionId).manual = !on;
@@ -1660,6 +1874,16 @@ export const demoBackend: Backend = {
     if ((provider === 'mysql' || provider === 'mariadb') && object.kind !== 'table') return null;
     return demoComment(demo.connection.id, object.name);
   },
+  async tableDesignPart(sessionId, schema, table, part) {
+    // Lectures plus ou moins longues, comme sur un serveur : chaque partie arrive à son tour.
+    await latency(part === 'indexes' ? 150 : part === 'foreign-keys' ? 400 : 700);
+    const design = await demoBackend.tableDesign(sessionId, schema, table);
+    return {
+      indexes: part === 'indexes' ? design.indexes : [],
+      foreignKeys: part === 'foreign-keys' ? design.foreignKeys : [],
+      checks: part === 'checks' ? design.checks : [],
+    };
+  },
   async tableDesign(sessionId, _schema, table) {
     const { db, demo } = session(sessionId);
     await latency(20);
@@ -1786,6 +2010,12 @@ export const demoBackend: Backend = {
     comparing.delete(opId);
   },
   // Activité : sessions simulées (une requête longue en bloque deux autres).
+  async dependenciesPart(sessionId, object, direction) {
+    const all = await demoBackend.dependencies(sessionId, object);
+    // Comme un serveur : « Employé par » (tout le schéma à parcourir) arrive après.
+    if (direction === 'used-by') await latency(250);
+    return direction === 'uses' ? { uses: all.uses, usedBy: [] } : { uses: [], usedBy: all.usedBy };
+  },
   async dependencies(sessionId, object) {
     // Relevé par le texte, comme le moteur pour SQLite (`by_text`).
     await latency(40);
@@ -1794,6 +2024,32 @@ export const demoBackend: Backend = {
       objects: (schema, kind) => demoBackend.objects(sessionId, schema, kind),
       source: (o) => demoBackend.objectSource(sessionId, o),
     });
+  },
+  async invalidObjects(sessionId, schema) {
+    const { demo } = session(sessionId);
+    await latency(60);
+    if (demo.connection.provider !== 'oracle')
+      throw engineError('unsupported', undefined, 'invalid-objects');
+    return demoInvalid(demo.connection.id).filter((o) => o.object.schema === schema);
+  },
+  async recompile(sessionId, schema, name, objectType) {
+    const { demo } = session(sessionId);
+    await latency(300);
+    const list = demoInvalid(demo.connection.id);
+    const found = list.find(
+      (o) => o.object.schema === schema && o.object.name === name && o.objectType === objectType,
+    );
+    // La spécification se recompile ; le corps garde son erreur (table absente de la démo).
+    if (!found || objectType !== 'PACKAGE BODY') {
+      invalidByConnection.set(
+        demo.connection.id,
+        list.filter((o) => o !== found),
+      );
+      const extra = demo.extra.find((o) => o.name === name && o.schema === schema);
+      if (extra && objectType === 'PACKAGE') extra.invalid = false;
+      return { valid: true, errors: [] };
+    }
+    return { valid: false, errors: found.errors };
   },
   async activity(sessionId) {
     const { demo } = session(sessionId);
@@ -1886,6 +2142,19 @@ export const demoBackend: Backend = {
   },
   async importCancel(opId) {
     importing.delete(opId);
+  },
+  async listen(request, opId, onNotification) {
+    const { demo } = session(request.sessionId);
+    await latency(120);
+    return demoListen(demo.connection.id, demo.connection.provider, request, opId, onNotification);
+  },
+  async listenStop(opId) {
+    demoListenStop(opId);
+  },
+  async notifySend(message) {
+    const { demo } = session(message.sessionId);
+    await latency(60);
+    demoNotify(demo.connection.id, demo.connection.provider, message);
   },
   ...demoAi,
 };

@@ -35,12 +35,25 @@ export function showInSheet(tabId: string, content: Partial<Sheet>) {
     !active.source &&
     !active.savedId &&
     !active.file &&
-    !active.diagramId
+    !active.diagramId &&
+    !active.design
   ) {
     tabs.updateSheet(tabId, active.id, content);
   } else {
     tabs.addSheet(tabId, content);
   }
+}
+
+/**
+ * Concepteur d'une table dans une feuille de l'onglet (« Aller à la définition », « Ouvrir
+ * dans un onglet ») : la feuille de cette table si elle est déjà ouverte, sinon une nouvelle.
+ */
+export function openTableDesign(tabId: string, schema: string, table: string) {
+  const tab = tabById(tabId);
+  if (!tab) return;
+  const open = tab.sheets.find((s) => s.design?.schema === schema && s.design.table === table);
+  if (open) useTabs.getState().activateSheet(tabId, open.id);
+  else showInSheet(tabId, { title: table, sql: '', design: { schema, table } });
 }
 
 /**
@@ -53,7 +66,7 @@ export async function saveSheet(tabId: string, sheetId: string, as = false) {
   const sheet = tab?.sheets.find((s) => s.id === sheetId);
   if (!tab || !sheet) return;
   // Diagramme : enregistré automatiquement.
-  if (sheet.diagramId) return;
+  if (sheet.diagramId || sheet.design) return;
   if (sheet.file) return saveSheetToFile(tabId, sheetId, as);
   // Onglet « Fichiers » : pas de connexion à laquelle rattacher une feuille enregistrée.
   const connectionId = tab.connectionId;

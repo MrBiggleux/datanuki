@@ -8,6 +8,7 @@ import './styles/dialogs.css';
 import './styles/home.css';
 import './styles/workspace.css';
 import './styles/compare.css';
+import './styles/help.css';
 
 // Erreurs non rattrapées : journal de l'application et centre de notifications.
 installErrorLogging();

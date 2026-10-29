@@ -65,6 +65,8 @@ export const connection: Messages['connection'] = {
   testing: 'Testing…',
   testOk: 'Connection successful',
   testFailed: 'Connection failed',
+  testNeedsPassword:
+    'Enter the password to check the connection: without it, the database is not tried (a refusal could lock the account).',
   saveAndConnect: 'Save and open',
   required: 'Required field',
   sqliteHelp: 'Existing .db, .sqlite or .sqlite3 file.',

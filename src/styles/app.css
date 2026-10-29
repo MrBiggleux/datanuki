@@ -338,6 +338,10 @@ textarea {
 .switch.on::after {
   transform: translateX(14px);
 }
+.switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 
 .segmented {
   display: inline-flex;
@@ -379,6 +383,19 @@ textarea {
   gap: 16px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
+}
+.setting.setting-block {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.constant-patterns {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+}
+.field-help.error {
+  color: var(--error);
 }
 .setting .desc {
   font-size: 12px;
@@ -911,6 +928,12 @@ textarea {
   box-shadow: var(--shadow);
   transform-origin: top left;
 }
+/* Place d'une icône absente (case non cochée), pour aligner les libellés. */
+.menu-check-space {
+  display: inline-block;
+  width: 15px;
+  flex: none;
+}
 .menu-item {
   display: flex;
   align-items: center;
@@ -960,6 +983,17 @@ textarea {
   margin: 4px 6px;
   background: var(--border);
 }
+/* Rangée de pastilles de couleur dans un menu (couleur d'un dossier). */
+.menu-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 9px 6px;
+}
+.color-dot.small {
+  width: 18px;
+  height: 18px;
+}
 .menu-title {
   padding: 6px 9px 3px;
   font-size: 10.5px;
@@ -998,6 +1032,38 @@ textarea {
   background: var(--bg-elev);
   box-shadow: var(--shadow);
   overflow: hidden;
+}
+/* Fenêtre redimensionnable (poignée) ou agrandie (repris de Gitsune). */
+.modal {
+  position: relative;
+}
+.modal.maximized {
+  width: calc(100vw - 32px) !important;
+  height: calc(100vh - 32px) !important;
+}
+.modal.sized {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+}
+.modal-resize {
+  /* Un peu en retrait : le coin arrondi de la fenêtre est découpé (overflow), un clic dans
+     l'arrondi tomberait sur le fond et fermerait presque la fenêtre. */
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 12px;
+  height: 12px;
+  z-index: 2;
+  cursor: nwse-resize;
+  border-right: 2px solid var(--border-strong);
+  border-bottom: 2px solid var(--border-strong);
+  border-bottom-right-radius: 6px;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.modal-resize:hover {
+  opacity: 1;
+  border-color: var(--accent);
 }
 .modal-header {
   display: flex;

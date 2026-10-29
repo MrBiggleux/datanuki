@@ -387,7 +387,7 @@ fn value(column: &Column, kind: ValueKind, raw: mysql_async::Value) -> Value {
         (_, MYSQL_TYPE_BIT) if bytes.len() <= 8 => {
             Value::Int(bytes.iter().fold(0i64, |n, b| (n << 8) | i64::from(*b)))
         }
-        (ValueKind::Binary, _) => Value::Text(super::hex_preview(&bytes)),
+        (ValueKind::Binary, _) => Value::Bytes(bytes),
         // Décimaux exacts, dates et textes : tels que le serveur les écrit.
         _ => Value::Text(text()),
     }

@@ -443,6 +443,11 @@
   `terminate.rs` ajoute `applicationShouldTerminate:` au délégué de tao
   (`TaoAppDelegateParent`, runtime Objective-C via objc2), qui annule la fin et ferme la
   fenêtre de la même façon.
+- **Une seule instance** : `tauri-plugin-single-instance`, enregistré en premier dans
+  `src-tauri/src/lib.rs` (comme Gitsune). Un second lancement s'arrête avant de créer sa
+  fenêtre et son état (deux processus écriraient les mêmes `connections.json`,
+  `workspace.json`…) ; l'instance ouverte remonte sa fenêtre (`show_main` : rétablie si
+  réduite, montrée, mise au premier plan).
 - **Listes virtualisées** (arborescence, grille, `@tanstack/react-virtual`) : seules les lignes
   visibles sont dessinées.
 - **Thèmes** : variables CSS par palette (`data-palette`) et famille (`data-kind`) sur `<html>`

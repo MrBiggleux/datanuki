@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { X } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { comboKeys, comboOf, isMac, type ShortcutName } from '../lib/shortcuts';
 
@@ -8,10 +8,12 @@ export function Switch({
   on,
   onChange,
   label,
+  disabled,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
   label?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -19,6 +21,7 @@ export function Switch({
       role="switch"
       aria-checked={on}
       aria-label={label}
+      disabled={disabled}
       className={`switch${on ? ' on' : ''}`}
       onClick={() => onChange(!on)}
     />
@@ -76,7 +79,8 @@ export function Spinner({ size = 14 }: { size?: number }) {
   return (
     <span
       className="spinner"
-      style={{ width: size, height: size }}
+      // Taille fixe même dans une ligne flexible dont les <span> s'étirent.
+      style={{ width: size, height: size, flex: 'none' }}
       aria-label={t('common.loading')}
     />
   );
@@ -121,6 +125,90 @@ export function Keys({ name }: { name: ShortcutName }) {
 /** Fenêtres ouvertes, de la plus ancienne à celle du dessus (Échap ne ferme que celle-ci). */
 const openModals: object[] = [];
 
+interface ModalSize {
+  width: number;
+  height: number;
+}
+
+const readSize = (key: string | undefined): { size: ModalSize | null; maximized: boolean } => {
+  if (!key) return { size: null, maximized: false };
+  try {
+    const saved = JSON.parse(localStorage.getItem(`datanuki.modal.${key}`) ?? 'null') as {
+      size?: ModalSize | null;
+      maximized?: boolean;
+    } | null;
+    return { size: saved?.size ?? null, maximized: !!saved?.maximized };
+  } catch {
+    return { size: null, maximized: false };
+  }
+};
+
+/**
+ * Taille d'une fenêtre redimensionnable : poignée (glisser au pointeur), agrandissement,
+ * mémorisation. Pendant le glisser, la taille est écrite directement sur l'élément (pas de
+ * rendu React à chaque mouvement) et enregistrée au relâchement. Astuce React : l'état
+ * initial est lu une seule fois (`useState(() => …)`) dans le stockage local.
+ */
+function useModalSize(key: string | undefined, ref: React.RefObject<HTMLDivElement | null>) {
+  const [state, setState] = useState(() => readSize(key));
+  // Hauteur effective (variable CSS `--modal-h` : les pages qui veulent remplir la fenêtre).
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!key || !el) return;
+    const observer = new ResizeObserver(() => setHeight(Math.round(el.offsetHeight)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [key, ref, state.maximized]);
+  const save = (next: { size: ModalSize | null; maximized: boolean }) => {
+    setState(next);
+    try {
+      localStorage.setItem(`datanuki.modal.${key}`, JSON.stringify(next));
+    } catch {
+      // Stockage indisponible : la taille vaut pour cette session.
+    }
+  };
+  const startResize = (e: React.PointerEvent<HTMLElement>) => {
+    const el = ref.current;
+    if (!el || e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const start = { x: e.clientX, y: e.clientY, w: el.offsetWidth, h: el.offsetHeight };
+    // La fenêtre est centrée : elle grandit des deux côtés, d'où le double du déplacement.
+    const sizeAt = (ev: PointerEvent): ModalSize => ({
+      width: Math.round(
+        Math.min(window.innerWidth - 32, Math.max(560, start.w + (ev.clientX - start.x) * 2)),
+      ),
+      height: Math.round(
+        Math.min(window.innerHeight - 32, Math.max(420, start.h + (ev.clientY - start.y) * 2)),
+      ),
+    });
+    const move = (ev: PointerEvent) => {
+      const size = sizeAt(ev);
+      el.style.width = `${size.width}px`;
+      el.style.height = `${size.height}px`;
+    };
+    const up = (ev: PointerEvent) => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      save({ size: sizeAt(ev), maximized: false });
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+  return {
+    size: state.size,
+    maximized: state.maximized,
+    height,
+    toggle: () => save({ ...state, maximized: !state.maximized }),
+    reset: () => save({ size: null, maximized: false }),
+    startResize,
+  };
+}
+
 /**
  * Fenêtre de dialogue animée (fond assombri, Échap pour fermer). Le contenu est dans
  * `children` ; `footer` reçoit les boutons.
@@ -134,6 +222,7 @@ export function Modal({
   footer,
   width = 520,
   className = '',
+  resizable,
 }: {
   open: boolean;
   title: ReactNode;
@@ -143,8 +232,20 @@ export function Modal({
   footer?: ReactNode;
   width?: number;
   className?: string;
+  /**
+   * Fenêtre redimensionnable (poignée en bas à droite) et agrandissable (bouton, ou
+   * double-clic sur le titre) ; la taille est mémorisée sous cette clé. Par défaut : les
+   * fenêtres d'au moins 600 px, sous leur première classe ; `false` pour s'en passer.
+   */
+  resizable?: string | false;
 }) {
   const t = useT();
+  const key =
+    resizable === false
+      ? undefined
+      : (resizable ?? (width >= 600 ? className.split(' ').find(Boolean) : undefined));
+  const box = useRef<HTMLDivElement>(null);
+  const sizing = useModalSize(key, box);
   useEffect(() => {
     if (!open) return;
     const token = {};
@@ -179,18 +280,41 @@ export function Modal({
           onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         >
           <motion.div
-            className={`modal ${className}`}
+            ref={box}
+            className={`modal ${className}${sizing.maximized ? ' maximized' : ''}${sizing.size ? ' sized' : ''}`}
             role="dialog"
             aria-modal
-            style={{ width }}
+            style={
+              {
+                width: sizing.maximized ? undefined : (sizing.size?.width ?? width),
+                height: sizing.maximized ? undefined : sizing.size?.height,
+                '--modal-h': sizing.height ? `${sizing.height}px` : undefined,
+              } as React.CSSProperties
+            }
             initial={{ opacity: 0, y: 14, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
           >
-            <header className="modal-header">
+            <header
+              className="modal-header"
+              onDoubleClick={(e) =>
+                key && !(e.target as Element).closest('button') && sizing.toggle()
+              }
+            >
               {icon && <span className="modal-icon">{icon}</span>}
               <h2>{title}</h2>
+              {key && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={sizing.toggle}
+                  aria-label={t(sizing.maximized ? 'common.restoreSize' : 'common.maximize')}
+                  title={t(sizing.maximized ? 'common.restoreSize' : 'common.maximize')}
+                >
+                  {sizing.maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-btn"
@@ -202,6 +326,15 @@ export function Modal({
             </header>
             <div className="modal-body">{children}</div>
             {footer && <footer className="modal-footer">{footer}</footer>}
+            {key && !sizing.maximized && (
+              <span
+                className="modal-resize"
+                aria-hidden
+                onPointerDown={sizing.startResize}
+                onDoubleClick={sizing.reset}
+                title={t('common.resizeHint')}
+              />
+            )}
           </motion.div>
         </motion.div>
       )}

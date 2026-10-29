@@ -9,6 +9,7 @@ export const app = {
     reconnect: 'Se reconnecter',
     disconnect: 'Se déconnecter',
     editConnection: 'Modifier la connexion',
+    help: 'Aide',
     settings: 'Réglages',
     openMenu: 'Accueil, nouvelle connexion, récents',
   },

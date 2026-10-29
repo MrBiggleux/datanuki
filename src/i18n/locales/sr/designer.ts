@@ -21,6 +21,10 @@ export const designer: Messages['designer'] = {
       'Ova baza ne menja auto-inkrement postojeće kolone: napravite tabelu ponovo ili dodajte novu kolonu.',
   },
   table: {
+    ddl: 'DDL skripta',
+    ddlHint: 'Otvori CREATE TABLE tabele u radnom listu',
+    inSheet: 'Otvori u kartici',
+    partsLoading: 'Indeksi, strani ključevi ili CHECK se još čitaju',
     new: 'Nova tabela',
     edit: 'Izmena tabele {name}',
     name: 'Naziv tabele',

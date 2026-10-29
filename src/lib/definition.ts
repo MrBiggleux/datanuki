@@ -1,7 +1,8 @@
 // « Aller à la définition » (Ctrl+clic, ou raccourci `definition`, dans l'éditeur) : objet
 // désigné par le nom sous le pointeur, cherché parmi les tables et vues de l'auto-complétion
 // puis les routines, paquets, séquences… du schéma (gardés en mémoire par session), puis
-// ouvert par `openSource` (DDL d'une table ou d'une vue, code d'une routine).
+// ouvert : concepteur d'une table dans une feuille (`openTableDesign`), sinon `openSource`
+// (DDL d'une vue, code d'une routine).
 
 import { t } from '../i18n';
 import { connectionById } from '../store/connections';
@@ -10,6 +11,7 @@ import { tabById } from '../store/tabs';
 import { notify } from '../store/toasts';
 import { treeOf } from '../store/tree';
 import { openSource } from './actions';
+import { openTableDesign } from './worksheetActions';
 import { backend } from './backend';
 import { sameName, type Candidate } from './sql/definition';
 import { CATEGORIES, type DbObject, type ObjectKind, type SchemaInfo } from './types';
@@ -133,6 +135,8 @@ export async function findDefinition(
 export async function goToDefinition(tabId: string, candidates: Candidate[]) {
   if (candidates.length === 0) return;
   const object = await findDefinition(tabId, candidates);
-  if (object) await openSource(tabId, object);
+  // Table : son concepteur dans une feuille (colonnes, clés, index, CHECK) ; le reste : son code.
+  if (object?.kind === 'table') openTableDesign(tabId, object.schema, object.name);
+  else if (object) await openSource(tabId, object);
   else notify.flash(t('workspace.editor.definitionNotFound', { name: candidates[0].name.text }));
 }

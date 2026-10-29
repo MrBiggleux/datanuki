@@ -108,7 +108,8 @@ fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
 }
 
-fn key(password: &str, salt: &[u8], iterations: u32) -> Result<LessSafeKey, Error> {
+/// Clé AES-256 tirée d'un mot de passe (PBKDF2-HMAC-SHA256) ; servie aussi au partage.
+pub(crate) fn key(password: &str, salt: &[u8], iterations: u32) -> Result<LessSafeKey, Error> {
     let iterations = NonZeroU32::new(iterations).ok_or_else(|| err!(WrongPassword))?;
     let mut bytes = [0u8; 32];
     ring::pbkdf2::derive(

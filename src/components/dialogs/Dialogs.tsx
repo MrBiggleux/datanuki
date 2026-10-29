@@ -1,3 +1,4 @@
+import { openTableDesign } from '../../lib/worksheetActions';
 import { FileCode2, KeyRound, Network, PenLine, TriangleAlert, Variable } from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../../i18n';
@@ -15,7 +16,10 @@ import { SqlPreview } from '../designer/SqlPreview';
 import { CompareResultsDialog } from './CompareResultsDialog';
 import { SnippetDialog } from './SnippetDialog';
 import { DependenciesDialog } from './DependenciesDialog';
+import { InvalidObjectsDialog } from './InvalidObjectsDialog';
 import { ParamFields } from '../workspace/ParamFields';
+import { useParamChoices } from '../../hooks/useParamChoices';
+import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import type { ParamValue } from '../../lib/sql/params';
 import { TableDesigner } from '../designer/TableDesigner';
 import { ViewDesigner } from '../designer/ViewDesigner';
@@ -23,6 +27,9 @@ import { useTabs } from '../../store/tabs';
 import { ConnectionCheckDialog } from './ConnectionCheckDialog';
 import { ConnectionDialog } from './ConnectionDialog';
 import { ImportConnectionsDialog } from './ImportConnectionsDialog';
+import { ImportShareDialog } from './ImportShareDialog';
+import { BlobViewer } from '../workspace/BlobViewer';
+import { ShareConnectionDialog } from './ShareConnectionDialog';
 import { GridFormatDialog } from './GridFormatDialog';
 import { ImportDataDialog } from './ImportDataDialog';
 import { SchemaFilterDialog } from './SchemaFilterDialog';
@@ -47,6 +54,14 @@ export function Dialogs() {
           table={dialog.table}
           foreignKey={dialog.foreignKey}
           initialTab={dialog.tab}
+          onMoveToSheet={
+            dialog.table && !dialog.foreignKey
+              ? () => {
+                  close();
+                  openTableDesign(dialog.tabId, dialog.schema, dialog.table!);
+                }
+              : undefined
+          }
           onClose={close}
         />
       )}
@@ -77,6 +92,9 @@ export function Dialogs() {
           drop={dialog.drop}
           onClose={close}
         />
+      )}
+      {dialog?.kind === 'invalid-objects' && (
+        <InvalidObjectsDialog tabId={dialog.tabId} schema={dialog.schema} onClose={close} />
       )}
       {dialog?.kind === 'import-data' && provider && (
         <ImportDataDialog
@@ -134,6 +152,21 @@ export function Dialogs() {
         />
       )}
       {dialog?.kind === 'import-connections' && <ImportConnectionsDialog onClose={close} />}
+      {dialog?.kind === 'share-connection' && (
+        <ShareConnectionDialog connection={dialog.connection} onClose={close} />
+      )}
+      {dialog?.kind === 'import-share' && <ImportShareDialog text={dialog.text} onClose={close} />}
+      {dialog?.kind === 'blob' && (
+        <BlobViewer
+          resultId={dialog.resultId}
+          row={dialog.row}
+          column={dialog.column}
+          columnName={dialog.columnName}
+          typeName={dialog.typeName}
+          fileName={dialog.fileName}
+          onClose={close}
+        />
+      )}
       {dialog?.kind === 'check-connections' && (
         <ConnectionCheckDialog ids={dialog.ids} onClose={close} />
       )}
@@ -208,6 +241,7 @@ export function Dialogs() {
       )}
       {dialog?.kind === 'parameters' && (
         <ParametersDialog
+          tabId={dialog.tabId}
           sql={dialog.sql}
           names={dialog.names}
           initial={dialog.values}
@@ -224,11 +258,13 @@ export function Dialogs() {
 
 /** Valeurs des paramètres d'une instruction, demandées avant de l'exécuter. */
 function ParametersDialog({
+  tabId,
   sql,
   names,
   initial,
   onDone,
 }: {
+  tabId?: string;
   sql: string;
   names: string[];
   initial: Record<string, ParamValue>;
@@ -237,6 +273,11 @@ function ParametersDialog({
   const t = useT();
   const [values, setValues] = useState(initial);
   const submit = () => onDone(values);
+  const provider = useConnections((s) => {
+    const id = tabId ? useTabs.getState().tabs.find((tab) => tab.id === tabId)?.connectionId : null;
+    return s.list.find((c) => c.id === id)?.provider;
+  });
+  const choices = useParamChoices(tabId, sql, provider ? PROVIDER_DIALECTS[provider] : 'sql');
   return (
     <Modal
       open
@@ -263,7 +304,14 @@ function ParametersDialog({
           submit();
         }}
       >
-        <ParamFields names={names} values={values} onChange={setValues} autoFocus />
+        <ParamFields
+          names={names}
+          values={values}
+          onChange={setValues}
+          autoFocus
+          tabId={tabId}
+          choices={choices}
+        />
         <button type="submit" hidden />
       </form>
     </Modal>

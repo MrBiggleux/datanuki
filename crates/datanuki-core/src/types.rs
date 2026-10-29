@@ -350,6 +350,29 @@ pub struct TableDesign {
     pub checks: Vec<CheckInfo>,
 }
 
+/// Sens des dépendances d'un objet, lus chacun à part (`dependencies_part`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DependencyDirection {
+    /// Ce que l'objet emploie.
+    Uses,
+    /// Ce qui l'emploie.
+    UsedBy,
+}
+
+/// Partie de la conception d'une table, lue à part par le concepteur (`table_design_part`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DesignPart {
+    Indexes,
+    ForeignKeys,
+    Checks,
+}
+
+impl DesignPart {
+    pub const ALL: [DesignPart; 3] = [Self::Indexes, Self::ForeignKeys, Self::Checks];
+}
+
 /// Sens d'un paramètre de fonction ou de procédure ; `Return` : valeur renvoyée.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -567,6 +590,47 @@ pub struct Dependencies {
     pub used_by: Vec<ObjectDependency>,
 }
 
+/// État d'une exécution nommée (`Sessions::run_state`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RunStatus {
+    /// En attente d'une connexion : une autre feuille occupe celle de l'onglet.
+    Waiting,
+    Started,
+    /// Finie, ou jamais lancée.
+    Unknown,
+}
+
+/// Erreur (ou avertissement) de compilation d'un objet, comme SHOW ERRORS de SQL*Plus.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompileError {
+    pub line: i64,
+    pub position: i64,
+    pub text: String,
+    /// Avertissement (PLW-…) plutôt qu'erreur.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warning: bool,
+}
+
+/// Objet invalide (Oracle : à recompiler) et ses erreurs de compilation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvalidObject {
+    pub object: DbObject,
+    /// Type de la base (« PACKAGE BODY », « VIEW »…), celui que `recompile` attend.
+    pub object_type: String,
+    pub errors: Vec<CompileError>,
+}
+
+/// Résultat d'une recompilation : l'objet est-il valide, et sinon ses erreurs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompileOutcome {
+    pub valid: bool,
+    pub errors: Vec<CompileError>,
+}
+
 /// Activité d'un serveur : ses sessions, et si la liste est limitée faute de droits (le
 /// compte ne peut pas lire la vue des sessions : V$SESSION d'Oracle…).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -605,7 +669,7 @@ pub struct ActivitySession {
 
 /// Valeur d'une cellule. Les décimaux exacts et les grands entiers restent en texte pour ne
 /// rien perdre de leur précision ; les dates sont en texte ISO 8601.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum Value {
     Null,
@@ -613,6 +677,41 @@ pub enum Value {
     Int(i64),
     Float(f64),
     Text(String),
+    /// Contenu binaire complet (BLOB, RAW, bytea, varbinary…), gardé par le moteur pour la
+    /// visionneuse (`Sessions::cell_bytes`) ; l'interface n'en reçoit que l'aperçu (`0x…`).
+    #[serde(skip_deserializing)]
+    Bytes(Vec<u8>),
+}
+
+impl Serialize for Value {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        match self {
+            Value::Null => serializer.serialize_none(),
+            Value::Bool(b) => serializer.serialize_bool(*b),
+            Value::Int(i) => serializer.serialize_i64(*i),
+            Value::Float(f) => serializer.serialize_f64(*f),
+            Value::Text(s) => serializer.serialize_str(s),
+            // Jamais le contenu lui-même vers l'interface : l'aperçu hexadécimal.
+            Value::Bytes(b) => serializer.serialize_str(&crate::blob::blob_preview(b)),
+        }
+    }
+}
+
+/// Aperçu hexadécimal d'une valeur binaire (les 64 premiers octets).
+pub fn hex_preview(bytes: &[u8]) -> String {
+    const MAX: usize = 64;
+    let mut text = String::with_capacity(2 + bytes.len().min(MAX) * 2);
+    text.push_str("0x");
+    for b in bytes.iter().take(MAX) {
+        text.push_str(&format!("{b:02X}"));
+    }
+    if bytes.len() > MAX {
+        text.push_str(&format!("… ({} octets)", bytes.len()));
+    }
+    text
 }
 
 impl Value {
@@ -624,6 +723,14 @@ impl Value {
             Value::Int(i) => Some(i.to_string()),
             Value::Float(f) => Some(f.to_string()),
             Value::Text(s) => Some(s.clone()),
+            Value::Bytes(b) => {
+                let mut text = String::with_capacity(2 + b.len() * 2);
+                text.push_str("0x");
+                for byte in b {
+                    text.push_str(&format!("{byte:02X}"));
+                }
+                Some(text)
+            }
         }
     }
 }

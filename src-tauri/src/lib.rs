@@ -15,6 +15,7 @@ mod files;
 mod imports;
 mod menu;
 mod secrets;
+mod share;
 mod snippets;
 mod sqlcl_archive;
 mod store;
@@ -28,6 +29,7 @@ use std::sync::Arc;
 use datanuki_core::compare::Jobs;
 use datanuki_core::Sessions;
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 
 use commands::AppState;
 use connections::ConnectionStore;
@@ -36,13 +38,41 @@ use secrets::KeyringStore;
 use worksheets::WorksheetStore;
 use workspace::WorkspaceFile;
 
+/// Montre la fenêtre principale au premier plan (réduite : rétablie).
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 pub fn run() {
     applog::install_panic_hook();
     tauri::Builder::default()
+        // Une seule instance (enregistré en premier, comme dans Gitsune) : un second
+        // lancement ne crée ni fenêtre ni état (connexions, sessions, workspace.json écrits
+        // par deux processus) ; il ramène celle déjà ouverte au premier plan et s'arrête.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            show_main(app);
+        }))
+        // Fenêtre telle qu'on l'a laissée : taille, position, agrandie ou plein écran
+        // (enregistrées à la fermeture, rétablies à la création de la fenêtre). Elle est
+        // créée cachée (tauri.conf.json) et montrée dans `setup`, une fois replacée : sinon
+        // elle apparaît d'abord à sa taille par défaut puis saute. La visibilité n'est pas
+        // mémorisée : un état « cachée » enregistré ne doit jamais la laisser invisible.
+        // Même réglage que Loginu et Gitsune.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
+                .build(),
+        )
         .plugin(applog::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            // Fenêtre créée (et replacée par window-state) avant `setup` : on la montre.
+            show_main(app.handle());
             log::info!("Datanuki {} démarré", app.package_info().version);
             app.manage(applog::FrontLimiter::default());
             app.manage(assist::AiState::new());
@@ -85,6 +115,12 @@ pub fn run() {
             commands::close_session,
             commands::execute,
             commands::result_page,
+            commands::cell_bytes,
+            commands::open_cell_file,
+            commands::run_state,
+            commands::invalid_objects,
+            commands::dependencies_part,
+            commands::recompile,
             commands::release_result,
             commands::retain_result,
             commands::compare_results,
@@ -111,6 +147,9 @@ pub fn run() {
             commands::export_environment,
             commands::inspect_environment,
             commands::import_environment,
+            commands::share_connection,
+            commands::inspect_share,
+            commands::import_share,
             commands::save_ai_answer,
             commands::delete_ai_answer,
             commands::clear_ai_answers,
@@ -129,6 +168,7 @@ pub fn run() {
             commands::routine_columns,
             commands::dependencies,
             commands::table_design,
+            commands::table_design_part,
             commands::compare_snapshot,
             commands::compare_data,
             commands::compare_cancel,
@@ -137,6 +177,9 @@ pub fn run() {
             commands::end_session,
             commands::import_data,
             commands::import_cancel,
+            commands::listen,
+            commands::listen_stop,
+            commands::notify_send,
             commands::find_import_sources,
             commands::read_import_source,
             commands::object_comment,

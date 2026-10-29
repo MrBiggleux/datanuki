@@ -2329,6 +2329,70 @@ button.dep-node:focus-visible {
 .snippet-dialog .snippet-sql {
   height: 220px;
 }
+/* Apparence d'un snippet : aperçu, icônes de la liste, emoji, couleur. */
+.snippet-look-field {
+  grid-column: 1 / -1;
+}
+.snippet-look {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.snippet-look-preview {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-muted);
+}
+.snippet-look-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.snippet-look-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.snippet-look-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.snippet-look-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.snippet-look-btn.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.snippet-look-emoji {
+  width: 52px;
+  height: 28px;
+  padding: 0 6px;
+  text-align: center;
+}
+.snippet-look-emoji.selected {
+  border-color: var(--accent);
+}
+.snippet-look-colors {
+  align-items: center;
+}
 .snippet-help {
   margin: 8px 0 0;
   font-size: 12px;
@@ -2372,4 +2436,767 @@ button.dep-node:focus-visible {
 }
 .salesforce-done span:not(.grow) {
   color: var(--text);
+}
+
+/* Partage d'une connexion (ShareConnectionDialog, ImportShareDialog). */
+.share-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.share-head .grow {
+  min-width: 0;
+}
+.share-intro {
+  margin: 10px 0 4px;
+  line-height: 1.5;
+}
+.share-layout {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.share-options {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.share-options .field {
+  margin-top: 8px;
+}
+.share-passphrase {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.share-passphrase .input {
+  flex: 1;
+  min-width: 0;
+  letter-spacing: 0.04em;
+}
+.share-result {
+  flex: none;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.share-qr {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.share-qr-paper {
+  fill: var(--qr-paper);
+}
+.share-qr-ink {
+  fill: var(--qr-ink);
+}
+.share-validity,
+.share-scan {
+  margin: 0;
+  font-size: 12px;
+}
+.share-text {
+  min-height: 72px;
+  resize: vertical;
+  font-size: 11px;
+  word-break: break-all;
+}
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.share-import {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.share-import .share-text {
+  min-height: 96px;
+}
+.share-image {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.share-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+}
+.share-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.share-preview h4 {
+  margin: 0;
+}
+.share-preview p {
+  margin: 0;
+}
+.share-password {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.share-password.on {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+.share-password.on svg {
+  color: var(--ok);
+}
+
+/* Visionneuse des valeurs binaires (BlobViewer). */
+/* Visionneuses des valeurs binaires et des textes longs : barre d'outils, puis le contenu
+   qui prend toute la place (fenêtre agrandie ou redimensionnée comprise). */
+.blob-viewer .modal-body,
+.text-viewer .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.blob-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.blob-encoding {
+  width: 150px;
+}
+.blob-body {
+  display: flex;
+  flex-direction: column;
+  /* Base : la hauteur ci-dessous (une base à 0 % écraserait le contenu tant que la fenêtre
+     n'a pas de hauteur propre) ; la place restante d'une fenêtre agrandie en plus. */
+  flex: 1 1 auto;
+  height: min(62vh, 560px);
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+}
+.blob-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 4px;
+}
+.blob-state.error {
+  color: var(--error);
+}
+.blob-meta {
+  font-size: 12px;
+}
+/* Image sur un damier (transparence visible), réduite pour tenir dans la fenêtre. */
+.blob-image {
+  position: relative;
+  display: flex;
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 16px;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, var(--bg-elev-2) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--bg-elev-2) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--bg-elev-2) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--bg-elev-2) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+/* L'image tournée et zoomée occupe sa boîte, centrée (marges automatiques : la barre de
+   défilement part bien du bord gauche quand elle dépasse). */
+.blob-image-frame {
+  position: relative;
+  flex: none;
+  margin: auto;
+}
+.blob-image img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  image-rendering: auto;
+  transform-origin: center;
+}
+.image-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+  flex-wrap: wrap;
+}
+.image-slider {
+  width: 120px;
+  accent-color: var(--accent);
+}
+.image-value {
+  min-width: 44px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.image-separator {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--border);
+}
+.blob-image-size {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-elev);
+  font-size: 11.5px;
+}
+.blob-text {
+  flex: 1;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.blob-note {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.blob-hex {
+  flex: 1;
+  overflow: auto;
+  font-size: 12px;
+  user-select: text;
+}
+.blob-hex-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 9ch 50ch 17ch;
+  gap: 16px;
+  height: 20px;
+  align-items: center;
+  padding: 0 12px;
+  white-space: pre;
+}
+.blob-hex-offset {
+  color: var(--text-faint);
+}
+.blob-hex-ascii {
+  color: var(--text-muted);
+}
+
+/* Visionneuse des textes longs (CLOB, TEXT, XML, JSON) : éditeur CodeMirror sur toute la place. */
+.text-viewer-editor {
+  flex: 1;
+  min-height: 0;
+}
+.text-viewer-editor .cm-editor {
+  height: 100%;
+}
+.text-viewer-editor .cm-editor.cm-focused {
+  outline: none;
+}
+.text-viewer-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.text-viewer-pane[hidden] {
+  display: none;
+}
+.text-viewer .blob-body > .markdown-view {
+  flex: 1;
+  overflow: auto;
+  max-width: none;
+  padding: 14px 20px;
+}
+.text-viewer-language {
+  flex: none;
+  width: 150px;
+}
+.text-viewer-readonly {
+  margin-left: auto;
+  font-size: 12px;
+}
+.text-viewer .blob-body {
+  height: min(66vh, 620px);
+}
+/* Fenêtre agrandie ou redimensionnée : le contenu suit sa hauteur. */
+.modal.maximized .blob-body,
+.modal.sized .blob-body {
+  height: auto;
+}
+
+/* Vue « Document » des valeurs binaires : PDF (pdf.js), Word, classeurs, diapositives. */
+.doc-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.pdf-preview {
+  background: var(--bg-elev-2);
+}
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.pdf-page {
+  box-shadow: var(--shadow);
+  border-radius: 2px;
+}
+.doc-page {
+  max-width: 760px;
+  margin: 0 auto;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.doc-page p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.doc-page h2,
+.doc-page h3,
+.doc-page h4 {
+  margin: 14px 0 8px;
+  color: var(--text);
+}
+.doc-page h2 {
+  font-size: 19px;
+}
+.doc-page h3 {
+  font-size: 16px;
+}
+.doc-page h4 {
+  font-size: 14px;
+}
+.doc-page .doc-li {
+  position: relative;
+  padding-left: 18px;
+}
+.doc-page .doc-li::before {
+  content: '•';
+  position: absolute;
+  left: 4px;
+  color: var(--text-muted);
+}
+.doc-table {
+  border-collapse: collapse;
+  margin: 8px 0 12px;
+  font-size: 12.5px;
+}
+.doc-table td,
+.doc-table th {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+.doc-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.doc-sheets {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.doc-sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.doc-grid {
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+.doc-grid th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-align: center;
+}
+.doc-grid tbody th {
+  position: sticky;
+  left: 0;
+}
+.doc-grid td {
+  white-space: nowrap;
+}
+.doc-sheet-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+  overflow-x: auto;
+}
+.doc-sheet-tabs button {
+  padding: 3px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+.doc-sheet-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.doc-slides {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.doc-slide {
+  position: relative;
+  padding: 16px 20px 16px 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.doc-slide h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.doc-slide p {
+  margin: 0 0 4px;
+}
+.doc-slide-number {
+  position: absolute;
+  top: 16px;
+  left: 14px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.doc-zip td {
+  white-space: nowrap;
+}
+
+/* Objets invalides (Oracle) : une ligne par objet, erreurs de compilation dépliables. */
+.invalid-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(60vh, 520px);
+  overflow: auto;
+}
+.invalid-item {
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+.invalid-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+}
+.invalid-row .rotated {
+  transform: rotate(90deg);
+}
+.invalid-row svg {
+  transition: transform 0.15s;
+}
+.invalid-name {
+  font-weight: 550;
+}
+.invalid-count {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.invalid-count.has-errors {
+  color: var(--error);
+}
+.invalid-errors {
+  margin: 0 8px 8px 34px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.invalid-errors .error {
+  color: var(--error);
+}
+.invalid-errors .warning {
+  color: var(--warn);
+}
+.invalid-hint {
+  font-size: 12px;
+}
+
+/* Concepteur de table dans une feuille de l'onglet (« Aller à la définition ») : mêmes
+   parties que la fenêtre, sur toute la hauteur de l'éditeur. */
+.designer-sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-elev);
+}
+.designer-sheet-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.designer-sheet-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+  padding: 16px 18px;
+  overflow: auto;
+}
+.designer-sheet-body > * {
+  flex-shrink: 0;
+}
+.designer-sheet-body > .segmented {
+  align-self: flex-start;
+}
+.designer-sheet-body > .field-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.designer-sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
+}
+.designer-sheet-footer .footer-start {
+  margin-right: auto;
+}
+.segmented .spinner {
+  margin-left: 4px;
+}
+
+/* Markdown dessiné (fichier .md, texte long) : couleurs du thème. */
+.markdown-view {
+  max-width: 820px;
+  margin: 0 auto;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text);
+}
+.markdown-view h1,
+.markdown-view h2,
+.markdown-view h3,
+.markdown-view h4 {
+  margin: 18px 0 8px;
+  line-height: 1.3;
+}
+.markdown-view h1 {
+  font-size: 22px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.markdown-view h2 {
+  font-size: 18px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.markdown-view h3 {
+  font-size: 15.5px;
+}
+.markdown-view p {
+  margin: 0 0 10px;
+}
+.markdown-view ul,
+.markdown-view ol {
+  margin: 0 0 10px;
+  padding-left: 24px;
+}
+.markdown-view li.task {
+  list-style: none;
+  margin-left: -20px;
+}
+.markdown-view li.task input {
+  margin-right: 6px;
+}
+.markdown-view code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-elev-2);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+.markdown-view .markdown-code {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  overflow: auto;
+}
+.markdown-view .markdown-code code {
+  padding: 0;
+  background: none;
+}
+.markdown-view blockquote {
+  margin: 0 0 10px;
+  padding: 2px 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--text-muted);
+}
+.markdown-view table {
+  margin: 0 0 12px;
+  border-collapse: collapse;
+}
+.markdown-view th,
+.markdown-view td {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+}
+.markdown-view th {
+  background: var(--bg-elev-2);
+}
+.markdown-view hr {
+  margin: 16px 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+.markdown-view a {
+  color: var(--accent);
+  cursor: pointer;
+}
+.markdown-view img {
+  max-width: 100%;
+}
+.markdown-view .markdown-link,
+.markdown-view .markdown-image {
+  color: var(--text-muted);
+  text-decoration: underline dotted;
+}
+
+/* Message électronique (.eml, .msg) : en-têtes, corps dans un cadre isolé, pièces jointes. */
+.email-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.email-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.email-head h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+.email-head dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.email-head dl > div {
+  display: contents;
+}
+.email-head dt {
+  color: var(--text-muted);
+}
+.email-head dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.email-frame {
+  flex: 1;
+  min-height: 240px;
+  width: 100%;
+  border: 0;
+  /* Fond du message : celui de son propre document (clair), pas du thème. */
+  background: transparent;
+}
+.email-safety {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 16px;
+  font-size: 11.5px;
+  border-top: 1px solid var(--border);
+}
+.email-text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 14px 16px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.email-attachments {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.email-attachments > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
 }

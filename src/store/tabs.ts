@@ -35,9 +35,17 @@ export interface Sheet {
   dialect?: Dialect;
   /** Feuille qui affiche un diagramme (à la place de l'éditeur SQL). */
   diagramId?: string;
+  /**
+   * Feuille qui affiche le concepteur d'une table (« Aller à la définition », « Ouvrir dans un
+   * onglet ») ; `rev` change après une exécution pour la relire.
+   */
+  design?: { schema: string; table?: string; rev?: number };
   /** Valeurs des paramètres de ses requêtes (`:id`, `@p0`, `?1`…), par nom. */
   params?: Record<string, ParamValue>;
 }
+
+/** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
+export const isEditorSheet = (sheet: Sheet) => !sheet.diagramId && !sheet.design;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

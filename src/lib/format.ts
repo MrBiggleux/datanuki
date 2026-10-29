@@ -9,6 +9,28 @@ export function formatDuration(ms: number): string {
   return t('common.seconds', { value: seconds });
 }
 
+/** Temps écoulé d'une opération en cours : « 4,2 s », puis « 2 min 05 s », « 1 h 02 min ». */
+export function formatElapsed(ms: number): string {
+  if (ms < 60_000)
+    return t('common.seconds', {
+      value: (ms / 1000).toLocaleString(currentLocale(), {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }),
+    });
+  const total = Math.floor(ms / 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (total < 3600)
+    return t('common.minutesSeconds', {
+      minutes: Math.floor(total / 60),
+      seconds: pad(total % 60),
+    });
+  return t('common.hoursMinutes', {
+    hours: Math.floor(total / 3600),
+    minutes: pad(Math.floor(total / 60) % 60),
+  });
+}
+
 /** Nombre compact pour les coûts et lignes estimées (1 234, 12,5 k, 3,1 M). */
 export function formatCompact(value: number | undefined): string {
   if (value === undefined) return '';

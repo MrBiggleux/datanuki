@@ -1,6 +1,12 @@
 // Bases de démonstration (données fictives) : schémas et données générées au chargement,
 // dans le dialecte de SQLite (exécutées par sql.js).
 
+import {
+  employeeDocuments,
+  employeeReviews,
+  legacyDocuments,
+  officeDocuments,
+} from './demoDocuments';
 import type {
   ColumnInfo,
   DbObject,
@@ -312,6 +318,12 @@ export function hrScript(): { schema: string; rows: [string, unknown[][]][] } {
     CREATE TABLE job_history (employee_id INTEGER NOT NULL REFERENCES employees(employee_id),
       start_date DATE NOT NULL, end_date DATE NOT NULL, job_id TEXT, department_id INTEGER,
       PRIMARY KEY (employee_id, start_date));
+    CREATE TABLE employee_documents (document_id INTEGER PRIMARY KEY,
+      employee_id INTEGER NOT NULL REFERENCES employees(employee_id), file_name TEXT NOT NULL,
+      content BLOB);
+    CREATE TABLE employee_reviews (review_id INTEGER PRIMARY KEY,
+      employee_id INTEGER NOT NULL REFERENCES employees(employee_id), title TEXT NOT NULL,
+      content TEXT, reviewed_at TEXT);
     CREATE INDEX emp_department_ix ON employees(department_id);
     CREATE INDEX emp_manager_ix ON employees(manager_id);
     CREATE INDEX emp_name_ix ON employees(last_name, first_name);
@@ -398,6 +410,11 @@ export function hrScript(): { schema: string; rows: [string, unknown[][]][] } {
       ['INSERT INTO departments VALUES (?, ?, ?, ?)', departments],
       ['INSERT INTO jobs VALUES (?, ?, ?, ?)', jobs],
       ['INSERT INTO employees VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', employees],
+      [
+        'INSERT INTO employee_documents VALUES (?, ?, ?, ?)',
+        [...employeeDocuments(), ...officeDocuments(), ...legacyDocuments()],
+      ],
+      ['INSERT INTO employee_reviews VALUES (?, ?, ?, ?, ?)', employeeReviews()],
     ],
   };
 }

@@ -1,5 +1,6 @@
 // Auto-complétion après un point : colonnes de « table. » ou « alias. » (alias déclarés dans
-// l'instruction, casse indifférente pour les noms sans guillemets), tables de « schéma. ».
+// l'instruction, casse indifférente pour les noms sans guillemets), tables de « schéma. » ;
+// les autres schémas que celui par défaut, lus à la demande (`OtherSchema`, `neededSchemas`).
 
 import type { Relation, TableColumns } from '../types';
 
@@ -29,6 +30,12 @@ const sameName = (ident: string, name: string) =>
   quoted(ident) ? unquote(ident) === name : ident.toLowerCase() === name.toLowerCase();
 
 const pathOf = (text: string) => Array.from(text.matchAll(IDENT_RE), (m) => m[0]);
+
+/**
+ * Tables d'un autre schéma que celui par défaut (nom tel qu'écrit), `undefined` tant qu'il
+ * n'est pas lu : `HR.` propose les tables de HR, `FROM hr.employees e WHERE e.` leurs colonnes.
+ */
+export type OtherSchema = (schema: string) => TableColumns[] | undefined;
 
 /**
  * Tables de l'instruction et leurs alias : `FROM clients c`, `JOIN hr.employes AS e`,
@@ -66,6 +73,7 @@ export function dotCompletion(
   statement: string,
   tables: TableColumns[],
   defaultSchema?: string,
+  other?: OtherSchema,
 ): DotCompletion | null {
   const m = DOTTED.exec(before);
   if (!m) return null;
@@ -78,12 +86,62 @@ export function dotCompletion(
     if (alias) path = alias;
     else if (!findTable(only) && defaultSchema && sameName(only, defaultSchema))
       return { from, kind: 'tables', names: tables.map((t) => t.table) };
+    else if (!findTable(only)) {
+      // « schéma. » d'un autre schéma, déjà lu.
+      const others = other?.(unquote(only));
+      return others ? { from, kind: 'tables', names: others.map((t) => t.table) } : null;
+    }
   }
-  // schéma.table : seules les tables du schéma par défaut sont connues.
   if (path.length > 2) return null;
-  if (path.length === 2 && !(defaultSchema && sameName(path[0], defaultSchema))) return null;
-  const table = findTable(path[path.length - 1]);
+  const table = resolveTable(path, tables, defaultSchema, other);
   return table ? { from, kind: 'columns', names: table.columns } : null;
+}
+
+/** Table d'un chemin `table` ou `schéma.table` (schéma par défaut, ou autre schéma lu). */
+function resolveTable(
+  path: string[],
+  tables: TableColumns[],
+  defaultSchema?: string,
+  other?: OtherSchema,
+): TableColumns | undefined {
+  if (path.length > 2 || path.length === 0) return undefined;
+  const name = path[path.length - 1];
+  const inSchema =
+    path.length === 1 || (defaultSchema && sameName(path[0], defaultSchema))
+      ? tables
+      : other?.(unquote(path[0]));
+  return inSchema?.find((t) => sameName(name, t.table));
+}
+
+/**
+ * Schémas que la complétion devrait lire pour répondre : celui de « schéma. » (ou de
+ * « schéma.table. ») sous le curseur, et ceux des tables `schéma.table` de l'instruction,
+ * hors schéma par défaut, alias et tables connues. Noms tels qu'écrits, sans guillemets.
+ */
+export function neededSchemas(
+  before: string,
+  statement: string,
+  tables: TableColumns[],
+  defaultSchema?: string,
+): string[] {
+  const out = new Set<string>();
+  const other = (name: string) => {
+    if (!(defaultSchema && sameName(name, defaultSchema))) out.add(unquote(name));
+  };
+  const m = DOTTED.exec(before);
+  if (m) {
+    const path = pathOf(m[1]);
+    const aliases = tableAliases(statement);
+    const alias =
+      path.length === 1 && aliases.get(quoted(path[0]) ? unquote(path[0]) : path[0].toLowerCase());
+    if (alias) {
+      if (alias.length === 2) other(alias[0]);
+    } else if (path.length === 1) {
+      if (!tables.some((t) => sameName(path[0], t.table))) other(path[0]);
+    } else if (path.length === 2) other(path[0]);
+  }
+  for (const { path } of statementTables(statement)) if (path.length === 2) other(path[0]);
+  return [...out];
 }
 
 /**
@@ -315,15 +373,12 @@ export function clauseCompletion(
   statement: string,
   tables: TableColumns[],
   defaultSchema?: string,
+  other?: OtherSchema,
 ): ClauseCompletion | null {
   // Le mot commencé ne compte pas (« UPDATE t SE » est encore dans la clause UPDATE).
   const { frame } = analyze(before.replace(/[\p{L}\p{N}_$#@]+$/u, ''));
   if (frame.expectTable) return { kind: 'tables', names: tables.map((t) => t.table) };
-  const resolve = (path: string[]) => {
-    if (path.length > 2) return undefined;
-    if (path.length === 2 && !(defaultSchema && sameName(path[0], defaultSchema))) return undefined;
-    return tables.find((t) => sameName(path[path.length - 1], t.table));
-  };
+  const resolve = (path: string[]) => resolveTable(path, tables, defaultSchema, other);
   let targets: TableColumns[];
   if (frame.clause === 'insert' && frame.insertInto) {
     const table = resolve(frame.insertInto);

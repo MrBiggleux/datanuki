@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  CircleHelp,
   CopyPlus,
   FileCode2,
   FileInput,
@@ -11,6 +12,7 @@ import {
   Pencil,
   Plug,
   Plus,
+  QrCode,
   RefreshCw,
   Settings,
   Unplug,
@@ -20,7 +22,7 @@ import { useState } from 'react';
 import { t as translate, useT } from '../i18n';
 import { backend } from '../lib/backend';
 import { openRecentFile, openSqlFiles } from '../lib/fileActions';
-import { shortcutText } from '../lib/shortcuts';
+import { shortcutText, withShortcut } from '../lib/shortcuts';
 import { openWorksheet } from '../lib/worksheetActions';
 import { openCompare, runCompare } from '../lib/compareActions';
 import { useCompare } from '../store/compare';
@@ -29,6 +31,7 @@ import { useConnections } from '../store/connections';
 import { useSessions } from '../store/sessions';
 import { useTabs, type SessionTab } from '../store/tabs';
 import { useUi } from '../store/ui';
+import { useHelp } from '../store/help';
 import { useWorksheets } from '../store/worksheets';
 import { closeOtherTabs, closeTab, disconnectTab } from '../lib/transactions';
 import { openMenu, openMenuBelow, type MenuItem } from './Menu';
@@ -116,6 +119,15 @@ export function TabStrip() {
         <button
           type="button"
           className="icon-btn"
+          title={withShortcut(t('app.tabs.help'), 'help', t)}
+          aria-label={t('app.tabs.help')}
+          onClick={() => useHelp.getState().show()}
+        >
+          <CircleHelp size={16} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
           title={t('app.tabs.settings')}
           onClick={() => open({ kind: 'settings' })}
         >
@@ -188,6 +200,11 @@ function newTabMenu(): MenuItem[] {
       label: t('import.menu'),
       icon: <FolderInput size={15} />,
       onClick: () => useUi.getState().open({ kind: 'import-connections' }),
+    },
+    {
+      label: t('share.importMenu'),
+      icon: <QrCode size={15} />,
+      onClick: () => useUi.getState().open({ kind: 'import-share' }),
     },
     {
       label: t('compare.new'),

@@ -1,0 +1,692 @@
+import type { HelpContent } from './types';
+
+/** Aide en français (référence : les autres langues fournissent les mêmes sujets et blocs). */
+export const fr: HelpContent = {
+  title: 'Aide de Datanuki',
+  search: 'Rechercher dans l’aide…',
+  noResults: 'Aucun sujet ne correspond.',
+  groups: { use: 'Utiliser Datanuki', advanced: 'Aller plus loin' },
+  copy: 'Copier',
+  copied: 'Copié',
+  shortcuts: {
+    head: ['Action', 'Raccourci'],
+    extra: [
+      ['Aller à la définition d’un objet', '{key:mod} + clic sur son nom'],
+      ['Valider une proposition de l’auto-complétion', 'Tab ou Entrée'],
+      ['Champ suivant d’un snippet ou d’une routine insérée', 'Tab'],
+      ['Onglet n (1 à 9)', '{key:mod} + 1…9'],
+      ['Onglet précédent', 'Maj + {key:nextTab}'],
+      ['Fermer un onglet de résultat', 'Clic du milieu'],
+      ['Mettre une cellule à NULL (modification des données)', 'Suppr'],
+    ],
+  },
+  shortcutNames: {
+    run: 'Exécuter l’instruction sous le curseur (ou la sélection)',
+    runAll: 'Exécuter et lire toutes les lignes',
+    aiWrite: 'Écrire une requête avec l’IA',
+    runScript: 'Exécuter le script',
+    explain: 'Plan d’exécution',
+    analyze: 'Plan réel (requête exécutée puis annulée)',
+    cancel: 'Annuler la requête en cours',
+    format: 'Mettre en forme le SQL',
+    definition: 'Aller à la définition',
+    commit: 'Valider la transaction',
+    rollback: 'Annuler la transaction',
+    complete: 'Ouvrir l’auto-complétion',
+    save: 'Enregistrer la feuille',
+    saveAs: 'Enregistrer sous…',
+    open: 'Ouvrir un fichier .sql',
+    newSheet: 'Nouvelle feuille',
+    closeSheet: 'Fermer la feuille',
+    nextTab: 'Onglet suivant',
+    settings: 'Réglages',
+    help: 'Aide',
+    copy: 'Copier (grille de résultats)',
+    find: 'Rechercher (feuille ou résultats)',
+    findNext: 'Occurrence suivante',
+    replace: 'Remplacer',
+    undo: 'Annuler (diagramme)',
+    selectAll: 'Tout sélectionner (diagramme)',
+    redo: 'Rétablir (diagramme)',
+    removeSelection: 'Retirer du diagramme',
+    dropTable: 'Supprimer la table de la base (diagramme)',
+    toggleObjects: 'Afficher ou replier les objets',
+    toggleResults: 'Afficher ou replier les résultats',
+    toggleConsole: 'Afficher ou replier la console',
+  },
+  topics: {
+    start: {
+      title: 'Prise en main',
+      summary: 'Ce que fait Datanuki, et par où commencer.',
+      keywords: 'débuter démarrer introduction visite tour',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Datanuki est un client de bases de données de bureau : SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite, DuckDB et Salesforce (en lecture seule), avec un même éditeur, une même grille de résultats et les mêmes outils.',
+        },
+        { type: 'tour', label: 'Lancer la visite guidée' },
+        { type: 'h', text: 'Premiers pas' },
+        {
+          type: 'steps',
+          items: [
+            '**Créez une connexion** depuis l’accueil (« Nouvelle connexion »), ou importez celles de SQL Developer, DBeaver, SSMS… (voir [Connexions](#connections)).',
+            '**Ouvrez-la** d’un double-clic : un onglet de session s’ouvre, avec l’arborescence des objets à gauche et une feuille SQL au centre.',
+            '**Écrivez une requête** et exécutez-la avec {key:run} : le résultat s’affiche sous l’éditeur (voir [Éditeur SQL](#editor) et [Résultats](#results)).',
+            '**Rangez votre espace** : chaque panneau se déplace par glisser-déposer de son onglet (voir [Panneaux](#panels)).',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Vos onglets et leurs feuilles sont gardés automatiquement : vous retrouvez votre travail au lancement suivant. Datanuki ne s’ouvre qu’une fois : le relancer ramène sa fenêtre au premier plan. {key:help} ouvre cette aide à tout moment.',
+        },
+      ],
+    },
+    connections: {
+      title: 'Connexions',
+      summary: 'Créer, ranger, importer et vérifier ses connexions.',
+      keywords:
+        'base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Une connexion décrit une base : le type de base, l’adresse (champ par champ ou par une **chaîne de connexion** collée), le compte et, au besoin, le schéma courant. Les mots de passe sont rangés dans le **trousseau du système**, jamais dans un fichier.',
+        },
+        { type: 'h', text: 'Ranger' },
+        {
+          type: 'list',
+          items: [
+            '**Dossiers imbriqués** (« Production/Clients ») : créés, renommés, repliés, et connexions glissées d’un dossier à l’autre.',
+            '**Étiquettes** : filtre de l’accueil, modifiables depuis le menu d’une connexion.',
+            '**Couleur** : repère des onglets (la production en rouge, par exemple).',
+            'Accueil en **tuiles** ou en **liste** triable, avec des statistiques d’utilisation ; dans la liste, colonnes élargies en glissant le bord de leur titre (double-clic : largeur d’origine) et masquées par le bouton en bout d’en-tête ou un clic droit. Le bouton « <> » de la barre étend l’accueil à toute la largeur de la fenêtre, « >< » le recentre.',
+          ],
+        },
+        { type: 'h', text: 'Importer depuis d’autres outils' },
+        {
+          type: 'p',
+          text: 'Menu « + » ou menu « Fichier » de l’accueil › **Importer des connexions** : SQL Developer (alias TNS, mots de passe, archives `.backup` de SQLcl), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Les connexions sont passées en revue avant l’import, doublons décochés.',
+        },
+        { type: 'h', text: 'Partager avec un collègue' },
+        {
+          type: 'p',
+          text: 'Menu d’une connexion › **Partager…** : la connexion, et son mot de passe si vous le souhaitez, est **chiffrée** par une phrase de passe (proposée, modifiable) et devient un texte à copier ou un **QR code** à montrer ou à enregistrer en image. Le partage peut expirer après 1 heure, 24 heures ou 7 jours.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Envoyez le texte ou le QR code par un canal, et la **phrase de passe par un autre** (téléphone, autre messagerie) : l’un sans l’autre ne révèle rien.',
+            'Pour le recevoir : menu « + » › **Importer un partage…** (ou le menu « Fichier » de l’accueil), puis collez le texte, ouvrez une photo ou une capture du QR code, ou collez l’image copiée. Un texte de partage collé directement sur l’accueil ouvre aussi cette fenêtre.',
+            'La connexion reçue est montrée avant l’import (sans jamais afficher le mot de passe) ; à l’import, son mot de passe rejoint le trousseau du système.',
+          ],
+        },
+        { type: 'h', text: 'Vérifier' },
+        {
+          type: 'p',
+          text: '« Vérifier les connexions » (menu « Outils » de l’accueil, menu d’un dossier) les ouvre puis les referme : celles qui répondent, celles en erreur, et celles où il manque un mot de passe (non essayées, pour ne pas verrouiller le compte). « Tester », dans la fenêtre d’une connexion, donne le même résultat, gardé pour la connexion à l’enregistrement.',
+        },
+        {
+          type: 'tip',
+          text: 'Oracle : le **schéma courant** de la connexion sert aux comptes applicatifs dont les objets sont dans un autre schéma ; seul ce schéma est affiché par défaut dans l’arborescence.',
+        },
+      ],
+    },
+    editor: {
+      title: 'Éditeur SQL',
+      summary: 'Écrire, exécuter et retrouver ses requêtes.',
+      keywords:
+        'feuille script exécuter complétion définition format majuscules fichier sql recherche',
+      blocks: [
+        { type: 'h', text: 'Exécuter' },
+        {
+          type: 'table',
+          head: ['Action', 'Raccourci'],
+          rows: [
+            ['Instruction sous le curseur, ou la sélection', '{key:run}'],
+            ['Même chose, sans limite de lignes', '{key:runAll}'],
+            ['Script complet (console de sortie)', '{key:runScript}'],
+            ['Annuler la requête en cours', '{key:cancel}'],
+          ],
+        },
+        {
+          type: 'p',
+          text: 'L’instruction que {key:run} exécutera est **encadrée** dans la marge. L’historique de chaque connexion garde les instructions exécutées.',
+        },
+        { type: 'h', text: 'Écrire plus vite' },
+        {
+          type: 'list',
+          items: [
+            '**Auto-complétion selon la clause** : colonnes après `SELECT`, `WHERE`, `SET`, tables après `FROM` ou `JOIN`, et conditions `ON` proposées d’après les clés étrangères ({key:complete} pour l’ouvrir).',
+            '**Fonctions, procédures et packages** du schéma courant, insérés avec leurs paramètres à remplir (Tab).',
+            '**Aller à la définition** : {key:mod} + clic sur le nom souligné d’un objet, ou {key:definition}. Une table s’ouvre dans son concepteur, dans une feuille de l’onglet (bouton « Script DDL » pour son CREATE TABLE) ; une vue ou une routine, dans son code.',
+            '**Mise en forme** de la sélection ou de l’instruction selon la base : {key:format}.',
+            '**Mots-clés en majuscules** pendant la frappe (Réglages › Éditeur).',
+            '**Recherche** {key:find} et **remplacement** {key:replace} (casse, mot entier, expression régulière).',
+          ],
+        },
+        { type: 'h', text: 'Feuilles et fichiers' },
+        {
+          type: 'list',
+          items: [
+            '**Feuilles enregistrées** ({key:save}) : rattachées à leur connexion, rangées en dossiers, épinglées sur la carte de la connexion.',
+            '**Fichiers .sql** ({key:open}) : ouverts dans l’onglet « Fichiers » avec la coloration de leur dialecte, enregistrés dans leur encodage d’origine ; « Associer à une connexion… » pour les exécuter.',
+          ],
+        },
+      ],
+    },
+    results: {
+      title: 'Résultats',
+      summary: 'Grille, export, modification des données, sections, formules et graphiques.',
+      keywords:
+        'grille export excel csv modifier sections grouper formules somme graphique carte comparer couleur',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Chaque exécution ouvre un **onglet de résultat** (les précédents restent ouverts). La grille se trie, se redimensionne, se copie (valeur, ligne, colonne, en INSERT) et s’exporte en **Excel** ou **CSV**.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Toutes les lignes** : le résultat est limité par les réglages ; « Toutes les lignes » relit la requête sans limite ({key:runAll}).',
+            '**Modifier les données** d’une table qui contient sa clé primaire : double-clic dans une cellule, lignes ajoutées ou supprimées par le menu, script affiché avant « Appliquer ».',
+            '**Sections** : menu de l’en-tête d’une colonne › « Grouper par… » ; lignes rassemblées sous des bandeaux dépliables, sans toucher à la requête.',
+            '**Formules en pied de grille** : clic sur le pied d’une colonne (nombre, somme, moyenne, minimum, maximum…).',
+            '**Mise en forme conditionnelle** : menu de l’en-tête › couleurs selon la valeur, barres de données, échelles.',
+            '**Graphique et carte** : boutons en haut du résultat ; la carte lit latitude / longitude ou les géométries (WKT, GeoJSON, WKB).',
+            '**Comparer deux résultats** : retenir un résultat (A), réexécuter ou changer de base, puis comparer (B).',
+            '**Textes longs** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), textes sur plusieurs lignes) : le bouton à gauche de la valeur ou un double-clic ouvrent la visionneuse, colorée selon le langage reconnu (JSON, XML, HTML, SQL, Markdown) ou choisi ; « Mettre en forme » indente le texte, « Aperçu » montre un texte Markdown mis en forme. Dans une grille modifiable, le texte se modifie là et s’applique à la cellule, avec les autres modifications.',
+            '**Dates avec fuseau** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset) : montrées à l’heure du poste avec son décalage, la valeur stockée en infobulle ; réglage « Dates avec fuseau dans le fuseau du poste » pour les voir telles que stockées.',
+            '**Valeurs binaires** (BLOB, RAW, bytea, varbinary) : la cellule indique la nature du contenu et sa taille (image PNG, document PDF, document Word, classeur Excel, texte…). Le bouton à gauche, un double-clic ou « Voir le contenu… » du menu ouvrent la visionneuse : image (zoom et rotation par les curseurs, zoom aussi à la molette avec Ctrl) ; document (PDF dessiné dans l’application, Word et OpenDocument en texte mis en forme, classeurs Excel et Calc en tableaux, présentations par diapositive, anciens formats .doc, .xls et .ppt lus aussi, contenu d’une archive ZIP, Markdown mis en forme) ; courriel .eml ou .msg (en-têtes, message affiché sans script ni image extérieure, pièces jointes à enregistrer) ; texte dans l’encodage choisi ; hexadécimal. Le contenu se copie, s’enregistre dans un fichier ou s’ouvre avec l’application du système. Le second bouton de la cellule enregistre directement le fichier, sous le nom d’une colonne voisine (`FILE_NAME`, `NOM_FICHIER`…) quand il y en a une.',
+            '**Enregistrement lié** : une colonne clé étrangère est repérée dans l’en-tête ; le bouton à gauche de la valeur ouvre la fiche de l’enregistrement référencé, lue seulement à ce moment, et ses propres clés mènent plus loin.',
+            '**Rechercher** dans la grille : {key:find}.',
+          ],
+        },
+      ],
+    },
+    params: {
+      title: 'Requêtes paramétrées',
+      summary: 'Exécuter une requête reprise d’un journal, sans ses valeurs.',
+      keywords: 'paramètre marque :nom @nom ? $1 journal log ef core hibernate valeurs',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Une requête copiée d’un journal contient souvent des **marques** à la place de ses valeurs : `:nom`, `:1`, `@nom`, `?` ou `$1`. Datanuki les repère à l’exécution et demande leurs valeurs une fois, puis les garde avec la feuille.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Chaque valeur a une **nature** : texte, nombre, date, NULL ou expression SQL brute, écrite selon la base.',
+            'Le panneau **Paramètres** liste les marques de la feuille et leurs valeurs, à changer avant la prochaine exécution.',
+            '« **Lire les valeurs d’un journal** » : collez l’extrait de journal (EF Core, EF6, Hibernate, Spring, PostgreSQL) ; les valeurs sont reprises par leur nom.',
+          ],
+        },
+        { type: 'h', text: 'Choisir une valeur dans la base' },
+        {
+          type: 'p',
+          text: 'Quand le paramètre est comparé à une **clé étrangère** (`WHERE SqlScriptKey = :key`), un bouton au bout du champ ouvre la liste des lignes de la table référencée : la clé et une colonne lisible (`ScriptName`). Choisir une ligne met sa clé dans le paramètre, avec la bonne nature. Même chose pour la **clé primaire** de la table interrogée.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Les lignes ne sont lues qu’à l’ouverture de la liste (200 au plus) ; tapez pour chercher dans la base, dans la colonne lisible comme dans la clé.',
+            'La colonne lisible est devinée (`…Name`, `Label`, `Title`, `Code`…) ; changez-la en haut de la liste, elle est gardée pour la table.',
+            'Une valeur peut toujours être tapée à la main.',
+          ],
+        },
+        {
+          type: 'code',
+          title: 'Exemple',
+          code: 'SELECT * FROM commandes\nWHERE client_id = :client AND date_commande >= :depuis',
+        },
+        {
+          type: 'tip',
+          text: 'La requête réellement exécutée, valeurs comprises, apparaît dans la console et l’historique.',
+        },
+      ],
+    },
+    snippets: {
+      title: 'Snippets',
+      summary: 'Requêtes types réutilisables, avec des champs à remplir.',
+      keywords: 'modèle extrait gabarit dossier couleur glisser champ',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Un snippet est une requête type : insérée d’un clic dans la feuille, ou proposée par l’auto-complétion sous son nom. Ses champs `${nom}` se remplissent ensuite avec Tab (les champs du même nom changent ensemble).',
+        },
+        {
+          type: 'code',
+          title: 'Snippet « Doublons d’une colonne »',
+          code: 'SELECT ${colonne}, COUNT(*) AS nombre\nFROM ${table}\nGROUP BY ${colonne}\nHAVING COUNT(*) > 1',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Portée** : toutes les bases, un type de base (toutes les connexions Oracle…) ou une seule connexion.',
+            '**Arborescence gérée depuis le panneau** : clic droit partout pour créer un dossier, un sous-dossier ou un snippet, renommer, **colorer un dossier**, supprimer.',
+            '**Glisser-déposer** : un snippet ou un dossier se glisse sur un autre dossier, ou sous la liste pour le sortir de son dossier.',
+            '**Ordre** : à chaque niveau, les sous-dossiers puis les snippets, triés par nom, par dernière modification ou par date d’ajout (bouton de tri du panneau).',
+            '**Apparence** : une icône de la liste ou un emoji, et une couleur, dans la fenêtre du snippet ; la couleur se change aussi d’un clic droit.',
+            '« Nouveau snippet depuis la sélection » reprend la sélection ou l’instruction sous le curseur.',
+          ],
+        },
+      ],
+    },
+    panels: {
+      title: 'Panneaux et disposition',
+      summary: 'Placer les panneaux où vous voulez, comme dans Visual Studio.',
+      keywords: 'dock ancrer zone groupe onglet disposition glisser',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Objets, feuilles, snippets, diagrammes, résultats, console, plan, historique, paramètres et assistant IA sont des **panneaux ancrables**. Il y a quatre zones : à gauche, à droite, sous l’éditeur, et tout en bas sur toute la largeur.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Glissez l’onglet** d’un panneau : des guides apparaissent (bords de la fenêtre, boussole au centre, et au centre de chaque groupe) pour l’ancrer ailleurs ou l’ouvrir à côté d’un autre.',
+            '**Fenêtres** (visionneuses, conception, comparaison…) : agrandies par le bouton de leur titre ou un double-clic sur celui-ci, redimensionnées par leur coin inférieur droit ; la taille choisie est gardée.',
+            'Une zone contient un ou plusieurs **groupes d’onglets** ; la poignée entre deux groupes partage la place.',
+            '**Clic droit** sur un onglet : l’ancrer, l’ouvrir à côté, le fermer ou replier sa zone.',
+            'Raccourcis : {key:toggleObjects} (objets), {key:toggleResults} (résultats), {key:toggleConsole} (console).',
+            'Bouton « Panneaux » de la barre d’outils : rouvrir un panneau fermé, ou revenir à la disposition d’origine.',
+          ],
+        },
+      ],
+    },
+    transactions: {
+      title: 'Transactions',
+      summary: 'Validation automatique ou manuelle, valider et annuler.',
+      keywords: 'commit rollback valider annuler auto manuel fermeture',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Chaque onglet est en validation **automatique** (chaque instruction est validée aussitôt) ou **manuelle** : bouton « Auto / Manuel » de la barre d’outils, valeur par défaut dans les réglages.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Valider** : {key:commit} ; **Annuler** : {key:rollback} (comme SQL Developer).',
+            'Une pastille signale des modifications non validées.',
+            '**Plusieurs feuilles en même temps** : en validation automatique, une requête lancée pendant qu’une autre tourne dans l’onglet part sur une connexion de plus (sans les réglages faits dans la feuille, `ALTER SESSION`…) ; en validation manuelle, une lecture (SELECT) y part aussi tant qu’aucune modification n’attend d’être validée ; sinon elle attend son tour, dans la même transaction, et l’écran le dit. « Annuler la requête » n’arrête que celle de la feuille ; le temps écoulé s’affiche pendant l’exécution.',
+            'Avant de fermer l’onglet, de se déconnecter ou de **quitter l’application**, Datanuki demande quoi faire des transactions ouvertes.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Les modifications faites dans la grille de résultats suivent la transaction de l’onglet en validation manuelle.',
+        },
+      ],
+    },
+    shortcuts: {
+      title: 'Raccourcis clavier',
+      summary: 'Tous les raccourcis, avec les touches de votre système.',
+      keywords: 'clavier touches raccourci',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Sur macOS, les touches de fonction peu pratiques ont une variante avec ⌘ ; l’éditeur accepte les deux formes partout.',
+        },
+        { type: 'shortcuts' },
+      ],
+    },
+    releases: {
+      title: 'Notes de version',
+      summary: 'Les nouveautés de chaque version.',
+      keywords: 'nouveautés version changelog mise à jour',
+      blocks: [{ type: 'releases' }],
+    },
+    constants: {
+      title: 'Packages de constantes',
+      summary:
+        'Écrire `PKG.CONSTANTE` dans une requête : Datanuki la remplace par sa valeur avant l’exécution (Oracle).',
+      keywords:
+        'oracle package constante constant pl/sql ora-06553 valeur remplacer spécification wrappé',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Beaucoup d’applications Oracle rangent leurs codes et leurs types dans un **package de constantes** : `CASETYPE_PATENT CONSTANT INTEGER := 1;` plutôt qu’un `1` perdu dans le code. Le PL/SQL lit ces constantes, mais **pas le SQL** : `WHERE type = PKG.CASETYPE_PATENT` échoue avec ORA-06553 ou ORA-00904. Datanuki comble ce manque.',
+        },
+        {
+          type: 'code',
+          title: 'Spécification du package',
+          code: "CREATE OR REPLACE PACKAGE APP_CONSTANTS AS\n  CASETYPE_PATENT    CONSTANT INTEGER      := 1;\n  CASETYPE_TRADEMARK CONSTANT INTEGER      := 2;\n  STATUS_ACTIVE      CONSTANT VARCHAR2(10) := 'ACTIVE';\nEND APP_CONSTANTS;",
+        },
+        { type: 'h', text: 'Marquer le package' },
+        {
+          type: 'steps',
+          items: [
+            'Dans l’arborescence, dépliez **Packages** et faites un **clic droit** sur le package.',
+            'Choisissez « **Package de constantes** » : ses constantes publiques sont lues dans la spécification, et une notification indique combien ont été trouvées.',
+            'Le package porte désormais une pastille π dans l’arborescence. Le marquage est gardé pour la connexion.',
+          ],
+        },
+        { type: 'h', text: 'Reconnaître les packages par leur nom' },
+        {
+          type: 'p',
+          text: 'Si vos packages de constantes suivent une règle de nommage, inutile de les marquer un à un : dans **Réglages › Éditeur et résultats › Packages de constantes**, écrivez un motif par ligne. Il vaut pour toutes les connexions Oracle, et les packages reconnus portent la pastille π d’eux-mêmes.',
+        },
+        {
+          type: 'table',
+          head: ['Motif', 'Reconnaît'],
+          rows: [
+            ['`*CONSTANTS`', '`APP_CONSTANTS`, `CASE_CONSTANTS`… (`*` : n’importe quelle suite)'],
+            ['`PKG_?_CST`', '`PKG_A_CST`, `PKG_B_CST`… (`?` : un seul caractère)'],
+            ['`APP.*CONSTANTS`', 'les mêmes, dans le schéma `APP` seulement'],
+            ['`/^K_.+$/`', 'une expression régulière, entre barres obliques'],
+          ],
+        },
+        {
+          type: 'p',
+          text: 'La casse est ignorée. Un package reconnu par un motif peut être démarqué pour une connexion (clic droit › « Package de constantes ») ; un autre package se marque toujours à la main.',
+        },
+        { type: 'h', text: 'Écrire la requête' },
+        {
+          type: 'p',
+          text: 'Écrivez la constante comme dans le PL/SQL. Après `APP_CONSTANTS.`, l’auto-complétion propose les constantes du package avec leur valeur.',
+        },
+        {
+          type: 'code',
+          title: 'Feuille SQL',
+          code: 'SELECT *\nFROM cases\nWHERE case_type = APP_CONSTANTS.CASETYPE_PATENT\n  AND status = APP_CONSTANTS.STATUS_ACTIVE',
+        },
+        {
+          type: 'p',
+          text: "À l’exécution, Datanuki remplace chaque constante par sa valeur : la base reçoit `WHERE case_type = 1 AND status = 'ACTIVE'`. La **console** rappelle les valeurs utilisées.",
+        },
+        { type: 'h', text: 'Ce qui est remplacé, et ce qui ne l’est pas' },
+        {
+          type: 'list',
+          items: [
+            'Les requêtes et le DML (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`) : oui, hors chaînes et commentaires, la casse importe peu.',
+            '`SCHÉMA.PACKAGE.CONSTANTE` est reconnu ; si deux schémas ont un package du même nom, celui du schéma courant l’emporte.',
+            'Une constante calculée à partir d’une autre du même package (`C2 CONSTANT NUMBER := C1 * 2`) reçoit sa valeur.',
+            'Les **blocs PL/SQL** (`BEGIN … END`) et le **DDL** (`CREATE`, `ALTER`…) restent tels quels : la base lit la constante elle-même.',
+            'Un nom inconnu, un appel de fonction du package ou un chemin plus long ne sont pas touchés.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Un package **wrappé** est déchiffré pour lire ses constantes. Après une modification du package, clic droit › « **Relire les constantes** ».',
+        },
+      ],
+    },
+    oracle: {
+      title: 'Oracle et SQL*Plus',
+      summary: 'Scripts SQL*Plus, variables, routines, PL/SQL wrappé.',
+      keywords:
+        'sqlplus prompt define variable spool show errors exec @ start plsql wrap unwrap sysdba',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Les scripts Oracle s’exécutent avec leurs **commandes SQL*Plus** ({key:runScript} pour tout le script) :',
+        },
+        {
+          type: 'list',
+          items: [
+            '`PROMPT`, `EXEC`, scripts appelés `@fichier`, `@@fichier` et `START` (avec leurs arguments).',
+            'Variables de substitution `&nom`, `&&nom`, `&1` (`DEFINE`, `UNDEFINE`, `ACCEPT`) : valeur demandée si elle n’est pas définie.',
+            'Variables de liaison (`VARIABLE`, `:nom`, `PRINT`, `REFCURSOR` affiché dans la grille).',
+            '`SHOW ERRORS` et erreurs de compilation des procédures, fonctions et packages (ligne, colonne).',
+            '`SPOOL` mis en forme par `COLUMN` et `SET LINESIZE`, `PAGESIZE`… ; `SET AUTOCOMMIT`, `SHOW USER`, `WHENEVER SQLERROR`, `EXIT`.',
+          ],
+        },
+        { type: 'h', text: 'Routines et packages' },
+        {
+          type: 'list',
+          items: [
+            'Menu d’une fonction ou procédure › **Exécuter** : saisie des paramètres (entrée, sortie), passés par leur nom ; un curseur renvoyé (`SYS_REFCURSOR`, `REF CURSOR` d’un package) s’affiche dans la grille des résultats.',
+            'Code **wrappé** (Oracle 10g et suivants) : déchiffré dans une nouvelle feuille depuis le menu de l’objet.',
+            '**Objets invalides** : menu du schéma › « Objets invalides… » liste les packages, vues, procédures, déclencheurs à recompiler avec leurs erreurs (comme SHOW ERRORS) ; « Recompiler » un à un ou « Tout recompiler » en plusieurs passes. Un objet marqué invalide dans l’arborescence se recompile aussi depuis son menu. La recompilation passe par une connexion à part : la transaction de la feuille n’est pas validée.',
+            'Packages de constantes : voir [Packages de constantes](#constants).',
+          ],
+        },
+      ],
+    },
+    plans: {
+      title: 'Plans d’exécution',
+      summary: 'Comprendre comment la base exécute une requête.',
+      keywords: 'explain plan coût index parcours complet analyze query plan',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Plan estimé** : {key:explain}. **Plan réel** : {key:analyze} (la requête est exécutée puis ses effets annulés).',
+            'Arbre des opérations avec coûts, lignes estimées et réelles, temps et part de chaque opération.',
+            '**Points d’attention expliqués** : parcours complets, points chauds, estimations très éloignées de la réalité, débords sur disque.',
+            '« Plan brut » : le plan tel que la base l’a renvoyé, à copier.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Avec les aides IA activées, « Optimiser » propose des index et des réécritures, plan à l’appui. Salesforce : voir [Salesforce](#salesforce).',
+        },
+      ],
+    },
+    design: {
+      title: 'Conception et diagrammes',
+      summary: 'Tables, vues, diagrammes, Entity Framework.',
+      keywords:
+        'table vue colonne index clé étrangère diagramme edmx entity framework ef core commentaire',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Fenêtres de conception** des tables (colonnes, clé primaire, auto-incrément, index, clés étrangères, CHECK, commentaires) et des vues : le script SQL est affiché dans le dialecte de la base, exécuté ou copié dans la feuille. Les colonnes s’affichent tout de suite, index, clés étrangères et CHECK dès qu’ils arrivent ; « Ouvrir dans un onglet » déplace la fenêtre dans une feuille.',
+            '**Diagrammes** : tables glissées depuis l’arborescence, relations dessinées à la souris, alignement, annuler / rétablir, export PNG, SVG ou script SQL.',
+            '**Entity Framework 6** : modèle EDMX généré depuis un diagramme ou un schéma, mis à jour depuis la base en gardant les renommages de Visual Studio.',
+            '**EF Core** : classes et contexte comme `dotnet ef dbcontext scaffold`.',
+          ],
+        },
+      ],
+    },
+    compare: {
+      title: 'Comparaison de schémas',
+      summary:
+        'Différences de structure et de données entre deux bases, et script de synchronisation.',
+      keywords: 'comparer schéma données différences synchronisation diff script',
+      blocks: [
+        {
+          type: 'steps',
+          items: [
+            'Ouvrez l’onglet de comparaison : menu « Outils » de l’accueil, menu « + », ou menu d’un schéma.',
+            'Choisissez deux connexions et deux schémas (A et B), même de bases différentes.',
+            'Parcourez les différences : structure (colonnes, types, index, clés…), définitions des vues et routines côte à côte, et **données** rapprochées par leur clé.',
+            'Générez le **script de synchronisation** qui met B à l’image de A, à relire dans une feuille de B avant de l’exécuter.',
+          ],
+        },
+      ],
+    },
+    tools: {
+      title: 'Outils de la base',
+      summary: 'Dépendances, activité, import de données, signets.',
+      keywords: 'dépendances activité sessions verrous import csv excel signets supprimer',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Dépendances…** (menu d’un objet) : ce qu’il emploie et ce qui l’emploie, en mini-diagramme ; « **Supprimer…** » montre ce que la suppression touche.',
+            '**Activité des bases** (bouton à côté de la cloche) : sessions, requêtes en cours, sessions bloquées et bloquantes ; requête annulée ou session fermée d’un clic.',
+            '**Importer des données…** (menu d’une table) : fichier CSV ou classeur Excel, aperçu, colonnes rapprochées par leur nom, tout ou rien.',
+            '**Signets** (menu d’un objet) : objets gardés en tête de l’arborescence.',
+          ],
+        },
+      ],
+    },
+    notifications: {
+      title: 'Écouteur de notifications',
+      summary: 'Recevoir les notifications « push » de la base, et en envoyer pour essayer.',
+      keywords:
+        'notifications push listen notify dbms_alert dbms_pipe advanced queuing aq cqn dcn change notification service broker file écoute alerte tube',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Le panneau **Écouteur** (menu des panneaux) écoute à la demande les notifications envoyées par la base, sur une connexion à part : la feuille reste libre et sa transaction n’est pas touchée. L’écoute s’arrête par « Arrêter », à la fermeture de la session ou de l’onglet, et ne reprend jamais d’elle-même.',
+        },
+        {
+          type: 'table',
+          head: ['Base', 'Mécanisme', 'Sources'],
+          rows: [
+            ['PostgreSQL', '`LISTEN` / `NOTIFY` (`pg_notify`)', 'Canaux (la casse compte)'],
+            ['Oracle', 'Alertes `DBMS_ALERT` (reçues à la validation)', 'Noms d’alertes'],
+            ['Oracle', 'Tubes `DBMS_PIPE`', 'Noms de tubes'],
+            [
+              'Oracle',
+              'Files Advanced Queuing (charge RAW ou objet)',
+              'Une file ; abonné, parcours sans retirer',
+            ],
+            [
+              'Oracle',
+              'Changements CQN / DCN (ROWID des lignes touchées)',
+              'Requêtes enregistrées',
+            ],
+            ['SQL Server', 'Files Service Broker (`RECEIVE`)', 'Une file'],
+          ],
+        },
+        {
+          type: 'list',
+          items: [
+            '**Essai** : « Envoyer » publie une notification à la première source (validée aussitôt, par une connexion à part) ; « Script dans la feuille » insère un script d’envoi à exécuter ou à adapter (toujours là, et seul possible pour Service Broker et CQN).',
+            '**Reçues** : les plus récentes en haut, à la milliseconde, avec l’expéditeur, le type de message ou l’opération et la ligne ; un clic déplie le contenu (JSON indenté). « Copier tout » donne une ligne par notification.',
+            'Panneau fermé pendant l’écoute : son onglet compte les notifications pas encore vues.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Droits Oracle : EXECUTE sur DBMS_ALERT, DBMS_PIPE ou DBMS_AQ, et CHANGE NOTIFICATION pour CQN. Avec Oracle 19.4 et plus, l’abonnement CQN est demandé par le poste : aucun port à ouvrir ; sinon le serveur doit pouvoir rappeler le poste. Lire une file (AQ en mode normal, Service Broker) en retire les messages. MySQL, MariaDB, SQLite et DuckDB n’ont pas de mécanisme équivalent.',
+        },
+      ],
+    },
+    salesforce: {
+      title: 'Salesforce',
+      summary: 'Lire une organisation Salesforce en SOQL, en lecture seule.',
+      keywords: 'salesforce soql oauth api query plan sobject',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Datanuki lit une organisation Salesforce par son API REST : objets et champs dans l’arborescence, requêtes **SOQL** dans les feuilles (coloration propre), résultats dans la grille. Seules les instructions `SELECT` sont acceptées.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Connexion par une application connectée de l’organisation et une autorisation dans le navigateur (OAuth « device ») ; le jeton reste au trousseau.',
+            'Pas de `SELECT *` : `SELECT FIELDS(ALL) FROM Account LIMIT 200`, ou la liste des champs.',
+            '{key:explain} affiche le **Query Plan** : plans envisagés, plan retenu, requêtes non sélectives signalées.',
+          ],
+        },
+      ],
+    },
+    ai: {
+      title: 'Aides IA',
+      summary: 'Écrire, expliquer et optimiser des requêtes avec un modèle d’IA (facultatif).',
+      keywords:
+        'ia intelligence artificielle claude copilot gemini chatgpt local assistant optimiser expliquer',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Les aides IA sont **désactivées par défaut** (Réglages › IA). Une fois activées : écrire une requête d’après une demande ({key:aiWrite}), expliquer une erreur, une requête ou un plan, aider à optimiser, documenter une base, travailler sur un modèle EDMX.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Fournisseurs : Claude, GitHub Copilot, Gemini, ChatGPT, un service compatible OpenAI ou un modèle local ; clés au trousseau.',
+            'Seule la **structure** est envoyée (tables, colonnes, clés, index, commentaires), **jamais les données**.',
+            'Les réponses sont gardées par connexion dans le panneau **Assistant IA** (« Cette feuille » / « Historique »).',
+          ],
+        },
+      ],
+    },
+    transfer: {
+      title: 'Transfert de l’environnement',
+      summary: 'Emporter ses connexions et réglages sur une autre machine.',
+      keywords: 'export import sauvegarde migration machine chiffré mot de passe',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Réglages › **Transfert** : connexions, feuilles enregistrées, snippets, diagrammes, historique de l’assistant IA et réglages dans un fichier `.datanuki` **chiffré par un mot de passe**. Les mots de passe des connexions ne sont inclus que si vous le demandez, et retournent au trousseau à l’import.',
+        },
+        {
+          type: 'tip',
+          text: 'Le contenu du fichier est affiché avant l’import : ajouts, ou remplacements à identifiant égal.',
+        },
+      ],
+    },
+  },
+  releases: {
+    installed: 'Installée',
+    isNew: 'Nouveau',
+    note: '',
+    empty: 'Aucune note de version pour le moment.',
+    sections: {
+      '✨': 'Nouveautés',
+      '🐛': 'Corrections',
+      '⚡': 'Performances',
+      '♻️': 'Refonte du code',
+      '📚': 'Documentation',
+      '📦': 'Build et dépendances',
+    },
+  },
+  tour: {
+    title: 'Visite guidée',
+    step: 'Étape {current} sur {total}',
+    previous: 'Précédent',
+    next: 'Suivant',
+    skip: 'Passer',
+    finish: 'C’est parti',
+    steps: [
+      {
+        icon: 'welcome',
+        title: 'Bienvenue dans Datanuki',
+        text: 'Un client de bases de données rapide, pour SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite, DuckDB et Salesforce. Voici l’essentiel en quelques étapes.',
+      },
+      {
+        icon: 'connection',
+        title: 'Vos connexions',
+        text: 'Tout part de l’accueil : créez une connexion, ou reprenez celles de vos outils actuels.',
+        points: [
+          'Mots de passe rangés dans le trousseau du système.',
+          'Dossiers, étiquettes et couleurs pour s’y retrouver.',
+        ],
+        actions: [
+          { action: 'newConnection', label: 'Nouvelle connexion' },
+          { action: 'importConnections', label: 'Importer des connexions' },
+        ],
+      },
+      {
+        icon: 'editor',
+        title: 'L’éditeur SQL',
+        text: '{key:run} exécute l’instruction sous le curseur, {key:runScript} tout le script.',
+        points: [
+          'Auto-complétion selon la clause, conditions des JOIN proposées.',
+          '{key:mod} + clic sur un nom : aller à sa définition.',
+        ],
+      },
+      {
+        icon: 'results',
+        title: 'Les résultats',
+        text: 'Une grille rapide, à trier, filtrer, exporter ou modifier.',
+        points: [
+          'Sections, formules en pied de grille, mise en forme conditionnelle.',
+          'Graphique, carte, et comparaison de deux résultats.',
+        ],
+      },
+      {
+        icon: 'panels',
+        title: 'Votre disposition',
+        text: 'Glissez l’onglet d’un panneau pour l’ancrer où vous voulez : à gauche, à droite, sous l’éditeur ou tout en bas.',
+      },
+      {
+        icon: 'ai',
+        title: 'Aides IA, si vous le souhaitez',
+        text: 'Désactivées par défaut. Activées dans les réglages, elles écrivent, expliquent et optimisent vos requêtes, sans jamais voir vos données.',
+      },
+      {
+        icon: 'done',
+        title: 'À vous de jouer',
+        text: 'L’aide reste à portée de main avec {key:help}.',
+        actions: [
+          { action: 'help', label: 'Ouvrir l’aide' },
+          { action: 'releases', label: 'Voir les nouveautés' },
+        ],
+      },
+    ],
+  },
+};

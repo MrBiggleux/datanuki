@@ -79,6 +79,12 @@ fn xlsx(path: &Path, columns: &[ColumnMeta], rows: &[Row], options: &ExportOptio
             let c = c as u16;
             match value {
                 Value::Null => {}
+                // Excel : l'aperçu (une cellule tient 32 767 caractères au plus).
+                Value::Bytes(b) => {
+                    sheet
+                        .write_string(r, c, crate::types::hex_preview(b))
+                        .map_err(fail)?;
+                }
                 Value::Bool(b) => {
                     sheet.write_boolean(r, c, *b).map_err(fail)?;
                 }

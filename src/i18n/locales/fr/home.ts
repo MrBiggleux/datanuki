@@ -3,9 +3,8 @@ export const home = {
   subtitle:
     'Vos bases SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite et DuckDB, à un clic.',
   new: 'Nouvelle connexion',
-  openFile: 'Ouvrir un fichier',
-  compare: 'Comparer',
-  import: 'Importer',
+  fileMenu: 'Fichier',
+  toolsMenu: 'Outils',
   importHint: 'Reprendre les connexions de SQL Developer, DBeaver, SSMS…',
   importFrom: 'Importer depuis un autre outil',
   search: 'Filtrer les connexions…',
@@ -65,6 +64,15 @@ export const home = {
     opens: 'Ouvertures',
     queries: 'Instructions',
     average: 'Durée moy.',
+  },
+  columnsMenu: {
+    title: 'Colonnes affichées',
+    reset: 'Rétablir les colonnes',
+    resize: 'Glisser pour régler la largeur, double-clic pour la rétablir',
+  },
+  width: {
+    wide: 'Toute la largeur de la fenêtre',
+    narrow: 'Largeur centrée',
   },
   stats: {
     connections: 'Connexions',

@@ -1,6 +1,6 @@
 export const check = {
   title: 'Vérification des connexions',
-  menu: 'Vérifier',
+  menu: 'Vérifier les connexions…',
   menuHint:
     'Ouvre chaque connexion pour voir celles qui répondent, celles en erreur et celles sans mot de passe enregistré',
   connection: 'Vérifier la connexion',

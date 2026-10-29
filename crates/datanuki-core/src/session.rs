@@ -1,5 +1,9 @@
 //! Sessions ouvertes et jeux de résultats. Une session est une connexion à une base ; elle
-//! exécute une instruction à la fois (verrou), mais peut être annulée pendant ce temps. Le
+//! exécute une instruction à la fois (verrou), mais peut être annulée pendant ce temps. Une
+//! instruction lancée pendant qu'une autre occupe la connexion (deux feuilles du même
+//! onglet) part sur une connexion de plus (`EXTRA_CONNECTIONS`), sauf en validation
+//! manuelle où elle attend son tour ; chaque exécution nommée (`execute_run`) s'annule seule
+//! (`cancel_run`), sans toucher aux autres. Le
 //! catalogue (arborescence, auto-complétion, structure pour l'IA) est lu sur des connexions à
 //! part, jusqu'à `CATALOG_CONNECTIONS` en parallèle, ouvertes à la demande : il n'attend ni
 //! les requêtes de la feuille, ni les autres lectures. Les résultats restent dans le moteur :
@@ -15,9 +19,10 @@ use crate::compare::{self, DataDiff, DataRequest, SchemaSnapshot, SnapshotOption
 use crate::driver::{self, Canceller, Driver};
 use crate::export;
 use crate::import;
+use crate::notifications::{ListenKind, ListenRequest, Notification, NotifyMessage};
 use crate::plan::Plan;
 use crate::types::*;
-use crate::{err, Result};
+use crate::{drivers, err, Result};
 
 /// Attente au plus de la réponse à « transaction ouverte ? » (`Sessions::in_transaction`).
 pub const TRANSACTION_CHECK: std::time::Duration = std::time::Duration::from_secs(4);
@@ -25,8 +30,49 @@ pub const TRANSACTION_CHECK: std::time::Duration = std::time::Duration::from_sec
 /// Lignes envoyées avec le résultat : la suite est lue page par page.
 pub const FIRST_PAGE: usize = 200;
 
-/// Connexions de lecture du catalogue au plus par session, en plus de celle de la feuille.
+/// Contenu binaire gardé au plus par résultat (visionneuse) ; au-delà, les valeurs suivantes
+/// ne gardent que leur aperçu hexadécimal.
+const BLOB_BUDGET: usize = 256 * 1024 * 1024;
+
+/// Garde le contenu binaire des premières valeurs dans la limite de `BLOB_BUDGET`, l'aperçu
+/// seul pour les autres.
+fn retain_blobs(rows: &mut [Row]) {
+    let mut kept = 0usize;
+    for value in rows.iter_mut().flatten() {
+        if let Value::Bytes(bytes) = value {
+            kept += bytes.len();
+            if kept > BLOB_BUDGET {
+                *value = Value::Text(crate::blob::blob_preview(bytes));
+            }
+        }
+    }
+}
+
+/// Connexions de lecture du catalogue au plus par session, en plus de celle de la feuille et
+/// de celle réservée à l'éditeur (`Catalog::editor`).
 const CATALOG_CONNECTIONS: usize = 3;
+
+/// Connexions de plus au plus par session pour exécuter pendant qu'une requête occupe celle
+/// de la feuille ; au-delà, l'instruction attend son tour.
+const EXTRA_CONNECTIONS: usize = 4;
+
+/// Inactivité au-delà de laquelle une connexion de plus est fermée plutôt que réutilisée (un
+/// pare-feu peut l'avoir coupée sans prévenir).
+const EXTRA_IDLE: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Exécution nommée par l'interface : en attente d'une connexion, commencée (de quoi
+/// l'annuler), ou annulée avant d'avoir commencé.
+enum RunState {
+    Waiting,
+    Started(Option<Arc<dyn Canceller>>),
+    Cancelled,
+}
+
+struct Execution {
+    state: Mutex<RunState>,
+    /// Réveille l'exécution qui attend une connexion quand elle est annulée.
+    abort: tokio::sync::Notify,
+}
 
 struct Session {
     provider: Provider,
@@ -43,6 +89,28 @@ struct Session {
     /// Schéma choisi depuis la feuille (USE, SET search_path…) : les connexions de lecture
     /// ne le voient pas, il est relu sur celle de la feuille.
     switched: Mutex<Option<String>>,
+    /// Exécutions nommées en cours ou en attente (`execute_run`).
+    running: Mutex<HashMap<String, Arc<Execution>>>,
+    /// Validation manuelle : la feuille a peut-être des modifications à valider (une
+    /// instruction autre qu'une lecture depuis le dernier COMMIT / ROLLBACK). Sans elles, une
+    /// lecture lancée pendant qu'une autre feuille occupe la connexion part sur une de plus.
+    pending_changes: AtomicBool,
+}
+
+/// L'instruction ne fait-elle que lire ? (SELECT sans FOR UPDATE, WITH sans modification,
+/// SHOW, DESCRIBE.) Une lecture peut partir sur une connexion de plus en validation manuelle.
+pub(crate) fn read_only(sql: &str) -> bool {
+    let lower = sql.to_ascii_lowercase();
+    let writes = |text: &str| {
+        text.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .any(|w| matches!(w, "insert" | "update" | "delete" | "merge"))
+    };
+    match driver::leading_words(sql, 1).first().map(String::as_str) {
+        Some("select") => !lower.contains(" for update"),
+        Some("with") => !writes(&lower),
+        Some("show" | "describe" | "desc") => true,
+        _ => false,
+    }
 }
 
 /// L'instruction change-t-elle le schéma courant de la session ?
@@ -64,9 +132,59 @@ struct Catalog {
     password: Option<String>,
     idle: Mutex<Vec<Box<dyn Driver>>>,
     slots: tokio::sync::Semaphore,
+    /// Une connexion de plus réservée à l'éditeur (auto-complétion, clés étrangères,
+    /// routines) : une arborescence longue à lire ou la structure pour l'IA ne la fait pas
+    /// attendre.
+    editor: tokio::sync::Semaphore,
     /// Connexion de plus refusée (nombre de sessions limité par le serveur…) : catalogue lu
     /// par la connexion de la feuille.
     refused: AtomicBool,
+    /// Connexions de plus pour exécuter en parallèle, libres (avec leur dernier usage et le
+    /// schéma choisi depuis la feuille quand elles ont été ouvertes).
+    extra: Mutex<Vec<IdleExtra>>,
+    extra_slots: tokio::sync::Semaphore,
+}
+
+/// Connexion de plus libre : dernier usage, schéma choisi depuis la feuille, connexion.
+type IdleExtra = (Instant, Option<String>, Box<dyn Driver>);
+
+/// Connexion prêtée pour une instruction : celle de la feuille, ou une de plus quand elle
+/// est occupée (rendue à la fin, sauf si elle a échoué).
+enum Worker<'s> {
+    Main(tokio::sync::MutexGuard<'s, Box<dyn Driver>>),
+    Extra {
+        driver: Option<Box<dyn Driver>>,
+        schema: Option<String>,
+        catalog: &'s Catalog,
+        _slot: tokio::sync::SemaphorePermit<'s>,
+        broken: bool,
+    },
+}
+
+impl Worker<'_> {
+    fn driver(&mut self) -> &mut dyn Driver {
+        match self {
+            Worker::Main(guard) => guard.as_mut(),
+            Worker::Extra { driver, .. } => driver.as_mut().expect("rendue à la fin").as_mut(),
+        }
+    }
+}
+
+impl Drop for Worker<'_> {
+    fn drop(&mut self) {
+        if let Worker::Extra {
+            driver,
+            schema,
+            catalog,
+            broken: false,
+            ..
+        } = self
+        {
+            if let Some(driver) = driver.take() {
+                lock(&catalog.extra).push((Instant::now(), schema.take(), driver));
+            }
+        }
+    }
 }
 
 /// Connexion prêtée pour lire le catalogue, rendue à la fin (sauf si elle a échoué).
@@ -123,9 +241,148 @@ impl Catalog {
 }
 
 impl Session {
+    /// Connexion pour exécuter `sql` : celle de la feuille si elle est libre ; sinon une de
+    /// plus (base réseau, validation automatique, instruction qui ne change pas le schéma de
+    /// la session), ou celle de la feuille quand elle se libère.
+    async fn worker(&self, sql: &str) -> Worker<'_> {
+        if let Ok(guard) = self.driver.try_lock() {
+            return Worker::Main(guard);
+        }
+        if let Some(worker) = self.extra_worker(sql).await {
+            return worker;
+        }
+        Worker::Main(self.driver.lock().await)
+    }
+
+    async fn extra_worker(&self, sql: &str) -> Option<Worker<'_>> {
+        let catalog = self.catalog.as_ref()?;
+        // Validation manuelle : l'instruction appartient à la transaction de la feuille, sauf
+        // une lecture quand rien n'attend d'être validé (elle verrait la même chose).
+        let manual = self.manual.load(Ordering::Relaxed);
+        let reason = if switches_schema(sql) {
+            Some("instruction qui change le schéma de la session")
+        } else if manual && self.pending_changes.load(Ordering::Relaxed) {
+            Some("validation manuelle, modifications à valider")
+        } else if manual && !read_only(sql) {
+            Some("validation manuelle, instruction qui modifie")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            log::info!("instruction en attente de la connexion de la feuille : {reason}");
+            return None;
+        }
+        let Ok(slot) = catalog.extra_slots.try_acquire() else {
+            log::info!(
+                "instruction en attente : {EXTRA_CONNECTIONS} connexions de plus déjà occupées"
+            );
+            return None;
+        };
+        let schema = lock(&self.switched).clone();
+        let reused = {
+            let mut idle = lock(&catalog.extra);
+            idle.retain(|(at, kept, _)| at.elapsed() < EXTRA_IDLE && *kept == schema);
+            idle.pop()
+        };
+        let driver = match reused {
+            Some((_, _, driver)) => driver,
+            None => {
+                let opened = async {
+                    let mut driver = catalog.connect().await?;
+                    if let Some(schema) = &schema {
+                        driver.use_schema(schema).await?;
+                    }
+                    Ok::<_, crate::Error>(driver)
+                };
+                match opened.await {
+                    Ok(driver) => driver,
+                    Err(error) => {
+                        // Le serveur refuse une session de plus (limite du compte…) :
+                        // l'instruction attend la connexion de la feuille.
+                        log::warn!(
+                            "connexion de plus refusée, instruction en attente de celle de la feuille : {:?} {}",
+                            error.code,
+                            error.detail.as_deref().unwrap_or_default()
+                        );
+                        return None;
+                    }
+                }
+            }
+        };
+        Some(Worker::Extra {
+            driver: Some(driver),
+            schema,
+            catalog,
+            _slot: slot,
+            broken: false,
+        })
+    }
+
+    /// Exécute une instruction sur la connexion prêtée par `worker` ; durée mesurée à partir
+    /// du moment où elle a commencé (attente d'une connexion non comptée).
+    async fn run(
+        &self,
+        sql: &str,
+        max_rows: usize,
+        binds: &[BindVariable],
+        execution: Option<&Execution>,
+    ) -> Result<(StatementResult, f64)> {
+        // Sur le tas : l'ouverture d'une connexion (tous les pilotes) ferait déborder la pile.
+        let worker = Box::pin(self.worker(sql));
+        let mut worker = match execution {
+            Some(execution) => tokio::select! {
+                worker = worker => worker,
+                _ = execution.abort.notified() => return Err(err!(Cancelled)),
+            },
+            None => worker.await,
+        };
+        let main = matches!(worker, Worker::Main(_));
+        if let Some(execution) = execution {
+            let canceller = if main {
+                self.canceller.clone()
+            } else {
+                worker.driver().canceller()
+            };
+            let mut state = lock(&execution.state);
+            if matches!(*state, RunState::Cancelled) {
+                return Err(err!(Cancelled));
+            }
+            *state = RunState::Started(canceller);
+        }
+        let started = Instant::now();
+        let result = worker
+            .driver()
+            .execute_binds(sql, max_rows.max(1), binds)
+            .await;
+        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        if main && self.manual.load(Ordering::Relaxed) && !read_only(sql) {
+            self.pending_changes.store(true, Ordering::Relaxed);
+        }
+        if main && self.catalog.is_some() && switches_schema(sql) && result.is_ok() {
+            if let Ok(server) = worker.driver().server_info().await {
+                *lock(&self.switched) = Some(server.default_schema);
+            }
+        }
+        // Connexion de plus perdue : fermée plutôt que rendue.
+        if let (Worker::Extra { broken, .. }, Err(error)) = (&mut worker, &result) {
+            *broken = error.code == crate::ErrorCode::ConnectionLost;
+        }
+        Ok((result?, elapsed_ms))
+    }
+
     /// Connexion pour lire le catalogue : une connexion de lecture libre, ouverte au besoin ;
     /// celle de la feuille pour une base locale, ou si le serveur en refuse une de plus.
     async fn reader(&self) -> Reader<'_> {
+        self.reader_for(false).await
+    }
+
+    /// Connexion de lecture pour l'éditeur : la réservée si elle est libre, sinon la
+    /// première des autres qui se libère.
+    async fn editor_reader(&self) -> Reader<'_> {
+        self.reader_for(true).await
+    }
+
+    async fn reader_for(&self, editor: bool) -> Reader<'_> {
         let Some(catalog) = &self.catalog else {
             return Reader::Main(self.driver.lock().await);
         };
@@ -135,7 +392,16 @@ impl Session {
             return Reader::Main(self.driver.lock().await);
         }
         if !catalog.refused.load(Ordering::Relaxed) {
-            let slot = catalog.slots.acquire().await.expect("jamais fermé");
+            let slot = if editor {
+                tokio::select! {
+                    biased;
+                    slot = catalog.editor.acquire() => slot,
+                    slot = catalog.slots.acquire() => slot,
+                }
+            } else {
+                catalog.slots.acquire().await
+            }
+            .expect("jamais fermé");
             let idle = lock(&catalog.idle).pop();
             let driver = match idle {
                 Some(driver) => Some(driver),
@@ -223,11 +489,16 @@ impl Sessions {
                 password: password.map(str::to_string),
                 idle: Mutex::new(Vec::new()),
                 slots: tokio::sync::Semaphore::new(CATALOG_CONNECTIONS),
+                editor: tokio::sync::Semaphore::new(1),
                 refused: AtomicBool::new(false),
+                extra: Mutex::new(Vec::new()),
+                extra_slots: tokio::sync::Semaphore::new(EXTRA_CONNECTIONS),
             }),
             manual: AtomicBool::new(false),
             default_schema: default_schema.map(|_| server.default_schema.clone()),
             switched: Mutex::new(None),
+            running: Mutex::new(HashMap::new()),
+            pending_changes: AtomicBool::new(false),
         });
         lock(&self.sessions).insert(session_id.clone(), session.clone());
         // Première connexion de lecture ouverte tout de suite, en arrière-plan : l'arborescence
@@ -273,19 +544,40 @@ impl Sessions {
         max_rows: usize,
         binds: &[BindVariable],
     ) -> Result<ExecOutcome> {
+        self.execute_run(session_id, None, sql, max_rows, binds)
+            .await
+    }
+
+    /// `execute_binds` nommée `run` par l'interface (une feuille) : `cancel_run` l'annule,
+    /// qu'elle attende une connexion ou qu'elle soit commencée, sans toucher aux autres.
+    pub async fn execute_run(
+        &self,
+        session_id: &str,
+        run: Option<&str>,
+        sql: &str,
+        max_rows: usize,
+        binds: &[BindVariable],
+    ) -> Result<ExecOutcome> {
         let session = self.session(session_id)?;
-        let started = Instant::now();
-        let result = {
-            let mut driver = session.driver.lock().await;
-            let result = driver.execute_binds(sql, max_rows.max(1), binds).await?;
-            if session.catalog.is_some() && switches_schema(sql) {
-                if let Ok(server) = driver.server_info().await {
-                    *lock(&session.switched) = Some(server.default_schema);
-                }
+        let execution = run.map(|run| {
+            let execution = Arc::new(Execution {
+                state: Mutex::new(RunState::Waiting),
+                abort: tokio::sync::Notify::new(),
+            });
+            lock(&session.running).insert(run.to_string(), execution.clone());
+            execution
+        });
+        let result = session
+            .run(sql, max_rows, binds, execution.as_deref())
+            .await;
+        if let (Some(run), Some(execution)) = (run, &execution) {
+            let mut running = lock(&session.running);
+            // Le même nom repris par une exécution plus récente : la sienne reste.
+            if running.get(run).is_some_and(|e| Arc::ptr_eq(e, execution)) {
+                running.remove(run);
             }
-            result
-        };
-        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        }
+        let (result, elapsed_ms) = result?;
         let binds = result
             .binds
             .into_iter()
@@ -326,10 +618,11 @@ impl Sessions {
         &self,
         session_id: &str,
         columns: Vec<ColumnMeta>,
-        rows: Vec<Row>,
+        mut rows: Vec<Row>,
         truncated: bool,
         elapsed_ms: f64,
     ) -> ExecOutcome {
+        retain_blobs(&mut rows);
         let row_count = rows.len();
         let first_rows = rows.iter().take(FIRST_PAGE).cloned().collect();
         let result_id = (!columns.is_empty()).then(|| {
@@ -366,6 +659,17 @@ impl Sessions {
             .take(limit)
             .cloned()
             .collect())
+    }
+
+    /// Contenu binaire complet d'une cellule (visionneuse) ; une valeur qui n'est pas binaire,
+    /// ou dont seul l'aperçu a été gardé (résultat trop lourd) : `Unsupported`.
+    pub fn cell_bytes(&self, result_id: &str, row: usize, column: usize) -> Result<Vec<u8>> {
+        let result = self.result(result_id)?;
+        match result.rows.get(row).and_then(|r| r.get(column)) {
+            Some(Value::Bytes(bytes)) => Ok(bytes.clone()),
+            Some(Value::Null) => Ok(Vec::new()),
+            _ => Err(err!(Unsupported).subject("bytes")),
+        }
     }
 
     /// Garde un résultat sous un autre identifiant (comparaison « avant / après ») : il
@@ -409,6 +713,32 @@ impl Sessions {
         Ok(result.rows.len())
     }
 
+    /// Annule l'exécution `run` : arrêtée par la base si elle est commencée, abandonnée si elle
+    /// attend encore une connexion ; rien si elle est déjà finie.
+    pub async fn cancel_run(&self, session_id: &str, run: &str) -> Result<()> {
+        let session = self.session(session_id)?;
+        let Some(execution) = lock(&session.running).get(run).cloned() else {
+            return Ok(());
+        };
+        let canceller = {
+            let mut state = lock(&execution.state);
+            match &*state {
+                RunState::Started(canceller) => canceller.clone(),
+                RunState::Cancelled => return Ok(()),
+                RunState::Waiting => {
+                    *state = RunState::Cancelled;
+                    execution.abort.notify_one();
+                    return Ok(());
+                }
+            }
+        };
+        match canceller {
+            Some(canceller) => canceller.cancel().await,
+            None => Err(err!(CancelUnsupported)),
+        }
+    }
+
+    /// Annule l'instruction en cours sur la connexion de la feuille.
     pub async fn cancel(&self, session_id: &str) -> Result<()> {
         let session = self.session(session_id)?;
         match &session.canceller {
@@ -429,6 +759,7 @@ impl Sessions {
         let mut driver = session.driver.lock().await;
         driver.set_auto_commit(on).await?;
         session.manual.store(!on, Ordering::Relaxed);
+        session.pending_changes.store(false, Ordering::Relaxed);
         Ok(())
     }
 
@@ -443,21 +774,45 @@ impl Sessions {
             let mut driver = session.driver.lock().await;
             driver.in_transaction().await
         };
-        tokio::time::timeout(TRANSACTION_CHECK, check)
+        let open = tokio::time::timeout(TRANSACTION_CHECK, check)
             .await
-            .map_err(|_| err!(ConnectionLost).subject(session_id))?
+            .map_err(|_| err!(ConnectionLost).subject(session_id))??;
+        // État relu : une feuille sans transaction peut lire sur une connexion de plus.
+        session.pending_changes.store(open, Ordering::Relaxed);
+        Ok(open)
     }
 
     pub async fn commit(&self, session_id: &str) -> Result<()> {
         let session = self.session(session_id)?;
         let mut driver = session.driver.lock().await;
-        driver.commit().await
+        driver.commit().await?;
+        session.pending_changes.store(false, Ordering::Relaxed);
+        Ok(())
     }
 
     pub async fn rollback(&self, session_id: &str) -> Result<()> {
         let session = self.session(session_id)?;
         let mut driver = session.driver.lock().await;
-        driver.rollback().await
+        driver.rollback().await?;
+        session.pending_changes.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// État d'une exécution nommée : en attente d'une connexion (une autre feuille occupe celle
+    /// de l'onglet), commencée, ou inconnue (finie).
+    pub fn run_state(&self, session_id: &str, run: &str) -> Result<RunStatus> {
+        let session = self.session(session_id)?;
+        let execution = lock(&session.running).get(run).cloned();
+        Ok(
+            match execution
+                .as_deref()
+                .map(|e| matches!(*lock(&e.state), RunState::Waiting))
+            {
+                Some(true) => RunStatus::Waiting,
+                Some(false) => RunStatus::Started,
+                None => RunStatus::Unknown,
+            },
+        )
     }
 
     pub async fn schemas(&self, session_id: &str) -> Result<Vec<SchemaInfo>> {
@@ -513,14 +868,14 @@ impl Sessions {
 
     pub async fn completion(&self, session_id: &str, schema: &str) -> Result<Vec<TableColumns>> {
         let session = self.session(session_id)?;
-        let mut reader = session.reader().await;
+        let mut reader = session.editor_reader().await;
         let result = reader.driver().completion(schema).await;
         reader.done(result)
     }
 
     pub async fn routines(&self, session_id: &str, schema: &str) -> Result<Vec<RoutineName>> {
         let session = self.session(session_id)?;
-        let mut reader = session.reader().await;
+        let mut reader = session.editor_reader().await;
         let result = reader.driver().routines(schema).await;
         reader.done(result)
     }
@@ -545,7 +900,7 @@ impl Sessions {
 
     pub async fn relations(&self, session_id: &str, schema: &str) -> Result<Vec<Relation>> {
         let session = self.session(session_id)?;
-        let mut reader = session.reader().await;
+        let mut reader = session.editor_reader().await;
         let result = reader.driver().relations(schema).await;
         reader.done(result)
     }
@@ -562,6 +917,21 @@ impl Sessions {
         reader.done(result)
     }
 
+    /// Une partie de la conception d'une table (index, clés étrangères ou CHECK) : le
+    /// concepteur lit les trois en même temps, chacune sur une connexion de lecture.
+    pub async fn table_design_part(
+        &self,
+        session_id: &str,
+        schema: &str,
+        table: &str,
+        part: DesignPart,
+    ) -> Result<TableDesign> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().table_design_part(schema, table, part).await;
+        reader.done(result)
+    }
+
     /// Commentaire d'une table, d'une vue ou d'une vue matérialisée.
     pub async fn comment(&self, session_id: &str, object: &DbObject) -> Result<Option<String>> {
         let session = self.session(session_id)?;
@@ -571,10 +941,55 @@ impl Sessions {
     }
 
     /// Dépendances d'un objet (connexion de catalogue).
+    /// Un sens des dépendances (« Emploie » ou « Employé par ») : la fenêtre lit les deux en
+    /// même temps, chacun sur une connexion de lecture.
+    pub async fn dependencies_part(
+        &self,
+        session_id: &str,
+        object: &DbObject,
+        direction: DependencyDirection,
+    ) -> Result<Dependencies> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().dependencies_part(object, direction).await;
+        reader.done(result)
+    }
+
     pub async fn dependencies(&self, session_id: &str, object: &DbObject) -> Result<Dependencies> {
         let session = self.session(session_id)?;
         let mut reader = session.reader().await;
         let result = reader.driver().dependencies(object).await;
+        reader.done(result)
+    }
+
+    /// Objets invalides d'un schéma et leurs erreurs (Oracle).
+    pub async fn invalid_objects(
+        &self,
+        session_id: &str,
+        schema: &str,
+    ) -> Result<Vec<InvalidObject>> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().invalid_objects(schema).await;
+        reader.done(result)
+    }
+
+    /// Recompile un objet sur une connexion de lecture : le DDL d'Oracle valide la transaction
+    /// en cours, celle de la feuille n'en est jamais touchée (refusé si elle seule est là, en
+    /// validation manuelle).
+    pub async fn recompile(
+        &self,
+        session_id: &str,
+        schema: &str,
+        name: &str,
+        object_type: &str,
+    ) -> Result<CompileOutcome> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        if matches!(reader, Reader::Main(_)) && session.manual.load(Ordering::Relaxed) {
+            return Err(err!(Unsupported).subject("recompile"));
+        }
+        let result = reader.driver().recompile(schema, name, object_type).await;
         reader.done(result)
     }
 
@@ -633,6 +1048,70 @@ impl Sessions {
             progress,
         ))
         .await
+    }
+
+    /// Écoute des notifications de la base (`notifications.rs`) sur une connexion à part,
+    /// ouverte pour elle et fermée à l'arrêt (`stop`) ; chaque notification est passée à
+    /// `on_notification` au fil de l'eau.
+    pub async fn listen(
+        &self,
+        request: &ListenRequest,
+        stop: Arc<AtomicBool>,
+        on_notification: &mut (dyn FnMut(Notification) + Send),
+    ) -> Result<()> {
+        let session = self.session(&request.session_id)?;
+        if !ListenKind::for_provider(session.provider).contains(&request.kind) {
+            return Err(err!(Unsupported).subject("notifications"));
+        }
+        let sources = request.sources();
+        if sources.is_empty() || (request.kind.single_source() && sources.len() > 1) {
+            return Err(err!(MissingParameter).subject("sources"));
+        }
+        let Some(catalog) = &session.catalog else {
+            return Err(err!(Unsupported).subject("notifications"));
+        };
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let work = async {
+            if request.kind == ListenKind::OracleChange {
+                drivers::oracle_notify::listen_changes(
+                    &catalog.config,
+                    catalog.password.as_deref(),
+                    &sources,
+                    tx,
+                    stop,
+                )
+                .await
+            } else {
+                let mut driver = catalog.connect().await?;
+                driver.listen(request, tx, stop).await
+            }
+        };
+        // Les notifications passent tant que l'écoute tourne ; la file se vide à la fin (tous
+        // les émetteurs fermés).
+        let forward = async {
+            while let Some(notification) = rx.recv().await {
+                on_notification(notification);
+            }
+        };
+        let (result, ()) = tokio::join!(work, forward);
+        result
+    }
+
+    /// Envoie une notification d'essai, sur une connexion ouverte pour elle (validée aussitôt,
+    /// sans toucher à la transaction de la feuille).
+    pub async fn notify(&self, message: &NotifyMessage) -> Result<()> {
+        let session = self.session(&message.session_id)?;
+        if !ListenKind::for_provider(session.provider).contains(&message.kind) {
+            return Err(err!(Unsupported).subject("notifications"));
+        }
+        if message.target.trim().is_empty() {
+            return Err(err!(MissingParameter).subject("target"));
+        }
+        let Some(catalog) = &session.catalog else {
+            return Err(err!(Unsupported).subject("notifications"));
+        };
+        let mut driver = catalog.connect().await?;
+        driver.notify(message).await
     }
 
     /// Sessions du serveur (panneau « Activité »), lues sur une connexion de catalogue.

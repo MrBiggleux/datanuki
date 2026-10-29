@@ -30,4 +30,15 @@ export const params: Messages['params'] = {
   panelHint:
     'Oznake :naziv, :1, @naziv, ? ili $1 u upitu (preuzetom iz dnevnika, na primer) zamenjuju se ovim vrednostima pri izvršavanju.',
   clear: 'Obriši vrednosti',
+  choices: {
+    fromForeign: 'Izaberite među redovima tabele {table} (strani ključ)',
+    fromPrimary: 'Izaberite među redovima tabele {table} (primarni ključ)',
+    foreign: 'strani ključ',
+    primary: 'primarni ključ',
+    labelColumn: 'Kolona prikazana pored ključa (čuva se za ovu tabelu)',
+    noLabel: '(samo ključ)',
+    search: 'Pretraži bazu…',
+    none: 'Nema redova',
+    more: 'Prvih {count} redova: kucajte da suzite pretragu',
+  },
 };

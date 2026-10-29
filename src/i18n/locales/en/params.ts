@@ -30,4 +30,15 @@ export const params: Messages['params'] = {
   panelHint:
     'The :name, :1, @name, ? or $1 markers of a query (copied from a log, for instance) are replaced by these values when it runs.',
   clear: 'Clear the values',
+  choices: {
+    fromForeign: 'Choose among the rows of {table} (foreign key)',
+    fromPrimary: 'Choose among the rows of {table} (primary key)',
+    foreign: 'foreign key',
+    primary: 'primary key',
+    labelColumn: 'Column shown next to the key (kept for this table)',
+    noLabel: '(key only)',
+    search: 'Search the database…',
+    none: 'No rows',
+    more: 'First {count} rows: type to narrow the search',
+  },
 };

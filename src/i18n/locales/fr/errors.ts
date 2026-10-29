@@ -45,6 +45,7 @@ export const errors = {
   keyring: 'Trousseau du système indisponible',
   task: 'Erreur interne',
   wrongPassword: 'Mot de passe incorrect, ou fichier abîmé',
+  shareExpired: 'Ce partage a expiré : demandez-en un nouveau',
   unsupported: 'Opération non prise en charge',
   unknown: 'Erreur inattendue',
   withDetail: '{message} : {detail}',

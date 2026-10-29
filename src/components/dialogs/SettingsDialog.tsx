@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { localTimeZone } from '../../lib/timeZones';
 import {
   Accessibility,
   ArrowLeftRight,
@@ -19,6 +20,7 @@ import { useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { openLogsFolder } from '../../lib/appLog';
 import { backend } from '../../lib/backend';
+import { invalidPatterns } from '../../lib/constantPatterns';
 import { shortcutText } from '../../lib/shortcuts';
 import { themeName } from '../../lib/themeName';
 import { THEMES, type ThemeInfo } from '../../lib/themes';
@@ -424,6 +426,12 @@ function EditorSettings() {
         <Switch on={s.mapTiles} onChange={(mapTiles) => s.set({ mapTiles })} />
       </Setting>
       <Setting
+        title={t('dialogs.settings.localTimes')}
+        desc={t('dialogs.settings.localTimesDesc', { zone: localTimeZone() })}
+      >
+        <Switch on={s.localTimes} onChange={(localTimes) => s.set({ localTimes })} />
+      </Setting>
+      <Setting
         title={t('dialogs.settings.stopOnError')}
         desc={t('dialogs.settings.stopOnErrorDesc')}
       >
@@ -450,6 +458,7 @@ function EditorSettings() {
           onChange={(uppercaseKeywords) => s.set({ uppercaseKeywords })}
         />
       </Setting>
+      <ConstantPatternsSetting />
       <Setting
         title={t('dialogs.settings.highlightStatement')}
         desc={t('dialogs.settings.highlightStatementDesc', { keys: shortcutText('run', t) })}
@@ -490,6 +499,45 @@ function EditorSettings() {
           ]}
         />
       </Setting>
+    </div>
+  );
+}
+
+/**
+ * Motifs des packages de constantes, un par ligne : gardés à la sortie du champ (les lignes
+ * vides retirées), les invalides signalés sous le champ.
+ */
+function ConstantPatternsSetting() {
+  const t = useT();
+  const patterns = useSettings((s) => s.constantPatterns);
+  // Astuce React : un brouillon local pendant la frappe (initialisé une fois depuis les
+  // réglages), écrit dans le store à la sortie du champ : les motifs à moitié tapés ne sont
+  // pas appliqués à chaque touche.
+  const [draft, setDraft] = useState(() => patterns.join('\n'));
+  const lines = draft.split('\n').map((l) => l.trim());
+  const invalid = invalidPatterns(lines);
+  const save = () => useSettings.getState().set({ constantPatterns: lines.filter(Boolean) });
+  return (
+    <div className="setting setting-block">
+      <div>
+        <div>{t('dialogs.settings.constantPatterns')}</div>
+        <div className="desc">{t('dialogs.settings.constantPatternsDesc')}</div>
+      </div>
+      <textarea
+        className={`input mono constant-patterns${invalid.length ? ' invalid' : ''}`}
+        value={draft}
+        rows={3}
+        spellCheck={false}
+        placeholder="*CONSTANTS"
+        aria-label={t('dialogs.settings.constantPatterns')}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+      />
+      {invalid.map((pattern) => (
+        <div key={pattern} className="field-help error">
+          {t('dialogs.settings.constantPatternsInvalid', { pattern })}
+        </div>
+      ))}
     </div>
   );
 }

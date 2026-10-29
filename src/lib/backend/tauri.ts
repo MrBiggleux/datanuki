@@ -8,6 +8,7 @@ import type {
   ConnectionCheck,
   CopilotDeviceCode,
   DataProgress,
+  DbNotification,
   FileInfo,
   SnapshotStep,
   SqlFile,
@@ -134,6 +135,11 @@ export const tauriBackend: Backend = {
     call<never>('salesforce_device_start')({ host, clientId }),
   salesforceDevicePoll: (host, clientId, deviceCode) =>
     call<never>('salesforce_device_poll')({ host, clientId, deviceCode }),
+  shareConnection: (id, passphrase, includePassword, expiresInHours) =>
+    call<never>('share_connection')({ id, passphrase, includePassword, expiresInHours }),
+  inspectShare: (text, passphrase) => call<never>('inspect_share')({ text, passphrase }),
+  importShare: (text, passphrase, name) =>
+    call<never>('import_share')({ text, passphrase, name: name ?? null }),
   pickEnvironmentFile: async (title) => {
     const result = await open({
       title,
@@ -173,14 +179,20 @@ export const tauriBackend: Backend = {
 
   openSession: (connectionId, password) => call<never>('open_session')({ connectionId, password }),
   closeSession: (sessionId) => call<void>('close_session')({ sessionId }),
-  execute: (sessionId, sql, maxRows, binds) =>
-    call<never>('execute')({ sessionId, sql, maxRows, binds }),
+  execute: (sessionId, sql, maxRows, binds, run) =>
+    call<never>('execute')({ sessionId, sql, maxRows, binds, run }),
   resultPage: (resultId, offset, limit) => call<never>('result_page')({ resultId, offset, limit }),
+  // Octets bruts (`ipc::Response` du moteur) : un ArrayBuffer, pas un tableau JSON.
+  openCellFile: (resultId, row, column, extension) =>
+    invoke('open_cell_file', { resultId, row, column, extension }),
+  cellBytes: async (resultId, row, column) =>
+    new Uint8Array(await invoke<ArrayBuffer>('cell_bytes', { resultId, row, column })),
   releaseResult: (resultId) => call<void>('release_result')({ resultId }),
   retainResult: (resultId) => call<string>('retain_result')({ resultId }),
   compareResults: (resultA, resultB, key, maxDifferences) =>
     call<never>('compare_results')({ resultA, resultB, key, maxDifferences }),
-  cancel: (sessionId) => call<void>('cancel')({ sessionId }),
+  cancel: (sessionId, run) => call<void>('cancel')({ sessionId, run }),
+  runState: (sessionId, run) => call<never>('run_state')({ sessionId, run }),
   setAutoCommit: (sessionId, on) => call<void>('set_auto_commit')({ sessionId, on }),
   inTransaction: (sessionId) => call<boolean>('in_transaction')({ sessionId }),
   commit: (sessionId) => call<void>('commit')({ sessionId }),
@@ -227,6 +239,11 @@ export const tauriBackend: Backend = {
     return typeof result === 'string' ? result : null;
   },
   dependencies: (sessionId, object) => call<never>('dependencies')({ sessionId, object }),
+  dependenciesPart: (sessionId, object, direction) =>
+    call<never>('dependencies_part')({ sessionId, object, direction }),
+  invalidObjects: (sessionId, schema) => call<never>('invalid_objects')({ sessionId, schema }),
+  recompile: (sessionId, schema, name, objectType) =>
+    call<never>('recompile')({ sessionId, schema, name, objectType }),
   activity: (sessionId) => call<never>('activity')({ sessionId }),
   endSession: (sessionId, killId, queryOnly) =>
     call<void>('end_session')({ sessionId, killId, queryOnly }),
@@ -237,8 +254,17 @@ export const tauriBackend: Backend = {
     return invoke('import_data', { request, opId, onProgress: channel });
   },
   importCancel: (opId) => invoke('import_cancel', { opId }),
+  listen: (request, opId, onNotification) => {
+    const channel = new Channel<DbNotification>();
+    channel.onmessage = onNotification;
+    return invoke('listen', { request, opId, onNotification: channel });
+  },
+  listenStop: (opId) => invoke('listen_stop', { opId }),
+  notifySend: (message) => invoke('notify_send', { message }),
   tableDesign: (sessionId, schema, table) =>
     call<never>('table_design')({ sessionId, schema, table }),
+  tableDesignPart: (sessionId, schema, table, part) =>
+    call<never>('table_design_part')({ sessionId, schema, table, part }),
   objectComment: (sessionId, object) => call<never>('object_comment')({ sessionId, object }),
   objectSource: (sessionId, object) => call<string>('object_source')({ sessionId, object }),
   openUrl: (url) => invoke('open_url', { url }),

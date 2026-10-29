@@ -43,6 +43,8 @@ import type { Snippet } from '../../lib/types';
 import {
   clauseCompletion,
   dotCompletion,
+  neededSchemas,
+  type OtherSchema,
   joinConditions,
   packageAfterDot,
 } from '../../lib/sql/complete';
@@ -186,6 +188,9 @@ export function SqlEditor({
   routines = NO_ROUTINES,
   constants = NO_CONSTANTS,
   defaultSchema,
+  otherSchema,
+  loadSchema,
+  reloadTables,
   readOnly = false,
   actions,
   onChange,
@@ -205,6 +210,12 @@ export function SqlEditor({
   /** Packages de constantes lus (membres proposés après « package. »). */
   constants?: ConstantPackage[];
   defaultSchema?: string;
+  /** Tables d'un autre schéma déjà lu (lues dans le store : toujours à jour). */
+  otherSchema?: OtherSchema;
+  /** Lit un autre schéma cité dans la feuille (`HR.`, `FROM hr.employees`). */
+  loadSchema?: (schema: string) => Promise<void>;
+  /** Relit les tables du schéma courant, appelée quand la complétion n'en a aucune. */
+  reloadTables?: () => void;
   readOnly?: boolean;
   actions: EditorActions;
   onChange: (sql: string, selection: [number, number]) => void;
@@ -214,6 +225,8 @@ export function SqlEditor({
   const view = useRef<EditorView | null>(null);
   const language = useRef(new Compartment());
   const options = useRef(new Compartment());
+  // Autres schémas déjà demandés par l'auto-complétion (une seule lecture chacun).
+  const requested = useRef(new Set<string>());
   // Dernières actions et callbacks, lus par les raccourcis sans recréer l'éditeur.
   const latest = useRef({ actions, onChange, dialect, readOnly });
   useLayoutEffect(() => {
@@ -242,6 +255,7 @@ export function SqlEditor({
     // de l'instruction après SET, WHERE, SELECT…, tables après FROM, JOIN, UPDATE…, devant
     // les mots-clés.
     const schemaSource = schemaCompletionSource(config);
+    const others = otherSchemas(tables, defaultSchema, otherSchema, loadSchema, requested.current);
     const keywords = keywordCompletionSource(sqlDialect, uppercaseKeywords);
     const unlessAfterDot =
       (source: CompletionSource): CompletionSource =>
@@ -256,13 +270,22 @@ export function SqlEditor({
           : source(context);
     const data = sqlDialect.language.data;
     const routine = routineSources(routines, constants, dialect, defaultSchema);
+    // Aucune table connue (lecture encore en cours, vide ou en échec) : relecture demandée
+    // (le store la limite à une toutes les 30 s), les tables arrivent à la frappe suivante.
+    const retry: CompletionSource = () => {
+      if (!tables.length) reloadTables?.();
+      return null;
+    };
     return [
       new LanguageSupport(sqlDialect.language, [
+        data.of({ autocomplete: retry }),
         data.of({
           autocomplete: joinCompletion(relations, dialect, uppercaseKeywords, defaultSchema),
         }),
-        data.of({ autocomplete: columnsAfterDot(tables, dialect, defaultSchema) }),
-        data.of({ autocomplete: unlessAfterDot(columnsForClause(tables, dialect, defaultSchema)) }),
+        data.of({ autocomplete: columnsAfterDot(tables, dialect, defaultSchema, others) }),
+        data.of({
+          autocomplete: unlessAfterDot(columnsForClause(tables, dialect, defaultSchema, others)),
+        }),
         data.of({ autocomplete: unlessAfterDot(unlessTableClause(schemaSource)) }),
         data.of({ autocomplete: unlessAfterDot(keywords) }),
         data.of({ autocomplete: unlessAfterDot(snippetSource(snippets)) }),
@@ -425,6 +448,9 @@ export function SqlEditor({
     routines,
     constants,
     defaultSchema,
+    otherSchema,
+    loadSchema,
+    reloadTables,
     uppercaseKeywords,
     highlightStatement,
     statementGuides,
@@ -477,17 +503,16 @@ function quoted(name: string, dialect: Dialect) {
 function columnsAfterDot(
   tables: TableColumns[],
   dialect: Dialect,
-  defaultSchema?: string,
+  defaultSchema: string | undefined,
+  others: OtherSchemas,
 ): CompletionSource {
-  return (context) => {
+  return async (context) => {
     const doc = context.state.doc;
     const { start, end } = statementBounds(doc, context.pos, dialect);
-    const found = dotCompletion(
-      doc.sliceString(start, context.pos),
-      doc.sliceString(start, end),
-      tables,
-      defaultSchema,
-    );
+    const before = doc.sliceString(start, context.pos);
+    const statement = doc.sliceString(start, end);
+    await others.ensure(before, statement);
+    const found = dotCompletion(before, statement, tables, defaultSchema, others.lookup);
     if (!found) return null;
     return {
       from: start + found.from,
@@ -508,6 +533,7 @@ function clauseAt(
   tables: TableColumns[],
   dialect: Dialect,
   defaultSchema?: string,
+  other?: OtherSchema,
 ) {
   const { start, end } = statementBounds(doc, pos, dialect);
   return clauseCompletion(
@@ -515,7 +541,43 @@ function clauseAt(
     doc.sliceString(start, end),
     tables,
     defaultSchema,
+    other,
   );
+}
+
+/** Autres schémas de l'auto-complétion : tables déjà lues, et lecture de ceux qui manquent. */
+interface OtherSchemas {
+  lookup?: OtherSchema;
+  /** Lit les schémas cités sous le curseur ou dans l'instruction (attente bornée). */
+  ensure: (before: string, statement: string) => Promise<void>;
+}
+
+/** Délai au-delà duquel la complétion répond sans attendre la lecture d'un schéma. */
+const SCHEMA_WAIT = 2500;
+
+function otherSchemas(
+  tables: TableColumns[],
+  defaultSchema: string | undefined,
+  lookup: OtherSchema | undefined,
+  load: ((schema: string) => Promise<void>) | undefined,
+  requested: Set<string>,
+): OtherSchemas {
+  return {
+    lookup,
+    async ensure(before, statement) {
+      if (!lookup || !load) return;
+      const missing = neededSchemas(before, statement, tables, defaultSchema).filter(
+        (name) => !lookup(name) && !requested.has(name.toLowerCase()),
+      );
+      if (!missing.length) return;
+      for (const name of missing) requested.add(name.toLowerCase());
+      // Astuce : une source de complétion peut être asynchrone ; CodeMirror attend sa réponse.
+      await Promise.race([
+        Promise.all(missing.map((name) => load(name).catch(() => undefined))),
+        new Promise((resolve) => setTimeout(resolve, SCHEMA_WAIT)),
+      ]);
+    },
+  };
 }
 
 /**
@@ -563,12 +625,16 @@ function joinCompletion(
 function columnsForClause(
   tables: TableColumns[],
   dialect: Dialect,
-  defaultSchema?: string,
+  defaultSchema: string | undefined,
+  others: OtherSchemas,
 ): CompletionSource {
-  return (context) => {
+  return async (context) => {
     const word = context.matchBefore(/[\p{L}\p{N}_$#]+$/u);
     if (!word && !context.explicit) return null;
-    const found = clauseAt(context.state.doc, context.pos, tables, dialect, defaultSchema);
+    const doc = context.state.doc;
+    const { start, end } = statementBounds(doc, context.pos, dialect);
+    await others.ensure(doc.sliceString(start, context.pos), doc.sliceString(start, end));
+    const found = clauseAt(doc, context.pos, tables, dialect, defaultSchema, others.lookup);
     if (!found) return null;
     return {
       from: word?.from ?? context.pos,

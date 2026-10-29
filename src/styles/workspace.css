@@ -535,6 +535,18 @@
 .run-chip .ellipsis {
   max-width: 220px;
 }
+.run-chip-elapsed {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+/* Temps écoulé sous « Exécution… » : chiffres de largeur fixe, il ne danse pas. */
+.run-elapsed {
+  display: block;
+  margin: -4px 0 10px;
+  color: var(--text-muted);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
 .run-chip-close {
   display: flex;
   align-items: center;
@@ -1354,9 +1366,29 @@
   background: color-mix(in srgb, var(--ok) 12%, transparent);
   color: var(--ok);
 }
-.test-result.error {
+.test-result.failed {
   background: color-mix(in srgb, var(--error) 10%, transparent);
   color: var(--error);
+}
+.test-result.missing-password {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+.test-result.running {
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+}
+.test-result > svg,
+.test-result > .spinner {
+  flex: none;
+  margin-top: 1px;
+}
+.test-result-text {
+  min-width: 0;
+}
+.test-result-text > div:not(.mono) {
+  margin-top: 2px;
+  color: var(--text-muted);
 }
 .test-result strong {
   color: var(--text);
@@ -1517,6 +1549,31 @@
 .worksheet-folder > svg:not(.tree-chevron) {
   flex: none;
   color: var(--warn);
+}
+/* Dossier de snippets coloré (pastille choisie dans son menu) et cibles du glisser-déposer. */
+.worksheet-folder.colored > svg:not(.tree-chevron) {
+  color: var(--folder-color);
+}
+.snippet-list .drop-over,
+.snippet-list .worksheet-scroll.drop-over {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.snippet-root-drop {
+  margin: 6px 8px;
+  padding: 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  font-size: 12px;
+  text-align: center;
+}
+.snippet-root-drop.drop-over {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.snippet-list [data-snippet-drag] {
+  touch-action: none;
 }
 .worksheet-folder .faint {
   margin-left: auto;
@@ -2461,7 +2518,8 @@
   color: var(--text-faint);
   font-size: 11.5px;
 }
-.assistant-index > span {
+/* Texte de l'état (pas le spinner, lui aussi un <span>, qui s'étirerait sur toute la ligne). */
+.assistant-index > span:not(.spinner) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -2780,17 +2838,137 @@
   cursor: pointer;
 }
 
-/* Paramètres des requêtes : fenêtre avant l'exécution et panneau de la feuille. */
+/* Paramètres des requêtes : fenêtre avant l'exécution et panneau de la feuille. Une seule
+   grille pour toutes les lignes (`display: contents`) : noms, natures et valeurs alignés en
+   colonnes ; le nom prend la largeur du plus long, bornée. */
 .param-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: fit-content(45%) 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
 }
 .param-row {
-  display: grid;
-  grid-template-columns: minmax(70px, max-content) 110px 1fr;
+  display: contents;
+}
+.param-value-box {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+}
+.param-value-box > .param-value {
+  flex: 1;
+  min-width: 70px;
+}
+/* Libellé de la ligne choisie dans la liste (« Version 1.1.0 »), à côté de la clé. */
+.param-picked {
+  flex: 0 1 auto;
+  max-width: 45%;
+  font-size: 12px;
+}
+.param-choices-btn {
+  flex: none;
+  gap: 1px;
+  width: auto;
+  padding: 0 4px;
+  color: var(--accent);
+}
+.param-choices-btn.active {
+  background: var(--accent-soft);
+}
+/* Liste des valeurs possibles d'un paramètre (clé et colonne lisible). */
+.param-choices {
+  position: fixed;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  max-height: min(420px, 60vh);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.param-choices-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.param-choices-head > svg {
+  flex: none;
+  color: var(--accent);
+}
+.param-choices-label {
+  max-width: 170px;
+}
+.param-choices-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-faint);
+}
+.param-choices-search .input {
+  flex: 1;
+  min-width: 0;
+}
+.param-choices-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 0 4px;
+}
+.param-choices-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 30%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.param-choices-row.active {
+  background: var(--bg-hover);
+}
+.param-choices-row.current {
+  color: var(--accent);
+}
+.param-choices-columns {
+  position: sticky;
+  top: -2px;
+  z-index: 1;
+  background: var(--bg-elev);
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  cursor: default;
+}
+.param-choices-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  font-size: 12px;
+}
+.param-choices-state.error {
+  color: var(--error);
+}
+.param-choices-foot {
+  padding: 5px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+}
+.param-fields > .param-log,
+.param-fields > .btn {
+  grid-column: 1 / -1;
+}
+.param-fields > .btn {
+  justify-self: center;
 }
 .param-name {
   overflow: hidden;
@@ -3354,4 +3532,351 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Clés étrangères d'un résultat : repère dans l'en-tête, bouton de la cellule (au survol ou
+   sur la cellule choisie) et fiche de l'enregistrement lié (LinkedRecord.tsx). */
+.grid-link-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+  opacity: 0.8;
+}
+.grid-cell.has-link {
+  gap: 5px;
+  padding-left: 4px;
+}
+/* Nombres alignés à droite : le bouton reste au bord gauche de la cellule. */
+.grid-cell.has-link.kind-number > .cell-link {
+  margin-right: auto;
+}
+.cell-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Bouton de l'enregistrement lié : à gauche de la valeur, à sa place réservée (rien ne bouge
+   ni ne se recouvre au survol), discret jusqu'au survol de la ligne ou de la cellule. */
+.cell-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0.6;
+  transition:
+    opacity 0.12s,
+    color 0.12s,
+    background 0.12s,
+    border-color 0.12s;
+}
+.grid-cell:hover > .cell-link,
+.grid-cell.selected > .cell-link,
+.cell-link:focus-visible,
+.cell-link.visible {
+  opacity: 1;
+  color: var(--accent);
+  border-color: var(--border-strong);
+  background: var(--bg-elev-2);
+}
+.cell-link:hover {
+  background: var(--accent-soft);
+}
+.linked-record {
+  position: fixed;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 16px));
+  max-height: min(62vh, 560px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+}
+.linked-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.linked-icon {
+  flex: none;
+  color: var(--accent);
+}
+.linked-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.linked-trail {
+  font-size: 11px;
+}
+.linked-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.linked-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 12px;
+}
+.linked-state.error {
+  color: var(--error);
+}
+.linked-fields {
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+  margin: 0;
+  padding: 4px 0;
+}
+.linked-field {
+  display: contents;
+}
+.linked-field dt,
+.linked-field dd {
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.linked-field dt {
+  color: var(--text-muted);
+}
+.linked-field dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.linked-field dd.null {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.linked-field dd.kind-number {
+  color: var(--syn-number);
+}
+.linked-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linked-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border-top: 1px solid var(--border);
+}
+.linked-sql {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+/* Icône d'un snippet : emoji (pastille teintée par la couleur choisie). */
+.snippet-emoji {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 4px;
+  line-height: 1;
+}
+.snippet-emoji.colored {
+  background: color-mix(in srgb, var(--snippet-color) 28%, transparent);
+}
+.run-waiting {
+  max-width: 420px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ── Écouteur de notifications (ListenerPanel) ─────────────────────────────
+   Saisie en haut, notifications reçues dessous (les plus récentes d'abord) ; une
+   notification qui arrive glisse en place et s'éclaire brièvement. */
+.listener-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.listener-form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.listener-form textarea.input {
+  resize: vertical;
+  min-height: 44px;
+}
+.listener-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.listener-queue .input {
+  flex: 1;
+  min-width: 160px;
+}
+.listener-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.listener-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.listener-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.listener-status.on {
+  color: var(--text);
+}
+.listener-status.on .listener-dot {
+  background: var(--ok);
+  animation: listener-pulse 1.6s ease-out infinite;
+}
+@keyframes listener-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--ok) 0%, transparent);
+  }
+}
+.listener-test {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.listener-test legend {
+  padding: 0 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.listener-test-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.listener-received-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+.listener-received-head .faint {
+  font-weight: 400;
+}
+.listener-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 12px;
+  font-size: 12px;
+  text-align: center;
+}
+.listener-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.listener-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  animation: listener-flash 1.4s ease-out;
+}
+.listener-item:hover {
+  background: var(--bg-hover);
+}
+@keyframes listener-flash {
+  from {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+.listener-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 11.5px;
+}
+.listener-time {
+  font-family: var(--font-code);
+  color: var(--text-muted);
+}
+.listener-source {
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.listener-detail {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.listener-payload {
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.listener-item:not(.open) .listener-payload {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .listener-item,
+  .listener-status.on .listener-dot {
+    animation: none;
+  }
+}
+.listener-badge-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--ok);
 }

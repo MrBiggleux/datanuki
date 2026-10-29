@@ -4,7 +4,9 @@ import {
   ArrowUp,
   CircleAlert,
   Clipboard,
+  FileCode2,
   KeyRound,
+  PanelTop,
   ListOrdered,
   Play,
   Plus,
@@ -40,7 +42,8 @@ import { refreshSchema, runScript, type ScriptFailure } from '../../lib/ddlActio
 import { insertIntoSheet } from '../../lib/editors';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import { joinStatements } from '../../lib/sql/split';
-import type { Provider } from '../../lib/types';
+import type { DesignPart, Provider, TableDesign } from '../../lib/types';
+import { openSource } from '../../lib/actions';
 import { sessionOf } from '../../store/sessions';
 import type { NewForeignKey, TableDesignerTab } from '../../store/ui';
 import { errorText, notify } from '../../store/toasts';
@@ -51,6 +54,14 @@ import { Combobox } from '../Select';
 
 type Tab = TableDesignerTab;
 type Part = 'indexes' | 'foreignKeys' | 'checks';
+
+const DESIGN_PARTS: DesignPart[] = ['indexes', 'foreign-keys', 'checks'];
+/** Champ du brouillon de chaque partie lue à part. */
+const PART_FIELDS: Record<DesignPart, Part> = {
+  indexes: 'indexes',
+  'foreign-keys': 'foreignKeys',
+  checks: 'checks',
+};
 
 const blankColumn = (provider: Provider, first: boolean): ColumnDraft => ({
   key: newKey(),
@@ -84,6 +95,9 @@ export function TableDesigner({
   table,
   foreignKey,
   initialTab = 'columns',
+  inSheet = false,
+  onMoveToSheet,
+  onSaved,
   onClose,
 }: {
   tabId: string;
@@ -93,6 +107,12 @@ export function TableDesigner({
   /** Clé étrangère tracée sur un diagramme : ajoutée au brouillon, onglet des clés ouvert. */
   foreignKey?: NewForeignKey;
   initialTab?: Tab;
+  /** Affiché dans une feuille de l'onglet (pas de fenêtre modale). */
+  inSheet?: boolean;
+  /** Fenêtre : déplacée dans une feuille (bouton « Ouvrir dans un onglet »). */
+  onMoveToSheet?: () => void;
+  /** Feuille : modifications exécutées (nom de la table, renommée ou créée). */
+  onSaved?: (name: string) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -108,44 +128,73 @@ export function TableDesigner({
   const [tab, setTab] = useState<Tab>(initialTab);
   const [tables, setTables] = useState<RefTable[]>([]);
   const [loading, setLoading] = useState(!!table);
+  // Index, clés étrangères et CHECK : lus chacun à part, affichés dès qu'ils arrivent.
+  const [partsLoading, setPartsLoading] = useState<ReadonlySet<DesignPart>>(
+    () => new Set(table ? DESIGN_PARTS : []),
+  );
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<ScriptFailure | null>(null);
 
-  // Table existante : ses colonnes, chargées une fois.
+  // Table existante : colonnes et commentaire d'abord (la fenêtre s'affiche), puis index, clés
+  // étrangères et CHECK, chacun sur sa connexion de lecture et ajouté dès qu'il arrive : une
+  // lecture lente du dictionnaire (Oracle) ne fait plus attendre tout le reste.
   useEffect(() => {
     if (!table) return;
     const sessionId = sessionOf(tabId)?.info?.sessionId;
     if (!sessionId) return;
     let cancelled = false;
-    // Index, clés, contraintes et commentaire : une base qui ne sait pas les lire
-    // n'empêche pas l'édition.
-    const empty = { indexes: [], foreignKeys: [], checks: [] };
     Promise.all([
       backend.columns(sessionId, schema, table),
-      backend.tableDesign(sessionId, schema, table).catch(() => empty),
       backend.objectComment(sessionId, { schema, name: table, kind: 'table' }).catch(() => null),
     ])
-      .then(([columns, design, comment]) => {
+      .then(([columns, comment]) => {
         if (cancelled) return;
-        const loaded = {
+        const loaded: TableDraft = {
           schema,
           name: table,
           comment: comment ?? '',
           columns: draftColumns(columns),
-          ...draftDesign(design),
+          indexes: [],
+          foreignKeys: [],
+          checks: [],
         };
         setBefore(loaded);
-        if (!foreignKey) return setDraft(loaded);
         setDraft(
-          withAutoNames({
-            ...loaded,
-            foreignKeys: [...loaded.foreignKeys, { ...blankForeignKey(schema), ...foreignKey }],
-          }),
+          foreignKey
+            ? withAutoNames({
+                ...loaded,
+                foreignKeys: [{ ...blankForeignKey(schema), ...foreignKey }],
+              })
+            : loaded,
         );
-        setTab('foreign-keys');
+        if (foreignKey) setTab('foreign-keys');
+        setLoading(false);
+        for (const part of DESIGN_PARTS)
+          backend
+            .tableDesignPart(sessionId, schema, table, part)
+            // Une base qui ne sait pas lire une partie n'empêche pas l'édition du reste.
+            .catch((): TableDesign => ({ indexes: [], foreignKeys: [], checks: [] }))
+            .then((design) => {
+              if (cancelled) return;
+              const parts = draftDesign(design);
+              const field = PART_FIELDS[part];
+              // Ajoutés devant ce qui a déjà été saisi, dans l'état d'origine comme dans le
+              // brouillon : le script ALTER ne voit aucune différence.
+              setBefore((b) => b && { ...b, [field]: parts[field] });
+              setDraft((d) =>
+                withAutoNames({ ...d, [field]: [...(parts[field] ?? []), ...(d[field] ?? [])] }),
+              );
+              setPartsLoading((set) => {
+                const next = new Set(set);
+                next.delete(part);
+                return next;
+              });
+            });
       })
-      .catch((error) => notify.error(t('designer.table.edit', { name: table }), error))
-      .finally(() => !cancelled && setLoading(false));
+      .catch((error) => {
+        notify.error(t('designer.table.edit', { name: table }), error);
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -261,339 +310,372 @@ export function TableDesigner({
       before ? t('designer.table.updated') : t('designer.table.created'),
       draft.name.trim(),
     );
-    onClose();
+    // Feuille : elle reste ouverte, relue sur la table telle qu'elle est maintenant.
+    if (inSheet && onSaved) onSaved(draft.name.trim());
+    else onClose();
   };
+  const pending = partsLoading.size > 0;
+  const partSpinner = (part: DesignPart) => (partsLoading.has(part) ? <Spinner size={10} /> : null);
 
   // Commentaires : de la table et des colonnes, selon la base (pas sous SQLite).
   const comments = COMMENTS[provider];
+  const footer = (
+    <>
+      {table && (
+        <button
+          type="button"
+          className="btn ghost"
+          title={t('designer.table.ddlHint')}
+          onClick={() => void openSource(tabId, { schema, name: table, kind: 'table' })}
+        >
+          <FileCode2 size={14} /> {t('designer.table.ddl')}
+        </button>
+      )}
+      {onMoveToSheet && (
+        <button type="button" className="btn ghost" onClick={onMoveToSheet}>
+          <PanelTop size={14} /> {t('designer.table.inSheet')}
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn ghost footer-start"
+        disabled={!statements.length}
+        onClick={() => {
+          insertIntoSheet(tabId, `${joinStatements(statements, PROVIDER_DIALECTS[provider])}\n`);
+          onClose();
+        }}
+      >
+        <Clipboard size={14} /> {t('designer.toSheet')}
+      </button>
+      <button type="button" className="btn" onClick={onClose}>
+        {inSheet ? t('common.close') : t('common.cancel')}
+      </button>
+      <button
+        type="button"
+        className="btn primary"
+        disabled={!statements.length || running || pending}
+        title={pending ? t('designer.table.partsLoading') : undefined}
+        onClick={() => void execute()}
+      >
+        {running ? <Spinner size={13} /> : <Play size={14} />}
+        {running ? t('designer.running') : t('designer.execute')}
+      </button>
+    </>
+  );
+  const body = loading ? (
+    <div className="designer-loading">
+      <Spinner size={16} /> {t('designer.loading')}
+    </div>
+  ) : (
+    <>
+      <div className="designer-head">
+        <label className="field">
+          <span className="field-label">{t('designer.schema')}</span>
+          <input className="input mono" value={schema} disabled />
+        </label>
+        <label className="field grow">
+          <span className="field-label">{t('designer.table.name')}</span>
+          <input
+            className="input mono"
+            autoFocus={!table}
+            value={draft.name}
+            onChange={(e) => {
+              const name = e.target.value;
+              change((d) => ({
+                ...d,
+                name,
+                // Clé étrangère vers la table elle-même : elle suit le renommage.
+                foreignKeys: d.foreignKeys?.map((k) =>
+                  k.refSchema === d.schema && k.refTable === d.name.trim()
+                    ? { ...k, refTable: name.trim() }
+                    : k,
+                ),
+              }));
+            }}
+          />
+        </label>
+      </div>
+      {comments.table && (
+        <label className="field designer-comment">
+          <span className="field-label">{t('designer.comment')}</span>
+          <input
+            className="input"
+            value={draft.comment ?? ''}
+            placeholder={t('designer.table.commentPlaceholder')}
+            onChange={(e) => {
+              const comment = e.target.value;
+              change((d) => ({ ...d, comment }));
+            }}
+          />
+        </label>
+      )}
+
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          {
+            value: 'columns',
+            label: (
+              <>
+                {t('designer.table.tabs.columns')} {count(draft.columns.length)}
+              </>
+            ),
+          },
+          {
+            value: 'indexes',
+            label: (
+              <>
+                {t('designer.table.tabs.indexes')} {count(draft.indexes?.length ?? 0)}
+                {partSpinner('indexes')}
+              </>
+            ),
+          },
+          {
+            value: 'foreign-keys',
+            label: (
+              <>
+                {t('designer.table.tabs.foreignKeys')} {count(draft.foreignKeys?.length ?? 0)}
+                {partSpinner('foreign-keys')}
+              </>
+            ),
+          },
+          {
+            value: 'checks',
+            label: (
+              <>
+                {t('designer.table.tabs.checks')} {count(draft.checks?.length ?? 0)}
+                {partSpinner('checks')}
+              </>
+            ),
+          },
+        ]}
+      />
+
+      <div className="designer-tab">
+        {tab === 'indexes' && (
+          <IndexList
+            draft={draft}
+            invalid={invalidParts}
+            onPatch={patchPart<IndexDraft>('indexes')}
+            onAdd={() => addPart('indexes', blankIndex())}
+            onRemove={removePart('indexes')}
+          />
+        )}
+        {tab === 'foreign-keys' && (
+          <ForeignKeyList
+            provider={provider}
+            draft={draft}
+            tables={tables}
+            invalid={invalidParts}
+            onPatch={patchPart<ForeignKeyDraft>('foreignKeys')}
+            onReference={(key, ref) => void reference(key, ref)}
+            onAdd={() => addPart('foreignKeys', blankForeignKey(schema))}
+            onRemove={removePart('foreignKeys')}
+          />
+        )}
+        {tab === 'checks' && (
+          <CheckList
+            draft={draft}
+            invalid={invalidParts}
+            onPatch={patchPart<CheckDraft>('checks')}
+            onAdd={() => addPart('checks', blankCheck())}
+            onRemove={removePart('checks')}
+          />
+        )}
+
+        {tab === 'columns' && (
+          <>
+            <div
+              className={`designer-columns${comments.column ? ' with-comments' : ''}`}
+              role="table"
+            >
+              <div className="designer-row designer-row-head" role="row">
+                <span>{t('designer.table.column')}</span>
+                <span>{t('designer.table.type')}</span>
+                <span className="center">{t('designer.table.nullable')}</span>
+                <span className="center">{t('designer.table.key')}</span>
+                <span className="center" title={t('designer.table.autoIncrementHint')}>
+                  {t('designer.table.auto')}
+                </span>
+                <span>{t('designer.table.default')}</span>
+                {comments.column && <span>{t('designer.comment')}</span>}
+                <span />
+              </div>
+              <AnimatePresence initial={false}>
+                {draft.columns.map((c, i) => (
+                  <motion.div
+                    key={c.key}
+                    layout="position"
+                    className={`designer-row${invalid.has(c.key) ? ' invalid' : ''}`}
+                    role="row"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.14 }}
+                  >
+                    <input
+                      className="input mono"
+                      value={c.name}
+                      autoFocus={!c.name && i > 0}
+                      onChange={(e) => update(c.key, { name: e.target.value })}
+                    />
+                    <Combobox
+                      className="mono"
+                      value={c.type}
+                      suggestions={TYPE_SUGGESTIONS[provider]}
+                      aria-label={t('designer.table.type')}
+                      onChange={(type) => update(c.key, { type })}
+                    />
+                    <input
+                      type="checkbox"
+                      className="center"
+                      checked={c.nullable}
+                      onChange={(e) => update(c.key, { nullable: e.target.checked })}
+                    />
+                    <button
+                      type="button"
+                      className={`icon-btn small key-toggle${c.primaryKey ? ' on' : ''}`}
+                      aria-pressed={c.primaryKey}
+                      title={t('designer.table.key')}
+                      onClick={() =>
+                        update(c.key, {
+                          primaryKey: !c.primaryKey,
+                          nullable: c.primaryKey ? c.nullable : false,
+                        })
+                      }
+                    >
+                      <KeyRound size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`icon-btn small key-toggle auto-toggle${c.autoIncrement ? ' on' : ''}`}
+                      aria-pressed={!!c.autoIncrement}
+                      disabled={provider === 'duckdb' && !c.autoIncrement}
+                      title={
+                        provider === 'duckdb'
+                          ? t('designer.table.autoIncrementDuckdb')
+                          : t('designer.table.autoIncrement')
+                      }
+                      onClick={() => update(c.key, autoIncrementPatch(provider, c))}
+                    >
+                      <ListOrdered size={14} />
+                    </button>
+                    <input
+                      className="input mono"
+                      value={c.defaultValue}
+                      onChange={(e) => update(c.key, { defaultValue: e.target.value })}
+                    />
+                    {comments.column && (
+                      <input
+                        className="input"
+                        value={c.comment ?? ''}
+                        title={c.comment || undefined}
+                        aria-label={t('designer.table.columnComment', {
+                          name: c.name || '…',
+                        })}
+                        onChange={(e) => update(c.key, { comment: e.target.value })}
+                      />
+                    )}
+                    <span className="designer-row-actions">
+                      {!before && (
+                        <>
+                          <button
+                            type="button"
+                            className="icon-btn small"
+                            disabled={i === 0}
+                            title={t('designer.table.up')}
+                            onClick={() => move(i, -1)}
+                          >
+                            <ArrowUp size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn small"
+                            disabled={i === draft.columns.length - 1}
+                            title={t('designer.table.down')}
+                            onClick={() => move(i, 1)}
+                          >
+                            <ArrowDown size={13} />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="icon-btn small danger"
+                        title={t('designer.table.remove')}
+                        disabled={draft.columns.length === 1}
+                        onClick={() => removeColumn(c.key)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </span>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+            <div className="designer-under">
+              <button
+                type="button"
+                className="btn small"
+                onClick={() =>
+                  change((d) => ({
+                    ...d,
+                    columns: [...d.columns, blankColumn(provider, false)],
+                  }))
+                }
+              >
+                <Plus size={14} /> {t('designer.table.add')}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      {(invalid.size > 0 || invalidParts.size > 0) && (
+        <span className="field-error">
+          <CircleAlert size={13} />{' '}
+          {invalid.size > 0 ? t('designer.table.invalid') : t('designer.table.invalidConstraints')}
+        </span>
+      )}
+
+      <SqlPreview
+        id={`designer-table-${tabId}`}
+        dialect={PROVIDER_DIALECTS[provider]}
+        statements={statements}
+        warnings={warnings.map((w) => t(`designer.warnings.${w}`))}
+      />
+      {failure && (
+        <div className="designer-error">
+          <strong>{t('designer.failed', { n: failure.index })}</strong>
+          <pre>{errorText(failure.error)}</pre>
+        </div>
+      )}
+    </>
+  );
+  const title = table ? t('designer.table.edit', { name: table }) : t('designer.table.new');
+  // Astuce React : le même contenu, dans une feuille de l'onglet ou dans une fenêtre ; seul
+  // l'emballage change.
+  if (inSheet)
+    return (
+      <div className={`designer designer-sheet${comments.column ? ' wide' : ''}`}>
+        <div className="designer-sheet-title">
+          <Table2 size={16} /> {title}
+        </div>
+        <div className="designer-sheet-body">{body}</div>
+        <div className="designer-sheet-footer">{footer}</div>
+      </div>
+    );
   return (
     <Modal
       open
       onClose={onClose}
-      title={table ? t('designer.table.edit', { name: table }) : t('designer.table.new')}
+      title={title}
       icon={<Table2 size={18} />}
       width={comments.column ? 1080 : 920}
       className="designer"
-      footer={
-        <>
-          <button
-            type="button"
-            className="btn ghost footer-start"
-            disabled={!statements.length}
-            onClick={() => {
-              insertIntoSheet(
-                tabId,
-                `${joinStatements(statements, PROVIDER_DIALECTS[provider])}\n`,
-              );
-              onClose();
-            }}
-          >
-            <Clipboard size={14} /> {t('designer.toSheet')}
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!statements.length || running}
-            onClick={() => void execute()}
-          >
-            {running ? <Spinner size={13} /> : <Play size={14} />}
-            {running ? t('designer.running') : t('designer.execute')}
-          </button>
-        </>
-      }
+      footer={footer}
     >
-      {loading ? (
-        <div className="designer-loading">
-          <Spinner size={16} /> {t('designer.loading')}
-        </div>
-      ) : (
-        <>
-          <div className="designer-head">
-            <label className="field">
-              <span className="field-label">{t('designer.schema')}</span>
-              <input className="input mono" value={schema} disabled />
-            </label>
-            <label className="field grow">
-              <span className="field-label">{t('designer.table.name')}</span>
-              <input
-                className="input mono"
-                autoFocus={!table}
-                value={draft.name}
-                onChange={(e) => {
-                  const name = e.target.value;
-                  change((d) => ({
-                    ...d,
-                    name,
-                    // Clé étrangère vers la table elle-même : elle suit le renommage.
-                    foreignKeys: d.foreignKeys?.map((k) =>
-                      k.refSchema === d.schema && k.refTable === d.name.trim()
-                        ? { ...k, refTable: name.trim() }
-                        : k,
-                    ),
-                  }));
-                }}
-              />
-            </label>
-          </div>
-          {comments.table && (
-            <label className="field designer-comment">
-              <span className="field-label">{t('designer.comment')}</span>
-              <input
-                className="input"
-                value={draft.comment ?? ''}
-                placeholder={t('designer.table.commentPlaceholder')}
-                onChange={(e) => {
-                  const comment = e.target.value;
-                  change((d) => ({ ...d, comment }));
-                }}
-              />
-            </label>
-          )}
-
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            options={[
-              {
-                value: 'columns',
-                label: (
-                  <>
-                    {t('designer.table.tabs.columns')} {count(draft.columns.length)}
-                  </>
-                ),
-              },
-              {
-                value: 'indexes',
-                label: (
-                  <>
-                    {t('designer.table.tabs.indexes')} {count(draft.indexes?.length ?? 0)}
-                  </>
-                ),
-              },
-              {
-                value: 'foreign-keys',
-                label: (
-                  <>
-                    {t('designer.table.tabs.foreignKeys')} {count(draft.foreignKeys?.length ?? 0)}
-                  </>
-                ),
-              },
-              {
-                value: 'checks',
-                label: (
-                  <>
-                    {t('designer.table.tabs.checks')} {count(draft.checks?.length ?? 0)}
-                  </>
-                ),
-              },
-            ]}
-          />
-
-          <div className="designer-tab">
-            {tab === 'indexes' && (
-              <IndexList
-                draft={draft}
-                invalid={invalidParts}
-                onPatch={patchPart<IndexDraft>('indexes')}
-                onAdd={() => addPart('indexes', blankIndex())}
-                onRemove={removePart('indexes')}
-              />
-            )}
-            {tab === 'foreign-keys' && (
-              <ForeignKeyList
-                provider={provider}
-                draft={draft}
-                tables={tables}
-                invalid={invalidParts}
-                onPatch={patchPart<ForeignKeyDraft>('foreignKeys')}
-                onReference={(key, ref) => void reference(key, ref)}
-                onAdd={() => addPart('foreignKeys', blankForeignKey(schema))}
-                onRemove={removePart('foreignKeys')}
-              />
-            )}
-            {tab === 'checks' && (
-              <CheckList
-                draft={draft}
-                invalid={invalidParts}
-                onPatch={patchPart<CheckDraft>('checks')}
-                onAdd={() => addPart('checks', blankCheck())}
-                onRemove={removePart('checks')}
-              />
-            )}
-
-            {tab === 'columns' && (
-              <>
-                <div
-                  className={`designer-columns${comments.column ? ' with-comments' : ''}`}
-                  role="table"
-                >
-                  <div className="designer-row designer-row-head" role="row">
-                    <span>{t('designer.table.column')}</span>
-                    <span>{t('designer.table.type')}</span>
-                    <span className="center">{t('designer.table.nullable')}</span>
-                    <span className="center">{t('designer.table.key')}</span>
-                    <span className="center" title={t('designer.table.autoIncrementHint')}>
-                      {t('designer.table.auto')}
-                    </span>
-                    <span>{t('designer.table.default')}</span>
-                    {comments.column && <span>{t('designer.comment')}</span>}
-                    <span />
-                  </div>
-                  <AnimatePresence initial={false}>
-                    {draft.columns.map((c, i) => (
-                      <motion.div
-                        key={c.key}
-                        layout="position"
-                        className={`designer-row${invalid.has(c.key) ? ' invalid' : ''}`}
-                        role="row"
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.14 }}
-                      >
-                        <input
-                          className="input mono"
-                          value={c.name}
-                          autoFocus={!c.name && i > 0}
-                          onChange={(e) => update(c.key, { name: e.target.value })}
-                        />
-                        <Combobox
-                          className="mono"
-                          value={c.type}
-                          suggestions={TYPE_SUGGESTIONS[provider]}
-                          aria-label={t('designer.table.type')}
-                          onChange={(type) => update(c.key, { type })}
-                        />
-                        <input
-                          type="checkbox"
-                          className="center"
-                          checked={c.nullable}
-                          onChange={(e) => update(c.key, { nullable: e.target.checked })}
-                        />
-                        <button
-                          type="button"
-                          className={`icon-btn small key-toggle${c.primaryKey ? ' on' : ''}`}
-                          aria-pressed={c.primaryKey}
-                          title={t('designer.table.key')}
-                          onClick={() =>
-                            update(c.key, {
-                              primaryKey: !c.primaryKey,
-                              nullable: c.primaryKey ? c.nullable : false,
-                            })
-                          }
-                        >
-                          <KeyRound size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className={`icon-btn small key-toggle auto-toggle${c.autoIncrement ? ' on' : ''}`}
-                          aria-pressed={!!c.autoIncrement}
-                          disabled={provider === 'duckdb' && !c.autoIncrement}
-                          title={
-                            provider === 'duckdb'
-                              ? t('designer.table.autoIncrementDuckdb')
-                              : t('designer.table.autoIncrement')
-                          }
-                          onClick={() => update(c.key, autoIncrementPatch(provider, c))}
-                        >
-                          <ListOrdered size={14} />
-                        </button>
-                        <input
-                          className="input mono"
-                          value={c.defaultValue}
-                          onChange={(e) => update(c.key, { defaultValue: e.target.value })}
-                        />
-                        {comments.column && (
-                          <input
-                            className="input"
-                            value={c.comment ?? ''}
-                            title={c.comment || undefined}
-                            aria-label={t('designer.table.columnComment', {
-                              name: c.name || '…',
-                            })}
-                            onChange={(e) => update(c.key, { comment: e.target.value })}
-                          />
-                        )}
-                        <span className="designer-row-actions">
-                          {!before && (
-                            <>
-                              <button
-                                type="button"
-                                className="icon-btn small"
-                                disabled={i === 0}
-                                title={t('designer.table.up')}
-                                onClick={() => move(i, -1)}
-                              >
-                                <ArrowUp size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="icon-btn small"
-                                disabled={i === draft.columns.length - 1}
-                                title={t('designer.table.down')}
-                                onClick={() => move(i, 1)}
-                              >
-                                <ArrowDown size={13} />
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            className="icon-btn small danger"
-                            title={t('designer.table.remove')}
-                            disabled={draft.columns.length === 1}
-                            onClick={() => removeColumn(c.key)}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </span>
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
-                <div className="designer-under">
-                  <button
-                    type="button"
-                    className="btn small"
-                    onClick={() =>
-                      change((d) => ({
-                        ...d,
-                        columns: [...d.columns, blankColumn(provider, false)],
-                      }))
-                    }
-                  >
-                    <Plus size={14} /> {t('designer.table.add')}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-          {(invalid.size > 0 || invalidParts.size > 0) && (
-            <span className="field-error">
-              <CircleAlert size={13} />{' '}
-              {invalid.size > 0
-                ? t('designer.table.invalid')
-                : t('designer.table.invalidConstraints')}
-            </span>
-          )}
-
-          <SqlPreview
-            id={`designer-table-${tabId}`}
-            dialect={PROVIDER_DIALECTS[provider]}
-            statements={statements}
-            warnings={warnings.map((w) => t(`designer.warnings.${w}`))}
-          />
-          {failure && (
-            <div className="designer-error">
-              <strong>{t('designer.failed', { n: failure.index })}</strong>
-              <pre>{errorText(failure.error)}</pre>
-            </div>
-          )}
-        </>
-      )}
+      {body}
     </Modal>
   );
 }

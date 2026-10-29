@@ -435,6 +435,35 @@ describe('appel des routines', () => {
       "DECLARE\n  v_P_NEW NUMBER;\nBEGIN\n  HR.RAISE_SALARY(P_EMP => 100, P_NEW => v_P_NEW);\n  DBMS_OUTPUT.PUT_LINE('P_NEW = ' || v_P_NEW);\nEND;",
     ]);
   });
+
+  it('Oracle : curseurs lus par PRINT (résultats en grille)', () => {
+    // Procédure d'un package : SYS_REFCURSOR ou type REF CURSOR, rendus « REF CURSOR ».
+    const statements = callStatements(
+      'oracle',
+      { schema: 'APP', name: 'LOAD_KEYWORDS', kind: 'procedure', detail: 'CASES' },
+      [
+        arg(param('P_USER', 'NUMBER'), '1'),
+        arg(param('P_COUNT', 'NUMBER', 'out'), ''),
+        arg(param('P_RESULTSET', 'REF CURSOR', 'out'), ''),
+      ],
+    );
+    expect(statements[0]).toBe('VARIABLE P_RESULTSET REFCURSOR');
+    expect(statements[1]).toContain('P_RESULTSET => :P_RESULTSET');
+    expect(statements[1]).toContain('P_COUNT => v_P_COUNT');
+    expect(statements[1]).not.toMatch(/REF CURSOR;|v_P_RESULTSET/);
+    expect(statements[2]).toBe('PRINT P_RESULTSET');
+    // Fonction qui renvoie un curseur : affectée à une variable de liaison.
+    expect(
+      callStatements('oracle', routine('APP', 'OPEN_ORDERS', 'function'), [
+        arg(param('', 'REF CURSOR', 'return'), ''),
+        arg(param('P_ID', 'NUMBER'), '7'),
+      ]),
+    ).toEqual([
+      'VARIABLE result REFCURSOR',
+      'BEGIN\n  :result := APP.OPEN_ORDERS(P_ID => 7);\nEND;',
+      'PRINT result',
+    ]);
+  });
 });
 
 describe('noms proposés des clés étrangères', () => {

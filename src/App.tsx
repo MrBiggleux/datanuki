@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { DragGhost } from './components/DragGhost';
 import { ContextMenu } from './components/Menu';
 import { Dialogs } from './components/dialogs/Dialogs';
+import { HelpDialog } from './components/help/HelpDialog';
+import { TourDialog } from './components/help/TourDialog';
 import { Home } from './components/home/Home';
 import { TabStrip } from './components/TabStrip';
 import { Toasts } from './components/Toasts';
@@ -22,6 +24,8 @@ import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
 import { confirmQuit, pendingTabs } from './lib/transactions';
 import { startAutoSave } from './lib/autoSave';
+import { useHelp } from './store/help';
+import { useOnboarding } from './store/onboarding';
 
 export function App() {
   useTheme();
@@ -32,6 +36,8 @@ export function App() {
   const language = useSettings((s) => s.language);
   const t = useT();
   const [dropping, setDropping] = useState(false);
+  const helpOpen = useHelp((s) => s.open);
+  const tourOpen = useOnboarding((s) => s.tourOpen);
 
   // Langue du document : lecteurs d'écran, césure.
   useEffect(() => {
@@ -39,6 +45,8 @@ export function App() {
   }, [language]);
 
   useEffect(() => {
+    // Prise en main après l'installation, notes de version après une mise à jour.
+    useOnboarding.getState().greet();
     void useConnections.getState().load();
     void useWorksheets.getState().load();
     void useSnippets.getState().load();
@@ -122,6 +130,8 @@ export function App() {
         )}
       </AnimatePresence>
       <Dialogs />
+      {helpOpen && <HelpDialog />}
+      {tourOpen && <TourDialog />}
       <ContextMenu />
       <DragGhost />
       <Toasts />

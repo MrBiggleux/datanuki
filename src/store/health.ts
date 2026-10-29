@@ -62,6 +62,11 @@ export async function checkConnections(ids: string[]) {
   }
 }
 
+/** Garde le résultat d'une vérification faite ailleurs (fenêtre de la connexion). */
+export function recordCheck(check: ConnectionCheck) {
+  useHealth.setState((s) => ({ results: { ...s.results, [check.id]: check } }));
+}
+
 /** Oublie le résultat d'une connexion (modifiée : mot de passe, serveur…). */
 export function forgetCheck(id: string) {
   if (!(id in useHealth.getState().results)) return;

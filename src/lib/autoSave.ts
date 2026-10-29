@@ -18,7 +18,7 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** La feuille est-elle enregistrée automatiquement avec ce réglage ? */
 export function autoSaved(sheet: Sheet, mode = useSettings.getState().autoSave) {
-  if (mode === 'off' || sheet.diagramId) return false;
+  if (mode === 'off' || sheet.diagramId || sheet.design) return false;
   return sheet.file ? mode === 'all' : !!sheet.savedId;
 }
 

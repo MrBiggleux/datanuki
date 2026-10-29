@@ -85,6 +85,8 @@ pub enum ErrorCode {
     Keyring,
     /// Fichier chiffré : mot de passe faux, ou fichier abîmé.
     WrongPassword,
+    /// Partage de connexion arrivé à expiration.
+    ShareExpired,
     Task,
     Unsupported,
 }

@@ -10,6 +10,9 @@ export const common = {
   copy: 'Copier',
   copied: '{what} copié',
   loading: 'Chargement…',
+  maximize: 'Agrandir',
+  restoreSize: 'Taille normale',
+  resizeHint: 'Glisser pour redimensionner · double-clic : taille par défaut',
   retry: 'Réessayer',
   refresh: 'Rafraîchir',
   search: 'Rechercher',
@@ -18,6 +21,8 @@ export const common = {
   statements: { one: '{count} instruction', other: '{count} instructions' },
   ms: '{value} ms',
   seconds: '{value} s',
+  minutesSeconds: '{minutes} min {seconds} s',
+  hoursMinutes: '{hours} h {minutes} min',
   keys: {
     ctrl: 'Ctrl',
     alt: 'Alt',

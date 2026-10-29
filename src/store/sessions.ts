@@ -10,6 +10,7 @@ import {
   type TableColumns,
 } from '../lib/types';
 import { connectionById, useConnections } from './connections';
+import { stopTabListener } from './listeners';
 import { useSettings } from './settings';
 import { tabById, useTabs } from './tabs';
 import { errorText, record } from './toasts';
@@ -56,6 +57,12 @@ const EMPTY: TabSession = { status: 'idle', completion: {} };
 
 /** Lectures de l'auto-complétion en cours, par session et schéma. */
 const completing = new Map<string, Promise<void>>();
+
+/** Dernière lecture terminée sans tables (vide ou en échec), par session et schéma. */
+const emptyAt = new Map<string, number>();
+
+/** Délai avant de relire un schéma resté sans tables (connexion lente, droits ajoutés…). */
+const RETRY_EMPTY = 30_000;
 
 /** Ouvertures en cours, pour ne pas ouvrir deux sessions pour le même onglet. */
 const pending = new Map<string, Promise<SessionInfo | null>>();
@@ -168,6 +175,8 @@ export const useSessions = create<SessionsState>()((set, get) => {
     },
     async disconnect(tabId, forget = false) {
       const info = get().byTab[tabId]?.info;
+      // L'écoute des notifications tourne sur une connexion à part : arrêtée avec la session.
+      stopTabListener(tabId);
       set((s) => {
         const byTab = { ...s.byTab };
         if (forget) delete byTab[tabId];
@@ -187,13 +196,20 @@ export const useSessions = create<SessionsState>()((set, get) => {
     setTransaction: (tabId, value) => patch(tabId, value),
     loadCompletion(tabId, schema, force = false) {
       const info = get().byTab[tabId]?.info;
-      if (!info || (!force && get().byTab[tabId]?.completion[schema])) return Promise.resolve();
-      // Même lecture déjà en cours (connexion, arborescence, définition…) : attendue.
+      if (!info) return Promise.resolve();
       const key = `${info.sessionId}\n${schema}`;
+      // Déjà lu, avec des tables. Sans tables (lecture vide ou en échec) : relu au plus toutes
+      // les 30 s quand l'éditeur en redemande, plutôt que de rester muet pour la session.
+      if (!force && get().byTab[tabId]?.completion[schema]?.length) return Promise.resolve();
+      if (!force && Date.now() - (emptyAt.get(key) ?? 0) < RETRY_EMPTY)
+        return completing.get(key) ?? Promise.resolve();
+      // Même lecture déjà en cours (connexion, arborescence, définition…) : attendue.
       const running = completing.get(key);
       if (running && !force) return running;
       const loading = readCompletion(tabId, info, schema, force).finally(() => {
         if (completing.get(key) === loading) completing.delete(key);
+        if (get().byTab[tabId]?.completion[schema]?.length) emptyAt.delete(key);
+        else emptyAt.set(key, Date.now());
       });
       completing.set(key, loading);
       return loading;

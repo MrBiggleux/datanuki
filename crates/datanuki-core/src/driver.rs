@@ -1,11 +1,13 @@
 //! Contrat commun des pilotes : une connexion ouverte sait exécuter une instruction, donner
 //! son plan d'exécution et décrire la base (schémas, objets, colonnes, sources).
 
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, UnboundedSender};
 
+use crate::notifications::{ListenRequest, Notification, NotifyMessage};
 use crate::plan::Plan;
 use crate::types::*;
 use crate::{drivers, err, Result};
@@ -98,6 +100,34 @@ pub trait Driver: Send {
     /// Index (hors clé primaire), clés étrangères et contraintes CHECK d'une table, pour la
     /// fenêtre de conception.
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign>;
+    /// Une partie de `table_design` seulement (index, clés étrangères ou CHECK) : le concepteur
+    /// affiche chacune dès qu'elle arrive. Par défaut la conception entière, filtrée ; les
+    /// pilotes réseau ne lisent que la partie demandée.
+    async fn table_design_part(
+        &mut self,
+        schema: &str,
+        table: &str,
+        part: DesignPart,
+    ) -> Result<TableDesign> {
+        let design = self.table_design(schema, table).await?;
+        Ok(TableDesign {
+            indexes: if part == DesignPart::Indexes {
+                design.indexes
+            } else {
+                Vec::new()
+            },
+            foreign_keys: if part == DesignPart::ForeignKeys {
+                design.foreign_keys
+            } else {
+                Vec::new()
+            },
+            checks: if part == DesignPart::Checks {
+                design.checks
+            } else {
+                Vec::new()
+            },
+        })
+    }
     /// `table_design` de plusieurs tables d'un schéma, dans l'ordre de `tables` (comparaison
     /// de schémas) ; `None` pour une table illisible. Par défaut une lecture par table ; les
     /// pilotes réseau lisent tout le schéma en quelques requêtes.
@@ -147,6 +177,38 @@ pub trait Driver: Send {
     async fn dependencies(&mut self, object: &DbObject) -> Result<Dependencies> {
         crate::dependencies::by_text(self, object).await
     }
+    /// Objets invalides d'un schéma et leurs erreurs de compilation (Oracle).
+    async fn invalid_objects(&mut self, _schema: &str) -> Result<Vec<InvalidObject>> {
+        Err(err!(Unsupported).subject("invalid-objects"))
+    }
+    /// Recompile un objet (`object_type` : celui d'`InvalidObject`).
+    async fn recompile(
+        &mut self,
+        _schema: &str,
+        _name: &str,
+        _object_type: &str,
+    ) -> Result<CompileOutcome> {
+        Err(err!(Unsupported).subject("invalid-objects"))
+    }
+    /// Un seul sens des dépendances (la fenêtre affiche chacun dès qu'il arrive). Par défaut
+    /// `dependencies`, filtré ; Oracle ne lit que le sens demandé.
+    async fn dependencies_part(
+        &mut self,
+        object: &DbObject,
+        direction: DependencyDirection,
+    ) -> Result<Dependencies> {
+        let all = self.dependencies(object).await?;
+        Ok(match direction {
+            DependencyDirection::Uses => Dependencies {
+                uses: all.uses,
+                used_by: Vec::new(),
+            },
+            DependencyDirection::UsedBy => Dependencies {
+                uses: Vec::new(),
+                used_by: all.used_by,
+            },
+        })
+    }
     /// Sessions du serveur (panneau « Activité ») ; non prise en charge pour une base locale.
     async fn activity(&mut self) -> Result<Activity> {
         Err(err!(Unsupported).subject("activity"))
@@ -155,6 +217,23 @@ pub trait Driver: Send {
     async fn end_session(&mut self, _kill_id: &str, _query_only: bool) -> Result<()> {
         Err(err!(Unsupported).subject("activity"))
     }
+    /// Écoute des notifications de la base (`notifications.rs`) sur cette connexion, réservée
+    /// à l'écoute, jusqu'à `stop` (vu au moins toutes les `notifications::POLL`) ; chaque
+    /// notification part dans `tx`.
+    async fn listen(
+        &mut self,
+        _request: &ListenRequest,
+        _tx: UnboundedSender<Notification>,
+        _stop: Arc<AtomicBool>,
+    ) -> Result<()> {
+        Err(err!(Unsupported))
+    }
+
+    /// Envoie une notification d'essai (validée aussitôt).
+    async fn notify(&mut self, _message: &NotifyMessage) -> Result<()> {
+        Err(err!(Unsupported))
+    }
+
     /// Schéma courant de la session (`ConnectionConfig::schema`), appliqué à l'ouverture ;
     /// sans effet là où la base n'en a pas (SQL Server : schéma de l'onglet seulement).
     async fn use_schema(&mut self, _schema: &str) -> Result<()> {

@@ -504,6 +504,57 @@ async fn sqlite_cancel() {
     assert_eq!(error.code, ErrorCode::Cancelled);
 }
 
+#[test]
+fn reads_that_may_run_beside_a_transaction() {
+    use crate::session::read_only;
+    assert!(read_only("SELECT * FROM t"));
+    assert!(read_only(
+        "  -- commentaire\nwith a AS (SELECT 1) SELECT * FROM a"
+    ));
+    assert!(!read_only("SELECT * FROM t FOR UPDATE"));
+    assert!(!read_only(
+        "WITH a AS (DELETE FROM t RETURNING *) SELECT * FROM a"
+    ));
+    assert!(!read_only("UPDATE t SET x = 1"));
+    assert!(!read_only("BEGIN p; END;"));
+}
+
+/// Deux feuilles sur une base locale : la seconde attend son tour, et son annulation ne
+/// touche pas la requête de la première.
+#[tokio::test]
+async fn sqlite_cancel_waiting_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = std::sync::Arc::new(Sessions::new());
+    let id = sqlite_session(&sessions, &dir).await;
+    let (s, i) = (sessions.clone(), id.clone());
+    let slow = tokio::spawn(async move {
+        s.execute_run(
+            &i,
+            Some("feuille-1"),
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
+            1,
+            &[],
+        )
+        .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let (s, i) = (sessions.clone(), id.clone());
+    let waiting = tokio::spawn(async move {
+        s.execute_run(&i, Some("feuille-2"), "SELECT 1", 1, &[])
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    sessions.cancel_run(&id, "feuille-2").await.unwrap();
+    let error = waiting.await.unwrap().unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!slow.is_finished(), "la première requête continue");
+    // Exécution déjà finie ou inconnue : rien à annuler.
+    sessions.cancel_run(&id, "feuille-3").await.unwrap();
+    sessions.cancel_run(&id, "feuille-1").await.unwrap();
+    assert_eq!(slow.await.unwrap().unwrap_err().code, ErrorCode::Cancelled);
+}
+
 /// Serveur PostgreSQL de test, s'il est configuré.
 fn postgres_config() -> Option<(ConnectionConfig, String)> {
     let spec = std::env::var("DATANUKI_TEST_PG").ok()?;
@@ -805,6 +856,19 @@ async fn postgres_end_to_end() {
     let code = design.indexes.iter().find(|i| i.name == "uq_code").unwrap();
     assert!(code.constraint && code.unique);
     assert!(!design.indexes.iter().any(|i| i.name == "lines_pkey"));
+    // Parties lues à part (concepteur) : chacune seule, la même que dans l'ensemble.
+    let keys = sessions
+        .table_design_part(&id, "dnk_test", "lines", DesignPart::ForeignKeys)
+        .await
+        .unwrap();
+    assert_eq!(keys.foreign_keys, design.foreign_keys);
+    assert!(keys.indexes.is_empty() && keys.checks.is_empty());
+    let checks = sessions
+        .table_design_part(&id, "dnk_test", "lines", DesignPart::Checks)
+        .await
+        .unwrap();
+    assert_eq!(checks.checks, design.checks);
+    assert!(checks.indexes.is_empty() && checks.foreign_keys.is_empty());
     let key = &design.foreign_keys[0];
     assert_eq!(
         (key.columns.as_slice(), key.ref_table.as_str()),
@@ -844,7 +908,7 @@ async fn postgres_end_to_end() {
         row[5],
         Value::Text("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11".into())
     );
-    assert_eq!(row[6], Value::Text("2026-10-21 08:30:00.5+00".into()));
+    assert_eq!(row[6], Value::Text("2026-10-21 08:30:00.5+00:00".into()));
     assert_eq!(row[7], Value::Text("2026-10-21".into()));
     assert_eq!(row[8], Value::Text("1 day 02:03:04".into()));
     assert_eq!(row[9], Value::Bool(true));
@@ -979,6 +1043,79 @@ async fn postgres_end_to_end() {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     sessions.cancel(&id).await.unwrap();
     assert_eq!(slow.await.unwrap().unwrap_err().code, ErrorCode::Cancelled);
+
+    // Deux feuilles : la seconde s'exécute sur une connexion de plus pendant que la première
+    // tourne, et s'annule seule.
+    let (s, i) = (sessions.clone(), id.clone());
+    let first = tokio::spawn(async move {
+        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(3), 1 AS un", 1, &[])
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let quick = sessions
+        .execute_run(&id, Some("feuille-2"), "SELECT 42 AS reponse", 1, &[])
+        .await
+        .unwrap();
+    assert_eq!(quick.first_rows[0][0], Value::Int(42));
+    assert!(!first.is_finished(), "sans attendre la première");
+    let (s, i) = (sessions.clone(), id.clone());
+    let second = tokio::spawn(async move {
+        s.execute_run(&i, Some("feuille-2"), "SELECT pg_sleep(10)", 1, &[])
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    sessions.cancel_run(&id, "feuille-2").await.unwrap();
+    assert_eq!(
+        second.await.unwrap().unwrap_err().code,
+        ErrorCode::Cancelled
+    );
+    assert!(!first.is_finished(), "la première continue");
+    assert_eq!(first.await.unwrap().unwrap().row_count, 1);
+
+    // Validation manuelle : une lecture part aussi sur une connexion de plus tant que rien
+    // n'attend d'être validé ; après une modification, elle attend la feuille.
+    sessions.set_auto_commit(&id, false).await.unwrap();
+    let (s, i) = (sessions.clone(), id.clone());
+    let first = tokio::spawn(async move {
+        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(2)", 1, &[])
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    sessions
+        .execute_run(&id, Some("feuille-2"), "SELECT 1", 1, &[])
+        .await
+        .unwrap();
+    assert!(
+        !first.is_finished(),
+        "lecture sans attendre en validation manuelle"
+    );
+    first.await.unwrap().unwrap();
+    sessions
+        .execute(&id, "CREATE TEMP TABLE dnk_attente (x int)", 1)
+        .await
+        .unwrap();
+    let (s, i) = (sessions.clone(), id.clone());
+    let first = tokio::spawn(async move {
+        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(1)", 1, &[])
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    sessions
+        .execute_run(
+            &id,
+            Some("feuille-2"),
+            "SELECT count(*) FROM dnk_attente",
+            1,
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(
+        first.is_finished(),
+        "modifications à valider : la lecture attend la feuille"
+    );
+    sessions.rollback(&id).await.unwrap();
+    sessions.set_auto_commit(&id, true).await.unwrap();
 
     sessions
         .execute(&id, "DROP SCHEMA dnk_test CASCADE", 1)
@@ -1934,4 +2071,114 @@ async fn postgres_transaction_bornee() {
     assert_eq!(answer.unwrap_err().code, ErrorCode::ConnectionLost);
     busy.await.unwrap().unwrap();
     assert!(!sessions.in_transaction(&id).await.unwrap());
+}
+
+/// Valeurs binaires : l'interface reçoit l'aperçu, la visionneuse lit le contenu complet.
+#[tokio::test]
+async fn sqlite_blob_bytes() {
+    let sessions = Sessions::new();
+    let dir = tempfile::tempdir().unwrap();
+    let id = sqlite_session(&sessions, &dir).await;
+    let blob: Vec<u8> = (0..200u8).collect();
+    let hex: String = blob.iter().map(|b| format!("{b:02X}")).collect();
+    sessions
+        .execute(
+            &id,
+            "CREATE TABLE files (id INTEGER PRIMARY KEY, body BLOB)",
+            10,
+        )
+        .await
+        .unwrap();
+    sessions
+        .execute(
+            &id,
+            &format!("INSERT INTO files VALUES (1, X'{hex}'), (2, NULL)"),
+            10,
+        )
+        .await
+        .unwrap();
+    let outcome = sessions
+        .execute(&id, "SELECT id, body FROM files ORDER BY id", 10)
+        .await
+        .unwrap();
+    let json = serde_json::to_value(&outcome.first_rows).unwrap();
+    let preview = json[0][1].as_str().unwrap();
+    assert!(preview.starts_with("0x000102") && preview.ends_with("(200 octets)"));
+    let result = outcome.result_id.unwrap();
+    assert_eq!(sessions.cell_bytes(&result, 0, 1).unwrap(), blob);
+    assert!(sessions.cell_bytes(&result, 1, 1).unwrap().is_empty());
+    assert_eq!(
+        sessions.cell_bytes(&result, 0, 0).unwrap_err().code,
+        crate::ErrorCode::Unsupported
+    );
+}
+
+/// LISTEN / NOTIFY : une écoute sur sa connexion reçoit la notification envoyée par une
+/// autre, puis s'arrête à la demande.
+#[tokio::test]
+async fn postgres_notifications() {
+    use crate::notifications::{ListenKind, ListenRequest, NotificationField, NotifyMessage};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Arc::new(Sessions::new());
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    let id = info.session_id.clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let listener = {
+        let (sessions, stop, id) = (sessions.clone(), stop.clone(), id.clone());
+        tokio::spawn(async move {
+            let request = ListenRequest {
+                session_id: id,
+                kind: ListenKind::PgNotify,
+                sources: vec!["Datanuki Essai".into()],
+                consumer: None,
+                browse: false,
+            };
+            sessions
+                .listen(&request, stop, &mut |n| {
+                    let _ = tx.send(n);
+                })
+                .await
+        })
+    };
+    // LISTEN passé avant l'envoi (une notification sans écoute est perdue).
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    sessions
+        .notify(&NotifyMessage {
+            session_id: id.clone(),
+            kind: ListenKind::PgNotify,
+            target: "Datanuki Essai".into(),
+            payload: "bonjour".into(),
+        })
+        .await
+        .unwrap();
+    let received = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+        .await
+        .expect("notification reçue")
+        .unwrap();
+    assert_eq!(received.source, "Datanuki Essai");
+    assert_eq!(received.payload.as_deref(), Some("bonjour"));
+    assert!(received
+        .details
+        .iter()
+        .any(|d| d.name == NotificationField::Sender));
+    stop.store(true, Ordering::Relaxed);
+    listener.await.unwrap().unwrap();
+    // Mécanisme d'un autre moteur : refusé.
+    let other = sessions
+        .notify(&NotifyMessage {
+            session_id: id,
+            kind: ListenKind::OracleAlert,
+            target: "x".into(),
+            payload: String::new(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(other.code, ErrorCode::Unsupported);
 }

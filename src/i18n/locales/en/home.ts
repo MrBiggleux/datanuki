@@ -5,9 +5,8 @@ export const home: Messages['home'] = {
   subtitle:
     'Your SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite and DuckDB databases, one click away.',
   new: 'New connection',
-  openFile: 'Open a file',
-  compare: 'Compare',
-  import: 'Import',
+  fileMenu: 'File',
+  toolsMenu: 'Tools',
   importHint: 'Bring connections over from SQL Developer, DBeaver, SSMS…',
   importFrom: 'Import from another tool',
   search: 'Filter connections…',
@@ -67,6 +66,15 @@ export const home: Messages['home'] = {
     opens: 'Opens',
     queries: 'Statements',
     average: 'Avg. time',
+  },
+  columnsMenu: {
+    title: 'Shown columns',
+    reset: 'Reset columns',
+    resize: 'Drag to resize, double-click to reset',
+  },
+  width: {
+    wide: 'Full window width',
+    narrow: 'Centred width',
   },
   stats: {
     connections: 'Connections',

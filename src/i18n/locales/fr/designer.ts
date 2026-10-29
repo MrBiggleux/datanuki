@@ -19,6 +19,10 @@ export const designer = {
       'Cette base ne change pas l’auto-incrément d’une colonne existante : il faut recréer la table, ou ajouter une nouvelle colonne.',
   },
   table: {
+    ddl: 'Script DDL',
+    ddlHint: 'Ouvrir le CREATE TABLE de la table dans une feuille',
+    inSheet: 'Ouvrir dans un onglet',
+    partsLoading: 'Index, clés étrangères ou CHECK encore en lecture',
     new: 'Nouvelle table',
     edit: 'Modifier la table {name}',
     name: 'Nom de la table',

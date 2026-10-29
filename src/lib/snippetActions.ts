@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { useSnippetFolders, useSnippets } from '../store/snippets';
 import { notify } from '../store/toasts';
 import { askText, confirm, useUi } from '../store/ui';
-import { inFolder, movedFolder } from './snippets';
+import { droppedFolder, inFolder, movedFolder, type SnippetDragged } from './snippets';
 import type { SavedConnection, Snippet } from './types';
 import { cleanFolder } from './worksheetGroups';
 
@@ -113,4 +113,27 @@ export async function moveSnippet(snippet: Snippet) {
   const folder = cleanFolder(answer);
   if (folder === (snippet.folder ?? null)) return;
   await useSnippets.getState().save({ ...snippet, folder });
+}
+
+/**
+ * Glisser-déposer : un snippet rangé dans le dossier `target` (`''` : la racine), ou un
+ * dossier déplacé dedans avec ses sous-dossiers, ses snippets et sa couleur.
+ */
+export async function dropInSnippetFolder(dragged: SnippetDragged, target: string) {
+  // Le dossier quitté reste affiché, même vidé (il n'existe sinon que par ses snippets).
+  const keep = (folder: string | null | undefined) => {
+    if (folder) useSnippetFolders.getState().add(folder);
+  };
+  if (dragged.kind === 'snippet') {
+    const snippet = useSnippets.getState().list.find((s) => s.id === dragged.id);
+    if (!snippet) return;
+    keep(snippet.folder);
+    await useSnippets.getState().save({ ...snippet, folder: target || null });
+    return;
+  }
+  const to = droppedFolder(dragged.path, target);
+  if (!to || to === dragged.path) return;
+  keep(dragged.path.split('/').slice(0, -1).join('/'));
+  await moveSnippets(dragged.path, to);
+  useSnippetFolders.getState().move(dragged.path, to);
 }

@@ -53,11 +53,18 @@ export const dialogs: Messages['dialogs'] = {
     maxRows: 'Maximum rows fetched',
     maxRowsDesc:
       'Per query: beyond this, the result is truncated (export covers the fetched rows).',
+    localTimes: 'Zoned dates in this computer’s time zone',
+    localTimesDesc:
+      'timestamptz, TIMESTAMP WITH TIME ZONE, datetimeoffset: shown in {zone} time, the stored value in the tooltip. Off: as stored.',
     mapTiles: 'OpenStreetMap basemap (online)',
     mapTilesDesc:
       'Result maps on OpenStreetMap tiles: the area shown is requested from tile.openstreetmap.org (no database data is sent). Off: built-in basemap, no network.',
     uppercase: 'Uppercase keywords',
     uppercaseDesc: 'Typed or suggested by auto-completion: SELECT rather than select',
+    constantPatterns: 'Constants packages',
+    constantPatternsDesc:
+      'Oracle: packages recognised by name for every connection, one pattern per line (*CONSTANTS, PKG_?_CST, or a regular expression /^K_.+$/). A recognised package can be unmarked in the object tree.',
+    constantPatternsInvalid: 'Invalid pattern, ignored: {pattern}',
     highlightStatement: 'Highlight current statement',
     highlightStatementDesc: 'Shows the statement that {keys} will run',
     statementGuides: 'Outline every statement',

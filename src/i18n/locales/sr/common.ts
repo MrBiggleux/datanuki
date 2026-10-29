@@ -12,6 +12,9 @@ export const common: Messages['common'] = {
   copy: 'Kopiraj',
   copied: '{what} kopirano',
   loading: 'Učitavanje…',
+  maximize: 'Uvećaj',
+  restoreSize: 'Normalna veličina',
+  resizeHint: 'Prevucite za promenu veličine · dvoklik: podrazumevana veličina',
   retry: 'Pokušaj ponovo',
   refresh: 'Osveži',
   search: 'Pretraga',
@@ -20,6 +23,8 @@ export const common: Messages['common'] = {
   statements: { one: '{count} naredba', few: '{count} naredbe', other: '{count} naredbi' },
   ms: '{value} ms',
   seconds: '{value} s',
+  minutesSeconds: '{minutes} min {seconds} s',
+  hoursMinutes: '{hours} h {minutes} min',
   keys: {
     ctrl: 'Ctrl',
     alt: 'Alt',

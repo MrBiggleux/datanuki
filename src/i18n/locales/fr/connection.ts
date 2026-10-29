@@ -63,6 +63,8 @@ export const connection = {
   testing: 'Test…',
   testOk: 'Connexion réussie',
   testFailed: 'Échec de la connexion',
+  testNeedsPassword:
+    'Saisissez le mot de passe pour vérifier la connexion : sans lui, la base n’est pas essayée (un refus pourrait verrouiller le compte).',
   saveAndConnect: 'Enregistrer et ouvrir',
   required: 'Champ obligatoire',
   sqliteHelp: 'Fichier .db, .sqlite ou .sqlite3 existant.',

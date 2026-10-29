@@ -207,6 +207,10 @@ export interface Snippet {
   /** Une seule connexion ; vide : selon `provider`. */
   connectionId: string;
   description?: string | null;
+  /** Icône du panneau : un emoji, ou `lucide:<nom>` (`SNIPPET_ICONS`) ; absente : `{}`. */
+  icon?: string | null;
+  /** Couleur de l'icône (nom d'une couleur des connexions) ; absente : celle du thème. */
+  color?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -267,6 +271,16 @@ export interface EnvironmentSummary {
 }
 
 /** Options d'un export ou d'un import : secrets du trousseau compris ou non. */
+/** Connexion partagée, lue avant l'import (phrase de passe vérifiée) : jamais le mot de passe. */
+export interface SharePreview {
+  config: ConnectionConfig;
+  hasPassword: boolean;
+  /** Date du partage, en millisecondes. */
+  sharedAt: number;
+  /** Fin de validité, en millisecondes ; absente : sans limite. */
+  expiresAt?: number;
+}
+
 export interface EnvironmentSecrets {
   passwords: boolean;
   aiKeys: boolean;
@@ -839,6 +853,61 @@ export interface ImportRequest {
   truncate: boolean;
 }
 
+/**
+ * Mécanisme de notification écouté (moteur : `notifications::ListenKind`) : LISTEN / NOTIFY de
+ * PostgreSQL ; alertes, tubes, files AQ et changements (CQN) d'Oracle ; files Service Broker
+ * de SQL Server.
+ */
+export type ListenKind =
+  | 'pg-notify'
+  | 'oracle-alert'
+  | 'oracle-pipe'
+  | 'oracle-queue'
+  | 'oracle-change'
+  | 'sql-server-queue';
+
+export interface ListenRequest {
+  sessionId: string;
+  kind: ListenKind;
+  /** Canaux, alertes, tubes, file (une seule) ou, pour CQN, requêtes enregistrées. */
+  sources: string[];
+  /** File AQ multi-consommateurs : abonné qui lit les messages. */
+  consumer?: string | null;
+  /** File AQ : parcourir sans retirer. */
+  browse?: boolean;
+}
+
+/** Information d'une notification, traduite par l'interface. */
+export type NotificationField =
+  | 'sender'
+  | 'message-type'
+  | 'conversation'
+  | 'message-id'
+  | 'correlation'
+  | 'priority'
+  | 'attempts'
+  | 'operation'
+  | 'rowid'
+  | 'event'
+  | 'query';
+
+/** Notification reçue de la base. */
+export interface DbNotification {
+  kind: ListenKind;
+  /** Canal, alerte, tube, file ou table d'où elle vient. */
+  source: string;
+  payload: string | null;
+  details: { name: NotificationField; value: string }[];
+}
+
+/** Notification d'essai envoyée depuis l'interface. */
+export interface NotifyMessage {
+  sessionId: string;
+  kind: ListenKind;
+  target: string;
+  payload: string;
+}
+
 /** Nature du lien entre deux objets (moteur : `DependencyKind`). */
 export type DependencyKind =
   'foreign-key' | 'code' | 'trigger' | 'default' | 'constraint' | 'synonym' | 'other';
@@ -853,6 +922,36 @@ export interface ObjectDependency {
   via: DependencyKind;
   /** Nom de la clé étrangère, signature d'une fonction… */
   detail?: string;
+}
+
+/** Sens des dépendances d'un objet, lus chacun à part. */
+export type DependencyDirection = 'uses' | 'used-by';
+
+/** Partie de la conception d'une table, lue à part par le concepteur. */
+export type DesignPart = 'indexes' | 'foreign-keys' | 'checks';
+
+/** État d'une exécution nommée (`runState`). */
+export type RunStatus = 'waiting' | 'started' | 'unknown';
+
+/** Erreur (ou avertissement) de compilation, comme SHOW ERRORS de SQL*Plus. */
+export interface CompileError {
+  line: number;
+  position: number;
+  text: string;
+  warning?: boolean;
+}
+
+/** Objet invalide (Oracle : à recompiler) et ses erreurs de compilation. */
+export interface InvalidObject {
+  object: DbObject;
+  /** Type de la base (« PACKAGE BODY », « VIEW »…), celui que `recompile` attend. */
+  objectType: string;
+  errors: CompileError[];
+}
+
+export interface CompileOutcome {
+  valid: boolean;
+  errors: CompileError[];
 }
 
 /** Ce qu'un objet emploie (`uses`) et ce qui l'emploie (`usedBy`, touché par sa suppression). */

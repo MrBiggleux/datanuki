@@ -19,6 +19,21 @@ export type Dialog =
   | { kind: 'settings'; section?: SettingsSection }
   /** Import des connexions d'autres outils (SQL Developer, DBeaver…). */
   | { kind: 'import-connections' }
+  /** Partage chiffré d'une connexion (texte et QR code). */
+  | { kind: 'share-connection'; connection: SavedConnection }
+  /** Visionneuse d'une valeur binaire d'un résultat (ligne et colonne du résultat). */
+  | {
+      kind: 'blob';
+      resultId: string;
+      row: number;
+      column: number;
+      columnName: string;
+      typeName: string;
+      /** Nom de fichier lu dans une colonne voisine. */
+      fileName?: string;
+    }
+  /** Import d'une connexion partagée ; `text` : texte déjà collé. */
+  | { kind: 'import-share'; text?: string }
   /** Vérification des connexions : celles d'un dossier, une seule, ou toutes (`ids` absent). */
   | { kind: 'check-connections'; ids?: string[] }
   /** Schémas affichés d'une connexion, choisis parmi `schemas` (tous ceux de la base). */
@@ -67,6 +82,8 @@ export type Dialog =
   | { kind: 'grid-format'; column: string; columnKind: ValueKind; connectionId: string | null }
   /** Dépendances d'un objet ; `drop` : ouverte pour le supprimer. */
   | { kind: 'dependencies'; tabId: string; object: DbObject; drop?: boolean }
+  /** Objets invalides d'un schéma (Oracle), à recompiler. */
+  | { kind: 'invalid-objects'; tabId: string; schema: string }
   | {
       /** Commentaires proposés par l'IA : tables et vues du schéma (ou `object` seul). */
       kind: 'comments';
@@ -107,6 +124,8 @@ export type Dialog =
   | {
       /** Valeurs des paramètres d'une instruction (`:id`, `@p0`, `?`…) avant l'exécution. */
       kind: 'parameters';
+      /** Onglet de l'instruction : sa session lit les listes de choix des clés. */
+      tabId?: string;
       sql: string;
       names: string[];
       values: Record<string, ParamValue>;
@@ -150,6 +169,7 @@ export const askPassword = (connection: SavedConnection) =>
 
 /** Demande les valeurs des paramètres d'une instruction ; `null` si l'utilisateur renonce. */
 export const askParameters = (prompt: {
+  tabId?: string;
   sql: string;
   names: string[];
   values: Record<string, ParamValue>;

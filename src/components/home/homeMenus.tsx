@@ -9,6 +9,7 @@ import {
   FolderX,
   Pencil,
   Plus,
+  Share2,
   Tags,
   Trash2,
 } from 'lucide-react';
@@ -101,6 +102,11 @@ export function connectionMenu(
             hasPassword: false,
           },
         }),
+    },
+    {
+      label: t('share.menu'),
+      icon: <Share2 size={15} />,
+      onClick: () => useUi.getState().open({ kind: 'share-connection', connection }),
     },
     {
       label: t('home.tags.edit'),

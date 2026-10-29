@@ -1,29 +1,91 @@
 name: CI
 
+# Économie des minutes de GitHub Actions (dépôt privé : une minute Windows en compte deux,
+# une minute macOS dix ; mêmes règles que Makeneko) :
+# - PR en brouillon : rien ne tourne ; « Ready for review » lance la CI ;
+# - seuls les jobs concernés par les fichiers modifiés tournent (`changes`) : le moteur Rust
+#   pour `crates/`, `src-tauri/` et Cargo, l'interface pour le reste (Prettier vérifie aussi
+#   la documentation) ;
+# - Windows sur les PR et sur main ; macOS seulement sur main (après la fusion) et à la
+#   demande, jamais à chaque push d'une PR ;
+# - un nouveau push annule la CI en cours de la même PR ; délai maximal par job ;
+# - caches Rust enregistrés seulement par main (les PR les relisent, sans les réécrire).
+# Un job sauté compte comme réussi pour les vérifications obligatoires d'une PR.
+
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Fichiers modifiés
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      # Lancement manuel : tout est vérifié.
+      frontend: ${{ github.event_name == 'workflow_dispatch' || steps.frontend.outputs.frontend }}
+      rust: ${{ github.event_name == 'workflow_dispatch' || steps.rust.outputs.rust }}
+      core: ${{ github.event_name == 'workflow_dispatch' || steps.rust.outputs.core }}
+    steps:
+      - uses: actions/checkout@v7
+      # Moteur : un fichier de l'une de ces listes suffit.
+      - uses: dorny/paths-filter@v4
+        id: rust
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          filters: |
+            workflow: &workflow
+              - '.github/workflows/ci.yml'
+            cargo: &cargo
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+            rust:
+              - *workflow
+              - *cargo
+              - 'crates/**'
+              - 'src-tauri/**'
+            core:
+              - *workflow
+              - *cargo
+              - 'crates/**'
+      # Interface : tout fichier qui n'est pas du Rust (Prettier vérifie aussi docs et YAML).
+      - uses: dorny/paths-filter@v4
+        id: frontend
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          predicate-quantifier: every
+          filters: |
+            frontend:
+              - '**'
+              - '!**/*.rs'
+              - '!**/Cargo.toml'
+              - '!Cargo.lock'
+
   frontend:
     name: Interface (format, lint, types, tests, build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
@@ -32,7 +94,10 @@ jobs:
 
   rust:
     name: Moteur Rust (fmt, clippy, tests)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     # DuckDB, compilé en C++ avec l'application, remplit le disque du runner (clippy puis
     # tests) : pas d'informations de débogage ni de compilation incrémentale en CI.
     env:
@@ -53,21 +118,40 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # La macro `generate_context!` de Tauri exige que le dossier de l'interface existe.
       - run: mkdir -p dist && touch dist/index.html
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
-  core-cross-platform:
-    name: Moteur sur ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  # Mêmes noms qu'avant (vérifications obligatoires éventuelles de main).
+  windows:
+    name: Moteur sur windows-latest
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test -p datanuki-core
+
+  macos:
+    name: Moteur sur macos-latest
+    needs: changes
+    # Minute macOS = dix minutes : après la fusion sur main, ou à la demande.
+    if: needs.changes.outputs.core == 'true' && github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p datanuki-core

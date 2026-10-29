@@ -1,7 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
-  CircleAlert,
   FolderOpen,
   KeyRound,
   ListChecks,
@@ -18,14 +17,16 @@ import {
   isFileProvider,
   ORACLE_PRIVILEGES,
   splitOracleAccount,
+  type ConnectionCheck,
   type ConnectionConfig,
   type OraclePrivilege,
   type Provider,
   type SavedConnection,
   type SslMode,
 } from '../../lib/types';
-import { forgetCheck } from '../../store/health';
+import { forgetCheck, recordCheck } from '../../store/health';
 import { useConnections } from '../../store/connections';
+import { formatDuration } from '../../lib/format';
 import { useTabs } from '../../store/tabs';
 import { errorText, notify } from '../../store/toasts';
 import {
@@ -41,6 +42,7 @@ import { Combobox, Select } from '../Select';
 import { CONNECTION_COLORS, ProviderBadge } from '../objectIcons';
 import { Field, Modal, Spinner } from '../ui';
 import { SalesforceFields } from './SalesforceFields';
+import { StatusIcon } from './ConnectionCheckDialog';
 
 const EMPTY: ConnectionConfig = {
   id: '',
@@ -74,8 +76,10 @@ type Mode = 'fields' | 'string';
 /** Ressemble à une chaîne de connexion plutôt qu'à un nom d'hôte (collée dans « Hôte »). */
 const looksLikeString = (text: string) => /:\/\/|[;=@(]|^jdbc:/i.test(text.trim());
 
-type Test =
-  { status: 'running' } | { status: 'ok'; version: string } | { status: 'error'; message: string };
+/** Vérification depuis la fenêtre, présentée comme celle de l'outil « Vérifier » de l'accueil. */
+type Test = Omit<ConnectionCheck, 'id' | 'status'> & {
+  status: ConnectionCheck['status'] | 'running';
+};
 
 /** Création ou modification d'une connexion, avec test avant enregistrement. */
 export function ConnectionDialog({
@@ -248,12 +252,20 @@ export function ConnectionDialog({
   const runTest = async () => {
     setTouched(true);
     if (invalid) return;
-    setTest({ status: 'running' });
+    // Comme l'outil de vérification : sans mot de passe (ni saisi ni au trousseau), la base
+    // n'est pas essayée, un refus pourrait verrouiller le compte.
+    if (needsPassword && !isSalesforce && !effectivePassword && !hasPassword) {
+      setTest({ status: 'missing-password', ms: null, version: null, error: null });
+      return;
+    }
+    setTest({ status: 'running', ms: null, version: null, error: null });
+    const started = performance.now();
+    const ms = () => Math.round(performance.now() - started);
     try {
       const info = await backend.testConnection(effective(), effectivePassword || undefined);
-      setTest({ status: 'ok', version: info.version });
+      setTest({ status: 'ok', ms: ms(), version: info.version, error: null });
     } catch (error) {
-      setTest({ status: 'error', message: errorText(error) });
+      setTest({ status: 'failed', ms: ms(), version: null, error });
     }
   };
 
@@ -271,8 +283,12 @@ export function ConnectionDialog({
         },
         passwordToSave(),
       );
-      // Serveur ou mot de passe changés : l'ancienne vérification ne dit plus rien.
-      forgetCheck(saved.id);
+      // Vérifiée telle qu'enregistrée (le résultat est effacé à chaque modification) : le
+      // résultat devient celui de la connexion, comme après l'outil « Vérifier » ; sinon
+      // l'ancienne vérification ne dit plus rien (serveur ou mot de passe changés).
+      if (test && test.status !== 'running' && (saved.hasPassword || !needsPassword))
+        recordCheck({ ...test, id: saved.id, status: test.status });
+      else forgetCheck(saved.id);
       notify.success(t('connection.saved'), saved.name);
       onClose();
       if (openAfter) useTabs.getState().open(saved.id);
@@ -679,19 +695,25 @@ export function ConnectionDialog({
       </Field>
 
       <AnimatePresence>
-        {test && test.status !== 'running' && (
+        {test && (
           <motion.div
             className={`test-result ${test.status}`}
+            role="status"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
           >
-            {test.status === 'ok' ? <Check size={15} /> : <CircleAlert size={15} />}
-            <div>
+            <StatusIcon status={test.status} size={16} />
+            <div className="test-result-text">
               <strong>
-                {test.status === 'ok' ? t('connection.testOk') : t('connection.testFailed')}
+                {t(`check.status.${test.status}`)}
+                {test.status === 'ok' && test.ms !== null && (
+                  <span className="check-ms"> · {formatDuration(test.ms)}</span>
+                )}
               </strong>
-              <div className="mono">{test.status === 'ok' ? test.version : test.message}</div>
+              {test.status === 'ok' && test.version && <div className="mono">{test.version}</div>}
+              {test.status === 'failed' && <div className="mono">{errorText(test.error)}</div>}
+              {test.status === 'missing-password' && <div>{t('connection.testNeedsPassword')}</div>}
             </div>
           </motion.div>
         )}

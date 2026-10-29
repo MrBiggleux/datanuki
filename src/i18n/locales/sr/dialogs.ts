@@ -53,11 +53,18 @@ export const dialogs: Messages['dialogs'] = {
     maxRows: 'Najviše učitanih redova',
     maxRowsDesc:
       'Po upitu: preko ove granice rezultat se skraćuje (izvoz obuhvata učitane redove).',
+    localTimes: 'Datumi sa zonom u vremenskoj zoni računara',
+    localTimesDesc:
+      'timestamptz, TIMESTAMP WITH TIME ZONE, datetimeoffset: prikazani po vremenu zone {zone}, sačuvana vrednost u opisu. Isključeno: kako su sačuvani.',
     mapTiles: 'OpenStreetMap podloga (na mreži)',
     mapTilesDesc:
       'Mape rezultata na OpenStreetMap pločicama: prikazana oblast se traži od tile.openstreetmap.org (podaci iz baze se ne šalju). Isključeno: ugrađena podloga, bez mreže.',
     uppercase: 'Ključne reči velikim slovima',
     uppercaseDesc: 'Otkucane ili predložene automatskim dovršavanjem: SELECT umesto select',
+    constantPatterns: 'Paketi konstanti',
+    constantPatternsDesc:
+      'Oracle: paketi prepoznati po nazivu za sve veze, jedan obrazac po redu (*CONSTANTS, PKG_?_CST ili regularni izraz /^K_.+$/). Prepoznati paket može se odznačiti u stablu objekata.',
+    constantPatternsInvalid: 'Neispravan obrazac, zanemaren: {pattern}',
     highlightStatement: 'Istakni trenutnu naredbu',
     highlightStatementDesc: 'Prikazuje naredbu koju će {keys} izvršiti',
     statementGuides: 'Označi sve naredbe',

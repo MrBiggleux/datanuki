@@ -5,6 +5,7 @@ import {
   clauseCompletion,
   dotCompletion,
   joinConditions,
+  neededSchemas,
   packageAfterDot,
   statementTables,
   tableAliases,
@@ -16,6 +17,53 @@ const tables: TableColumns[] = [
   { table: 'Order Lines', kind: 'table', columns: ['Qty'] },
 ];
 const complete = (sql: string, schema = 'HR') => dotCompletion(sql, sql, tables, schema);
+
+describe('autres schémas que celui par défaut', () => {
+  const sales: TableColumns[] = [
+    { table: 'ORDERS', kind: 'table', columns: ['ORDER_ID', 'TOTAL'] },
+  ];
+  const other = (schema: string) => (schema.toUpperCase() === 'SALES' ? sales : undefined);
+
+  it('« schéma. » propose ses tables, « schéma.table. » et l’alias ses colonnes', () => {
+    expect(
+      dotCompletion('SELECT * FROM sales.', 'SELECT * FROM sales.', tables, 'HR', other)?.names,
+    ).toEqual(['ORDERS']);
+    const sql = 'SELECT o. FROM sales.orders o';
+    expect(dotCompletion('SELECT o.', sql, tables, 'HR', other)?.names).toEqual([
+      'ORDER_ID',
+      'TOTAL',
+    ]);
+    expect(dotCompletion('SELECT sales.orders.', sql, tables, 'HR', other)?.names).toEqual([
+      'ORDER_ID',
+      'TOTAL',
+    ]);
+    // Schéma pas encore lu : rien (il le sera à la demande).
+    expect(dotCompletion('SELECT * FROM compta.', 'x', tables, 'HR', other)).toBeNull();
+  });
+
+  it('colonnes d’une table d’un autre schéma selon la clause', () => {
+    const sql = 'SELECT * FROM sales.orders WHERE ';
+    expect(clauseCompletion(sql, sql, tables, 'HR', other)).toEqual({
+      kind: 'columns',
+      columns: [
+        { name: 'ORDER_ID', table: 'ORDERS' },
+        { name: 'TOTAL', table: 'ORDERS' },
+      ],
+    });
+    expect(clauseCompletion(sql, sql, tables, 'HR')).toBeNull();
+  });
+
+  it('schémas à lire : sous le curseur et dans l’instruction', () => {
+    expect(neededSchemas('SELECT * FROM compta.', 'SELECT * FROM compta.', tables, 'HR')).toEqual([
+      'compta',
+    ]);
+    expect(neededSchemas('SELECT * FROM employees.', 'x', tables, 'HR')).toEqual([]);
+    expect(neededSchemas('SELECT * FROM hr.', 'x', tables, 'HR')).toEqual([]);
+    const sql = 'SELECT o. FROM sales.orders o JOIN employees e ON 1 = 1';
+    expect(neededSchemas('SELECT o.', sql, tables, 'HR')).toEqual(['sales']);
+    expect(neededSchemas('SELECT ', 'SELECT * FROM "Ventes".x', tables, 'HR')).toEqual(['Ventes']);
+  });
+});
 
 describe('complétion après un point', () => {
   it('colonnes d’une table, casse indifférente', () => {

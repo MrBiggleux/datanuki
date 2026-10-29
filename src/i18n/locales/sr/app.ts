@@ -11,6 +11,7 @@ export const app: Messages['app'] = {
     reconnect: 'Ponovo se poveži',
     disconnect: 'Prekini vezu',
     editConnection: 'Izmeni vezu',
+    help: 'Pomoć',
     settings: 'Podešavanja',
     openMenu: 'Početna, nova veza, nedavno',
   },

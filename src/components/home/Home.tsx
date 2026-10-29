@@ -1,23 +1,29 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
+  ChevronDown,
   ChevronsDownUp,
+  ChevronsLeftRight,
+  ChevronsRightLeft,
   ChevronsUpDown,
   FileInput,
   FlaskConical,
   Folder,
   FolderInput,
+  FolderOpen,
   FolderPlus,
   GitCompareArrows,
   LayoutGrid,
   List,
   Plus,
+  QrCode,
   Search,
+  Wrench,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useT } from '../../i18n';
+import { useT, type Translate } from '../../i18n';
 import { backend } from '../../lib/backend';
 import { openCompare } from '../../lib/compareActions';
 import {
@@ -30,15 +36,17 @@ import {
   type FolderNode,
 } from '../../lib/connectionList';
 import { openSqlFiles } from '../../lib/fileActions';
+import { extractShare } from '../../lib/share';
 import { createFolder } from '../../lib/folderActions';
 import { connectionTarget } from '../../lib/format';
-import { withShortcut } from '../../lib/shortcuts';
+import { shortcutText } from '../../lib/shortcuts';
 import type { SavedConnection } from '../../lib/types';
 import { useConnections } from '../../store/connections';
 import { useHistory } from '../../store/history';
 import { useHome, type HomeView } from '../../store/home';
 import { useHomeDrag } from '../../store/homeDrag';
 import { useUi } from '../../store/ui';
+import { openMenuBelow, type MenuItem } from '../Menu';
 import { ProviderBadge } from '../objectIcons';
 import { Empty, Keys } from '../ui';
 import { ConnectionTable } from './ConnectionTable';
@@ -46,6 +54,43 @@ import { FolderGrid } from './FolderGrid';
 import { HomeStats } from './HomeStats';
 import { TagEditor } from './TagEditor';
 import { TagChip } from './Tags';
+
+/** Menu « Fichier » de l'accueil : ouvrir un script, importer des connexions ou un partage. */
+const fileMenu = (t: Translate): MenuItem[] => [
+  {
+    label: t('files.open'),
+    icon: <FileInput size={15} />,
+    shortcut: shortcutText('open', t),
+    onClick: () => void openSqlFiles(),
+  },
+  '-',
+  {
+    label: t('import.menu'),
+    title: t('home.importHint'),
+    icon: <FolderInput size={15} />,
+    onClick: () => useUi.getState().open({ kind: 'import-connections' }),
+  },
+  {
+    label: t('share.importMenu'),
+    icon: <QrCode size={15} />,
+    onClick: () => useUi.getState().open({ kind: 'import-share' }),
+  },
+];
+
+/** Menu « Outils » de l'accueil : comparer des schémas, vérifier les connexions. */
+const toolsMenu = (t: Translate): MenuItem[] => [
+  {
+    label: t('compare.new'),
+    icon: <GitCompareArrows size={15} />,
+    onClick: () => openCompare(),
+  },
+  {
+    label: t('check.menu'),
+    title: t('check.menuHint'),
+    icon: <Activity size={15} />,
+    onClick: () => useUi.getState().open({ kind: 'check-connections' }),
+  },
+];
 
 /**
  * Accueil : connexions enregistrées, rangées dans des dossiers imbriqués (glisser-déposer,
@@ -60,6 +105,7 @@ export function Home() {
   const opens = useConnections((s) => s.opens);
   const queryStats = useHistory((s) => s.stats);
   const view = useHome((s) => s.view);
+  const wide = useHome((s) => s.wide);
   const chosenTags = useHome((s) => s.tags);
   const [query, setQuery] = useState('');
   const open = useUi((s) => s.open);
@@ -94,9 +140,24 @@ export function Home() {
   const visible = useMemo(() => (shown ? connectionsOf(shown) : []), [shown]);
   const tags = useMemo(() => tagCounts(list), [list]);
 
+  // Un partage reçu (texte `DNK1.…`) collé sur l'accueil, hors d'un champ : fenêtre d'import.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"]')) return;
+      if (useUi.getState().dialog) return;
+      const share = extractShare(e.clipboardData?.getData('text') ?? '');
+      if (!share) return;
+      e.preventDefault();
+      useUi.getState().open({ kind: 'import-share', text: share });
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
+
   return (
     <div className="home">
-      <div className="home-inner">
+      <div className={`home-inner${wide ? ' wide' : ''}`}>
         <header className="home-header">
           <img src="/datanuki.svg" alt="" className="home-logo" draggable={false} />
           <div className="grow">
@@ -114,21 +175,18 @@ export function Home() {
           <button
             type="button"
             className="btn"
-            onClick={() => void openSqlFiles()}
-            title={withShortcut(t('files.open'), 'open', t)}
+            aria-haspopup="menu"
+            onClick={(e) => openMenuBelow(e.currentTarget, fileMenu(t))}
           >
-            <FileInput size={15} /> {t('home.openFile')}
-          </button>
-          <button type="button" className="btn" onClick={() => openCompare()}>
-            <GitCompareArrows size={15} /> {t('home.compare')}
+            <FolderOpen size={15} /> {t('home.fileMenu')} <ChevronDown size={13} />
           </button>
           <button
             type="button"
             className="btn"
-            title={t('home.importHint')}
-            onClick={() => open({ kind: 'import-connections' })}
+            aria-haspopup="menu"
+            onClick={(e) => openMenuBelow(e.currentTarget, toolsMenu(t))}
           >
-            <FolderInput size={15} /> {t('home.import')}
+            <Wrench size={15} /> {t('home.toolsMenu')} <ChevronDown size={13} />
           </button>
           <button
             type="button"
@@ -162,6 +220,9 @@ export function Home() {
                 onClick={() => open({ kind: 'import-connections' })}
               >
                 <FolderInput size={15} /> {t('home.importFrom')}
+              </button>
+              <button type="button" className="btn" onClick={() => open({ kind: 'import-share' })}>
+                <QrCode size={15} /> {t('share.importMenu')}
               </button>
             </div>
           </Empty>
@@ -272,14 +333,6 @@ function Toolbar({
           </button>
         )}
       </div>
-      <button
-        type="button"
-        className="btn small"
-        title={t('check.menuHint')}
-        onClick={() => useUi.getState().open({ kind: 'check-connections' })}
-      >
-        <Activity size={14} /> {t('check.menu')}
-      </button>
       <button type="button" className="btn small" onClick={() => void createFolder()}>
         <FolderPlus size={14} /> {t('home.folders.new')}
       </button>
@@ -314,7 +367,27 @@ function Toolbar({
           </button>
         ))}
       </div>
+      <WidthToggle />
     </div>
+  );
+}
+
+/** Bascule « <> » / « >< » : contenu sur toute la largeur de la fenêtre, ou centré. */
+function WidthToggle() {
+  const t = useT();
+  const wide = useHome((s) => s.wide);
+  const label = wide ? t('home.width.narrow') : t('home.width.wide');
+  return (
+    <button
+      type="button"
+      className="icon-btn"
+      aria-pressed={wide}
+      title={label}
+      aria-label={label}
+      onClick={() => useHome.getState().setWide(!wide)}
+    >
+      {wide ? <ChevronsRightLeft size={16} /> : <ChevronsLeftRight size={16} />}
+    </button>
   );
 }
 

@@ -28,4 +28,15 @@ export const params = {
   panelHint:
     'Les marques :nom, :1, @nom, ? ou $1 d’une requête (reprise d’un journal, par exemple) sont remplacées par ces valeurs à l’exécution.',
   clear: 'Effacer les valeurs',
+  choices: {
+    fromForeign: 'Choisir parmi les lignes de {table} (clé étrangère)',
+    fromPrimary: 'Choisir parmi les lignes de {table} (clé primaire)',
+    foreign: 'clé étrangère',
+    primary: 'clé primaire',
+    labelColumn: 'Colonne affichée à côté de la clé (gardée pour cette table)',
+    noLabel: '(clé seule)',
+    search: 'Chercher dans la base…',
+    none: 'Aucune ligne',
+    more: '{count} premières lignes : tapez pour affiner la recherche',
+  },
 };

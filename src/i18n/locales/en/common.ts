@@ -12,6 +12,9 @@ export const common: Messages['common'] = {
   copy: 'Copy',
   copied: '{what} copied',
   loading: 'Loading…',
+  maximize: 'Maximize',
+  restoreSize: 'Restore size',
+  resizeHint: 'Drag to resize · double-click: default size',
   retry: 'Retry',
   refresh: 'Refresh',
   search: 'Search',
@@ -20,6 +23,8 @@ export const common: Messages['common'] = {
   statements: { one: '{count} statement', other: '{count} statements' },
   ms: '{value} ms',
   seconds: '{value} s',
+  minutesSeconds: '{minutes} min {seconds} s',
+  hoursMinutes: '{hours} h {minutes} min',
   keys: {
     ctrl: 'Ctrl',
     alt: 'Alt',

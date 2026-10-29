@@ -28,6 +28,12 @@ pub struct Snippet {
     pub connection_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Icône du panneau : un emoji, ou `lucide:<nom>` ; `None` : les accolades.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Couleur de l'icône (nom d'une couleur des connexions) ; `None` : celle du thème.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     #[serde(default)]
     pub created_at: i64,
     #[serde(default)]
@@ -56,6 +62,8 @@ fn example(id: &str, name: &str, provider: Option<Provider>, sql: &str) -> Snipp
         provider,
         connection_id: String::new(),
         description: None,
+        icon: None,
+        color: None,
         created_at: 0,
         updated_at: 0,
     }

@@ -119,7 +119,7 @@ fn value(v: ValueRef) -> Value {
         ValueRef::Integer(i) => Value::Int(i),
         ValueRef::Real(f) => Value::Float(f),
         ValueRef::Text(t) => Value::Text(String::from_utf8_lossy(t).into_owned()),
-        ValueRef::Blob(b) => Value::Text(super::hex_preview(b)),
+        ValueRef::Blob(b) => Value::Bytes(b.to_vec()),
     }
 }
 

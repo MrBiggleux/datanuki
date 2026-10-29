@@ -42,6 +42,9 @@ function argumentList(provider: Provider, passed: Argument[], value: (a: Argumen
     .join(', ');
 }
 
+/** Curseur Oracle (SYS_REFCURSOR, type REF CURSOR d'un package), lu par ALL_ARGUMENTS. */
+const isCursor = (type: string) => /^(sys_)?ref\s*cursor$/i.test(type.trim());
+
 /** Type déclarable d'une variable PL/SQL (longueur requise pour les chaînes). */
 const plsqlType = (type: string) =>
   /^(N?VARCHAR2|N?CHAR|RAW)$/i.test(type.trim())
@@ -116,29 +119,38 @@ export function callStatements(provider: Provider, routine: DbObject, args: Argu
       ];
     }
     case 'oracle': {
-      if (isFunction && !outputs.length)
+      const result = args.find((a) => a.parameter.mode === 'return');
+      const cursorResult = !!result && isCursor(result.parameter.dataType);
+      if (isFunction && !outputs.length && !cursorResult)
         return [`SELECT ${name}(${argumentList(provider, inputs, literal)}) AS result FROM dual`];
-      // Bloc PL/SQL : variables pour les sorties, affichées par DBMS_OUTPUT (console).
-      const declarations = outputs.map(
+      // Curseurs (SYS_REFCURSOR, REF CURSOR d'un package) : variables de liaison SQL*Plus,
+      // lues ensuite par PRINT comme un résultat (grille) ; une variable locale de ce type
+      // ne se déclare pas sans son package et ne s'affiche pas par DBMS_OUTPUT.
+      const cursors = outputs.filter((a) => isCursor(a.parameter.dataType));
+      const scalars = outputs.filter((a) => !cursors.includes(a));
+      const v = (a: Argument) => variable(a.parameter, inputs.indexOf(a));
+      // Autres sorties : variables du bloc, affichées par DBMS_OUTPUT (console).
+      const declarations = scalars.map(
         (a) =>
-          `  v_${variable(a.parameter, inputs.indexOf(a))} ${plsqlType(a.parameter.dataType)}${
+          `  v_${v(a)} ${plsqlType(a.parameter.dataType)}${
             a.parameter.mode === 'in-out' ? ` := ${literal(a)}` : ''
           };`,
       );
-      const result = args.find((a) => a.parameter.mode === 'return');
-      if (result) declarations.push(`  v_result ${plsqlType(result.parameter.dataType)};`);
+      if (result && !cursorResult)
+        declarations.push(`  v_result ${plsqlType(result.parameter.dataType)};`);
       const call = argumentList(provider, inputs, (a) =>
-        a.parameter.mode === 'in' ? literal(a) : `v_${variable(a.parameter, inputs.indexOf(a))}`,
+        a.parameter.mode === 'in' ? literal(a) : cursors.includes(a) ? `:${v(a)}` : `v_${v(a)}`,
       );
       const prints = [
-        ...(result ? [`  DBMS_OUTPUT.PUT_LINE('result = ' || v_result);`] : []),
-        ...outputs.map((a) => {
-          const v = variable(a.parameter, inputs.indexOf(a));
-          return `  DBMS_OUTPUT.PUT_LINE('${v} = ' || v_${v});`;
-        }),
+        ...(result && !cursorResult ? [`  DBMS_OUTPUT.PUT_LINE('result = ' || v_result);`] : []),
+        ...scalars.map((a) => `  DBMS_OUTPUT.PUT_LINE('${v(a)} = ' || v_${v(a)});`),
       ];
-      const invoke = result ? `  v_result := ${name}(${call});` : `  ${name}(${call});`;
+      const invoke = !result
+        ? `  ${name}(${call});`
+        : `  ${cursorResult ? ':result' : 'v_result'} := ${name}(${call});`;
+      const binds = [...(cursorResult ? ['result'] : []), ...cursors.map(v)];
       return [
+        ...binds.map((b) => `VARIABLE ${b} REFCURSOR`),
         [
           ...(declarations.length ? ['DECLARE', ...declarations] : []),
           'BEGIN',
@@ -146,6 +158,7 @@ export function callStatements(provider: Provider, routine: DbObject, args: Argu
           ...prints,
           'END;',
         ].join('\n'),
+        ...(binds.length ? [`PRINT ${binds.join(' ')}`] : []),
       ];
     }
     default:

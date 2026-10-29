@@ -2,7 +2,7 @@ import type { Messages } from '../../index';
 
 export const check: Messages['check'] = {
   title: 'Connection check',
-  menu: 'Check',
+  menu: 'Check connections…',
   menuHint:
     'Opens each connection to see which ones respond, which ones fail and which ones have no saved password',
   connection: 'Check connection',

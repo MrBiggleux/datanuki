@@ -2,7 +2,7 @@ import type { Messages } from '../../index';
 
 export const check: Messages['check'] = {
   title: 'Provera veza',
-  menu: 'Proveri',
+  menu: 'Proveri veze…',
   menuHint:
     'Otvara svaku vezu da pokaže koje odgovaraju, koje imaju grešku i kojima nedostaje sačuvana lozinka',
   connection: 'Proveri vezu',

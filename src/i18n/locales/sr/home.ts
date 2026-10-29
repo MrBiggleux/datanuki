@@ -5,9 +5,8 @@ export const home: Messages['home'] = {
   subtitle:
     'Vaše SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite i DuckDB baze, na jedan klik.',
   new: 'Nova veza',
-  openFile: 'Otvori fajl',
-  compare: 'Uporedi',
-  import: 'Uvezi',
+  fileMenu: 'Fajl',
+  toolsMenu: 'Alati',
   importHint: 'Preuzmite veze iz SQL Developer-a, DBeaver-a, SSMS-a…',
   importFrom: 'Uvezi iz drugog alata',
   search: 'Filtriraj veze…',
@@ -68,6 +67,15 @@ export const home: Messages['home'] = {
     opens: 'Otvaranja',
     queries: 'Naredbe',
     average: 'Prosečno',
+  },
+  columnsMenu: {
+    title: 'Prikazane kolone',
+    reset: 'Vrati kolone',
+    resize: 'Prevucite da promenite širinu, dvoklik da je vratite',
+  },
+  width: {
+    wide: 'Cela širina prozora',
+    narrow: 'Centrirana širina',
   },
   stats: {
     connections: 'Veze',

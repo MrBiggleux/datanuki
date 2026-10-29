@@ -46,6 +46,7 @@ export const errors: Messages['errors'] = {
   keyring: 'System keychain unavailable',
   task: 'Internal error',
   wrongPassword: 'Wrong password, or damaged file',
+  shareExpired: 'This share has expired: ask for a new one',
   unsupported: 'Unsupported operation',
   unknown: 'Unexpected error',
   withDetail: '{message}: {detail}',

@@ -18,6 +18,7 @@ import {
 import { sessionOf, sheetTitle, useSessions } from '../store/sessions';
 import { useSettings } from '../store/settings';
 import { tabById, useTabs } from '../store/tabs';
+import { treeOf, useTree } from '../store/tree';
 import { askParameters, askText } from '../store/ui';
 import { errorText, notify, record, useToasts } from '../store/toasts';
 import { backend } from './backend';
@@ -335,7 +336,7 @@ async function withParams(
   let values = stored;
   if (names.some((name) => !stored[name])) {
     const known = Object.fromEntries(names.filter((n) => stored[n]).map((n) => [n, stored[n]]));
-    const answer = await askParameters({ sql, names, values: known });
+    const answer = await askParameters({ tabId, sql, names, values: known });
     if (!answer) return null;
     values = { ...stored, ...answer };
     useTabs.getState().updateSheet(tabId, sheetId, { params: values });
@@ -804,6 +805,7 @@ async function executeStatements(
         executed,
         maxRows,
         declared.length ? declared : undefined,
+        runName(sheetId),
       );
       const object = oracle ? compiledObject(executed) : null;
       if (object) compiled.set(info.sessionId, object);
@@ -919,11 +921,30 @@ async function executeStatements(
   if (script && withRows) useLayout.getState().show('results');
 }
 
-export async function cancelRun(tabId: string) {
+/** Nom de l'exécution en cours de chaque feuille, pour l'annuler seule (`cancelRun`). */
+const executions = new Map<string, string>();
+let executionCount = 0;
+
+/** Nom de l'exécution en cours (ou dernière) d'une feuille. */
+export const currentRun = (sheetId: string) => executions.get(sheetId);
+
+/** Nouveau nom d'exécution pour une instruction de la feuille. */
+function runName(sheetId: string): string {
+  const name = `${sheetId}#${++executionCount}`;
+  executions.set(sheetId, name);
+  return name;
+}
+
+/**
+ * Annule l'instruction en cours de la feuille, et elle seule : celle d'une autre feuille de
+ * la même connexion continue (le moteur l'exécute sur une connexion de plus).
+ */
+export async function cancelRun(tabId: string, sheetId: string) {
   const info = sessionOf(tabId)?.info;
-  if (!info) return;
+  const run = executions.get(sheetId);
+  if (!info || !run) return;
   try {
-    await backend.cancel(info.sessionId);
+    await backend.cancel(info.sessionId, run);
   } catch (error) {
     notify.error(t('workspace.toolbar.cancel'), error);
   }
@@ -947,7 +968,7 @@ export async function explain(tabId: string, sheetId: string, sql: string, analy
  * Exécute de nouveau la requête d'un onglet, sans limite de lignes. Plusieurs jeux de
  * résultats (SQL Server…) : celui de l'onglet ; les autres sont libérés.
  */
-async function executeAll(sessionId: string, query: string, set = 1) {
+async function executeAll(sessionId: string, sheetId: string | undefined, query: string, set = 1) {
   // Variables de liaison de la session (Oracle, VARIABLE), comme à la première exécution.
   const declared = [...(bindings.get(sessionId)?.values() ?? [])].map(({ cursor: _, ...b }) => b);
   const outcome = await backend.execute(
@@ -955,6 +976,7 @@ async function executeAll(sessionId: string, query: string, set = 1) {
     query,
     ALL_ROWS,
     declared.length ? declared : undefined,
+    sheetId && runName(sheetId),
   );
   const sets = [outcome, ...(outcome.more ?? [])];
   const wanted = sets[set - 1] ?? outcome;
@@ -975,9 +997,9 @@ export async function fetchAllRows(tabId: string, sheetId: string, runId: number
   if (!info) return;
   const store = useResults.getState();
   store.patch(sheetId, { running: true });
-  store.patchRun(sheetId, runId, { fetching: true });
+  store.patchRun(sheetId, runId, { fetching: true, fetchStartedAt: Date.now() });
   try {
-    const outcome = await executeAll(info.sessionId, run.query, run.set);
+    const outcome = await executeAll(info.sessionId, sheetId, run.query, run.set);
     const current = resultsOf(sheetId).runs.find((r) => r.id === runId);
     if (!current) {
       // Onglet fermé pendant la lecture.
@@ -1044,7 +1066,8 @@ export async function exportRun(
   let temporary: string | undefined;
   try {
     if (query && session) {
-      temporary = (await executeAll(session.sessionId, query, run.set)).resultId ?? undefined;
+      temporary =
+        (await executeAll(session.sessionId, undefined, query, run.set)).resultId ?? undefined;
       resultId = temporary ?? resultId;
     }
     const { csvDelimiter } = useSettings.getState();
@@ -1147,6 +1170,33 @@ export async function showData(tabId: string, object: DbObject, count = false) {
       query: `SELECT * FROM ${table}`,
       outcome: { ...run.outcome, truncated: true },
     });
+}
+
+/**
+ * Autre schéma cité dans une feuille (`HR.`, `FROM hr.employees`) : ses tables et colonnes
+ * lues pour l'auto-complétion. Nom écrit rapproché de la liste des schémas (casse exacte) ;
+ * inconnu, il est écrit comme la base range un nom simple (majuscules d'Oracle, minuscules
+ * de PostgreSQL).
+ */
+export async function loadOtherSchema(tabId: string, written: string) {
+  // Liste des schémas pour la casse exacte, sans l'attendre : sur un gros dictionnaire elle
+  // peut être longue à lire, et la casse d'Oracle (majuscules) ou de PostgreSQL (minuscules)
+  // suffit le plus souvent.
+  void useTree.getState().loadSchemas(tabId);
+  const known = (treeOf(tabId).schemas?.items ?? []).find(
+    (s) => s.name === written || s.name.toLowerCase() === written.toLowerCase(),
+  );
+  const tab = tabById(tabId);
+  const provider = tab?.connectionId ? connectionById(tab.connectionId)?.provider : undefined;
+  const simple = /^[A-Za-z_][A-Za-z0-9_$#]*$/.test(written);
+  const schema =
+    known?.name ??
+    (simple && provider === 'oracle'
+      ? written.toUpperCase()
+      : simple && provider === 'postgres'
+        ? written.toLowerCase()
+        : written);
+  await useSessions.getState().loadCompletion(tabId, schema);
 }
 
 /**

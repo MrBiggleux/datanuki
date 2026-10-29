@@ -51,11 +51,18 @@ export const dialogs = {
     maxRows: 'Lignes lues au plus',
     maxRowsDesc:
       'Par requête : au-delà, le résultat est tronqué (l’export porte sur les lignes lues).',
+    localTimes: 'Dates avec fuseau dans le fuseau du poste',
+    localTimesDesc:
+      'timestamptz, TIMESTAMP WITH TIME ZONE, datetimeoffset : montrés à l’heure de {zone}, la valeur stockée en infobulle. Désactivé : telles que stockées.',
     mapTiles: 'Fond de carte OpenStreetMap (en ligne)',
     mapTilesDesc:
       'Cartes des résultats sur les tuiles d’OpenStreetMap : la zone affichée est demandée à tile.openstreetmap.org (aucune donnée de la base n’est envoyée). Désactivé : fond embarqué, sans réseau.',
     uppercase: 'Mots-clés en majuscules',
     uppercaseDesc: 'Tapés ou proposés par l’auto-complétion : SELECT plutôt que select',
+    constantPatterns: 'Packages de constantes',
+    constantPatternsDesc:
+      'Oracle : packages reconnus par leur nom pour toutes les connexions, un motif par ligne (*CONSTANTS, PKG_?_CST, ou une expression régulière /^K_.+$/). Un package reconnu peut être démarqué dans l’arborescence.',
+    constantPatternsInvalid: 'Motif invalide, ignoré : {pattern}',
     highlightStatement: 'Surligner l’instruction courante',
     highlightStatementDesc: 'Montre l’instruction que {keys} exécutera',
     statementGuides: 'Délimiter toutes les instructions',

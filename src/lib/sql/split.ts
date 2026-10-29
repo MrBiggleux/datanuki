@@ -324,6 +324,8 @@ export function joinStatements(statements: string[], dialect: Dialect): string {
   return statements
     .map((s) => {
       if (dialect === 'plsql' && /^\s*(declare|begin)\b/i.test(s)) return `${s}\n/`;
+      // Commande SQL*Plus (VARIABLE, PRINT…) : une ligne, sans `;`.
+      if (dialect === 'plsql' && sqlplusCommand(s)) return s;
       const terminated = /;\s*$/.test(s) ? s : `${s};`;
       return dialect === 'tsql' && /^\s*declare\b/i.test(s) ? `${terminated}\nGO` : terminated;
     })

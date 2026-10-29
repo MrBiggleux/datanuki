@@ -49,6 +49,14 @@
   clé choisie à l'export) et DBeaver repris sur demande, rangés dans le trousseau ; archives
   chiffrées de SQLcl et SQL Developer (`CONNMGR EXPORT`, `.backup`) ouvertes avec leur clé,
   dossiers, rôles (SYSDBA…) et mots de passe compris.
+- **Partage d'une connexion** avec un collègue (menu de la connexion › « Partager… ») : la
+  configuration, et le mot de passe du trousseau si demandé, chiffrés par une phrase de passe
+  proposée (AES-256-GCM, clé PBKDF2-SHA256 de 600 000 itérations ; validité d'une heure, d'un
+  jour, d'une semaine ou sans limite, chiffrée elle aussi), en texte compact `DNK1.…` à copier
+  ou en **QR code** affiché ou enregistré en PNG ; la phrase se transmet par un autre canal.
+  Reçu par « Importer un partage… » (menu « + », accueil) : texte collé, photo ou capture du QR
+  code lue dans l'interface ; connexion montrée avant l'import, sans jamais afficher le mot
+  de passe, qui rejoint le trousseau.
 - **Schémas affichés** par connexion (arborescence, sélecteurs de schéma, comparaison) : le
   schéma du compte (un compte, un schéma sous Oracle) et des schémas choisis ; « Ne montrer que
   ce schéma » ou « Masquer ce schéma » depuis l'arborescence, les autres restent utilisables
@@ -120,8 +128,9 @@
   `${nom}` à remplir (Tab passe au suivant, les champs du même nom changent ensemble) ;
   création depuis la sélection, quelques exemples au premier lancement ; **arborescence gérée
   depuis le panneau** (clic droit partout : nouveau dossier, sous-dossier, snippet ici,
-  renommer, déplacer, supprimer) ; la fenêtre d'un snippet propose les tables, colonnes et
-  routines du schéma courant de l'onglet.
+  renommer, déplacer, colorer un dossier, supprimer) ; **glisser-déposer** d'un snippet ou d'un
+  dossier vers un autre dossier, ou hors dossier ; la fenêtre d'un snippet propose les tables,
+  colonnes et routines du schéma courant de l'onglet.
 - **Sections dans les résultats** (menu de l'en-tête d'une colonne : « Grouper par… », puis
   « Grouper aussi par… » pour des niveaux imbriqués), sans toucher à la requête : lignes
   rassemblées par valeur sous un bandeau dépliable (colonne, valeur, nombre de lignes),
@@ -281,6 +290,16 @@
   ajoutées, dupliquées ou supprimées par le menu ; changements en attente colorés, script
   affiché avant « Appliquer », appliqué d'un seul tenant (rien si une instruction échoue ;
   en validation manuelle, dans la transaction de l'onglet), puis la requête relue.
+- **Enregistrement lié** (clé étrangère) : dans un résultat, les colonnes qui portent une clé
+  étrangère d'une table de la requête (jointures comprises) sont repérées dans l'en-tête ; le
+  bouton d'une cellule (au survol) ou son menu ouvre la **fiche de l'enregistrement référencé**,
+  lue seulement à ce moment (une requête sur la clé de la table cible, sans alourdir la requête
+  d'origine), puis ses propres clés étrangères de proche en proche (fil d'Ariane, retour) ;
+  « Ouvrir dans une feuille » reprend la requête.
+- **Aide intégrée** (F1, ⌘⇧? sur macOS ; bouton « ? » de la barre d'onglets) : sujets
+  cherchables (connexions, éditeur, résultats, paramètres, packages de constantes, SQL\*Plus,
+  plans…), raccourcis du système, **notes de version** (montrées après une mise à jour) et
+  visite guidée au premier lancement.
 - **Résultats** dans une grille virtualisée : tri, colonnes redimensionnables, copie (valeur,
   ligne, colonne, tout, en INSERT), **export Excel (.xlsx) et CSV**. Un **onglet par
   résultat** : ceux des exécutions précédentes restent ouverts (20 au plus), réexécuter la même

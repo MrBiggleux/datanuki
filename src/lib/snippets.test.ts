@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { applies, groupSnippets, inFolder, movedFolder, scopeOf, snippetFields } from './snippets';
+import {
+  acceptsDrop,
+  applies,
+  droppedFolder,
+  groupSnippets,
+  inFolder,
+  movedFolder,
+  movedKeys,
+  scopeOf,
+  snippetFields,
+  snippetRows,
+} from './snippets';
 import type { Snippet } from './types';
 
 const snippet = (name: string, extra: Partial<Snippet> = {}): Snippet => ({
@@ -76,6 +87,43 @@ describe('dossiers', () => {
   });
 });
 
+describe('glisser-déposer et couleurs des dossiers', () => {
+  const snippetIn = (folder: string | null) =>
+    ({ kind: 'snippet', id: 's', label: 'S', folder }) as const;
+  const folder = (path: string) => ({ kind: 'folder', path, label: path }) as const;
+
+  it('un snippet va dans un autre dossier ou à la racine, pas à sa place', () => {
+    expect(acceptsDrop(snippetIn('Oracle'), 'Oracle')).toBe(false);
+    expect(acceptsDrop(snippetIn('Oracle'), 'Oracle/Sessions')).toBe(true);
+    expect(acceptsDrop(snippetIn('Oracle'), '')).toBe(true);
+    expect(acceptsDrop(snippetIn(null), '')).toBe(false);
+  });
+
+  it('un dossier ne va ni dans lui-même, ni dans un sous-dossier, ni à sa place', () => {
+    expect(acceptsDrop(folder('a/b'), 'a')).toBe(false);
+    expect(acceptsDrop(folder('a/b'), 'a/b')).toBe(false);
+    expect(acceptsDrop(folder('a/b'), 'a/b/c')).toBe(false);
+    expect(acceptsDrop(folder('a/b'), 'x')).toBe(true);
+    expect(acceptsDrop(folder('a/b'), '')).toBe(true);
+    expect(acceptsDrop(folder('a'), '')).toBe(false);
+    expect(droppedFolder('a/b', 'x/y')).toBe('x/y/b');
+    expect(droppedFolder('a/b', '')).toBe('b');
+  });
+
+  it('les couleurs suivent un dossier déplacé, disparaissent avec lui', () => {
+    const colors = { a: 'red', 'a/b': 'blue', ab: 'green', x: 'grey' };
+    expect(movedKeys(colors, 'a', 'x/a')).toEqual({
+      'x/a': 'red',
+      'x/a/b': 'blue',
+      ab: 'green',
+      x: 'grey',
+    });
+    expect(movedKeys(colors, 'a', null)).toEqual({ ab: 'green', x: 'grey' });
+    // Une couleur déjà fixée à l'arrivée l'emporte.
+    expect(movedKeys({ a: 'red', x: 'grey' }, 'a', 'x')).toEqual({ x: 'grey' });
+  });
+});
+
 describe('snippetFields', () => {
   it('champs nommés, sans doublon', () => {
     expect(snippetFields('SELECT ${colonne} FROM ${table} GROUP BY ${colonne} ${1:n}')).toEqual([
@@ -83,5 +131,51 @@ describe('snippetFields', () => {
       'table',
       'n',
     ]);
+  });
+});
+
+describe('ordre du panneau', () => {
+  const items = [
+    snippet('Zeta', { folder: 'A', createdAt: 1, updatedAt: 9 }),
+    snippet('Alpha', { folder: 'A', createdAt: 3, updatedAt: 2 }),
+    snippet('Sous', { folder: 'A/B' }),
+    snippet('Racine 2', { createdAt: 5 }),
+    snippet('Racine 1', { createdAt: 1 }),
+    snippet('Autre', { folder: 'C' }),
+  ];
+  const groups = groupSnippets(items, { connectionId: null, provider: null }, '', true);
+  const text = (rows: ReturnType<typeof snippetRows>) =>
+    rows.map((r) => (r.kind === 'folder' ? `[${r.folder.path}]` : `${r.snippet.name}@${r.depth}`));
+
+  it('sous-dossiers puis snippets, à chaque niveau ; racine en dernier', () => {
+    expect(text(snippetRows(groups, 'name'))).toEqual([
+      '[A]',
+      '[A/B]',
+      'Sous@2',
+      'Alpha@1',
+      'Zeta@1',
+      '[C]',
+      'Autre@1',
+      'Racine 1@0',
+      'Racine 2@0',
+    ]);
+  });
+
+  it('tri par date, dossiers repliés', () => {
+    expect(text(snippetRows(groups, 'updated', new Set(['C'])))).toEqual([
+      '[A]',
+      '[A/B]',
+      'Sous@2',
+      'Zeta@1',
+      'Alpha@1',
+      '[C]',
+      'Racine 1@0',
+      'Racine 2@0',
+    ]);
+    expect(text(snippetRows(groups, 'created', new Set(['A']))).slice(0, 2)).toEqual([
+      '[A]',
+      '[C]',
+    ]);
+    expect(text(snippetRows(groups, 'created')).slice(-2)).toEqual(['Racine 2@0', 'Racine 1@0']);
   });
 });

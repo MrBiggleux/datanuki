@@ -1,0 +1,696 @@
+import type { HelpContent } from './types';
+
+/** Pomoć na srpskom, latinica (isti sadržaji i blokovi kao fr.ts). */
+export const sr: HelpContent = {
+  title: 'Pomoć za Datanuki',
+  search: 'Pretraži pomoć…',
+  noResults: 'Nijedna tema ne odgovara.',
+  groups: { use: 'Korišćenje Datanukija', advanced: 'Napredno' },
+  copy: 'Kopiraj',
+  copied: 'Kopirano',
+  shortcuts: {
+    head: ['Radnja', 'Prečica'],
+    extra: [
+      ['Odlazak na definiciju objekta', '{key:mod} + klik na njegov naziv'],
+      ['Prihvatanje predloga automatskog dovršavanja', 'Tab ili Enter'],
+      ['Sledeće polje isečka ili umetnute rutine', 'Tab'],
+      ['Kartica n (1 do 9)', '{key:mod} + 1…9'],
+      ['Prethodna kartica', 'Shift + {key:nextTab}'],
+      ['Zatvaranje kartice rezultata', 'Srednji klik'],
+      ['Postavljanje ćelije na NULL (izmena podataka)', 'Delete'],
+    ],
+  },
+  shortcutNames: {
+    run: 'Izvrši naredbu pod kursorom (ili izbor)',
+    runAll: 'Izvrši i učitaj sve redove',
+    aiWrite: 'Napiši upit uz AI',
+    runScript: 'Izvrši skriptu',
+    explain: 'Plan izvršavanja',
+    analyze: 'Stvarni plan (upit se izvršava, pa poništava)',
+    cancel: 'Otkaži upit u toku',
+    format: 'Formatiraj SQL',
+    definition: 'Idi na definiciju',
+    commit: 'Potvrdi transakciju',
+    rollback: 'Poništi transakciju',
+    complete: 'Otvori automatsko dovršavanje',
+    save: 'Sačuvaj radni list',
+    saveAs: 'Sačuvaj kao…',
+    open: 'Otvori .sql fajl',
+    newSheet: 'Novi radni list',
+    closeSheet: 'Zatvori radni list',
+    nextTab: 'Sledeća kartica',
+    settings: 'Podešavanja',
+    help: 'Pomoć',
+    copy: 'Kopiraj (mreža rezultata)',
+    find: 'Pretraži (radni list ili rezultati)',
+    findNext: 'Sledeće pojavljivanje',
+    replace: 'Zameni',
+    undo: 'Opozovi (dijagram)',
+    selectAll: 'Izaberi sve (dijagram)',
+    redo: 'Ponovi (dijagram)',
+    removeSelection: 'Ukloni sa dijagrama',
+    dropTable: 'Obriši tabelu iz baze (dijagram)',
+    toggleObjects: 'Prikaži ili skupi objekte',
+    toggleResults: 'Prikaži ili skupi rezultate',
+    toggleConsole: 'Prikaži ili skupi konzolu',
+  },
+  topics: {
+    start: {
+      title: 'Prvi koraci',
+      summary: 'Šta Datanuki radi i odakle početi.',
+      keywords: 'početak pokretanje uvod obilazak vodič tour getting started',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Datanuki je desktop klijent za baze podataka: SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite, DuckDB i Salesforce (samo za čitanje), sa istim editorom, istom mrežom rezultata i istim alatima.',
+        },
+        { type: 'tour', label: 'Pokreni vođeni obilazak' },
+        { type: 'h', text: 'Prvi koraci' },
+        {
+          type: 'steps',
+          items: [
+            '**Napravite vezu** sa početne strane („Nova veza”) ili uvezite veze iz SQL Developera, DBeavera, SSMS-a… (pogledajte [Veze](#connections)).',
+            '**Otvorite je** dvoklikom: otvara se kartica sesije, sa stablom objekata levo i SQL radnim listom u sredini.',
+            '**Napišite upit** i izvršite ga pomoću {key:run}: rezultat se prikazuje ispod editora (pogledajte [SQL editor](#editor) i [Rezultati](#results)).',
+            '**Uredite radni prostor**: svaki panel se premešta prevlačenjem njegove kartice (pogledajte [Paneli](#panels)).',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Vaše kartice i njihovi radni listovi čuvaju se automatski: rad zatičete pri sledećem pokretanju. Datanuki se otvara samo jednom: ponovno pokretanje vraća njegov prozor u prvi plan. {key:help} u svakom trenutku otvara ovu pomoć.',
+        },
+      ],
+    },
+    connections: {
+      title: 'Veze',
+      summary: 'Pravljenje, raspoređivanje, uvoz i provera veza.',
+      keywords:
+        'baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Veza opisuje bazu: vrstu baze, adresu (polje po polje ili nalepljenim **nizom za povezivanje**), nalog i, po potrebi, tekuću šemu. Lozinke se čuvaju u **sistemskom privesku ključeva**, nikada u fajlu.',
+        },
+        { type: 'h', text: 'Raspoređivanje' },
+        {
+          type: 'list',
+          items: [
+            '**Ugnežđene fascikle** („Produkcija/Klijenti”): pravljenje, preimenovanje, skupljanje i prevlačenje veza iz jedne fascikle u drugu.',
+            '**Oznake**: filter na početnoj strani, menjaju se iz menija veze.',
+            '**Boja**: vizuelna oznaka kartica (na primer, crvena za produkciju).',
+            'Početna strana u obliku **pločica** ili **liste** koja se sortira, sa statistikom korišćenja; u listi se kolona širi prevlačenjem ivice njenog naslova (dvoklik: prvobitna širina), a skriva dugmetom na kraju zaglavlja ili desnim klikom. Dugme „<>” na traci širi početnu stranu na celu širinu prozora, „><” je ponovo centrira.',
+          ],
+        },
+        { type: 'h', text: 'Uvoz iz drugih alata' },
+        {
+          type: 'p',
+          text: 'Meni „+” ili meni „Fajl” na početnoj strani › **Uvezi veze**: SQL Developer (TNS aliasi, lozinke, SQLcl arhive `.backup`), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Veze se pregledaju pre uvoza, a duplikati su odčekirani.',
+        },
+        { type: 'h', text: 'Deljenje sa kolegom' },
+        {
+          type: 'p',
+          text: 'Meni veze › **Podeli…**: veza, i njena lozinka ako želite, **šifruje se** lozinkom za deljenje (predložena, može se izmeniti) i postaje tekst za kopiranje ili **QR kod** za prikaz ili čuvanje kao slika. Deljenje može da istekne posle 1 sata, 24 sata ili 7 dana.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Tekst ili QR kod pošaljite jednim kanalom, a **lozinku za deljenje drugim** (telefon, druga aplikacija za poruke): jedno bez drugog ne otkriva ništa.',
+            'Za prijem: meni „+” › **Uvezi deljenje…** (ili meni „Fajl” na početnoj strani), pa nalepite tekst, otvorite fotografiju ili snimak QR koda, ili nalepite kopiranu sliku. Tekst deljenja nalepljen direktno na početnu stranu takođe otvara ovaj prozor.',
+            'Primljena veza se prikazuje pre uvoza (lozinka se nikad ne prikazuje); pri uvozu njena lozinka odlazi u sistemski privezak ključeva.',
+          ],
+        },
+        { type: 'h', text: 'Provera' },
+        {
+          type: 'p',
+          text: '„Proveri veze” (meni „Alati” na početnoj strani, meni fascikle) otvara pa zatvara veze: prikazuje one koje odgovaraju, one sa greškom i one kojima nedostaje lozinka (ne pokušavaju se, da se nalog ne bi zaključao). „Testiraj” u prozoru veze daje isti rezultat, koji se pri čuvanju zadržava za vezu.',
+        },
+        {
+          type: 'tip',
+          text: 'Oracle: **tekuća šema** veze služi aplikativnim nalozima čiji su objekti u drugoj šemi; podrazumevano se u stablu prikazuje samo ta šema.',
+        },
+      ],
+    },
+    editor: {
+      title: 'SQL editor',
+      summary: 'Pisanje, izvršavanje i pronalaženje upita.',
+      keywords:
+        'radni list skripta izvršavanje dovršavanje definicija formatiranje velika slova fajl sql pretraga autocomplete format',
+      blocks: [
+        { type: 'h', text: 'Izvršavanje' },
+        {
+          type: 'table',
+          head: ['Radnja', 'Prečica'],
+          rows: [
+            ['Naredba pod kursorom ili izbor', '{key:run}'],
+            ['Isto, bez ograničenja broja redova', '{key:runAll}'],
+            ['Cela skripta (izlazna konzola)', '{key:runScript}'],
+            ['Otkazivanje upita u toku', '{key:cancel}'],
+          ],
+        },
+        {
+          type: 'p',
+          text: 'Naredba koju će {key:run} izvršiti **uokvirena** je na margini. Istorija svake veze čuva izvršene naredbe.',
+        },
+        { type: 'h', text: 'Brže pisanje' },
+        {
+          type: 'list',
+          items: [
+            '**Automatsko dovršavanje prema klauzuli**: kolone posle `SELECT`, `WHERE`, `SET`, tabele posle `FROM` ili `JOIN`, i uslovi `ON` predloženi na osnovu stranih ključeva ({key:complete} da ga otvorite).',
+            '**Funkcije, procedure i paketi** tekuće šeme, umetnuti sa parametrima koje treba popuniti (Tab).',
+            '**Odlazak na definiciju**: {key:mod} + klik na podvučen naziv objekta, ili {key:definition}. Tabela se otvara u svom dizajneru, u radnom listu kartice (dugme „DDL skripta” za njen CREATE TABLE); pogled ili rutina, u svom kodu.',
+            '**Formatiranje** izbora ili naredbe prema bazi: {key:format}.',
+            '**Ključne reči velikim slovima** tokom kucanja (Podešavanja › Editor i rezultati).',
+            '**Pretraga** {key:find} i **zamena** {key:replace} (velika i mala slova, cela reč, regularni izraz).',
+          ],
+        },
+        { type: 'h', text: 'Radni listovi i fajlovi' },
+        {
+          type: 'list',
+          items: [
+            '**Sačuvani radni listovi** ({key:save}): vezani za svoju vezu, raspoređeni u fascikle, zakačeni na karticu veze.',
+            '**.sql fajlovi** ({key:open}): otvaraju se na kartici „Fajlovi” sa bojenjem sintakse svog dijalekta i čuvaju u izvornom kodiranju; „Poveži sa konekcijom…” da biste ih izvršili.',
+          ],
+        },
+      ],
+    },
+    results: {
+      title: 'Rezultati',
+      summary: 'Mreža, izvoz, izmena podataka, odeljci, formule i grafikoni.',
+      keywords:
+        'mreža izvoz excel csv izmena odeljci grupisanje formule zbir grafikon mapa poređenje boja grid export chart',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Svako izvršavanje otvara **karticu rezultata** (prethodne ostaju otvorene). Mreža se sortira, menja joj se veličina, kopira se (vrednost, red, kolona, kao INSERT) i izvozi u **Excel** ili **CSV**.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Svi redovi**: rezultat je ograničen podešavanjima; „Svi redovi” ponovo izvršava upit bez ograničenja ({key:runAll}).',
+            '**Izmena podataka** tabele koja sadrži svoj primarni ključ: dvoklik u ćeliju, redovi se dodaju ili brišu iz menija, skripta se prikazuje pre „Primeni”.',
+            '**Odeljci**: meni zaglavlja kolone › „Grupiši po…”; redovi su okupljeni pod trakama koje se rašire, bez diranja upita.',
+            '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',
+            '**Uslovno formatiranje**: meni zaglavlja › boje prema vrednosti, trake podataka, skale.',
+            '**Grafikon i mapa**: dugmad na vrhu rezultata; mapa čita geografsku širinu / dužinu ili geometrije (WKT, GeoJSON, WKB).',
+            '**Poređenje dva rezultata**: zadržite jedan rezultat (A), ponovo izvršite upit ili promenite bazu, pa uporedite (B).',
+            '**Dugački tekstovi** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), tekstovi u više redova): dugme levo od vrednosti ili dvostruki klik otvaraju preglednik, obojen prema prepoznatom (JSON, XML, HTML, SQL, Markdown) ili izabranom jeziku; „Formatiraj” uvlači tekst, „Pregled” prikazuje formatiran Markdown tekst. U izmenjivoj mreži tekst se tu menja i primenjuje na ćeliju, zajedno sa ostalim izmenama.',
+            '**Datumi sa zonom** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset): prikazani po vremenu računara sa njegovim pomakom, sačuvana vrednost u opisu; podešavanje „Datumi sa zonom u vremenskoj zoni računara” ih prikazuje kako su sačuvani.',
+            '**Binarne vrednosti** (BLOB, RAW, bytea, varbinary): ćelija pokazuje vrstu sadržaja i veličinu (PNG slika, PDF dokument, Word dokument, Excel radna sveska, tekst…). Dugme levo, dvostruki klik ili „Prikaži sadržaj…” u meniju otvaraju preglednik: slika (uvećanje i rotacija klizačima, uvećanje i točkićem miša uz Ctrl); dokument (PDF iscrtan u aplikaciji, Word i OpenDocument kao formatiran tekst, Excel i Calc radne sveske kao tabele, prezentacije po slajdovima, čitaju se i stari formati .doc, .xls i .ppt, datoteke ZIP arhive, formatiran Markdown); imejl .eml ili .msg (zaglavlja, poruka prikazana bez skripti i spoljnih slika, prilozi za čuvanje); tekst u izabranom kodiranju; heksadecimalno. Sadržaj se kopira, čuva u datoteku ili otvara aplikacijom sistema. Drugo dugme ćelije odmah čuva datoteku, pod imenom iz susedne kolone (`FILE_NAME`, `FILENAME`…) kada postoji.',
+            '**Povezani zapis**: kolona stranog ključa je označena u zaglavlju; dugme levo od vrednosti otvara referencirani zapis, koji se čita tek tada, a njegovi ključevi vode dalje.',
+            '**Pretraga** u mreži: {key:find}.',
+          ],
+        },
+      ],
+    },
+    params: {
+      title: 'Parametrizovani upiti',
+      summary: 'Izvršavanje upita preuzetog iz dnevnika, bez njegovih vrednosti.',
+      keywords:
+        'parametar oznaka :naziv @naziv ? $1 dnevnik log ef core hibernate vrednosti parameters',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Upit kopiran iz dnevnika često umesto vrednosti sadrži **oznake**: `:naziv`, `:1`, `@naziv`, `?` ili `$1`. Datanuki ih prepoznaje pri izvršavanju, jednom traži njihove vrednosti, a zatim ih čuva uz radni list.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Svaka vrednost ima **vrstu**: tekst, broj, datum, NULL ili sirovi SQL izraz, zapisan prema bazi.',
+            'Panel **Parametri** navodi oznake radnog lista i njihove vrednosti, koje možete promeniti pre sledećeg izvršavanja.',
+            '„**Pročitaj vrednosti iz dnevnika**”: nalepite izvod iz dnevnika (EF Core, EF6, Hibernate, Spring, PostgreSQL); vrednosti se preuzimaju po nazivu.',
+          ],
+        },
+        { type: 'h', text: 'Izbor vrednosti iz baze' },
+        {
+          type: 'p',
+          text: 'Kada se parametar poredi sa **stranim ključem** (`WHERE SqlScriptKey = :key`), dugme na kraju polja otvara listu redova referencirane tabele: ključ i čitljivu kolonu (`ScriptName`). Izbor reda upisuje njegov ključ u parametar, sa odgovarajućom vrstom. Isto važi za **primarni ključ** tabele iz upita.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Redovi se čitaju tek kada se lista otvori (najviše 200); kucajte da pretražite bazu, i u čitljivoj koloni i u ključu.',
+            'Čitljiva kolona se pogađa (`…Name`, `Label`, `Title`, `Code`…); promenite je na vrhu liste, čuva se za tabelu.',
+            'Vrednost se uvek može uneti ručno.',
+          ],
+        },
+        {
+          type: 'code',
+          title: 'Primer',
+          code: 'SELECT * FROM porudzbine\nWHERE kupac_id = :kupac AND datum_porudzbine >= :od',
+        },
+        {
+          type: 'tip',
+          text: 'Upit koji je stvarno izvršen, zajedno sa vrednostima, pojavljuje se u konzoli i istoriji.',
+        },
+      ],
+    },
+    snippets: {
+      title: 'Isečci',
+      summary: 'Šabloni upita za višekratnu upotrebu, sa poljima za popunjavanje.',
+      keywords: 'isečak šablon model fascikla boja prevlačenje polje snippet template',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Isečak je šablon upita: umeće se jednim klikom u radni list ili ga automatsko dovršavanje nudi pod njegovim nazivom. Njegova polja `${naziv}` zatim se popunjavaju pomoću Tab (polja istog naziva menjaju se zajedno).',
+        },
+        {
+          type: 'code',
+          title: 'Isečak „Duplikati u koloni”',
+          code: 'SELECT ${kolona}, COUNT(*) AS broj\nFROM ${tabela}\nGROUP BY ${kolona}\nHAVING COUNT(*) > 1',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Opseg**: sve baze, jedna vrsta baze (sve Oracle veze…) ili samo jedna veza.',
+            '**Stablo kojim se upravlja iz panela**: desni klik bilo gde da napravite fasciklu, podfasciklu ili isečak, preimenujete, **obojite fasciklu** ili obrišete.',
+            '**Prevlačenje**: isečak ili fascikla se prevlači na drugu fasciklu, ili ispod liste da se izvadi iz svoje fascikle.',
+            '**Redosled**: na svakom nivou prvo podfascikle pa isečci, sortirani po nazivu, poslednjoj izmeni ili datumu dodavanja (dugme za sortiranje u panelu).',
+            '**Izgled**: ikona sa liste ili emodži, i boja, u prozoru isečka; boja se menja i desnim klikom.',
+            '„Isečak od izbora” preuzima izbor ili naredbu pod kursorom.',
+          ],
+        },
+      ],
+    },
+    panels: {
+      title: 'Paneli i raspored',
+      summary: 'Postavite panele gde želite, kao u Visual Studiju.',
+      keywords: 'dock usidravanje zona grupa kartica raspored prevlačenje layout',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Objekti, radni listovi, isečci, dijagrami, rezultati, konzola, plan, istorija, parametri i AI asistent su **paneli koji se usidravaju**. Postoje četiri zone: levo, desno, ispod editora i skroz dole, preko cele širine.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Prevucite karticu** panela: pojavljuju se vodiči (ivice prozora, kompas u sredini i u sredini svake grupe) da ga usidrite na drugo mesto ili otvorite pored drugog panela.',
+            '**Prozori** (preglednici, dizajneri, poređenje…): uvećavaju se dugmetom u naslovu ili dvostrukim klikom na njega, a menjaju veličinu povlačenjem donjeg desnog ugla; izabrana veličina se pamti.',
+            'Zona sadrži jednu ili više **grupa kartica**; ručica između dve grupe deli prostor.',
+            '**Desni klik** na karticu: usidrite je, otvorite pored, zatvorite ili skupite njenu zonu.',
+            'Prečice: {key:toggleObjects} (objekti), {key:toggleResults} (rezultati), {key:toggleConsole} (konzola).',
+            'Dugme „Paneli” na traci sa alatkama: ponovo otvorite zatvoreni panel ili se vratite na prvobitni raspored.',
+          ],
+        },
+      ],
+    },
+    transactions: {
+      title: 'Transakcije',
+      summary: 'Automatska ili ručna potvrda, potvrđivanje i poništavanje.',
+      keywords:
+        'commit rollback potvrdi poništi automatski ručno zatvaranje transakcija autocommit',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Svaka kartica radi sa **automatskom** potvrdom (svaka naredba se odmah potvrđuje) ili **ručnom**: dugme „Auto / Ručno” na traci sa alatkama, podrazumevana vrednost u podešavanjima.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Potvrda**: {key:commit}; **poništavanje**: {key:rollback} (kao u SQL Developeru).',
+            'Značka označava nepotvrđene izmene.',
+            '**Više listova istovremeno**: uz automatsku potvrdu, upit pokrenut dok drugi radi u kartici ide na dodatnu vezu (bez podešavanja napravljenih u listu, `ALTER SESSION`…); uz ručnu potvrdu, čitanje (SELECT) takođe ide tamo dok nijedna izmena ne čeka potvrdu; inače čeka na red, u istoj transakciji, i ekran to prikazuje. „Otkaži upit” zaustavlja samo upit tog lista; proteklo vreme se prikazuje tokom izvršavanja.',
+            'Pre zatvaranja kartice, prekida veze ili **izlaska iz aplikacije**, Datanuki pita šta da uradi sa otvorenim transakcijama.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Izmene napravljene u mreži rezultata prate transakciju kartice kada je potvrda ručna.',
+        },
+      ],
+    },
+    shortcuts: {
+      title: 'Prečice na tastaturi',
+      summary: 'Sve prečice, sa tasterima vašeg sistema.',
+      keywords: 'tastatura tasteri prečica shortcuts keyboard',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Na macOS-u, nezgodni funkcijski tasteri imaju varijantu sa ⌘; editor svuda prihvata oba oblika.',
+        },
+        { type: 'shortcuts' },
+      ],
+    },
+    releases: {
+      title: 'Beleške o izdanju',
+      summary: 'Novosti svake verzije.',
+      keywords: 'novosti verzija izdanje changelog ažuriranje release notes',
+      blocks: [{ type: 'releases' }],
+    },
+    constants: {
+      title: 'Paketi konstanti',
+      summary:
+        'Napišite `PKG.KONSTANTA` u upitu: Datanuki je zamenjuje njenom vrednošću pre izvršavanja (Oracle).',
+      keywords:
+        'oracle paket konstanta constant pl/sql ora-06553 vrednost zamena specifikacija wrapovan package wrapped',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Mnoge Oracle aplikacije čuvaju svoje kodove i tipove u **paketu konstanti**: `CASETYPE_PATENT CONSTANT INTEGER := 1;` umesto `1` izgubljene u kodu. PL/SQL čita te konstante, ali **SQL ne**: `WHERE type = PKG.CASETYPE_PATENT` pada sa ORA-06553 ili ORA-00904. Datanuki popunjava taj nedostatak.',
+        },
+        {
+          type: 'code',
+          title: 'Specifikacija paketa',
+          code: "CREATE OR REPLACE PACKAGE APP_CONSTANTS AS\n  CASETYPE_PATENT    CONSTANT INTEGER      := 1;\n  CASETYPE_TRADEMARK CONSTANT INTEGER      := 2;\n  STATUS_ACTIVE      CONSTANT VARCHAR2(10) := 'ACTIVE';\nEND APP_CONSTANTS;",
+        },
+        { type: 'h', text: 'Označavanje paketa' },
+        {
+          type: 'steps',
+          items: [
+            'U stablu raširite **Paketi** i napravite **desni klik** na paket.',
+            'Izaberite „**Paket konstanti**”: njegove javne konstante čitaju se iz specifikacije, a obaveštenje pokazuje koliko ih je pronađeno.',
+            'Paket od sada u stablu nosi značku π. Oznaka se čuva za vezu.',
+          ],
+        },
+        { type: 'h', text: 'Prepoznavanje paketa po nazivu' },
+        {
+          type: 'p',
+          text: 'Ako vaši paketi konstanti prate pravilo imenovanja, ne morate ih označavati jedan po jedan: u **Podešavanja › Editor i rezultati › Paketi konstanti** upišite jedan obrazac po redu. Važi za sve Oracle veze, a prepoznati paketi sami dobijaju značku π.',
+        },
+        {
+          type: 'table',
+          head: ['Obrazac', 'Prepoznaje'],
+          rows: [
+            ['`*CONSTANTS`', '`APP_CONSTANTS`, `CASE_CONSTANTS`… (`*`: bilo koji niz)'],
+            ['`PKG_?_CST`', '`PKG_A_CST`, `PKG_B_CST`… (`?`: jedan znak)'],
+            ['`APP.*CONSTANTS`', 'iste, samo u šemi `APP`'],
+            ['`/^K_.+$/`', 'regularni izraz, između kosih crta'],
+          ],
+        },
+        {
+          type: 'p',
+          text: 'Velika i mala slova se ne razlikuju. Paket prepoznat obrascem može se odznačiti za jednu vezu (desni klik › „Paket konstanti”); svaki drugi paket i dalje se označava ručno.',
+        },
+        { type: 'h', text: 'Pisanje upita' },
+        {
+          type: 'p',
+          text: 'Napišite konstantu kao u PL/SQL-u. Posle `APP_CONSTANTS.`, automatsko dovršavanje nudi konstante paketa sa njihovim vrednostima.',
+        },
+        {
+          type: 'code',
+          title: 'SQL radni list',
+          code: 'SELECT *\nFROM cases\nWHERE case_type = APP_CONSTANTS.CASETYPE_PATENT\n  AND status = APP_CONSTANTS.STATUS_ACTIVE',
+        },
+        {
+          type: 'p',
+          text: "Pri izvršavanju, Datanuki svaku konstantu zamenjuje njenom vrednošću: baza dobija `WHERE case_type = 1 AND status = 'ACTIVE'`. **Konzola** podseća na korišćene vrednosti.",
+        },
+        { type: 'h', text: 'Šta se zamenjuje, a šta ne' },
+        {
+          type: 'list',
+          items: [
+            'Upiti i DML (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`): da, van niski i komentara, bez obzira na velika i mala slova.',
+            '`ŠEMA.PAKET.KONSTANTA` se prepoznaje; ako dve šeme imaju paket istog naziva, prednost ima paket tekuće šeme.',
+            'Konstanta izračunata iz druge konstante istog paketa (`C2 CONSTANT NUMBER := C1 * 2`) dobija svoju vrednost.',
+            '**PL/SQL blokovi** (`BEGIN … END`) i **DDL** (`CREATE`, `ALTER`…) ostaju kakvi jesu: baza sama čita konstantu.',
+            'Nepoznat naziv, poziv funkcije paketa ili duža putanja se ne diraju.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: '**Wrapovan** paket se dešifruje da bi se pročitale njegove konstante. Posle izmene paketa: desni klik › „**Ponovo pročitaj konstante**”.',
+        },
+      ],
+    },
+    oracle: {
+      title: 'Oracle i SQL*Plus',
+      summary: 'SQL*Plus skripte, promenljive, rutine, wrapovan PL/SQL.',
+      keywords:
+        'sqlplus prompt define promenljiva variable spool show errors exec @ start plsql wrap unwrap sysdba',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Oracle skripte se izvršavaju sa svojim **SQL*Plus komandama** ({key:runScript} za celu skriptu):',
+        },
+        {
+          type: 'list',
+          items: [
+            '`PROMPT`, `EXEC`, pozvane skripte `@fajl`, `@@fajl` i `START` (sa argumentima).',
+            'Zamenske promenljive `&naziv`, `&&naziv`, `&1` (`DEFINE`, `UNDEFINE`, `ACCEPT`): vrednost se traži ako nije definisana.',
+            'Promenljive za povezivanje (`VARIABLE`, `:naziv`, `PRINT`, `REFCURSOR` prikazan u mreži).',
+            '`SHOW ERRORS` i greške kompajliranja procedura, funkcija i paketa (red, kolona).',
+            '`SPOOL` formatiran pomoću `COLUMN` i `SET LINESIZE`, `PAGESIZE`…; `SET AUTOCOMMIT`, `SHOW USER`, `WHENEVER SQLERROR`, `EXIT`.',
+          ],
+        },
+        { type: 'h', text: 'Rutine i paketi' },
+        {
+          type: 'list',
+          items: [
+            'Meni funkcije ili procedure › **Izvrši**: unos parametara (ulaznih, izlaznih), prosleđenih po nazivu; vraćeni kursor (`SYS_REFCURSOR`, `REF CURSOR` iz paketa) prikazuje se u mreži rezultata.',
+            '**Wrapovan** kod (Oracle 10g i noviji): dešifruje se u novi radni list iz menija objekta.',
+            '**Neispravni objekti**: meni šeme › „Neispravni objekti…” prikazuje pakete, poglede, procedure i okidače za ponovno kompajliranje sa njihovim greškama (kao SHOW ERRORS); „Ponovo kompajliraj” jedan po jedan ili „Kompajliraj sve” u više prolaza. Objekat označen kao neispravan u stablu može se kompajlirati i iz svog menija. Kompajliranje ide preko posebne veze: transakcija lista se ne potvrđuje.',
+            'Paketi konstanti: pogledajte [Paketi konstanti](#constants).',
+          ],
+        },
+      ],
+    },
+    plans: {
+      title: 'Planovi izvršavanja',
+      summary: 'Razumevanje kako baza izvršava upit.',
+      keywords: 'explain plan cena indeks potpuno skeniranje analyze query plan',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Procenjeni plan**: {key:explain}. **Stvarni plan**: {key:analyze} (upit se izvršava, a zatim se njegovi efekti poništavaju).',
+            'Stablo operacija sa cenama, procenjenim i stvarnim brojem redova, vremenom i udelom svake operacije.',
+            '**Objašnjene kritične tačke**: potpuna skeniranja, vruće tačke, procene veoma daleko od stvarnosti, prelivanje na disk.',
+            '„Sirovi plan”: plan onakav kakav je baza vratila, za kopiranje.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Kada je AI pomoć uključena, „Pomozi u optimizaciji upita” predlaže indekse i preformulisanja, uz plan kao dokaz. Salesforce: pogledajte [Salesforce](#salesforce).',
+        },
+      ],
+    },
+    design: {
+      title: 'Dizajn i dijagrami',
+      summary: 'Tabele, pogledi, dijagrami, Entity Framework.',
+      keywords:
+        'tabela pogled kolona indeks strani ključ dijagram edmx entity framework ef core komentar view foreign key',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Prozori za dizajn** tabela (kolone, primarni ključ, automatsko povećanje, indeksi, strani ključevi, CHECK, komentari) i pogleda: SQL skripta se prikazuje u dijalektu baze, izvršava ili kopira u radni list. Kolone se prikazuju odmah, indeksi, strani ključevi i CHECK čim stignu; „Otvori u kartici” premešta prozor u radni list.',
+            '**Dijagrami**: tabele prevučene iz stabla, veze iscrtane mišem, poravnavanje, opoziv / ponavljanje, izvoz u PNG, SVG ili SQL skriptu.',
+            '**Entity Framework 6**: EDMX model generisan iz dijagrama ili šeme, ažuriran iz baze uz čuvanje preimenovanja iz Visual Studija.',
+            '**EF Core**: klase i kontekst kao `dotnet ef dbcontext scaffold`.',
+          ],
+        },
+      ],
+    },
+    compare: {
+      title: 'Poređenje šema',
+      summary: 'Razlike u strukturi i podacima između dve baze, i skripta za usklađivanje.',
+      keywords:
+        'poređenje šema podaci razlike usklađivanje sinhronizacija diff skripta compare sync',
+      blocks: [
+        {
+          type: 'steps',
+          items: [
+            'Otvorite karticu poređenja: meni „Alati” na početnoj strani, meni „+” ili meni šeme.',
+            'Izaberite dve veze i dve šeme (A i B), čak i iz različitih baza.',
+            'Pregledajte razlike: strukturu (kolone, tipovi, indeksi, ključevi…), definicije pogleda i rutina jednu pored druge, i **podatke** uparene po ključu.',
+            'Generišite **skriptu za usklađivanje** koja B dovodi u stanje A, i pregledajte je u radnom listu baze B pre izvršavanja.',
+          ],
+        },
+      ],
+    },
+    tools: {
+      title: 'Alati baze',
+      summary: 'Zavisnosti, aktivnost, uvoz podataka, obeleživači.',
+      keywords:
+        'zavisnosti aktivnost sesije zaključavanja uvoz csv excel obeleživači brisanje dependencies locks bookmarks',
+      blocks: [
+        {
+          type: 'list',
+          items: [
+            '**Zavisnosti…** (meni objekta): šta objekat koristi i šta njega koristi, u mini-dijagramu; „**Obriši…**” pokazuje na šta brisanje utiče.',
+            '**Aktivnost baza** (dugme pored zvonceta): sesije, upiti u toku, blokirane i blokirajuće sesije; upit se otkazuje ili sesija zatvara jednim klikom.',
+            '**Uvezi podatke…** (meni tabele): CSV fajl ili Excel radna sveska, pregled, kolone uparene po nazivu, sve ili ništa.',
+            '**Obeleživači** (meni objekta): objekti zadržani na vrhu stabla.',
+          ],
+        },
+      ],
+    },
+    notifications: {
+      title: 'Osluškivač obaveštenja',
+      summary: '„Push” obaveštenja baze: primanje, i slanje radi probe.',
+      keywords:
+        'obaveštenja push listen notify dbms_alert dbms_pipe advanced queuing aq cqn dcn change notification service broker red upozorenje cev',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Panel **Osluškivač** (meni panela) na zahtev osluškuje obaveštenja koja baza šalje, preko posebne veze: radni list ostaje slobodan, a njegova transakcija netaknuta. Osluškivanje se zaustavlja dugmetom „Zaustavi”, zatvaranjem sesije ili kartice, i nikada se ne nastavlja samo.',
+        },
+        {
+          type: 'table',
+          head: ['Baza', 'Mehanizam', 'Izvori'],
+          rows: [
+            [
+              'PostgreSQL',
+              '`LISTEN` / `NOTIFY` (`pg_notify`)',
+              'Kanali (velika i mala slova se razlikuju)',
+            ],
+            ['Oracle', 'Upozorenja `DBMS_ALERT` (stižu pri potvrdi)', 'Imena upozorenja'],
+            ['Oracle', 'Cevi `DBMS_PIPE`', 'Imena cevi'],
+            [
+              'Oracle',
+              'Advanced Queuing redovi (sadržaj RAW ili objekat)',
+              'Jedan red; pretplatnik, pregled bez uklanjanja',
+            ],
+            ['Oracle', 'CQN / DCN izmene (ROWID promenjenih redova)', 'Registrovani upiti'],
+            ['SQL Server', 'Service Broker redovi (`RECEIVE`)', 'Jedan red'],
+          ],
+        },
+        {
+          type: 'list',
+          items: [
+            '**Proba**: „Pošalji” objavljuje obaveštenje prvom izvoru (odmah potvrđeno, preko posebne veze); „Skripta u radnom listu” ubacuje skriptu za slanje koju treba izvršiti ili prilagoditi (uvek dostupna, i jedini način za Service Broker i CQN).',
+            '**Primljena**: najnovija na vrhu, do milisekunde, sa pošiljaocem, tipom poruke ili operacijom i redom; klik otvara sadržaj (uvučen JSON). „Kopiraj sve” daje jedan red po obaveštenju.',
+            'Panel zatvoren tokom osluškivanja: njegova kartica broji još neviđena obaveštenja.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Oracle prava: EXECUTE nad DBMS_ALERT, DBMS_PIPE ili DBMS_AQ, i CHANGE NOTIFICATION za CQN. Uz Oracle 19.4 i novije, CQN pretplatu pokreće ovaj računar: ne treba otvarati port; inače server mora moći da pozove računar. Čitanje reda (AQ u običnom režimu, Service Broker) uklanja poruke. MySQL, MariaDB, SQLite i DuckDB nemaju odgovarajući mehanizam.',
+        },
+      ],
+    },
+    salesforce: {
+      title: 'Salesforce',
+      summary: 'Čitanje Salesforce organizacije pomoću SOQL-a, samo za čitanje.',
+      keywords: 'salesforce soql oauth api query plan sobject organizacija',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Datanuki čita Salesforce organizaciju preko njenog REST API-ja: objekti i polja u stablu, **SOQL** upiti u radnim listovima (sopstveno bojenje sintakse), rezultati u mreži. Prihvataju se samo naredbe `SELECT`.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Povezivanje preko povezane aplikacije organizacije i odobrenja u pregledaču (OAuth „device”); token ostaje u privesku ključeva.',
+            'Nema `SELECT *`: `SELECT FIELDS(ALL) FROM Account LIMIT 200`, ili lista polja.',
+            '{key:explain} prikazuje **Query Plan**: razmatrane planove, izabrani plan i označene neselektivne upite.',
+          ],
+        },
+      ],
+    },
+    ai: {
+      title: 'AI pomoć',
+      summary: 'Pisanje, objašnjavanje i optimizacija upita uz AI model (opciono).',
+      keywords:
+        'ai veštačka inteligencija claude copilot gemini chatgpt lokalni asistent optimizacija objašnjenje',
+      blocks: [
+        {
+          type: 'p',
+          text: 'AI pomoć je **podrazumevano isključena** (Podešavanja › AI). Kada je uključite: pisanje upita na osnovu zahteva ({key:aiWrite}), objašnjenje greške, upita ili plana, pomoć u optimizaciji, dokumentovanje baze, rad na EDMX modelu.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Dobavljači: Claude, GitHub Copilot, Gemini, ChatGPT, servis kompatibilan sa OpenAI-jem ili lokalni model; ključevi u privesku ključeva.',
+            'Šalje se samo **struktura** (tabele, kolone, ključevi, indeksi, komentari), **nikada podaci**.',
+            'Odgovori se čuvaju po vezi u panelu **AI asistent** („Ovaj list” / „Istorija”).',
+          ],
+        },
+      ],
+    },
+    transfer: {
+      title: 'Prenos okruženja',
+      summary: 'Prenesite svoje veze i podešavanja na drugi računar.',
+      keywords:
+        'izvoz uvoz rezervna kopija migracija računar šifrovano lozinka export import backup',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Podešavanja › **Prenos**: veze, sačuvani radni listovi, isečci, dijagrami, istorija AI asistenta i podešavanja u fajlu `.datanuki` **šifrovanom lozinkom**. Lozinke veza uključuju se samo ako to zatražite, a pri uvozu se vraćaju u privezak ključeva.',
+        },
+        {
+          type: 'tip',
+          text: 'Sadržaj fajla prikazuje se pre uvoza: dodavanja, ili zamene kada je identifikator isti.',
+        },
+      ],
+    },
+  },
+  releases: {
+    installed: 'Instalirana',
+    isNew: 'Novo',
+    note: 'Beleške o izdanju su napisane na francuskom.',
+    empty: 'Još nema beležaka o izdanju.',
+    sections: {
+      '✨': 'Novosti',
+      '🐛': 'Ispravke',
+      '⚡': 'Performanse',
+      '♻️': 'Refaktorisanje',
+      '📚': 'Dokumentacija',
+      '📦': 'Build i zavisnosti',
+    },
+  },
+  tour: {
+    title: 'Vođeni obilazak',
+    step: 'Korak {current} od {total}',
+    previous: 'Prethodno',
+    next: 'Sledeće',
+    skip: 'Preskoči',
+    finish: 'Počnimo',
+    steps: [
+      {
+        icon: 'welcome',
+        title: 'Dobro došli u Datanuki',
+        text: 'Brz klijent za baze podataka, za SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite, DuckDB i Salesforce. Evo najvažnijeg u nekoliko koraka.',
+      },
+      {
+        icon: 'connection',
+        title: 'Vaše veze',
+        text: 'Sve počinje na početnoj strani: napravite vezu ili preuzmite veze iz alata koje sada koristite.',
+        points: [
+          'Lozinke se čuvaju u sistemskom privesku ključeva.',
+          'Fascikle, oznake i boje za lakše snalaženje.',
+        ],
+        actions: [
+          { action: 'newConnection', label: 'Nova veza' },
+          { action: 'importConnections', label: 'Uvezi veze' },
+        ],
+      },
+      {
+        icon: 'editor',
+        title: 'SQL editor',
+        text: '{key:run} izvršava naredbu pod kursorom, {key:runScript} celu skriptu.',
+        points: [
+          'Automatsko dovršavanje prema klauzuli, predloženi uslovi za JOIN.',
+          '{key:mod} + klik na naziv: odlazak na njegovu definiciju.',
+        ],
+      },
+      {
+        icon: 'results',
+        title: 'Rezultati',
+        text: 'Brza mreža koja se sortira, filtrira, izvozi ili menja.',
+        points: [
+          'Odeljci, formule u podnožju mreže, uslovno formatiranje.',
+          'Grafikon, mapa i poređenje dva rezultata.',
+        ],
+      },
+      {
+        icon: 'panels',
+        title: 'Vaš raspored',
+        text: 'Prevucite karticu panela da ga usidrite gde želite: levo, desno, ispod editora ili skroz dole.',
+      },
+      {
+        icon: 'ai',
+        title: 'AI pomoć, ako želite',
+        text: 'Podrazumevano je isključena. Kada je uključite u podešavanjima, piše, objašnjava i optimizuje vaše upite, a nikada ne vidi vaše podatke.',
+      },
+      {
+        icon: 'done',
+        title: 'Na vama je red',
+        text: 'Pomoć je uvek nadohvat ruke pomoću {key:help}.',
+        actions: [
+          { action: 'help', label: 'Otvori pomoć' },
+          { action: 'releases', label: 'Pogledaj novosti' },
+        ],
+      },
+    ],
+  },
+};
