@@ -5,7 +5,7 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
-## 0.1.0
+## 0.1.0 (2026-10-30)
 
 ### ✨ Nouveautés
 

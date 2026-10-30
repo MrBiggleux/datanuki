@@ -1,75 +1,122 @@
-# Installateurs Windows, macOS et Linux : à chaque tag `v*` (release GitHub en brouillon),
-# sauf publication locale (`npm run publication -- --release`, voir README.md),
-# ou à la demande (artefacts du workflow seulement). macOS : Apple Silicon seulement (Apple
-# abandonne les Mac Intel, et leur compilation est la plus coûteuse en minutes Actions).
+# Installateurs Windows (NSIS, MSI) et Linux (AppImage, deb, rpm). macOS en pause : une minute
+# macOS compte dix sur ce dépôt privé ; pour le rétablir, l'ajouter à `systemes` (job
+# `verifier`, Apple Silicon : `--target aarch64-apple-darwin`).
+#
+# - Tag `v*` poussé : vérifie que le tag porte la version de package.json, compile sur chaque
+#   système, attache les installateurs à une release en brouillon (notes : section de la
+#   version dans CHANGELOG.md), puis la publie une fois tous les systèmes réussis. Sauf
+#   publication locale (`npm run publication -- --release`) : release déjà pourvue, ou
+#   variable de dépôt PUBLICATION_LOCALE à `true`, rien n'est recompilé (minutes Actions).
+# - Exécution manuelle : systèmes au choix. Avec un tag, les installateurs sont attachés à sa
+#   release (créée en brouillon si besoin), par exemple Linux en plus des installateurs Windows
+#   publiés depuis un poste ; sans tag, ce ne sont que des artefacts du workflow.
 name: Release
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de la release à compléter (v0.1.0) ; vide : artefacts seulement'
+        required: false
+        type: string
+      windows:
+        description: 'Windows (NSIS, MSI)'
+        type: boolean
+        default: true
+      linux:
+        description: 'Linux (AppImage, deb, rpm)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
 jobs:
-  # Publication locale (`npm run publication -- --release`) : la release a déjà ses
-  # installateurs, compilés sur un poste ; rien à recompiler (minutes Actions). La variable
-  # PUBLICATION_LOCALE à `true` supprime toute compilation automatique ; une exécution
-  # manuelle compile toujours.
   verifier:
     name: Compilation nécessaire ?
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      compiler: ${{ steps.decision.outputs.compiler }}
+      systemes: ${{ steps.decision.outputs.systemes }}
+      tag: ${{ steps.decision.outputs.tag }}
+      version: ${{ steps.decision.outputs.version }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
       - id: decision
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLICATION_LOCALE: ${{ vars.PUBLICATION_LOCALE }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          WINDOWS: ${{ github.event_name == 'push' || inputs.windows }}
+          LINUX: ${{ github.event_name == 'push' || inputs.linux }}
         run: |
-          compiler=true
-          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+          version=$(node -p "require('./package.json').version")
+          if [ -n "$TAG" ] && [ "$TAG" != "v$version" ]; then
+            echo "::error::Le tag $TAG ne porte pas la version de package.json ($version)."
+            exit 1
+          fi
+          systemes='[]'
+          ajouter() { systemes=$(echo "$systemes" | jq -c --argjson s "$1" '. + [$s]'); }
+          [ "$WINDOWS" = true ] && ajouter '{"name":"Windows","platform":"windows-latest","args":""}'
+          [ "$LINUX" = true ] && ajouter '{"name":"Linux","platform":"ubuntu-22.04","args":""}'
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
             if [ "$PUBLICATION_LOCALE" = true ]; then
-              compiler=false
+              systemes='[]'
               echo "Variable PUBLICATION_LOCALE : pas de compilation automatique."
             else
-              fichiers=$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' 2>/dev/null || echo 0)
+              fichiers=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' 2>/dev/null || echo 0)
               if [ "${fichiers:-0}" -gt 0 ]; then
-                compiler=false
-                echo "Release $GITHUB_REF_NAME déjà pourvue ($fichiers fichier(s)) : publication locale, pas de compilation."
+                systemes='[]'
+                echo "Release $TAG déjà pourvue ($fichiers fichier(s)) : publication locale, pas de compilation."
               fi
             fi
           fi
-          echo "compiler=$compiler" >> "$GITHUB_OUTPUT"
+          echo "Systèmes : $systemes"
+          {
+            echo "systemes=$systemes"
+            echo "tag=$TAG"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+      # Notes de la release : section de la version dans CHANGELOG.md (script de publication).
+      - id: notes
+        if: steps.decision.outputs.tag != '' && steps.decision.outputs.systemes != '[]'
+        run: |
+          node scripts/publication.mjs --notes-seules --sortie target/notes
+          {
+            echo 'notes<<FIN_DES_NOTES'
+            cat "target/notes/${{ steps.decision.outputs.version }}/notes.md"
+            echo 'FIN_DES_NOTES'
+          } >> "$GITHUB_OUTPUT"
 
   build:
-    name: Installateur ${{ matrix.name }}
+    name: Installateurs ${{ matrix.name }}
     needs: verifier
-    if: needs.verifier.outputs.compiler == 'true'
+    if: needs.verifier.outputs.systemes != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Windows
-            platform: windows-latest
-            args: ''
-          - name: macOS (Apple Silicon)
-            platform: macos-latest
-            args: --target aarch64-apple-darwin
-          - name: Linux
-            platform: ubuntu-22.04
-            args: ''
+        include: ${{ fromJSON(needs.verifier.outputs.systemes) }}
     runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verifier.outputs.tag || github.ref }}
 
+      # Ubuntu 22.04 : glibc assez ancienne pour que l'AppImage et le .deb tournent sur les
+      # distributions encore suivies (Debian 12, Ubuntu 22.04 et suivantes, Fedora…).
       - name: Dépendances système (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev patchelf rpm
 
       - uses: actions/setup-node@v7
         with:
@@ -77,8 +124,6 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -86,19 +131,42 @@ jobs:
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@v1
+      - name: Compiler et attacher à la release
+        if: needs.verifier.outputs.tag != ''
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: ${{ github.ref_type == 'tag' && format('Datanuki {0}', github.ref_name) || '' }}
+          tagName: ${{ needs.verifier.outputs.tag }}
+          releaseName: Datanuki ${{ needs.verifier.outputs.version }}
+          releaseBody: ${{ needs.verifier.outputs.notes }}
           releaseDraft: true
           args: ${{ matrix.args }}
 
-      - name: Artefacts (exécution manuelle)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Compiler seulement
+        if: needs.verifier.outputs.tag == ''
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Artefacts (exécution manuelle sans tag)
+        if: needs.verifier.outputs.tag == ''
         uses: actions/upload-artifact@v7
         with:
-          name: datanuki-${{ matrix.platform }}-${{ strategy.job-index }}
+          name: datanuki-${{ matrix.name }}
           path: target/**/release/bundle/**
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+  # Tous les systèmes réussis : la release en brouillon est publiée (une release déjà publiée,
+  # complétée par une exécution manuelle, reste telle quelle).
+  publier:
+    name: Publier la release
+    needs: [verifier, build]
+    if: needs.verifier.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verifier.outputs.tag }}
+        run: |
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false
+          echo "Release publiée : https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"

@@ -320,6 +320,30 @@
   contraste élevé de Windows compris), focus renforcé. Interface en **français, anglais et
   serbe**.
 
+## Installation
+
+Installateurs de chaque version sur la page
+[Releases](https://github.com/MrBiggleux/datanuki/releases) (et sur le site du Bestiaire) :
+
+| Système               | Fichier                                  | Installation                                                           |
+| --------------------- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| Windows 10 / 11 (x64) | `Datanuki_x.y.z_x64-setup.exe` ou `.msi` | Double-clic                                                            |
+| Debian, Ubuntu…       | `Datanuki_x.y.z_amd64.deb`               | `sudo apt install ./Datanuki_x.y.z_amd64.deb`                          |
+| Fedora, openSUSE…     | `Datanuki-x.y.z-1.x86_64.rpm`            | `sudo dnf install ./Datanuki-x.y.z-1.x86_64.rpm`                       |
+| Toute distribution    | `Datanuki_x.y.z_amd64.AppImage`          | `chmod +x Datanuki_x.y.z_amd64.AppImage` puis le lancer                |
+| macOS                 | pas d'installateur pour l'instant        | compiler depuis les sources (`npm run app:build`, voir « Développer ») |
+
+Sous Linux :
+
+- **Mots de passe** : gardés dans le trousseau du bureau (Secret Service : GNOME Keyring,
+  KWallet…), qui doit être installé et déverrouillé.
+- **Oracle** : Oracle Instant Client 64 bits (Basic ou Basic Light) et sa dépendance `libaio`
+  (`libaio1`, ou `libaio1t64` depuis Ubuntu 24.04) ; dossier du client ajouté au chargeur
+  (`echo /opt/oracle/instantclient_23_5 | sudo tee /etc/ld.so.conf.d/oracle.conf && sudo ldconfig`)
+  ou à `LD_LIBRARY_PATH`.
+- Distributions prises en charge : celles dont la glibc est au moins celle d'Ubuntu 22.04
+  (Debian 12, Ubuntu 22.04 et suivantes, Fedora 36 et suivantes…).
+
 ## Captures
 
 | Connexions                                     | Résultats (Oracle)                                     |
@@ -406,6 +430,25 @@ Vérifications (tests sur de vrais serveurs, facultatifs :
 npm run format:check && npm run lint && npm run typecheck && npm test
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
+
+### Publier une version (GitHub Actions)
+
+1. Version identique dans `package.json`, `src-tauri/Cargo.toml` et
+   `crates/datanuki-core/Cargo.toml`, et sa section datée dans `CHANGELOG.md`
+   (`## x.y.z (AAAA-MM-JJ)`) : ce sont les notes de la release et de l'aide.
+2. Tag de la version sur `main`, poussé : `git tag v0.1.0 && git push origin v0.1.0`.
+3. Le workflow **Release** vérifie que le tag porte la version de `package.json`, compile
+   les installateurs **Windows** (NSIS, MSI) et **Linux** (AppImage, deb, rpm), les attache à
+   une release en brouillon, puis la publie quand tous ont réussi. macOS est en pause (minutes
+   Actions comptées dix fois) : pour le rétablir, l'ajouter au job `verifier` de
+   `.github/workflows/release.yml`.
+4. Site du Bestiaire : le relancer (workflow _Publication_) ou le prévenir
+   (`gh api repos/MrBiggleux/bestiaire/dispatches -f event_type=release-publiee`).
+
+Exécution manuelle (Actions → Release → _Run workflow_) : systèmes au choix, et un tag pour
+compléter sa release — par exemple Linux seul, après des installateurs Windows publiés depuis
+un poste (ci-dessous) ; sans tag, de simples artefacts du workflow. Avec la variable de dépôt
+`PUBLICATION_LOCALE` à `true`, un tag poussé ne compile rien : passer par l'exécution manuelle.
 
 ### Publier une version soi-même (site du Bestiaire)
 

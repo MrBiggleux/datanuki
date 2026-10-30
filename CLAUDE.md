@@ -246,6 +246,11 @@ TypeScript (Vite) + moteur Rust. Windows, macOS et Linux. Voir docs/ARCHITECTURE
   mêmes règles que Makeneko) : rien sur une PR en brouillon, jobs choisis selon les fichiers
   modifiés (`changes`), Windows sur les PR, macOS seulement sur main ou à la demande, caches
   Rust écrits par main seulement. Garder ces économies.
+- Release (`.github/workflows/release.yml`) : tag `v*` (vérifié contre la version de
+  package.json) → installateurs Windows et Linux (ubuntu-22.04 : AppImage, deb, rpm) en
+  brouillon, notes tirées de CHANGELOG.md (`publication.mjs --notes-seules`), publiée quand tous
+  ont réussi ; exécution manuelle : systèmes au choix, tag pour compléter une release. macOS en
+  pause (minutes ×10) : l'ajouter à `systemes` du job `verifier` pour le rétablir.
 - Publication locale (sans Actions) pour le site du Bestiaire : `npm run publication`
   (`scripts/publication.mjs`, logique testée dans `scripts/lib/publication.mjs`) →
   `publication/historique.json` + `publication/<version>/notes.md` + installateurs (format
