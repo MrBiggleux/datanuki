@@ -69,7 +69,26 @@ export const connection = {
   required: 'Champ obligatoire',
   sqliteHelp: 'Fichier .db, .sqlite ou .sqlite3 existant.',
   duckdbHelp: 'Fichier .duckdb existant, ou :memory: pour une base en mémoire.',
-  mode: { label: 'Saisie de l’adresse', fields: 'Champs', string: 'Chaîne de connexion' },
+  mode: {
+    label: 'Saisie de l’adresse',
+    fields: 'Champs',
+    string: 'Chaîne de connexion',
+    tns: 'Alias TNS',
+  },
+  tns: {
+    alias: 'Alias TNS',
+    loading: 'Lecture du tnsnames.ora…',
+    found: '{count} alias dans {path}',
+    none: 'Aucun tnsnames.ora trouvé (TNS_ADMIN, ORACLE_HOME, Instant Client) : choisissez son dossier dans les réglages, ou tapez un alias connu du client Oracle.',
+    unknown:
+      'Alias absent du tnsnames.ora : le client Oracle le cherchera dans sa propre configuration.',
+    kept: 'La connexion garde l’alias : une modification du tnsnames.ora est prise en compte à la connexion suivante.',
+    failover:
+      'Plusieurs adresses (RAC, serveur de secours) : toutes sont essayées par le client Oracle.',
+    direct: 'Convertir en connexion directe',
+    directHint:
+      'Hôte, port et service repris dans les champs (ou le descripteur entier en chaîne de connexion) : la connexion ne dépend plus du tnsnames.ora.',
+  },
   string: {
     label: 'Chaîne de connexion',
     help: 'Collez une chaîne entière (URL, ADO.NET, JDBC, clé=valeur, Oracle) : la base et les champs sont reconnus. Gardée telle quelle, elle sert à la connexion avec tous ses paramètres ; son mot de passe en est retiré et rangé dans le trousseau.',

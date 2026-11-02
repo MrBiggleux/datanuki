@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { normalizeFolder } from '../../lib/connectionList';
 import { connectionTarget, formatDuration, relativeTime } from '../../lib/format';
-import type { ConnectionCheck, SavedConnection } from '../../lib/types';
+import { needsPassword, type ConnectionCheck, type SavedConnection } from '../../lib/types';
 import { useConnections } from '../../store/connections';
 import { checkConnections, healthStatus, useHealth, type HealthStatus } from '../../store/health';
 import { errorText, notify } from '../../store/toasts';
@@ -132,6 +132,7 @@ export function ConnectionCheckDialog({ ids, onClose }: { ids?: string[]; onClos
               transition={{ duration: 0.16 }}
             >
               <CheckRow
+                siblings={editing === c.id ? sameAccount(connections, c) : NONE}
                 connection={c}
                 check={results[c.id]}
                 status={healthStatus(results[c.id], !!running[c.id])}
@@ -184,14 +185,32 @@ export function StatusIcon({ status, size = 16 }: { status: HealthStatus; size?:
   }
 }
 
+const NONE: SavedConnection[] = [];
+
+/** Autres connexions du même compte (casse ignorée) sans mot de passe au trousseau. */
+function sameAccount(connections: SavedConnection[], c: SavedConnection): SavedConnection[] {
+  const user = c.username.trim().toLowerCase();
+  if (!user) return NONE;
+  return connections.filter(
+    (other) =>
+      other.id !== c.id &&
+      !other.hasPassword &&
+      needsPassword(other) &&
+      other.username.trim().toLowerCase() === user,
+  );
+}
+
 function CheckRow({
   connection,
+  siblings,
   check,
   status,
   editing,
   onEdit,
 }: {
   connection: SavedConnection;
+  /** Connexions du même compte sans mot de passe (saisie commune proposée). */
+  siblings: SavedConnection[];
   check?: ConnectionCheck;
   status: HealthStatus;
   editing: boolean;
@@ -253,27 +272,46 @@ function CheckRow({
           <Pencil size={14} />
         </button>
       </div>
-      {editing && <PasswordRow connection={connection} onDone={() => onEdit(false)} />}
+      {editing && (
+        <PasswordRow connection={connection} siblings={siblings} onDone={() => onEdit(false)} />
+      )}
     </div>
   );
 }
 
-/** Mot de passe saisi sur place : rangé dans le trousseau, puis la connexion est vérifiée. */
-function PasswordRow({ connection, onDone }: { connection: SavedConnection; onDone: () => void }) {
+/**
+ * Mot de passe saisi sur place : rangé dans le trousseau, puis la connexion est vérifiée ; au
+ * choix, donné aussi aux autres connexions du même compte qui n'en ont pas (import).
+ */
+function PasswordRow({
+  connection,
+  siblings,
+  onDone,
+}: {
+  connection: SavedConnection;
+  siblings: SavedConnection[];
+  onDone: () => void;
+}) {
   const t = useT();
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [shared, setShared] = useState(true);
   const submit = async () => {
     if (!password) return;
     setSaving(true);
-    const { hasPassword: _hasPassword, ...config } = connection;
+    const targets = [connection, ...(shared ? siblings : [])];
+    let saved = 0;
     try {
-      await useConnections.getState().save(config, password);
-      notify.flash(t('check.passwordSaved'));
+      for (const target of targets) {
+        const { hasPassword: _hasPassword, ...config } = target;
+        await useConnections.getState().save(config, password);
+        saved++;
+      }
+      notify.flash(t('check.passwordsSaved', { count: saved }));
       onDone();
-      void checkConnections([connection.id]);
+      void checkConnections(targets.map((c) => c.id));
     } catch (error) {
-      notify.error(connection.name, error);
+      notify.error(targets[saved]?.name ?? connection.name, error);
     } finally {
       setSaving(false);
     }
@@ -298,6 +336,16 @@ function PasswordRow({ connection, onDone }: { connection: SavedConnection; onDo
         }}
         data-own-escape
       />
+      {siblings.length > 0 && (
+        <label className="check-shared" title={siblings.map((c) => c.name).join('\n')}>
+          <Switch
+            on={shared}
+            onChange={setShared}
+            label={t('check.sameAccount', { count: siblings.length })}
+          />
+          <span>{t('check.sameAccount', { count: siblings.length })}</span>
+        </label>
+      )}
       <button type="button" className="btn small" onClick={onDone}>
         {t('common.cancel')}
       </button>

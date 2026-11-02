@@ -33,7 +33,13 @@ import type {
 } from '../types';
 import { needsPassword } from '../types';
 import { textDependencies } from '../dependencies';
-import { DEMO_SNIPPETS } from './demoSnippets';
+import {
+  DEMO_SNIPPETS,
+  deleteDemoLibrary,
+  demoDbLibrary,
+  demoLibrary,
+  saveDemoLibrary,
+} from './demoSnippets';
 import { DEMO_DATABASES, type DemoDatabase } from './demoData';
 import { COMMENTS } from '../ddl/comment';
 import { demoComment, interceptComment, seedComments } from './demoComments';
@@ -46,9 +52,10 @@ import {
   withFunctionCalls,
 } from './demoRoutines';
 import { demoAi } from './demoAi';
+import { demoUtplsql } from './demoUtplsql';
 import { demoDataChanged, demoListen, demoListenStop, demoNotify } from './demoListen';
 import { compareResultRows, demoSnapshot, matchRows } from './demoCompare';
-import { demoImportFile, demoImportSources } from './demoImport';
+import { demoImportFile, demoImportSources, demoTnsFile } from './demoImport';
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
@@ -1112,6 +1119,34 @@ export const demoBackend: Backend = {
   async deleteSnippet(id) {
     storeSnippets(snippets().filter((s) => s.id !== id));
   },
+  async listLibrarySnippets() {
+    await latency(60);
+    return demoLibrary();
+  },
+  async saveLibrarySnippet(_dir, snippet) {
+    if (!snippet.name.trim()) throw engineError('missingParameter', undefined, 'name');
+    return saveDemoLibrary(snippet);
+  },
+  async deleteLibrarySnippet(_dir, id) {
+    deleteDemoLibrary(id);
+  },
+  async dbLibrarySnippets() {
+    await latency(150);
+    return demoDbLibrary.created
+      ? { exists: true, snippets: demoLibrary() }
+      : { exists: false, snippets: [] };
+  },
+  async createDbLibrary() {
+    await latency(200);
+    demoDbLibrary.created = true;
+  },
+  async saveDbLibrarySnippet(_connectionId, _table, snippet) {
+    if (!snippet.name.trim()) throw engineError('missingParameter', undefined, 'name');
+    return saveDemoLibrary(snippet);
+  },
+  async deleteDbLibrarySnippet(_connectionId, _table, id) {
+    deleteDemoLibrary(id);
+  },
   // Démonstration : autorisation simulée, donnée à la troisième interrogation.
   async salesforceDeviceStart(_host, clientId) {
     if (!clientId.trim()) throw engineError('missingParameter', undefined, 'clientId');
@@ -1331,6 +1366,11 @@ export const demoBackend: Backend = {
     };
   },
 
+  async tnsFile() {
+    await latency(120);
+    return demoTnsFile();
+  },
+  async setTnsDirectory() {},
   async findImportSources() {
     await latency(200);
     return demoImportSources();
@@ -1393,6 +1433,21 @@ export const demoBackend: Backend = {
         };
     }
     const provider = demo.connection.provider;
+    // utPLSQL (Oracle) : version, suites et exécution simulées.
+    const ut = provider === 'oracle' ? demoUtplsql(statement) : null;
+    if (ut) {
+      if (/\but\.run\s*\(/i.test(statement)) await demoSleep(sessionId, run, 0.8);
+      return {
+        resultId: null,
+        columns: ut.columns,
+        firstRows: ut.rows,
+        rowCount: ut.rows.length,
+        truncated: false,
+        affected: null,
+        messages: [],
+        elapsedMs: performance.now() - started,
+      };
+    }
     // Variables de liaison (Oracle) : bloc PL/SQL émulé, sinon valeurs écrites dans la requête.
     let sql = /^\s*(begin|declare)\b/i.test(statement)
       ? statement

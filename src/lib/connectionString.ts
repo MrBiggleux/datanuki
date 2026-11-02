@@ -233,6 +233,17 @@ function parseJdbc(text: string): ParsedConnection | null {
   };
 }
 
+/**
+ * Descripteur Oracle sur une ligne (copié d'un tnsnames.ora, sur plusieurs) : blancs autour
+ * des parenthèses et des `=` retirés ; miroir de `compact` de `tns.rs`.
+ */
+export function compactDescriptor(descriptor: string): string {
+  return descriptor
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([()=])\s*/g, '$1');
+}
+
 /** Cible Oracle : `compte/mot de passe@cible`, EZConnect, descripteur ou alias TNS. */
 function parseOracle(input: string): ParsedConnection | null {
   // « … as sysdba » à la fin, comme dans SQL*Plus.
@@ -240,7 +251,8 @@ function parseOracle(input: string): ParsedConnection | null {
   const privilege = as ? oraclePrivilege(as[1]) : null;
   const text = privilege && as ? input.slice(0, as.index) : input;
   const m = /^([^/@()\s]+)(?:\/([^@]*))?@(.+)$/s.exec(text);
-  const target = (m ? m[3] : text).trim();
+  const raw = (m ? m[3] : text).trim();
+  const target = raw.startsWith('(') ? compactDescriptor(raw) : raw;
   if (!target || /\s/.test(target.replace(/\([^)]*\)/g, '').trim())) return null;
   const parsed = parseJdbcUrl(`jdbc:oracle:thin:@${target}`);
   return {

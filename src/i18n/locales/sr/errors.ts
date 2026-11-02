@@ -24,6 +24,8 @@ export const errors: Messages['errors'] = {
     'Stvarni plan nije moguć u otvorenoj transakciji: najpre je potvrdite ili poništite',
   planParse: 'Plan izvršavanja nije čitljiv',
   objectNotFound: 'Objekat nije pronađen: {subject}',
+  conflict:
+    'U međuvremenu ga je neko drugi izmenio ili obrisao: biblioteka je ponovo pročitana, počnite ponovo od njene poslednje verzije',
   aiDisabled: 'AI funkcije su isključene {subject}',
   aiKeyMissing: 'Nema API ključa za {subject}: dodajte ga u Podešavanja › AI',
   aiKeyRejected: '{subject} je odbio API ključ: proverite ga u Podešavanja › AI',

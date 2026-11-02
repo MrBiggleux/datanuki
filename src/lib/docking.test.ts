@@ -29,7 +29,7 @@ describe('ancrage des panneaux', () => {
   it('déplace un panneau dans une autre zone, au premier plan', () => {
     const d = movePanel(DEFAULT_DOCKING, 'history', { zone: 'right' });
     expect(panelsOf(d, 'right')).toEqual([['assistant', 'parameters', 'listener', 'history']]);
-    expect(panelsOf(d, 'bottom')).toEqual([['results', 'console', 'plan']]);
+    expect(panelsOf(d, 'bottom')).toEqual([['results', 'console', 'plan', 'tests']]);
     expect(frontPanel(d, 'history')).toBe('history');
     expect(zoneOf(d, 'history')).toBe('right');
     expect(zoneVisible(d, 'right')).toBe(true);
@@ -39,7 +39,7 @@ describe('ancrage des panneaux', () => {
 
   it('réordonne les onglets d’un groupe', () => {
     const d = movePanel(DEFAULT_DOCKING, 'results', { group: 'bottom', index: 3 });
-    expect(panelsOf(d, 'bottom')).toEqual([['console', 'plan', 'results', 'history']]);
+    expect(panelsOf(d, 'bottom')).toEqual([['console', 'plan', 'results', 'history', 'tests']]);
     const first = movePanel(DEFAULT_DOCKING, 'history', { group: 'bottom', index: 0 });
     expect(first.zones.bottom[0].panels[0]).toBe('history');
   });
@@ -70,10 +70,10 @@ describe('ancrage des panneaux', () => {
 
   it('côte à côte en bas ; un groupe vidé disparaît', () => {
     let d = movePanel(DEFAULT_DOCKING, 'console', { group: 'bottom', split: 'after' });
-    expect(panelsOf(d, 'bottom')).toEqual([['results', 'plan', 'history'], ['console']]);
+    expect(panelsOf(d, 'bottom')).toEqual([['results', 'plan', 'history', 'tests'], ['console']]);
     expect(panelShown(d, 'results') && panelShown(d, 'console')).toBe(true);
     d = movePanel(d, 'console', { group: 'bottom', index: 0 });
-    expect(panelsOf(d, 'bottom')).toEqual([['console', 'results', 'plan', 'history']]);
+    expect(panelsOf(d, 'bottom')).toEqual([['console', 'results', 'plan', 'history', 'tests']]);
     // Seul panneau de son groupe, à côté de lui-même : rien ne change.
     d = movePanel(d, 'plan', { group: 'left', split: 'after' });
     const same = movePanel(d, 'plan', { group: locate(d, 'plan').group.id, split: 'before' });
@@ -103,7 +103,7 @@ describe('ancrage des panneaux', () => {
   it('tout en bas, sur toute la largeur, distinct de la zone sous l’éditeur', () => {
     let d = movePanel(DEFAULT_DOCKING, 'history', { zone: 'footer' });
     expect(panelsOf(d, 'footer')).toEqual([['history']]);
-    expect(panelsOf(d, 'bottom')).toEqual([['results', 'console', 'plan']]);
+    expect(panelsOf(d, 'bottom')).toEqual([['results', 'console', 'plan', 'tests']]);
     expect(horizontal('footer')).toBe(true);
     d = movePanel(d, 'plan', { group: d.zones.footer[0].id, split: 'after' });
     expect(panelsOf(d, 'footer')).toEqual([['history'], ['plan']]);
@@ -162,11 +162,11 @@ describe('ancrage des panneaux', () => {
     expect(panelsOf(d, 'left')).toEqual([
       ['console', 'objects', 'worksheets', 'snippets', 'diagrams'],
     ]);
-    // Assistant IA, paramètres et écouteur, ajoutés depuis : à leur place d'origine, fermés.
+    // Assistant IA, paramètres, écouteur et tests, ajoutés depuis : à leur place d'origine, fermés.
     expect(panelsOf(d, 'right')).toEqual([['assistant', 'parameters', 'listener']]);
-    expect(panelsOf(d, 'bottom')).toEqual([['history', 'plan', 'results']]);
+    expect(panelsOf(d, 'bottom')).toEqual([['history', 'plan', 'results', 'tests']]);
     expect(d.zones.bottom[0].active).toBe('plan');
-    expect(d.hidden).toEqual(['objects', 'assistant', 'parameters', 'listener']);
+    expect(d.hidden).toEqual(['objects', 'assistant', 'parameters', 'listener', 'tests']);
     expect(normalizeDocking(undefined)).toEqual(DEFAULT_DOCKING);
     // Déjà connu de la disposition enregistrée : son état est gardé.
     expect(normalizeDocking({ ...DEFAULT_DOCKING, hidden: [] }).hidden).toEqual([]);

@@ -40,6 +40,12 @@ export const workspace: Messages['workspace'] = {
     runSelection: 'Izvrši izbor',
     runScript: 'Izvrši skriptu',
     runAll: 'Izvrši i učitaj sve redove',
+    rowsFirst: '{rows} redova',
+    rowsAll: 'Svi redovi',
+    rowsFirstHint:
+      'Rezultati ograničeni na prvih {rows} redova (podešavanje „Najviše učitanih redova“); kliknite da se pri svakom izvršavanju ovog radnog lista čitaju svi redovi',
+    rowsAllHint:
+      'Svi redovi se čitaju pri svakom izvršavanju ovog radnog lista; kliknite za povratak na prvih {rows}',
     explain: 'Plan izvršavanja',
     analyze: 'Stvarni plan (upit se izvršava, pa poništava)',
     cancel: 'Otkaži upit',
@@ -78,6 +84,12 @@ export const workspace: Messages['workspace'] = {
     },
     commitDetail: 'Izmene se upisuju u bazu.',
     rollbackDetail: 'Izmene se odbacuju.',
+    lost: 'Transakcija je izgubljena',
+    quitFailedTitle: 'Transakcija nije mogla da se završi',
+    quitFailed:
+      'Sesija „{name}” nije mogla da potvrdi ni da poništi izmene: {error}. Ako ipak izađete, nepotvrđene izmene se gube (server ih poništava).',
+    quitAnyway: 'Ipak izađi',
+    quitAnywayDetail: 'Datanuki se zatvara bez potvrđivanja ovih izmena.',
   },
   editor: {
     formatSkipped: {

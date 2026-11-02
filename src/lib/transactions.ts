@@ -3,13 +3,18 @@
 // fermer l'onglet ou sa session (sinon la base l'annulerait sans prévenir).
 
 import { t } from '../i18n';
+import { isEngineError } from '../i18n/errors';
 import { useResults } from '../store/results';
 import { sessionOf, useSessions } from '../store/sessions';
 import { connectionById } from '../store/connections';
 import { tabById, useTabs } from '../store/tabs';
-import { notify } from '../store/toasts';
+import { errorText, notify } from '../store/toasts';
 import { askChoice } from '../store/ui';
 import { backend } from './backend';
+
+/** Transaction perdue avec la connexion (rouverte par le moteur, le serveur l'a annulée). */
+const transactionLost = (error: unknown) =>
+  isEngineError(error) && error.code === 'transactionLost';
 
 /** Relit l'état de la transaction de l'onglet (après une exécution). */
 export async function refreshTransaction(tabId: string) {
@@ -18,13 +23,28 @@ export async function refreshTransaction(tabId: string) {
   try {
     const transaction = await backend.inTransaction(info.sessionId);
     useSessions.getState().setTransaction(tabId, { transaction });
-  } catch {
-    // État inconnu (session perdue) : l'indicateur garde sa valeur.
+  } catch (error) {
+    // Connexion coupée puis rouverte : plus de transaction, ce qui est dit (les modifications
+    // sont perdues). Autre erreur (session perdue, pas de réponse) : l'indicateur garde sa
+    // valeur.
+    if (transactionLost(error)) {
+      useSessions.getState().setTransaction(tabId, { transaction: false });
+      notify.error(t('workspace.transaction.lost'), error);
+    }
   }
 }
 
-/** Valide (`commit`) ou annule (`rollback`) la transaction ; message dans la console. */
-async function end(tabId: string, action: 'commit' | 'rollback', sheetId?: string) {
+/**
+ * Valide (`commit`) ou annule (`rollback`) la transaction ; message dans la console. Réglée
+ * (`true`) aussi quand elle a été perdue avec la connexion : il n'y a plus rien à attendre,
+ * l'erreur dit que les modifications sont perdues. `quiet` : erreur laissée à l'appelant.
+ */
+async function end(
+  tabId: string,
+  action: 'commit' | 'rollback',
+  sheetId?: string,
+  quiet?: (error: unknown) => void,
+) {
   const info = sessionOf(tabId)?.info;
   if (!info) return false;
   const label = t(`workspace.transaction.${action}`);
@@ -39,7 +59,13 @@ async function end(tabId: string, action: 'commit' | 'rollback', sheetId?: strin
       });
     return true;
   } catch (error) {
-    notify.error(label, error);
+    if (transactionLost(error)) {
+      useSessions.getState().setTransaction(tabId, { transaction: false });
+      notify.error(t('workspace.transaction.lost'), error);
+      return true;
+    }
+    if (quiet) quiet(error);
+    else notify.error(label, error);
     void refreshTransaction(tabId);
     return false;
   }
@@ -182,8 +208,25 @@ export async function confirmQuit(): Promise<boolean> {
   });
   if (choice !== 'commit' && choice !== 'rollback') return false;
   for (const tab of pending) {
-    // Échec (validation refusée par la base) : l'application reste ouverte, erreur affichée.
-    if (!(await end(tab.id, choice))) return false;
+    let failure: unknown = null;
+    if (await end(tab.id, choice, undefined, (error) => (failure = error))) continue;
+    // Échec (validation refusée par la base, serveur injoignable) : quitter quand même ou
+    // rester, jamais bloqué sans issue.
+    const name = (tab.connectionId && connectionById(tab.connectionId)?.name) || '';
+    const anyway = await askChoice({
+      title: t('workspace.transaction.quitFailedTitle'),
+      message: t('workspace.transaction.quitFailed', { name, error: errorText(failure) }),
+      cancel: t('workspace.transaction.keep.quit'),
+      warning: true,
+      choices: [
+        {
+          value: 'quit',
+          label: t('workspace.transaction.quitAnyway'),
+          detail: t('workspace.transaction.quitAnywayDetail'),
+        },
+      ],
+    });
+    if (anyway !== 'quit') return false;
   }
   return true;
 }

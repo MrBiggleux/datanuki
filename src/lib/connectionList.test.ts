@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   allFolders,
   compareConnections,
+  connectionGroups,
   filterTree,
   folderTree,
   matchesConnection,
@@ -58,6 +59,25 @@ describe('dossiers des connexions', () => {
     expect(allFolders(kept)).toEqual(['Clients', 'Clients/Acme']);
     expect(kept.folders[0].connections).toEqual([]);
     expect(allFolders(filterTree(tree, () => true, true)!)).toContain('Vide');
+  });
+
+  it('range les connexions comme l’accueil (ordre de l’utilisateur, sans dossier à la fin)', () => {
+    const list = [
+      conn('z', null),
+      conn('b2', 'B'),
+      conn('acme', 'Clients/Acme'),
+      conn('b1', 'B'),
+      conn('sf', 'Clients', { provider: 'salesforce' }),
+      conn('y', 'Clients'),
+    ];
+    const groups = connectionGroups(list, (c) => c.provider !== 'salesforce');
+    expect(groups.map((g) => [g.folder, g.connections.map((c) => c.id)])).toEqual([
+      ['B', ['b2', 'b1']],
+      ['Clients', ['y']],
+      ['Clients/Acme', ['acme']],
+      ['', ['z']],
+    ]);
+    expect(connectionGroups([conn('a', 'X')], (c) => c.id !== 'a')).toEqual([]);
   });
 
   it('renomme ou déplace un dossier et ses sous-dossiers', () => {

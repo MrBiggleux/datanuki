@@ -1,73 +1,71 @@
-# Salesforce dans Datanuki
+# Salesforce in Datanuki
 
-Datanuki lit une organisation Salesforce par son **API REST**, en **lecture seule** : objets
-(sObjects) et leurs champs dans l'arborescence, requêtes **SOQL** dans les feuilles, résultats
-paginés dans la grille (formules, sections, graphiques, export), auto-complétion des objets et
-des champs, relations (champs de référence) pour les diagrammes et l'assistant IA. Aucune
-modification n'est envoyée : seules les instructions `SELECT` sont acceptées.
+Datanuki reads a Salesforce organization through its **REST API**, **read-only**: objects
+(sObjects) and their fields in the object tree, **SOQL** queries in the sheets, paginated
+results in the grid (formulas, sections, charts, export), autocompletion of objects and
+fields, relationships (reference fields) for diagrams and the AI assistant. No change is ever
+sent: only `SELECT` statements are accepted.
 
-## Préparer l'organisation (une fois, par un administrateur)
+## Preparing the organization (once, by an administrator)
 
-Datanuki se connecte comme une **application connectée** de l'organisation (OAuth 2.0, flux
-« device » : pas de mot de passe saisi dans Datanuki).
+Datanuki connects as a **connected app** of the organization (OAuth 2.0, "device" flow: no
+password typed into Datanuki).
 
-1. Configuration › **App Manager** › **New Connected App** (ou _External Client App_).
-2. Cocher **Enable OAuth Settings**, URL de rappel quelconque (`http://localhost`, inutilisée).
-3. Autorisations (scopes) : **Manage user data via APIs (api)** et **Perform requests at any
+1. Setup › **App Manager** › **New Connected App** (or _External Client App_).
+2. Tick **Enable OAuth Settings**, any callback URL (`http://localhost`, unused).
+3. Scopes: **Manage user data via APIs (api)** and **Perform requests at any
    time (refresh_token, offline_access)**.
-4. Cocher **Enable for Device Flow**.
-5. Décocher **Require Secret for Refresh Token Flow** (Datanuki n'a pas de secret client).
-6. Enregistrer, puis copier la **Consumer Key** (clé du client).
+4. Tick **Enable for Device Flow**.
+5. Untick **Require Secret for Refresh Token Flow** (Datanuki has no client secret).
+6. Save, then copy the **Consumer Key** (client key).
 
-Selon la politique de l'organisation, l'application doit aussi être autorisée pour les profils
-des utilisateurs (Manage › _Permitted Users_).
+Depending on the organization's policy, the app may also need to be allowed for the users'
+profiles (Manage › _Permitted Users_).
 
-## Se connecter
+## Connecting
 
-1. Nouvelle connexion › **Salesforce**.
-2. Environnement : **Production** (`login.salesforce.com`), **Bac à sable**
-   (`test.salesforce.com`) ou **My Domain** (`acme.my.salesforce.com`).
-3. Coller la **clé du client**, puis **Autoriser dans le navigateur…** : une page de
-   Salesforce s'ouvre, y saisir le code affiché par Datanuki, se connecter et autoriser.
-4. Enregistrer. Le **jeton d'actualisation** obtenu est rangé au trousseau du système, comme
-   un mot de passe ; il n'est jamais montré ni écrit dans un fichier. « Autoriser à nouveau »
-   le remplace (révocation côté Salesforce : Paramètres personnels › _Connected Apps OAuth
-   Usage_).
+1. New connection › **Salesforce**.
+2. Environment: **Production** (`login.salesforce.com`), **Sandbox**
+   (`test.salesforce.com`) or **My Domain** (`acme.my.salesforce.com`).
+3. Paste the **client key**, then **Authorize in the browser…**: a Salesforce page opens;
+   enter the code shown by Datanuki there, sign in and allow.
+4. Save. The resulting **refresh token** is stored in the system keychain, like a password; it
+   is never shown or written to a file. "Authorize again" replaces it (revocation on the
+   Salesforce side: Personal Settings › _Connected Apps OAuth Usage_).
 
-## Écrire du SOQL
+## Writing SOQL
 
-- Pas de `SELECT *` : `SELECT FIELDS(ALL) FROM Account LIMIT 200` (200 au plus), ou la liste
-  des champs. « Afficher les données » de l'arborescence l'écrit pour vous.
-- Pas de jointure : on suit les relations par leur nom (`SELECT Name, Account.Name FROM
-Contact`) ; les relations enfants en sous-requête (`SELECT Name, (SELECT LastName FROM
-Contacts) FROM Account`, affichées en JSON).
-- Nombre d'enregistrements : `SELECT COUNT() FROM Account`.
-- L'éditeur parle SOQL : coloration et mots-clés propres (`INCLUDES`, `ROLLUP`,
-  `WITH SECURITY_ENFORCED`…), fonctions (`toLabel`, `FIELDS`, `CALENDAR_YEAR`…) et littéraux
-  de date (`TODAY`, `LAST_N_DAYS:30`…), chaînes avec `\'`. Un fichier `.sql` qui en contient
-  est reconnu (dialecte « SOQL (Salesforce) » de l'onglet « Fichiers ») ; un paramètre texte
-  `:nom` est écrit avec ses échappements, une date sans apostrophes (`2026-10-28T08:00:00Z`).
-- **Plan d'exécution** (F10) : le _Query Plan_ de Salesforce (`/query?explain=`), sans
-  exécuter la requête. Plans envisagés par l'optimiseur, du moins coûteux au plus coûteux, le
-  premier **retenu** : opération de tête (`Index`, `TableScan`, `Sharing`, `Other`), objet et
-  champs d'index, enregistrements attendus, total de l'objet, coût relatif et notes (filtres
-  écartés, par exemple sur un champ non indexé). Points d'attention : requête **non
-  sélective** (coût relatif au-delà de 1 : l'objet entier est parcouru) et parcours complet.
-  Pas de plan réel (F6 donne le plan estimé).
-- Les requêtes comptent dans les **limites d'API** de l'organisation (par 24 h) : chaque page
-  de 2 000 enregistrements est un appel.
+- No `SELECT *`: `SELECT FIELDS(ALL) FROM Account LIMIT 200` (200 at most), or the list of
+  fields. "Show data" in the object tree writes it for you.
+- No joins: relationships are followed by name (`SELECT Name, Account.Name FROM
+Contact`); child relationships as a subquery (`SELECT Name, (SELECT LastName FROM
+Contacts) FROM Account`, displayed as JSON).
+- Record count: `SELECT COUNT() FROM Account`.
+- The editor speaks SOQL: its own highlighting and keywords (`INCLUDES`, `ROLLUP`,
+  `WITH SECURITY_ENFORCED`…), functions (`toLabel`, `FIELDS`, `CALENDAR_YEAR`…) and date
+  literals (`TODAY`, `LAST_N_DAYS:30`…), strings with `\'`. A `.sql` file containing SOQL is
+  recognized ("SOQL (Salesforce)" dialect of the "Files" tab); a `:name` text parameter is
+  written with its escapes, a date without quotes (`2026-10-28T08:00:00Z`).
+- **Execution plan** (F10): the Salesforce _Query Plan_ (`/query?explain=`), without running
+  the query. Plans considered by the optimizer, from least to most expensive, the first one
+  **chosen**: leading operation (`Index`, `TableScan`, `Sharing`, `Other`), object and index
+  fields, expected records, object total, relative cost and notes (filters discarded, for
+  example on a non-indexed field). Warnings: **non-selective** query (relative cost above 1:
+  the whole object is scanned) and full scan. No actual plan (F6 gives the estimated plan).
+- Queries count against the organization's **API limits** (per 24 h): each page of 2,000
+  records is one call.
 
-## Assistant IA
+## AI assistant
 
-Sur une connexion Salesforce, les aides IA écrivent et expliquent du **SOQL** : consignes
-propres (pas de jointure mais des relations, `FIELDS(…)` au lieu de `*`, littéraux de date,
-agrégats, lecture seule), noms de relation des champs de référence joints à la structure
-envoyée (`→ AccountId looks up Account (relationship name: Account)`), pistes
-d'optimisation adaptées (filtres sélectifs sur les champs indexés, limites d'API), fondées
-sur le _Query Plan_ joint à la demande, plutôt que des `CREATE INDEX`. Comme ailleurs, seule la structure est envoyée,
-jamais les enregistrements.
+On a Salesforce connection, the AI helpers write and explain **SOQL**: dedicated instructions
+(no joins but relationships, `FIELDS(…)` instead of `*`, date literals, aggregates,
+read-only), relationship names of reference fields added to the structure sent
+(`→ AccountId looks up Account (relationship name: Account)`), suitable optimization leads
+(selective filters on indexed fields, API limits), based on the _Query Plan_ attached to the
+request, rather than `CREATE INDEX`. As elsewhere, only the structure is sent,
+never the records.
 
-## Pas encore
+## Not yet
 
-Écriture (modification dans la grille, DML), code Apex
-(Tooling API), export en masse (Bulk API 2.0).
+Writing (editing in the grid, DML), Apex code
+(Tooling API), bulk export (Bulk API 2.0).

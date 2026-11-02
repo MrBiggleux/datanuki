@@ -34,10 +34,26 @@ export function App() {
   const { tabs, activeId } = useTabs();
   const loaded = useConnections((s) => s.loaded);
   const language = useSettings((s) => s.language);
+  const tnsDirectory = useSettings((s) => s.tnsDirectory);
+  // Source de la bibliothèque d'équipe (dossier, ou connexion et table) : relue à chaque changement.
+  const teamLibrary = useSettings(
+    (s) =>
+      `${s.teamLibrarySource}|${s.teamLibrary}|${s.teamLibraryConnection}|${s.teamLibraryTable}`,
+  );
   const t = useT();
   const [dropping, setDropping] = useState(false);
   const helpOpen = useHelp((s) => s.open);
   const tourOpen = useOnboarding((s) => s.tourOpen);
+
+  // Dossier du tnsnames.ora choisi dans les réglages : donné au moteur avant toute connexion.
+  useEffect(() => {
+    void backend.setTnsDirectory(tnsDirectory.trim() || null).catch(() => {});
+  }, [tnsDirectory]);
+
+  // Bibliothèque d'équipe : relue quand son dossier change.
+  useEffect(() => {
+    void useSnippets.getState().loadTeam();
+  }, [teamLibrary]);
 
   // Langue du document : lecteurs d'écran, césure.
   useEffect(() => {
@@ -68,7 +84,12 @@ export function App() {
       () => pendingTabs().length > 0,
     );
     const stopAutoSave = startAutoSave();
-    const onFocus = () => void checkChangedFiles();
+    // Retour sur la fenêtre : fichiers modifiés ailleurs, bibliothèque d'équipe mise à jour
+    // (un `git pull` fait entre-temps).
+    const onFocus = () => {
+      void checkChangedFiles();
+      void useSnippets.getState().loadTeam(true);
+    };
     window.addEventListener('focus', onFocus);
     return () => {
       stop();

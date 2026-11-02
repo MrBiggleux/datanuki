@@ -4,12 +4,14 @@ import {
   Braces,
   CheckCheck,
   ChevronsDown,
+  Rows3,
   CircleStop,
   Copy,
   Database,
   FileCode2,
   FileInput,
   FileText,
+  FlaskConical,
   Gauge,
   Hand,
   MessageSquareText,
@@ -37,7 +39,7 @@ import {
   Table2,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useT } from '../../i18n';
+import { currentLocale, useT } from '../../i18n';
 import {
   cancelRun,
   explain,
@@ -93,6 +95,8 @@ import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from '
 import { SqlAiPanel } from './SqlAiPanel';
 import { ListenerBadge, ListenerPanel } from './ListenerPanel';
 import { ParametersView } from './ParametersView';
+import { UnitTestsPanel } from './UnitTestsPanel';
+import { runPackageTests } from '../../lib/utplsqlActions';
 import { explainQuery, optimizeQuery, explainPlan as explainPlanAi } from '../../lib/aiActions';
 import { setAiWritePanel, useAiWritePanel, useAiWriting } from '../../store/aiAnswers';
 import { useAiEnabled } from '../../store/assist';
@@ -223,6 +227,8 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
               provider={connection.provider}
             />
           );
+        case 'tests':
+          return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
         case 'assistant':
           return (
             <AssistantView
@@ -652,6 +658,7 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
             >
               <ListVideo size={16} />
             </button>
+            <RowsMode tabId={tab.id} sheetId={sheet.id} allRows={!!sheet.allRows} />
             <button
               type="button"
               className="icon-btn"
@@ -723,6 +730,20 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
             >
               <TextAlignStart size={16} />
             </button>
+            {connection.provider === 'oracle' && sheet.source?.kind === 'package' && (
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={!connected}
+                onClick={() =>
+                  void runPackageTests(tab.id, sheet.source!.schema, sheet.source!.name)
+                }
+                title={t('unitTests.runPackageHint')}
+                aria-label={t('unitTests.runPackage')}
+              >
+                <FlaskConical size={16} />
+              </button>
+            )}
             {wrapped && (
               <button
                 type="button"
@@ -825,6 +846,41 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
  * `transaction`) avec deux sélecteurs ; il ne se redessine que si l'une d'elles change, pas à
  * chaque mise à jour de la session (auto-complétion chargée, schéma…).
  */
+/**
+ * Mode de lecture des résultats de la feuille : les N premières lignes (réglage « Lignes max »)
+ * ou toutes, d'emblée, pour une requête longue qu'on ne veut pas relancer.
+ */
+function RowsMode({
+  tabId,
+  sheetId,
+  allRows,
+}: {
+  tabId: string;
+  sheetId: string;
+  allRows: boolean;
+}) {
+  const t = useT();
+  const maxRows = useSettings((s) => s.maxRows);
+  return (
+    <button
+      type="button"
+      className={`rows-mode${allRows ? ' all' : ''}`}
+      aria-pressed={allRows}
+      onClick={() => useTabs.getState().updateSheet(tabId, sheetId, { allRows: !allRows })}
+      title={t(allRows ? 'workspace.toolbar.rowsAllHint' : 'workspace.toolbar.rowsFirstHint', {
+        rows: maxRows.toLocaleString(currentLocale()),
+      })}
+    >
+      {allRows ? <ChevronsDown size={13} /> : <Rows3 size={13} />}
+      <span>
+        {allRows
+          ? t('workspace.toolbar.rowsAll')
+          : t('workspace.toolbar.rowsFirst', { rows: maxRows.toLocaleString(currentLocale()) })}
+      </span>
+    </button>
+  );
+}
+
 function TransactionControls({
   tabId,
   sheetId,
@@ -932,12 +988,18 @@ function SheetEditor({
   useEffect(() => {
     if (sessionId && flagged.length) void loadConstants(tab.id);
   }, [sessionId, flagged, tab.id]);
-  // Snippets proposés par l'auto-complétion : ceux de la connexion de l'onglet.
+  // Snippets proposés par l'auto-complétion : ceux de la connexion de l'onglet, personnels
+  // et de la bibliothèque d'équipe.
   const allSnippets = useSnippets((s) => s.list);
+  const teamSnippets = useSnippets((s) => s.team);
   const provider = tab.connectionId ? (connectionById(tab.connectionId)?.provider ?? null) : null;
   const snippets = useMemo(
-    () => completionSnippets(allSnippets, { connectionId: tab.connectionId, provider }),
-    [allSnippets, tab.connectionId, provider],
+    () =>
+      completionSnippets([...allSnippets, ...teamSnippets], {
+        connectionId: tab.connectionId,
+        provider,
+      }),
+    [allSnippets, teamSnippets, tab.connectionId, provider],
   );
   // Rédaction par l'IA en cours dans cette feuille : éditeur en lecture seule.
   const writing = useAiWriting((s) => !!s.sheets[sheet.id]);

@@ -52,6 +52,9 @@ pub enum ErrorCode {
     PlanParse,
     /// Objet absent de la base (table supprimée entre-temps…).
     ObjectNotFound,
+    /// Enregistrement modifié ou supprimé entre-temps par quelqu'un d'autre (bibliothèque
+    /// d'équipe partagée dans une base) : à relire avant d'enregistrer.
+    Conflict,
     /* Aides IA (application : src-tauri/src/ai.rs) */
     /// Fonctions IA désactivées sur ce poste (`DATANUKI_AI=off`) ou dans les réglages.
     AiDisabled,

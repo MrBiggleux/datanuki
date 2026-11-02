@@ -2,7 +2,17 @@ import { create } from 'zustand';
 import type { ComparedResult } from './resultCompare';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
-import type { DbObject, SavedConnection, SchemaInfo, Snippet, ValueKind } from '../lib/types';
+import type { EditTarget } from '../lib/gridEdit';
+import type {
+  ColumnMeta,
+  DbObject,
+  Provider,
+  Row,
+  SavedConnection,
+  SchemaInfo,
+  Snippet,
+  ValueKind,
+} from '../lib/types';
 
 /** Sections de la fenêtre des réglages. */
 export type SettingsSection = 'appearance' | 'editor' | 'ai' | 'transfer' | 'about';
@@ -79,6 +89,10 @@ export type Dialog =
   | { kind: 'snippet'; snippet: Snippet; connectionId: string | null; tabId?: string }
   /** Deux résultats de requête comparés (A retenu, B celui de l'onglet). */
   | { kind: 'compare-results'; a: ComparedResult; b: ComparedResult }
+  /** Versions successives d'une ligne (voyage dans le temps). */
+  | { kind: 'row-history'; tabId: string; target: EditTarget; metas: ColumnMeta[]; row: Row }
+  /** Requête d'un résultat relue à un instant passé, comparée au résultat actuel. */
+  | { kind: 'past-compare'; tabId: string; provider: Provider; current: ComparedResult }
   | { kind: 'grid-format'; column: string; columnKind: ValueKind; connectionId: string | null }
   /** Dépendances d'un objet ; `drop` : ouverte pour le supprimer. */
   | { kind: 'dependencies'; tabId: string; object: DbObject; drop?: boolean }

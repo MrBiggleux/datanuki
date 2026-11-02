@@ -3,6 +3,7 @@
 
 import type { ConnectionConfig } from '../types';
 import type { ImportedConnection, ImportTool } from './common';
+import { withPgpass } from './passwords';
 import {
   azureDataStudio,
   datagrip,
@@ -12,9 +13,12 @@ import {
   pgadmin,
   sqlDeveloper,
   ssms,
+  tnsnames,
 } from './tools';
 
 export type { ImportedConnection, ImportNote, ImportTool } from './common';
+export { withTnsChoice } from './tools';
+export { missingAccounts, passwordFor, type MissingAccount } from './passwords';
 
 /** Fichier de connexions lu par le moteur, avec ses fichiers voisins utiles. */
 export interface ImportFile {
@@ -24,7 +28,9 @@ export interface ImportFile {
   /**
    * `credentials-config.json` de DBeaver (octets), `dataSources.local.xml` de DataGrip ;
    * SQL Developer : `tnsnames.ora`, `sqldeveloper-passwords.json` (déchiffrés par le moteur),
-   * `sqldeveloper-locked` (nombre de mots de passe restés chiffrés).
+   * `sqldeveloper-locked` (nombre de mots de passe restés chiffrés) ; SSMS :
+   * `ssms-passwords.json`, MySQL Workbench : `workbench-passwords.json` (déchiffrés par le
+   * moteur sous Windows) ; pour tous : `pgpass` (fichier `.pgpass` du poste).
    */
   companions: { name: string; text?: string; bytes?: number[] }[];
 }
@@ -59,11 +65,38 @@ export function detectTool(name: string, content: string): ImportTool | null {
   if (/"Servers"\s*:/.test(head) && /"MaintenanceDB"|"Host"/.test(head)) return 'pgadmin';
   if (/"connections"\s*:\s*\{/.test(head) && /"configuration"|"driver"/.test(head))
     return 'dbeaver';
+  // tnsnames.ora (ou fichier inclus) : « ALIAS = (DESCRIPTION = … ».
+  if (
+    file.endsWith('.ora') ||
+    /^\s*[\w.$#-]+(\s*,\s*[\w.$#-]+)*\s*=\s*\(\s*DESCRIPTION\b/im.test(head)
+  )
+    return 'tnsnames';
   return null;
 }
 
-/** Connexions d'un fichier (outil reconnu s'il n'est pas donné). */
+/**
+ * Connexions d'un fichier (outil reconnu s'il n'est pas donné) ; mots de passe PostgreSQL
+ * manquants pris dans le `.pgpass` du poste (voisin `pgpass` joint par le moteur).
+ */
 export async function readConnections(
+  file: ImportFile,
+  tool = detectTool(file.name, file.text),
+): ReturnType<typeof readToolConnections> {
+  const read = await readToolConnections(file, tool);
+  const pgpass = file.companions.find((c) => c.name === 'pgpass')?.text;
+  return { ...read, connections: withPgpass(read.connections, pgpass) };
+}
+
+/** Table nom → valeur d'un voisin JSON (vide s'il manque ou se lit mal). */
+function json(text: string | undefined): Record<string, string> {
+  try {
+    return text ? (JSON.parse(text) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function readToolConnections(
   file: ImportFile,
   tool = detectTool(file.name, file.text),
 ): Promise<{
@@ -101,14 +134,19 @@ export async function readConnections(
     case 'datagrip':
       return { tool, connections: datagrip(file.text, companion('dataSources.local.xml')?.text) };
     case 'ssms':
-      return { tool, connections: ssms(file.text) };
+      return { tool, connections: ssms(file.text, json(companion('ssms-passwords.json')?.text)) };
     case 'azure-data-studio':
     case 'vscode':
       return { tool, connections: azureDataStudio(file.text) };
     case 'pgadmin':
       return { tool, connections: pgadmin(file.text) };
     case 'mysql-workbench':
-      return { tool, connections: mysqlWorkbench(file.text) };
+      return {
+        tool,
+        connections: mysqlWorkbench(file.text, json(companion('workbench-passwords.json')?.text)),
+      };
+    case 'tnsnames':
+      return { tool, connections: tnsnames(file.text) };
     default:
       return { tool: null, connections: [] };
   }

@@ -222,6 +222,9 @@ fn candidates(places: &Places) -> Vec<(&'static str, PathBuf)> {
         Os::Linux => home.as_ref().map(|h| h.join(".mysql").join("workbench")),
     };
     out.extend(workbench.map(|w| ("mysql-workbench", w.join("connections.xml"))));
+    // tnsnames.ora du client Oracle (dossier des réglages, TNS_ADMIN, ORACLE_HOME,
+    // Instant Client), comme le moteur le lit à la connexion.
+    out.extend(datanuki_core::tns::locate().map(|p| ("tnsnames", p)));
     out
 }
 
@@ -268,7 +271,7 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
             path: path.display().to_string(),
             name: "servers.json".into(),
             text: pgadmin_servers(path).await?,
-            companions: Vec::new(),
+            companions: pgpass_companion(places).into_iter().collect(),
         });
     }
     // Archive chiffrée de SQLcl / SQL Developer (CONNMGR EXPORT, .backup) : rendue au
@@ -282,6 +285,19 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
         return Ok(sqlcl_archive(path, &bytes, places, key));
     }
     let file = files::read(path)?;
+    // tnsnames.ora : alias des fichiers inclus (IFILE) ajoutés, une ligne par alias.
+    if name.to_ascii_lowercase().ends_with(".ora") {
+        let text = datanuki_core::tns::load(path)
+            .iter()
+            .map(|a| format!("{} = {}\n", a.name, a.descriptor))
+            .collect();
+        return Ok(ImportFile {
+            path: file.path,
+            name: file.name,
+            text,
+            companions: Vec::new(),
+        });
+    }
     let dir = path.parent().unwrap_or(Path::new("."));
     let mut companions = Vec::new();
     if name.starts_with("data-sources") {
@@ -300,6 +316,26 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
     if sql_developer_file {
         companions.extend(sql_developer(path, &file.text, places, key));
     }
+    // SSMS : mots de passe chiffrés par DPAPI (Windows, même compte) ; MySQL Workbench : son
+    // coffre, chiffré de même ; pour tous : `.pgpass` (connexions PostgreSQL).
+    let text = |name: &str, text: String| Companion {
+        name: name.into(),
+        text: Some(text),
+        bytes: None,
+    };
+    if file.text.contains("RegisteredServer") {
+        companions.extend(
+            crate::import_secrets::ssms_passwords(&file.text)
+                .map(|t| text("ssms-passwords.json", t)),
+        );
+    }
+    if file.text.contains("db.mgmt.Connection") {
+        companions.extend(
+            crate::import_secrets::workbench_passwords(path)
+                .map(|t| text("workbench-passwords.json", t)),
+        );
+    }
+    companions.extend(pgpass_companion(places));
     if name.eq_ignore_ascii_case("dataSources.xml") {
         if let Ok(local) = files::read(&dir.join("dataSources.local.xml")) {
             companions.push(Companion {
@@ -314,6 +350,15 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
         name: file.name,
         text: file.text,
         companions,
+    })
+}
+
+/// `.pgpass` du poste, joint pour compléter les connexions PostgreSQL importées.
+fn pgpass_companion(places: &Places) -> Option<Companion> {
+    crate::import_secrets::pgpass(places).map(|text| Companion {
+        name: "pgpass".into(),
+        text: Some(text),
+        bytes: None,
     })
 }
 
@@ -779,7 +824,12 @@ mod tests {
         // Réglages de VS Code sans connexion mssql : ignorés.
         touch(&home.join(".config/Code/User/settings.json"), "{}");
         touch(&home.join(".pgadmin/pgadmin4.db"), "");
-        let mut tools: Vec<&str> = find(&linux).iter().map(|s| s.tool).collect();
+        // tnsnames.ora du client Oracle de la machine de test : hors de ce test.
+        let mut tools: Vec<&str> = find(&linux)
+            .iter()
+            .map(|s| s.tool)
+            .filter(|t| *t != "tnsnames")
+            .collect();
         tools.sort();
         assert_eq!(tools, ["datagrip", "dbeaver", "pgadmin", "sql-developer"]);
 
@@ -800,7 +850,12 @@ mod tests {
             &appdata.join("azuredatastudio/User/settings.json"),
             "{\"datasource.connections\": []}",
         );
-        let mut tools: Vec<&str> = find(&windows).iter().map(|s| s.tool).collect();
+        // tnsnames.ora du client Oracle de la machine de test : hors de ce test.
+        let mut tools: Vec<&str> = find(&windows)
+            .iter()
+            .map(|s| s.tool)
+            .filter(|t| *t != "tnsnames")
+            .collect();
         tools.sort();
         assert_eq!(tools, ["azure-data-studio", "mysql-workbench", "ssms"]);
     }

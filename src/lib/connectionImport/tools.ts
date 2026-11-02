@@ -23,6 +23,7 @@ import {
   type ImportNote,
 } from './common';
 import { parseConnectionString } from '../connectionString';
+import { aliasFields, directFields, TNS_NOTES } from '../tns';
 
 type Json = Record<string, unknown>;
 const obj = (value: unknown): Json =>
@@ -143,16 +144,48 @@ export interface SqlDeveloperExtras {
   passwords?: Record<string, string>;
 }
 
-/** Alias TNS remplacé par l'hôte, le port et le service de `tnsnames.ora`, s'il y figure. */
+/**
+ * Alias TNS trouvé dans `tnsnames.ora` : remplacé par l'hôte, le port et le service (choix
+ * par défaut de `withTnsChoice`, connexion directe), l'alias gardé pour l'autre choix.
+ */
 function withTns(c: ImportedConnection, entries: Map<string, string>): ImportedConnection {
-  const descriptor = c.notes.includes('tns') && resolveTns(entries, c.config.database);
+  const alias = c.config.database;
+  const descriptor = c.notes.includes('tns') && resolveTns(entries, alias);
   const target = descriptor ? oracleDescriptor(descriptor) : null;
-  if (!target?.host) return c;
+  if (!descriptor || !target?.host) return c;
   return {
     ...c,
     config: { ...c.config, host: target.host, port: target.port, database: target.database },
     notes: [...c.notes.filter((n) => n !== 'tns' && n !== 'no-host'), ...target.notes],
+    tns: { alias, descriptor },
   };
+}
+
+/**
+ * Connexions d'un `tnsnames.ora` : une connexion Oracle par alias (compte à saisir, ou
+ * `account` donné pour toutes), nommée comme lui.
+ */
+export function tnsnames(source: string, account = ''): ImportedConnection[] {
+  return Array.from(tnsEntries(source), ([alias, descriptor], i) => ({
+    key: `tns-${i}`,
+    config: { ...blankConfig('oracle'), name: alias, username: account.trim() },
+    notes: [],
+    tns: { alias, descriptor },
+  }));
+}
+
+/**
+ * Choix de l'import pour les connexions par alias TNS : gardées par leur alias (suivent les
+ * changements de `tnsnames.ora`, adresses de secours comprises) ou directes (sans le
+ * fichier : hôte, port et service, ou le descripteur entier s'il en dit plus).
+ */
+export function withTnsChoice(c: ImportedConnection, keepAlias: boolean): ImportedConnection {
+  if (!c.tns) return c;
+  const notes = c.notes.filter((n) => !TNS_NOTES.includes(n));
+  const fields = keepAlias
+    ? aliasFields(c.tns.alias, c.tns.descriptor)
+    : directFields(c.tns.descriptor).fields;
+  return { ...c, config: { ...c.config, ...fields }, notes };
 }
 
 export function sqlDeveloper(
@@ -384,9 +417,10 @@ export function datagrip(source: string, local = ''): ImportedConnection[] {
 
 /**
  * Serveurs enregistrés de SSMS (`RegSrvr.xml`, ou export `.regsrvr`) : moteur de base de
- * données seulement, groupes en dossiers ; le mot de passe chiffré (DPAPI) n'est pas repris.
+ * données seulement, groupes en dossiers ; mot de passe chiffré par DPAPI repris quand le
+ * moteur a pu le déchiffrer (Windows, même compte : `passwords`, par valeur chiffrée).
  */
-export function ssms(source: string): ImportedConnection[] {
+export function ssms(source: string, passwords: Record<string, string> = {}): ImportedConnection[] {
   const doc = new DOMParser().parseFromString(source.replace(/^\uFEFF/, ''), 'text/xml');
   const out: ImportedConnection[] = [];
   const all = Array.from(doc.getElementsByTagName('*'));
@@ -425,6 +459,9 @@ export function ssms(source: string): ImportedConnection[] {
         folder: groups.length ? groups.join(' / ') : null,
       },
       notes: address.host.includes('\\') ? ['instance'] : [],
+      ...(ado.password && passwords[ado.password] && !ado.integrated
+        ? { password: passwords[ado.password] }
+        : {}),
     });
   }
   return out;
@@ -551,10 +588,37 @@ export function pgadmin(source: string): ImportedConnection[] {
   });
 }
 
+/** `{ password }` quand il y en a un (propriété absente sinon). */
+const withPassword = (password: string | undefined) => (password ? { password } : {});
+
 /* ── MySQL Workbench ──────────────────────────────────────────────────────── */
 
+/**
+ * Mot de passe d'une connexion de MySQL Workbench dans son coffre (`workbench_user_data.dat`,
+ * déchiffré par le moteur sous Windows) : clés `Mysql@hôte:port` + compte, suivies de l'hôte
+ * SSH pour une connexion par tunnel.
+ */
+function workbenchPassword(
+  passwords: Record<string, string>,
+  host: string,
+  port: number | null,
+  user: string,
+): string | undefined {
+  if (!host || !user) return undefined;
+  const service = `Mysql@${host}:${port ?? 3306}`;
+  const exact = passwords[`${service}\u0002${user}`];
+  if (exact) return exact;
+  const key = Object.keys(passwords).find(
+    (k) => k.startsWith(`${service}@`) && k.endsWith(`\u0002${user}`),
+  );
+  return key ? passwords[key] : undefined;
+}
+
 /** `connections.xml` de MySQL Workbench ; « Groupe/Nom » range la connexion dans un dossier. */
-export function mysqlWorkbench(source: string): ImportedConnection[] {
+export function mysqlWorkbench(
+  source: string,
+  passwords: Record<string, string> = {},
+): ImportedConnection[] {
   const doc = new DOMParser().parseFromString(source, 'text/xml');
   const values = Array.from(doc.getElementsByTagName('value')).filter(
     (v) => v.getAttribute('struct-name') === 'db.mgmt.Connection',
@@ -586,6 +650,14 @@ export function mysqlWorkbench(source: string): ImportedConnection[] {
         folder: slash > 0 ? full.slice(0, slash) : null,
       },
       notes,
+      ...withPassword(
+        workbenchPassword(
+          passwords,
+          params.get('hostName') ?? '',
+          port(params.get('port')),
+          params.get('userName') ?? '',
+        ),
+      ),
     };
   });
 }

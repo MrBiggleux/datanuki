@@ -23,6 +23,14 @@ const NOT_ALIAS = new Set(
   ).split(' '),
 );
 
+/** Mots-clés jamais pris pour un alias après un nom (NOT_ALIAS, plus ceux d'une expression). */
+const KEYWORD = `(?:${[
+  ...NOT_ALIAS,
+  ...'from and or not is in by asc desc then else end case between like exists null top distinct all returning output option order group'.split(
+    ' ',
+  ),
+].join('|')})`;
+
 const quoted = (ident: string) => /^["[`]/.test(ident);
 const unquote = (ident: string) => (quoted(ident) ? ident.slice(1, -1).replace(/""/g, '"') : ident);
 /** Même nom : exact entre guillemets, sans casse sinon (comme la base le résout). */
@@ -43,15 +51,20 @@ export type OtherSchema = (schema: string) => TableColumns[] | undefined;
  */
 export function tableAliases(statement: string): Map<string, string[]> {
   const aliases = new Map<string, string[]>();
+  const key = (alias: string) => (quoted(alias) ? unquote(alias) : alias.toLowerCase());
+  // Lecture par jetons d'abord (clauses, sous-requêtes, chaînes et commentaires compris).
+  for (const t of analyze(statement).tables) if (t.alias) aliases.set(key(t.alias), t.path);
+  // Puis les formes qu'elle ne voit pas encore (texte en cours de frappe…) : un mot-clé qui
+  // suit le nom n'est jamais pris pour un alias, ni avalé (« SELECT a.x, b.y FROM t AS a »).
   const path = String.raw`(${IDENT}(?:\s*\.\s*${IDENT})*)`;
   const re = new RegExp(
-    String.raw`(?:\b(?:from|join|update|into)\b|,)\s*${path}(?:\s+(?:as\s+)?(${IDENT}))?`,
+    String.raw`(?:\b(?:from|join|update|into)\b|,)\s*${path}(?:\s+(?:as\s+)?(?!${KEYWORD}\b)(${IDENT}))?`,
     'giu',
   );
   for (const m of statement.matchAll(re)) {
     const alias = m[2];
-    if (!alias || NOT_ALIAS.has(alias.toLowerCase())) continue;
-    aliases.set(quoted(alias) ? unquote(alias) : alias.toLowerCase(), pathOf(m[1]));
+    if (!alias || NOT_ALIAS.has(alias.toLowerCase()) || aliases.has(key(alias))) continue;
+    aliases.set(key(alias), pathOf(m[1]));
   }
   return aliases;
 }

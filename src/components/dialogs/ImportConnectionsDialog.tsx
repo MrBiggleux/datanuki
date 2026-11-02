@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   CircleAlert,
+  Eye,
+  EyeOff,
   FileSearch,
   FolderInput,
   Import,
@@ -15,13 +17,17 @@ import { backend } from '../../lib/backend';
 import {
   detectTool,
   duplicates,
+  missingAccounts,
+  passwordFor,
   readConnections,
+  withTnsChoice,
   type ImportedConnection,
   type ImportFile,
   type ImportSource,
   type ImportTool,
 } from '../../lib/connectionImport';
 import { connectionTarget, relativeTime } from '../../lib/format';
+import { tnsSummary } from '../../lib/tns';
 import { useAnimations } from '../../hooks/useTheme';
 import { useConnections } from '../../store/connections';
 import { errorText, notify } from '../../store/toasts';
@@ -38,6 +44,7 @@ const TOOLS: Record<ImportTool, { name: string; mark: string }> = {
   vscode: { name: 'VS Code (mssql)', mark: 'VS' },
   pgadmin: { name: 'pgAdmin 4', mark: 'PG' },
   'mysql-workbench': { name: 'MySQL Workbench', mark: 'WB' },
+  tnsnames: { name: 'tnsnames.ora (Oracle)', mark: 'TN' },
 };
 
 /** Source lue : outil, fichier, connexions trouvées (ou erreur de lecture). */
@@ -97,7 +104,7 @@ export function ImportConnectionsDialog({ onClose }: { onClose: () => void }) {
         name: t('import.formats'),
         // .backup : sauvegarde des connexions de SQL Developer ; tout autre fichier est
         // accepté, le format étant reconnu d'après le contenu.
-        extensions: ['json', 'xml', 'backup', 'regsrvr', 'db'],
+        extensions: ['json', 'xml', 'backup', 'regsrvr', 'db', 'ora'],
         allFiles: t('import.allFiles'),
       });
       if (!chosen) return;
@@ -250,14 +257,40 @@ function Review({
 }) {
   const t = useT();
   const existing = useConnections((s) => s.list);
-  const already = useMemo(() => duplicates(loaded.connections, existing), [loaded, existing]);
-  const importable = loaded.connections.filter((c) => !c.unsupported);
+  // Alias TNS : gardés (la connexion suit tnsnames.ora) ou convertis en connexions directes.
+  const withTns = loaded.connections.some((c) => c.tns);
+  const [keepAlias, setKeepAlias] = useState(true);
+  // tnsnames.ora : un même compte pour tous les alias, au choix (sinon saisi à la connexion).
+  const tnsFile = loaded.source.tool === 'tnsnames';
+  const [account, setAccount] = useState('');
+  // Astuce React : la liste affichée et importée est dérivée des choix (`useMemo`), jamais
+  // recopiée dans un état : changer un choix la recalcule d'elle-même.
+  const connections = useMemo(
+    () =>
+      loaded.connections.map((c) => {
+        const chosen = withTnsChoice(c, keepAlias);
+        return tnsFile && account.trim() && !chosen.config.username
+          ? { ...chosen, config: { ...chosen.config, username: account.trim() } }
+          : chosen;
+      }),
+    [loaded, keepAlias, tnsFile, account],
+  );
+  const already = useMemo(() => duplicates(connections, existing), [connections, existing]);
+  const importable = connections.filter((c) => !c.unsupported);
   const [chosen, setChosen] = useState<Set<string>>(
     () => new Set(importable.filter((c) => !already.has(c.key)).map((c) => c.key)),
   );
   const [folders, setFolders] = useState(true);
   const withPasswords = loaded.connections.some((c) => c.password);
   const [passwords, setPasswords] = useState(true);
+  // Mots de passe manquants, saisis une fois par compte (gardés en mémoire jusqu'à l'import,
+  // puis rangés au trousseau par le moteur).
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [reveal, setReveal] = useState(false);
+  const accounts = useMemo(
+    () => missingAccounts(connections, chosen, passwords),
+    [connections, chosen, passwords],
+  );
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState('');
   const [unlocking, setUnlocking] = useState(false);
@@ -290,7 +323,7 @@ function Review({
       for (const c of importable.filter((c) => chosen.has(c.key))) {
         await save(
           { ...c.config, id: '', folder: folders ? c.config.folder : null },
-          passwords ? c.password : undefined,
+          passwordFor(c, typed, passwords),
         );
         count++;
       }
@@ -339,7 +372,7 @@ function Review({
       {/* Archive encore chiffrée : rien à lister avant la clé. */}
       {!(loaded.archive && loaded.locked) && (
         <div className="import-list" role="list">
-          {loaded.connections.map((c) => {
+          {connections.map((c) => {
             const duplicate = already.has(c.key);
             return (
               <label
@@ -363,15 +396,21 @@ function Review({
                   <span className="mono faint ellipsis">
                     {c.unsupported
                       ? t('import.unsupported', { what: c.unsupported })
-                      : connectionTarget({ ...c.config, hasPassword: false }) ||
-                        t('import.incomplete')}
+                      : [
+                          connectionTarget({ ...c.config, hasPassword: false }) ||
+                            t('import.incomplete'),
+                          // Alias gardé : l'adresse qu'il désigne aujourd'hui.
+                          keepAlias && c.tns ? tnsSummary(c.tns.descriptor).text : '',
+                        ]
+                          .filter(Boolean)
+                          .join('  →  ')}
                   </span>
                 </span>
                 <span className="import-row-tags">
                   {c.config.folder && folders && (
                     <span className="import-tag">{c.config.folder}</span>
                   )}
-                  {c.password && passwords && (
+                  {passwordFor(c, typed, passwords) && (
                     <span className="import-tag key" title={t('import.passwordFound')}>
                       <KeyRound size={11} />
                     </span>
@@ -420,10 +459,37 @@ function Review({
         </form>
       )}
       <div className="import-options">
-        <label className="import-option">
-          <Switch on={folders} onChange={setFolders} label={t('import.folders')} />
-          <span>{t('import.folders')}</span>
-        </label>
+        {tnsFile ? (
+          <label className="import-option nowrap">
+            <span>{t('import.account')}</span>
+            <input
+              className="input small"
+              value={account}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={t('import.accountPlaceholder')}
+              aria-label={t('import.account')}
+              onChange={(e) => setAccount(e.target.value)}
+            />
+          </label>
+        ) : (
+          <label className="import-option">
+            <Switch on={folders} onChange={setFolders} label={t('import.folders')} />
+            <span>{t('import.folders')}</span>
+          </label>
+        )}
+        {withTns && (
+          <label className="import-option">
+            <Switch on={keepAlias} onChange={setKeepAlias} label={t('import.keepAlias')} />
+            <span>
+              {t('import.keepAlias')}
+              <span className="faint">
+                {' '}
+                — {keepAlias ? t('import.keepAliasHint') : t('import.directHint')}
+              </span>
+            </span>
+          </label>
+        )}
         {withPasswords && (
           <label className="import-option">
             <Switch on={passwords} onChange={setPasswords} label={t('import.passwords')} />
@@ -434,6 +500,50 @@ function Review({
           </label>
         )}
       </div>
+      {accounts.length > 0 && (
+        <div className="import-accounts">
+          <div className="import-accounts-head">
+            <KeyRound size={13} />
+            <strong>{t('import.accounts.title')}</strong>
+            <span className="faint grow">{t('import.accounts.hint')}</span>
+            <button
+              type="button"
+              className={`icon-btn${reveal ? ' active' : ''}`}
+              aria-pressed={reveal}
+              title={t('import.accounts.show')}
+              aria-label={t('import.accounts.show')}
+              onClick={() => setReveal((on) => !on)}
+            >
+              {reveal ? <EyeOff size={14} /> : <Eye size={14} />}
+            </button>
+          </div>
+          <div className="import-accounts-list">
+            {accounts.map((account) => (
+              <label key={account.key} className="import-account">
+                <span className="import-account-name mono ellipsis">{account.username}</span>
+                <span className="import-account-providers">
+                  {account.providers.map((p) => (
+                    <ProviderBadge key={p} provider={p} size={14} />
+                  ))}
+                </span>
+                <span className="faint nowrap">
+                  {t('import.accounts.count', { count: account.connections.length })}
+                </span>
+                <input
+                  className="input small"
+                  type={reveal ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  placeholder={t('import.accounts.placeholder')}
+                  aria-label={`${t('import.accounts.placeholder')} · ${account.username}`}
+                  value={typed[account.key] ?? ''}
+                  onChange={(e) => setTyped((all) => ({ ...all, [account.key]: e.target.value }))}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="import-actions">
         <span className="faint grow">
           {withPasswords ? t('import.noPasswordsElse') : t('import.noPasswords')}

@@ -1,13 +1,13 @@
-# Modèles T4 d'Entity Framework 6
+# Entity Framework 6 T4 templates
 
-Modèles « EF 6.x DbContext Generator » de Visual Studio, repris tels quels du dépôt
-[dotnet/ef6tools](https://github.com/dotnet/ef6tools) (commit `bc631b9`,
-`src/EFTools/EntityDesign/VisualStudio/InTheBoxItemTemplates/DBContext/EF6/`), sous licence MIT
-(`LICENSE.txt`, © .NET Foundation and Contributors).
+Visual Studio "EF 6.x DbContext Generator" templates, taken as is from the
+[dotnet/ef6tools](https://github.com/dotnet/ef6tools) repository (commit `bc631b9`,
+`src/EFTools/EntityDesign/VisualStudio/InTheBoxItemTemplates/DBContext/EF6/`), under the MIT
+license (`LICENSE.txt`, © .NET Foundation and Contributors).
 
-Datanuki les écrit à côté d'un EDMX généré (`lib/edmx/templates.ts`), en remplaçant
-`$edmxInputFile$` par le nom du fichier EDMX, comme Visual Studio quand il les ajoute au projet :
-`Modele.tt` génère les classes des entités et des types complexes, `Modele.Context.tt` le
-contexte (`DbContext`, ensembles, méthodes des fonctions et procédures importées). Ils
-s'appuient sur `EF6.Utility.CS.ttinclude`, installé avec les outils Entity Framework de Visual
-Studio.
+Datanuki writes them next to a generated EDMX (`lib/edmx/templates.ts`), replacing
+`$edmxInputFile$` with the name of the EDMX file, as Visual Studio does when it adds them to
+the project: `Modele.tt` generates the classes for entities and complex types,
+`Modele.Context.tt` the context (`DbContext`, sets, methods for imported functions and
+procedures). They rely on `EF6.Utility.CS.ttinclude`, installed with the Visual Studio Entity
+Framework tools.

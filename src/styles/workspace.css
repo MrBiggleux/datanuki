@@ -3880,3 +3880,240 @@
   height: 6px;
   background: var(--ok);
 }
+
+/* Bibliothèque d'équipe : section sous les snippets personnels. */
+.snippet-team {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.snippet-team-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.snippet-team-note {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.snippet-team-note.warn {
+  color: var(--warn);
+}
+
+/* Mode de lecture des résultats de la feuille (N premières lignes ou toutes). */
+.rows-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin: 0 2px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.rows-mode:hover {
+  color: var(--text);
+  border-color: var(--text-faint);
+}
+.rows-mode.all {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* Tests utPLSQL : barre, arbre des suites et détail du test choisi (côte à côte, ou l'un
+   sous l'autre quand le panneau est étroit). */
+.tests-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
+.tests-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.tests-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-left: 6px;
+  font-size: 12px;
+}
+.tests-summary .faint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tests-count {
+  font-weight: 600;
+}
+.tests-version {
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tests-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr);
+  min-height: 0;
+}
+@container (max-width: 620px) {
+  .tests-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(120px, 1fr) minmax(100px, auto);
+  }
+  .tests-details {
+    border-top: 1px solid var(--border);
+    border-left: none !important;
+  }
+}
+.tests-tree {
+  overflow: auto;
+  padding: 4px 0;
+}
+.tests-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding-right: 6px;
+  font-size: 12.5px;
+  cursor: default;
+  user-select: none;
+}
+.tests-row:hover {
+  background: var(--bg-hover);
+}
+.tests-row.selected {
+  background: var(--accent-soft);
+}
+.tests-row.disabled .tests-label {
+  color: var(--text-faint);
+}
+.tests-chevron {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  color: var(--text-muted);
+}
+.tests-status {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+}
+.tests-kind {
+  flex: none;
+  color: var(--text-muted);
+}
+.tests-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tests-time {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tests-run {
+  flex: none;
+  opacity: 0;
+}
+.tests-row:hover .tests-run,
+.tests-row.selected .tests-run {
+  opacity: 1;
+}
+.ut-success {
+  color: var(--ok);
+}
+.ut-failure {
+  color: var(--error);
+}
+.ut-error {
+  color: var(--warn);
+}
+.ut-warning {
+  color: var(--warn);
+}
+.ut-disabled {
+  color: var(--text-faint);
+}
+.tests-details {
+  overflow: auto;
+  padding: 10px 12px;
+  border-left: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.tests-details-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tests-path {
+  display: block;
+  margin: 4px 0 8px;
+  font-size: 11.5px;
+  word-break: break-all;
+}
+.tests-details h4 {
+  margin: 12px 0 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.tests-details pre {
+  margin: 0 0 4px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tests-expectation {
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-left: 2px solid var(--error);
+  background: var(--bg-elev);
+  border-radius: 4px;
+}
+.tests-tag {
+  width: 150px;
+}
+.tests-tag-chip {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 16px;
+}

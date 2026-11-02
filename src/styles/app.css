@@ -45,7 +45,7 @@ textarea {
 }
 
 ::selection {
-  background: var(--accent-soft);
+  background: var(--selection);
 }
 
 ::-webkit-scrollbar {
@@ -388,6 +388,16 @@ textarea {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+}
+.setting-path {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  width: min(320px, 100%);
+}
+.setting-path .input {
+  flex: 1;
+  min-width: 0;
 }
 .constant-patterns {
   width: 100%;
@@ -1722,4 +1732,17 @@ body.resizing-y * {
 }
 .input.invalid {
   border-color: var(--error);
+}
+.team-library-db {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.team-library-db > :first-child {
+  min-width: 200px;
+  flex: 1;
+}
+.team-library-db .input {
+  width: 200px;
 }

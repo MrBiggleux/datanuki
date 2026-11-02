@@ -10,8 +10,8 @@ updates:
       npm:
         patterns: ['*']
     ignore:
-      # TypeScript 7 (réécriture native) n'a plus l'API JavaScript dont dépend
-      # typescript-eslint (qui exige typescript < 6.1) : à retirer quand il le supportera.
+      # TypeScript 7 (native rewrite) no longer has the JavaScript API typescript-eslint
+      # depends on (it requires typescript < 6.1): remove once it supports it.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
   - package-ecosystem: cargo
@@ -29,7 +29,7 @@ updates:
       interval: monthly
     commit-message:
       prefix: ci
-    # Une seule PR par mois pour toutes les actions.
+    # A single PR per month for all actions.
     groups:
       actions:
         patterns: ['*']

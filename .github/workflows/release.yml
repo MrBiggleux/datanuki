@@ -1,15 +1,17 @@
-# Installateurs Windows (NSIS, MSI) et Linux (AppImage, deb, rpm). macOS en pause : une minute
-# macOS compte dix sur ce dépôt privé ; pour le rétablir, l'ajouter à `systemes` (job
-# `verifier`, Apple Silicon : `--target aarch64-apple-darwin`).
+# Windows (NSIS, MSI) installers; Linux (AppImage, deb, rpm) only on a manual run for now
+# (`linux` input, off by default; to build it again on every tag, set LINUX like WINDOWS in
+# the `verifier` job). macOS paused: a macOS minute counts as ten on this private repository;
+# to bring it back, add it to `systemes` (job `verifier`, Apple Silicon:
+# `--target aarch64-apple-darwin`).
 #
-# - Tag `v*` poussé : vérifie que le tag porte la version de package.json, compile sur chaque
-#   système, attache les installateurs à une release en brouillon (notes : section de la
-#   version dans CHANGELOG.md), puis la publie une fois tous les systèmes réussis. Sauf
-#   publication locale (`npm run publication -- --release`) : release déjà pourvue, ou
-#   variable de dépôt PUBLICATION_LOCALE à `true`, rien n'est recompilé (minutes Actions).
-# - Exécution manuelle : systèmes au choix. Avec un tag, les installateurs sont attachés à sa
-#   release (créée en brouillon si besoin), par exemple Linux en plus des installateurs Windows
-#   publiés depuis un poste ; sans tag, ce ne sont que des artefacts du workflow.
+# - `v*` tag pushed: checks that the tag carries the package.json version, builds on each
+#   system (Windows only for now), attaches the installers to a draft release (notes: the version's section of
+#   CHANGELOG.md), then publishes it once all systems have succeeded. Except for a local
+#   publication (`npm run publication -- --release`): when the release already has files, or
+#   the repository variable PUBLICATION_LOCALE is `true`, nothing is rebuilt (Actions minutes).
+# - Manual run: systems to choose. With a tag, the installers are attached to its release
+#   (created as a draft if needed), e.g. Linux in addition to Windows installers published from
+#   a workstation; without a tag, they are only workflow artifacts.
 name: Release
 
 on:
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de la release à compléter (v0.1.0) ; vide : artefacts seulement'
+        description: 'Tag of the release to complete (v0.1.0); empty: artifacts only'
         required: false
         type: string
       windows:
@@ -28,14 +30,14 @@ on:
       linux:
         description: 'Linux (AppImage, deb, rpm)'
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   verifier:
-    name: Compilation nécessaire ?
+    name: Build needed?
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -54,11 +56,12 @@ jobs:
           PUBLICATION_LOCALE: ${{ vars.PUBLICATION_LOCALE }}
           TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
           WINDOWS: ${{ github.event_name == 'push' || inputs.windows }}
-          LINUX: ${{ github.event_name == 'push' || inputs.linux }}
+          # Windows only on a pushed tag; Linux on a manual run when asked.
+          LINUX: ${{ github.event_name != 'push' && inputs.linux }}
         run: |
           version=$(node -p "require('./package.json').version")
           if [ -n "$TAG" ] && [ "$TAG" != "v$version" ]; then
-            echo "::error::Le tag $TAG ne porte pas la version de package.json ($version)."
+            echo "::error::Tag $TAG does not carry the package.json version ($version)."
             exit 1
           fi
           systemes='[]'
@@ -68,23 +71,23 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             if [ "$PUBLICATION_LOCALE" = true ]; then
               systemes='[]'
-              echo "Variable PUBLICATION_LOCALE : pas de compilation automatique."
+              echo "PUBLICATION_LOCALE variable: no automatic build."
             else
               fichiers=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' 2>/dev/null || echo 0)
               if [ "${fichiers:-0}" -gt 0 ]; then
                 systemes='[]'
-                echo "Release $TAG déjà pourvue ($fichiers fichier(s)) : publication locale, pas de compilation."
+                echo "Release $TAG already has $fichiers file(s): local publication, no build."
               fi
             fi
           fi
-          echo "Systèmes : $systemes"
+          echo "Systems: $systemes"
           {
             echo "systemes=$systemes"
             echo "tag=$TAG"
             echo "version=$version"
           } >> "$GITHUB_OUTPUT"
 
-      # Notes de la release : section de la version dans CHANGELOG.md (script de publication).
+      # Release notes: the version's section of CHANGELOG.md (publication script).
       - id: notes
         if: steps.decision.outputs.tag != '' && steps.decision.outputs.systemes != '[]'
         run: |
@@ -96,7 +99,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   build:
-    name: Installateurs ${{ matrix.name }}
+    name: ${{ matrix.name }} installers
     needs: verifier
     if: needs.verifier.outputs.systemes != '[]'
     strategy:
@@ -104,15 +107,17 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.verifier.outputs.systemes) }}
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: 60
+    # Cold cache on every tag (caches are scoped to their ref): DuckDB compiled as C++, then the
+    # release profile (fat LTO, a single codegen unit) optimizes the binary on one thread.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.verifier.outputs.tag || github.ref }}
 
-      # Ubuntu 22.04 : glibc assez ancienne pour que l'AppImage et le .deb tournent sur les
-      # distributions encore suivies (Debian 12, Ubuntu 22.04 et suivantes, Fedora…).
-      - name: Dépendances système (Linux)
+      # Ubuntu 22.04: a glibc old enough for the AppImage and the .deb to run on the
+      # distributions still supported (Debian 12, Ubuntu 22.04 and later, Fedora…).
+      - name: System dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -131,7 +136,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Compiler et attacher à la release
+      - name: Build and attach to the release
         if: needs.verifier.outputs.tag != ''
         uses: tauri-apps/tauri-action@v1
         env:
@@ -143,11 +148,11 @@ jobs:
           releaseDraft: true
           args: ${{ matrix.args }}
 
-      - name: Compiler seulement
+      - name: Build only
         if: needs.verifier.outputs.tag == ''
         run: npx tauri build ${{ matrix.args }}
 
-      - name: Artefacts (exécution manuelle sans tag)
+      - name: Artifacts (manual run without a tag)
         if: needs.verifier.outputs.tag == ''
         uses: actions/upload-artifact@v7
         with:
@@ -155,10 +160,10 @@ jobs:
           path: target/**/release/bundle/**
           if-no-files-found: error
 
-  # Tous les systèmes réussis : la release en brouillon est publiée (une release déjà publiée,
-  # complétée par une exécution manuelle, reste telle quelle).
+  # All systems succeeded: the draft release is published (an already published release,
+  # completed by a manual run, stays as it is).
   publier:
-    name: Publier la release
+    name: Publish the release
     needs: [verifier, build]
     if: needs.verifier.outputs.tag != ''
     runs-on: ubuntu-latest
@@ -169,4 +174,4 @@ jobs:
           TAG: ${{ needs.verifier.outputs.tag }}
         run: |
           gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false
-          echo "Release publiée : https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          echo "Release published: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"

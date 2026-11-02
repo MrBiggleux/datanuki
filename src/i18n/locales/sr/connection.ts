@@ -71,7 +71,25 @@ export const connection: Messages['connection'] = {
   required: 'Obavezno polje',
   sqliteHelp: 'Postojeći .db, .sqlite ili .sqlite3 fajl.',
   duckdbHelp: 'Postojeći .duckdb fajl, ili :memory: za bazu u memoriji.',
-  mode: { label: 'Unos adrese', fields: 'Polja', string: 'Niz za povezivanje' },
+  mode: {
+    label: 'Unos adrese',
+    fields: 'Polja',
+    string: 'Niz za povezivanje',
+    tns: 'TNS alias',
+  },
+  tns: {
+    alias: 'TNS alias',
+    loading: 'Čitanje tnsnames.ora…',
+    found: '{count} alias(a) u {path}',
+    none: 'Nije pronađen tnsnames.ora (TNS_ADMIN, ORACLE_HOME, Instant Client): izaberite njegovu fasciklu u podešavanjima ili upišite alias koji Oracle klijent poznaje.',
+    unknown:
+      'Alias nije u tnsnames.ora: Oracle klijent će ga potražiti u sopstvenoj konfiguraciji.',
+    kept: 'Veza zadržava alias: izmena tnsnames.ora se uzima u obzir pri sledećem povezivanju.',
+    failover: 'Više adresa (RAC, rezervni server): Oracle klijent ih sve pokušava.',
+    direct: 'Pretvori u direktnu vezu',
+    directHint:
+      'Host, port i servis prenose se u polja (ili ceo deskriptor kao niz za povezivanje): veza više ne zavisi od tnsnames.ora.',
+  },
   string: {
     label: 'Niz za povezivanje',
     help: 'Nalepite ceo niz (URL, ADO.NET, JDBC, ključ=vrednost, Oracle): baza i polja se prepoznaju. Zadržan kakav jeste, koristi se za povezivanje sa svim parametrima; lozinka se iz njega uklanja i čuva u privesku ključeva.',

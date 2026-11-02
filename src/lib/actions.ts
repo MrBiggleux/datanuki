@@ -26,6 +26,8 @@ import { withConstants } from './constantActions';
 import { useConstants } from '../store/constants';
 import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
+import { EditorView } from '@codemirror/view';
+import { editorOf } from './editors';
 import { qualifiedName, quoteIdent, selectTop } from './sql/ident';
 import { splitStatements } from './sql/split';
 import { unwrapPlsql } from './sql/unwrap';
@@ -163,8 +165,8 @@ function columnText(name: string, format: ColumnFormat) {
     .join(' ');
 }
 
-/** Toutes les lignes d'un résultat. */
-async function allRows(outcome: ExecOutcome) {
+/** Toutes les lignes d'un résultat (le moteur n'en envoie que la première page). */
+export async function allRows(outcome: ExecOutcome) {
   let rows = outcome.firstRows;
   while (outcome.resultId && rows.length < outcome.rowCount) {
     const page = await backend.resultPage(outcome.resultId, rows.length, PAGE).catch(() => []);
@@ -360,7 +362,9 @@ async function executeStatements(
   const connectionId = tab?.connectionId;
   const info = await useSessions.getState().ensure(tabId);
   if (!tab || !connectionId || !info) return;
-  const maxRows = options.all ? ALL_ROWS : useSettings.getState().maxRows;
+  // Mode « Toutes les lignes » de la feuille : vaut pour toutes ses exécutions.
+  const allRows = options.all || !!tab.sheets.find((s) => s.id === sheetId)?.allRows;
+  const maxRows = allRows ? ALL_ROWS : useSettings.getState().maxRows;
   let { stopOnError } = useSettings.getState();
   const store = useResults.getState();
   /** Ligne de la console, recopiée dans le fichier de SPOOL s'il y en a un. */
@@ -1089,12 +1093,21 @@ export async function exportRun(
   }
 }
 
-/** Ouvre le code source (ou la définition) d'un objet dans une nouvelle feuille. */
-export async function openSource(tabId: string, object: DbObject) {
+/**
+ * Ouvre le code source (ou la définition) d'un objet dans une nouvelle feuille ; `at` : position
+ * où placer le curseur dans ce code (une procédure d'un package), montrée à l'écran.
+ */
+export async function openSource(
+  tabId: string,
+  object: DbObject,
+  at?: (sql: string) => number | null,
+) {
   const info = await useSessions.getState().ensure(tabId);
   if (!info) return;
   try {
     const sql = await backend.objectSource(info.sessionId, object);
+    const offset = at?.(sql) ?? null;
+    const selection: [number, number] | undefined = offset === null ? undefined : [offset, offset];
     const tab = tabById(tabId);
     const existing = tab?.sheets.find(
       (s) =>
@@ -1102,16 +1115,31 @@ export async function openSource(tabId: string, object: DbObject) {
         s.source.schema === object.schema &&
         s.source.kind === object.kind,
     );
+    let sheetId: string;
     if (existing) {
-      useTabs.getState().updateSheet(tabId, existing.id, { sql });
+      useTabs.getState().updateSheet(tabId, existing.id, { sql, ...(selection && { selection }) });
       useTabs.getState().activateSheet(tabId, existing.id);
-      return;
+      sheetId = existing.id;
+    } else {
+      sheetId = useTabs.getState().addSheet(tabId, {
+        title: object.name,
+        sql,
+        selection,
+        source: { schema: object.schema, name: object.name, kind: object.kind },
+      });
     }
-    useTabs.getState().addSheet(tabId, {
-      title: object.name,
-      sql,
-      source: { schema: object.schema, name: object.name, kind: object.kind },
-    });
+    // Éditeur monté (ou remis à jour) à l'image suivante : curseur placé et montré.
+    if (offset !== null)
+      requestAnimationFrame(() => {
+        const view = editorOf(sheetId);
+        if (!view) return;
+        const pos = Math.min(offset, view.state.doc.length);
+        view.dispatch({
+          selection: { anchor: pos },
+          effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+        });
+        view.focus();
+      });
   } catch (error) {
     notify.error(t('workspace.tree.menu.source'), error);
   }

@@ -65,6 +65,29 @@ export const dialogs: Messages['dialogs'] = {
     constantPatternsDesc:
       'Oracle: packages recognised by name for every connection, one pattern per line (*CONSTANTS, PKG_?_CST, or a regular expression /^K_.+$/). A recognised package can be unmarked in the object tree.',
     constantPatternsInvalid: 'Invalid pattern, ignored: {pattern}',
+    tnsDirectory: 'tnsnames.ora folder (Oracle)',
+    tnsDirectoryDesc:
+      'Empty: TNS_ADMIN, ORACLE_HOME, then the Instant Client’s network/admin folder.',
+    tnsFound: 'Aliases read from {path}',
+    tnsNone: 'No tnsnames.ora found: choose its folder.',
+    tnsAuto: 'Usual locations',
+    tnsPick: 'Choose the folder…',
+    teamLibrary: 'Team library (snippets)',
+    teamLibraryDesc:
+      'Folder of shared snippets, usually the clone of a Git repository: one .sql file per snippet. Datanuki reads and writes the files; git pull and git push stay with you.',
+    teamLibraryCount: {
+      one: '{count} team snippet read',
+      other: '{count} team snippets read',
+    },
+    teamLibraryError: 'Folder unreadable: check the path.',
+    teamLibraryNone: 'None',
+    teamLibraryFolder: 'Folder (Git)',
+    teamLibraryDatabase: 'Database',
+    teamLibraryDbDesc:
+      'Team snippets in a table of a shared database (saved connection): no Git, a change is visible to everyone at once. Default table: DATANUKI_SNIPPETS.',
+    teamLibraryConnection: 'Library connection',
+    teamLibraryTable: 'Table (schema.table allowed)',
+    teamLibraryMissing: 'The table does not exist yet in this database: create it.',
     highlightStatement: 'Highlight current statement',
     highlightStatementDesc: 'Shows the statement that {keys} will run',
     statementGuides: 'Outline every statement',

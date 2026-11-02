@@ -16,7 +16,7 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { openLogsFolder } from '../../lib/appLog';
 import { backend } from '../../lib/backend';
@@ -40,7 +40,11 @@ import { AiSettings } from './AiSettings';
 import { TransferSettings } from './TransferSettings';
 import { LanguageSelect } from './LanguageSelect';
 import type { SettingsSection } from '../../store/ui';
-import { Select } from '../Select';
+import { connectionItems } from '../connectionItems';
+import { Select, type SelectItem } from '../Select';
+import { useSnippets } from '../../store/snippets';
+import { useConnections } from '../../store/connections';
+import { notify } from '../../store/toasts';
 
 type Section = SettingsSection;
 
@@ -459,6 +463,8 @@ function EditorSettings() {
         />
       </Setting>
       <ConstantPatternsSetting />
+      <TnsDirectorySetting />
+      <TeamLibrarySetting />
       <Setting
         title={t('dialogs.settings.highlightStatement')}
         desc={t('dialogs.settings.highlightStatementDesc', { keys: shortcutText('run', t) })}
@@ -539,6 +545,173 @@ function ConstantPatternsSetting() {
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * Bibliothèque d'équipe : un dossier de snippets partagés (clone d'un dépôt Git), ou une table
+ * d'une base commune (connexion enregistrée), au choix.
+ */
+function TeamLibrarySetting() {
+  const t = useT();
+  const source = useSettings((s) => s.teamLibrarySource);
+  const dir = useSettings((s) => s.teamLibrary);
+  const connectionId = useSettings((s) => s.teamLibraryConnection);
+  const table = useSettings((s) => s.teamLibraryTable);
+  const connections = useConnections((s) => s.list);
+  const count = useSnippets((s) => s.team.length);
+  const error = useSnippets((s) => s.teamError);
+  const missing = useSnippets((s) => s.teamMissing);
+  const set = useSettings.getState().set;
+  const configured = source === 'database' ? !!connectionId : !!dir.trim();
+  // Connexions dans l'ordre et l'arborescence de l'accueil (Salesforce, en lecture seule, exclu).
+  const options = useMemo(
+    (): SelectItem<string>[] => [
+      { value: '', label: t('dialogs.settings.teamLibraryNone') },
+      '-',
+      ...connectionItems(connections, t, (c) => c.provider !== 'salesforce'),
+    ],
+    [connections, t],
+  );
+  const pick = async () => {
+    const chosen = await backend.pickDirectory(t('dialogs.settings.teamLibrary'));
+    if (chosen) set({ teamLibrary: chosen });
+  };
+  return (
+    <div className="setting setting-block">
+      <div>
+        <div>{t('dialogs.settings.teamLibrary')}</div>
+        <div className="desc">
+          {!configured
+            ? t(
+                source === 'database'
+                  ? 'dialogs.settings.teamLibraryDbDesc'
+                  : 'dialogs.settings.teamLibraryDesc',
+              )
+            : error
+              ? t('dialogs.settings.teamLibraryError')
+              : missing
+                ? t('dialogs.settings.teamLibraryMissing')
+                : t('dialogs.settings.teamLibraryCount', { count })}
+        </div>
+      </div>
+      <Segmented<'folder' | 'database'>
+        value={source}
+        options={[
+          { value: 'folder', label: t('dialogs.settings.teamLibraryFolder') },
+          { value: 'database', label: t('dialogs.settings.teamLibraryDatabase') },
+        ]}
+        onChange={(value) => set({ teamLibrarySource: value })}
+      />
+      {source === 'folder' ? (
+        <div className="setting-path">
+          <input
+            className="input mono"
+            value={dir}
+            spellCheck={false}
+            placeholder={t('dialogs.settings.teamLibraryNone')}
+            aria-label={t('dialogs.settings.teamLibrary')}
+            onChange={(e) => set({ teamLibrary: e.target.value })}
+          />
+          <button
+            type="button"
+            className="icon-btn"
+            title={t('dialogs.settings.tnsPick')}
+            aria-label={t('dialogs.settings.tnsPick')}
+            onClick={() => void pick()}
+          >
+            <FolderOpen size={14} />
+          </button>
+        </div>
+      ) : (
+        <div className="team-library-db">
+          <Select<string>
+            value={connectionId}
+            aria-label={t('dialogs.settings.teamLibraryConnection')}
+            options={options}
+            onChange={(value) => set({ teamLibraryConnection: value })}
+          />
+          <input
+            className="input mono"
+            value={table}
+            spellCheck={false}
+            placeholder="DATANUKI_SNIPPETS"
+            aria-label={t('dialogs.settings.teamLibraryTable')}
+            title={t('dialogs.settings.teamLibraryTable')}
+            onChange={(e) => set({ teamLibraryTable: e.target.value })}
+          />
+          {missing && (
+            <button
+              type="button"
+              className="btn small"
+              onClick={() =>
+                void useSnippets
+                  .getState()
+                  .createTeamTable()
+                  .catch((e: unknown) => notify.error(t('snippets.team.createTable'), e))
+              }
+            >
+              {t('snippets.team.createTable')}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Dossier du tnsnames.ora (Oracle) : choisi, ou emplacements habituels si vide. */
+function TnsDirectorySetting() {
+  const t = useT();
+  const dir = useSettings((s) => s.tnsDirectory);
+  const [found, setFound] = useState<string | null | undefined>(undefined);
+  // Fichier réellement lu (dossier choisi ou emplacement habituel), relu à chaque changement.
+  useEffect(() => {
+    let cancelled = false;
+    void backend
+      .setTnsDirectory(dir.trim() || null)
+      .then(() => backend.tnsFile())
+      .then((file) => !cancelled && setFound(file ? file.path : null))
+      .catch(() => !cancelled && setFound(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [dir]);
+  const pick = async () => {
+    const chosen = await backend.pickDirectory(t('dialogs.settings.tnsDirectory'));
+    if (chosen) useSettings.getState().set({ tnsDirectory: chosen });
+  };
+  return (
+    <Setting
+      title={t('dialogs.settings.tnsDirectory')}
+      desc={
+        found
+          ? t('dialogs.settings.tnsFound', { path: found })
+          : found === null
+            ? t('dialogs.settings.tnsNone')
+            : t('dialogs.settings.tnsDirectoryDesc')
+      }
+    >
+      <div className="setting-path">
+        <input
+          className="input mono"
+          value={dir}
+          spellCheck={false}
+          placeholder={t('dialogs.settings.tnsAuto')}
+          aria-label={t('dialogs.settings.tnsDirectory')}
+          onChange={(e) => useSettings.getState().set({ tnsDirectory: e.target.value })}
+        />
+        <button
+          type="button"
+          className="icon-btn"
+          title={t('dialogs.settings.tnsPick')}
+          aria-label={t('dialogs.settings.tnsPick')}
+          onClick={() => void pick()}
+        >
+          <FolderOpen size={14} />
+        </button>
+      </div>
+    </Setting>
   );
 }
 

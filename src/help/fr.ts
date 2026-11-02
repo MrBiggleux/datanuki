@@ -104,7 +104,17 @@ export const fr: HelpContent = {
         { type: 'h', text: 'Importer depuis d’autres outils' },
         {
           type: 'p',
-          text: 'Menu « + » ou menu « Fichier » de l’accueil › **Importer des connexions** : SQL Developer (alias TNS, mots de passe, archives `.backup` de SQLcl), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Les connexions sont passées en revue avant l’import, doublons décochés.',
+          text: 'Menu « + » ou menu « Fichier » de l’accueil › **Importer des connexions** : SQL Developer (alias TNS, mots de passe, archives `.backup` de SQLcl), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Les connexions sont passées en revue avant l’import, doublons décochés. **Mots de passe** : ceux de SQL Developer, DBeaver, des archives SQLcl, de SSMS et de MySQL Workbench (Windows, même compte) et du `.pgpass` (PostgreSQL) sont repris ; ceux qui manquent se saisissent **une fois par compte** (« APP_USER » pour tous ses alias, par exemple). Après coup, **Vérifier les connexions** donne aussi un mot de passe saisi aux autres connexions du même compte qui n’en ont pas.',
+        },
+        { type: 'h', text: 'Alias TNS (Oracle)' },
+        {
+          type: 'list',
+          items: [
+            'Mode **Alias TNS** de la fenêtre de connexion : l’alias est choisi parmi ceux du `tnsnames.ora` du poste (inclusions `IFILE` comprises), avec l’adresse qu’il désigne. La connexion garde l’alias : un `tnsnames.ora` modifié est relu à la connexion suivante.',
+            'Le `tnsnames.ora` est cherché dans le dossier choisi dans les réglages (« Éditeur et résultats »), puis `TNS_ADMIN`, `ORACLE_HOME` et le dossier `network/admin` de l’Instant Client.',
+            '**Convertir en connexion directe** : hôte, port et service repris dans les champs (ou le descripteur entier quand il a plusieurs adresses, un SID ou des options) ; la connexion ne dépend plus du fichier.',
+            '**Importer** un `tnsnames.ora` (menu « Fichier » › Importer des connexions, ou le fichier choisi à la main) : une connexion par alias, avec un compte commun au besoin ; « Garder les alias TNS », ou des connexions directes en le décochant.',
+          ],
         },
         { type: 'h', text: 'Partager avec un collègue' },
         {
@@ -151,6 +161,10 @@ export const fr: HelpContent = {
           type: 'p',
           text: 'L’instruction que {key:run} exécutera est **encadrée** dans la marge. L’historique de chaque connexion garde les instructions exécutées.',
         },
+        {
+          type: 'p',
+          text: 'Le `;` n’est pas obligatoire : une **ligne vide** sépare deux instructions, comme une ligne qui **commence une nouvelle instruction** (`SELECT`, `INSERT`, `UPDATE`…). Une instruction n’est jamais coupée au milieu : ligne vide après une virgule ou un `AND`, avant `FROM`, `WHERE` ou `UNION`, entre parenthèses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, blocs PL/SQL et procédures (qui gardent `/` ou `GO`).',
+        },
         { type: 'h', text: 'Écrire plus vite' },
         {
           type: 'list',
@@ -186,13 +200,14 @@ export const fr: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Toutes les lignes** : le résultat est limité par les réglages ; « Toutes les lignes » relit la requête sans limite ({key:runAll}).',
+            '**Toutes les lignes** : le résultat est limité par les réglages ; « Toutes les lignes » relit la requête sans limite ({key:runAll}). Pour une requête longue, le bouton « 1 000 lignes » de la barre de la feuille passe à « Toutes les lignes » : chaque exécution de cette feuille lit alors tout d’emblée.',
             '**Modifier les données** d’une table qui contient sa clé primaire : double-clic dans une cellule, lignes ajoutées ou supprimées par le menu, script affiché avant « Appliquer ».',
             '**Sections** : menu de l’en-tête d’une colonne › « Grouper par… » ; lignes rassemblées sous des bandeaux dépliables, sans toucher à la requête.',
             '**Formules en pied de grille** : clic sur le pied d’une colonne (nombre, somme, moyenne, minimum, maximum…).',
             '**Mise en forme conditionnelle** : menu de l’en-tête › couleurs selon la valeur, barres de données, échelles.',
             '**Graphique et carte** : boutons en haut du résultat ; la carte lit latitude / longitude ou les géométries (WKT, GeoJSON, WKB).',
             '**Comparer deux résultats** : retenir un résultat (A), réexécuter ou changer de base, puis comparer (B).',
+            '**Voyage dans le temps** (Oracle Flashback, tables temporelles de SQL Server, tables versionnées de MariaDB) : « Historique de la ligne » dans le menu d’une cellule (versions successives, valeurs changées en évidence) ; « Comparer avec le passé… » dans le menu Comparer (la requête relue il y a 15 min, 1 h… ou à une date, comparée au résultat actuel). Oracle : droit FLASHBACK, historique limité par la rétention UNDO.',
             '**Textes longs** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), textes sur plusieurs lignes) : le bouton à gauche de la valeur ou un double-clic ouvrent la visionneuse, colorée selon le langage reconnu (JSON, XML, HTML, SQL, Markdown) ou choisi ; « Mettre en forme » indente le texte, « Aperçu » montre un texte Markdown mis en forme. Dans une grille modifiable, le texte se modifie là et s’applique à la cellule, avec les autres modifications.',
             '**Dates avec fuseau** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset) : montrées à l’heure du poste avec son décalage, la valeur stockée en infobulle ; réglage « Dates avec fuseau dans le fuseau du poste » pour les voir telles que stockées.',
             '**Valeurs binaires** (BLOB, RAW, bytea, varbinary) : la cellule indique la nature du contenu et sa taille (image PNG, document PDF, document Word, classeur Excel, texte…). Le bouton à gauche, un double-clic ou « Voir le contenu… » du menu ouvrent la visionneuse : image (zoom et rotation par les curseurs, zoom aussi à la molette avec Ctrl) ; document (PDF dessiné dans l’application, Word et OpenDocument en texte mis en forme, classeurs Excel et Calc en tableaux, présentations par diapositive, anciens formats .doc, .xls et .ppt lus aussi, contenu d’une archive ZIP, Markdown mis en forme) ; courriel .eml ou .msg (en-têtes, message affiché sans script ni image extérieure, pièces jointes à enregistrer) ; texte dans l’encodage choisi ; hexadécimal. Le contenu se copie, s’enregistre dans un fichier ou s’ouvre avec l’application du système. Le second bouton de la cellule enregistre directement le fichier, sous le nom d’une colonne voisine (`FILE_NAME`, `NOM_FICHIER`…) quand il y en a une.',
@@ -266,6 +281,17 @@ export const fr: HelpContent = {
             '**Ordre** : à chaque niveau, les sous-dossiers puis les snippets, triés par nom, par dernière modification ou par date d’ajout (bouton de tri du panneau).',
             '**Apparence** : une icône de la liste ou un emoji, et une couleur, dans la fenêtre du snippet ; la couleur se change aussi d’un clic droit.',
             '« Nouveau snippet depuis la sélection » reprend la sélection ou l’instruction sous le curseur.',
+          ],
+        },
+        { type: 'h', text: 'Bibliothèque d’équipe' },
+        {
+          type: 'list',
+          items: [
+            'Réglages › Éditeur et résultats › **Bibliothèque d’équipe** (ou clic droit dans le panneau) : un dossier de snippets partagés, en pratique le **clone d’un dépôt Git**. Ses snippets apparaissent dans la section « Équipe » du panneau, et dans l’auto-complétion.',
+            'Un fichier `.sql` par snippet, ses sous-dossiers comme dossiers ; en-tête facultatif en commentaires : `-- name:`, `-- provider:` (oracle, sql-server…), `-- description:`, `-- icon:`, `-- color:`.',
+            'Modifier, créer ou supprimer un snippet d’équipe écrit directement le fichier : **à vous de le committer et de le pousser** avec Git ou Gitsune (Datanuki n’embarque pas Git). Après un `git pull`, la bibliothèque est relue au retour sur la fenêtre (ou avec le bouton ⟳).',
+            '« Publier dans la bibliothèque d’équipe » copie un snippet personnel dans le dossier ; « Copier dans mes snippets » fait l’inverse, pour le garder pour vous.',
+            '**Ou dans une base commune** (source « Base de données » du même réglage) : une connexion enregistrée et une table (`DATANUKI_SNIPPETS` par défaut, « Créer la table » la crée). Pas de Git : une modification est visible de tous aussitôt ; si un collègue a modifié le même snippet entre-temps, la bibliothèque est relue et rien n’est écrasé.',
           ],
         },
       ],
@@ -552,6 +578,33 @@ export const fr: HelpContent = {
         {
           type: 'tip',
           text: 'Droits Oracle : EXECUTE sur DBMS_ALERT, DBMS_PIPE ou DBMS_AQ, et CHANGE NOTIFICATION pour CQN. Avec Oracle 19.4 et plus, l’abonnement CQN est demandé par le poste : aucun port à ouvrir ; sinon le serveur doit pouvoir rappeler le poste. Lire une file (AQ en mode normal, Service Broker) en retire les messages. MySQL, MariaDB, SQLite et DuckDB n’ont pas de mécanisme équivalent.',
+        },
+      ],
+    },
+    unitTests: {
+      title: 'Tests unitaires (utPLSQL)',
+      summary: 'Exécuter les tests PL/SQL d’un schéma Oracle et lire leurs résultats.',
+      keywords:
+        'utplsql tests unitaires suite test expect annotation package oracle plsql échec erreur',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Le panneau **Tests** (menu des panneaux) liste les suites **utPLSQL** (v3) du schéma courant : packages annotés `--%suite`, leurs contextes et leurs tests (`--%test`), rangés selon `--%suitepath`. utPLSQL doit être installé dans la base et accessible à ce compte.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Exécuter** lance tous les tests du schéma ; le bouton ▷ d’une ligne (ou son menu) lance une suite, un contexte ou un seul test. « Arrêter » interrompt l’exécution.',
+            'Chaque test est **réussi**, **en échec** (expectation non satisfaite), **en erreur** (exception) ou **désactivé** (`--%disabled`), avec sa durée ; le résumé compte l’exécution.',
+            'Un clic sur un test affiche son détail : expectations en échec (message et ligne de l’appel), pile d’erreur ORA, sortie `DBMS_OUTPUT`, avertissements.',
+            'Double-clic (ou « Ouvrir le code ») : le package s’ouvre dans une feuille, curseur sur la procédure du test.',
+            '**Depuis un package** : menu de l’arborescence › « Exécuter ses tests (utPLSQL) », ou bouton de la barre d’une feuille qui montre son code : le package s’il est une suite, sinon ses packages de tests (`TEST_NOM`, `UT_NOM`…).',
+            '**Relancer les échecs** rejoue les seuls tests en échec ou en erreur ; la liste des **tags** (`--%tags`) réduit l’arbre et les exécutions aux tests d’un tag ; le bouton d’export enregistre la dernière exécution en **JUnit XML**.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Les tests tournent par `ut.run` dans une transaction autonome annulée à la fin (sur une connexion de plus si la feuille est occupée) : les modifications en attente dans la feuille ne sont ni validées ni vues par les tests. Changer de schéma dans la barre de la feuille relit les suites.',
         },
       ],
     },

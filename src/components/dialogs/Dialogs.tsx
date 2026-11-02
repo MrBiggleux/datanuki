@@ -14,6 +14,7 @@ import { EdmxDialog } from '../designer/EdmxDialog';
 import { RoutineRunner } from '../designer/RoutineRunner';
 import { SqlPreview } from '../designer/SqlPreview';
 import { CompareResultsDialog } from './CompareResultsDialog';
+import { PastCompareDialog, RowHistoryDialog } from './TimeTravelDialogs';
 import { SnippetDialog } from './SnippetDialog';
 import { DependenciesDialog } from './DependenciesDialog';
 import { InvalidObjectsDialog } from './InvalidObjectsDialog';
@@ -83,6 +84,23 @@ export function Dialogs() {
       )}
       {dialog?.kind === 'compare-results' && (
         <CompareResultsDialog a={dialog.a} b={dialog.b} onClose={close} />
+      )}
+      {dialog?.kind === 'row-history' && (
+        <RowHistoryDialog
+          tabId={dialog.tabId}
+          target={dialog.target}
+          metas={dialog.metas}
+          row={dialog.row}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'past-compare' && (
+        <PastCompareDialog
+          tabId={dialog.tabId}
+          provider={dialog.provider}
+          current={dialog.current}
+          onClose={close}
+        />
       )}
       {dialog?.kind === 'dependencies' && provider && (
         <DependenciesDialog

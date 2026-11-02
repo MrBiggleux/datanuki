@@ -3,8 +3,9 @@
 //! Les messages DBMS_OUTPUT sont relevés après chaque instruction.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use oracle::sql_type::OracleType;
@@ -18,13 +19,120 @@ use crate::types::*;
 use crate::{err, Error, ErrorCode, Result};
 
 pub struct OracleDriver {
-    conn: Arc<Connection>,
+    link: Arc<Link>,
     /// Colonnes d'identité (GENERATED … AS IDENTITY) : Oracle 12c et suivants.
     identity_columns: bool,
     /// Validation manuelle. OCI reste toujours sans validation automatique (la connexion,
     /// partagée avec l'annulation, ne peut plus en changer) : en automatique, le pilote
     /// valide lui-même après chaque modification.
     manual: bool,
+}
+
+/// Inactivité après laquelle la connexion est vérifiée avant l'appel suivant (un pare-feu ou
+/// un profil Oracle peut fermer une connexion restée longtemps sans servir).
+const IDLE_CHECK: Duration = Duration::from_secs(60);
+
+/// Délai de la vérification : une connexion morte sans avoir été fermée ne répond plus.
+const PING_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Connexion d'un pilote, partagée avec l'annulation (`OracleCanceller`) : rouverte avant
+/// l'appel suivant quand elle a été coupée (pare-feu, délai d'inactivité du profil, serveur
+/// redémarré), comme celle de SQL Server. Sans cela, tout appel suivant, COMMIT et ROLLBACK
+/// compris, échouerait (DPI-1010) jusqu'à la déconnexion.
+struct Link {
+    conn: Mutex<Arc<Connection>>,
+    login: Login,
+    /// Schéma courant posé par `use_schema`, reposé à la réouverture.
+    schema: Mutex<Option<String>>,
+    last_used: Mutex<Instant>,
+    broken: AtomicBool,
+    /// Modification exécutée en validation manuelle depuis le dernier COMMIT / ROLLBACK : une
+    /// réouverture la perd (le serveur annule la transaction de la session coupée).
+    in_tx: AtomicBool,
+    /// Transaction perdue à la réouverture, pas encore signalée (l'appel qui a rouvert a pu
+    /// être abandonné en route : délai de `Sessions::in_transaction`).
+    lost: AtomicBool,
+}
+
+impl Link {
+    fn current(&self) -> Arc<Connection> {
+        lock(&self.conn).clone()
+    }
+
+    /// Avant un appel : connexion vérifiée après une inactivité, rouverte si elle a été
+    /// coupée ; une transaction ouverte est alors perdue, ce qui est dit plutôt que
+    /// d'exécuter la suite hors d'elle.
+    async fn ready(self: &Arc<Self>) -> Result<Arc<Connection>> {
+        let idle = lock(&self.last_used).elapsed() >= IDLE_CHECK;
+        if idle && !self.broken.load(Ordering::Relaxed) {
+            let conn = self.current();
+            let alive = blocking(move || {
+                let limited = conn.set_call_timeout(Some(PING_TIMEOUT)).is_ok();
+                let alive = conn.ping().is_ok();
+                if limited {
+                    let _ = conn.set_call_timeout(None);
+                }
+                Ok(alive)
+            })
+            .await?;
+            if !alive {
+                self.broken.store(true, Ordering::Relaxed);
+            }
+        }
+        if self.broken.load(Ordering::Relaxed) {
+            let link = self.clone();
+            // Tout dans le fil bloquant : l'ancienne connexion y est relâchée (sa fermeture
+            // peut attendre le réseau), et l'état reste juste si l'appel est abandonné.
+            blocking(move || {
+                let conn = open(&link.login)?;
+                let schema = lock(&link.schema).clone();
+                if let Some(name) = schema {
+                    conn.execute(&format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"), &[])
+                        .map_err(sql_error)?;
+                }
+                let old = std::mem::replace(&mut *lock(&link.conn), Arc::new(conn));
+                drop(old);
+                if link.in_tx.swap(false, Ordering::Relaxed) {
+                    link.lost.store(true, Ordering::Relaxed);
+                }
+                link.broken.store(false, Ordering::Relaxed);
+                log::warn!("connexion Oracle coupée, rouverte");
+                Ok(())
+            })
+            .await?;
+        }
+        *lock(&self.last_used) = Instant::now();
+        if self.lost.swap(false, Ordering::Relaxed) {
+            return Err(err!(TransactionLost));
+        }
+        Ok(self.current())
+    }
+}
+
+/// Ouvre une connexion (fil bloquant).
+fn open(login: &Login) -> Result<Connection> {
+    let mut connector = Connector::new(&login.user, &login.password, &login.connect_string);
+    connector.external_auth(login.external);
+    if let Some(privilege) = login.privilege {
+        connector.privilege(match privilege {
+            OraclePrivilege::Sysdba => Privilege::Sysdba,
+            OraclePrivilege::Sysoper => Privilege::Sysoper,
+            OraclePrivilege::Sysbackup => Privilege::Sysbackup,
+            OraclePrivilege::Sysdg => Privilege::Sysdg,
+            OraclePrivilege::Syskm => Privilege::Syskm,
+            OraclePrivilege::Sysrac => Privilege::Sysrac,
+            OraclePrivilege::Sysasm => Privilege::Sysasm,
+        });
+    }
+    let conn = connector.connect().map_err(connect_error)?;
+    // Messages de DBMS_OUTPUT.PUT_LINE, relevés après chaque instruction.
+    conn.execute("BEGIN DBMS_OUTPUT.ENABLE(NULL); END;", &[])
+        .map_err(sql_error)?;
+    Ok(conn)
 }
 
 /// Transaction ouverte dans la session.
@@ -58,6 +166,7 @@ const MAX_OUTPUT_LINES: usize = 10_000;
 
 /// De quoi ouvrir une connexion : compte, mot de passe, chaîne de connexion, privilège
 /// (aussi pour la connexion ODPI-C des notifications de changement, `oracle_notify.rs`).
+#[derive(Clone)]
 pub(crate) struct Login {
     pub user: String,
     pub password: String,
@@ -69,9 +178,13 @@ pub(crate) struct Login {
 
 impl Login {
     pub(crate) fn new(config: &ConnectionConfig, password: &str) -> Result<Self> {
-        // Chaîne gardée telle quelle (descripteur, EZConnect, alias TNS lu dans le
-        // tnsnames.ora du client), sinon EZConnect : //hôte:port/service.
+        // Chaîne gardée telle quelle (descripteur, EZConnect) ; alias TNS remplacé par son
+        // descripteur du tnsnames.ora du poste (`tns.rs`), sinon laissé au client Oracle
+        // (sa propre configuration, LDAP) ; sans chaîne, EZConnect : //hôte:port/service.
         let connect_string = match config.raw_connection_string() {
+            Some(text) if crate::tns::is_alias(text) => {
+                crate::tns::resolve(text).unwrap_or_else(|| text.to_string())
+            }
             Some(text) => text.to_string(),
             None => {
                 if config.host.trim().is_empty() {
@@ -314,33 +427,22 @@ impl OracleDriver {
 
     pub async fn connect(config: &ConnectionConfig, password: &str) -> Result<Self> {
         let login = Login::new(config, password)?;
-        let conn = blocking(move || {
-            let mut connector = Connector::new(login.user, login.password, login.connect_string);
-            connector.external_auth(login.external);
-            if let Some(privilege) = login.privilege {
-                connector.privilege(match privilege {
-                    OraclePrivilege::Sysdba => Privilege::Sysdba,
-                    OraclePrivilege::Sysoper => Privilege::Sysoper,
-                    OraclePrivilege::Sysbackup => Privilege::Sysbackup,
-                    OraclePrivilege::Sysdg => Privilege::Sysdg,
-                    OraclePrivilege::Syskm => Privilege::Syskm,
-                    OraclePrivilege::Sysrac => Privilege::Sysrac,
-                    OraclePrivilege::Sysasm => Privilege::Sysasm,
-                });
-            }
-            let conn = connector.connect().map_err(connect_error)?;
-            // Messages de DBMS_OUTPUT.PUT_LINE, relevés après chaque instruction.
-            conn.execute("BEGIN DBMS_OUTPUT.ENABLE(NULL); END;", &[])
-                .map_err(sql_error)?;
-            Ok(conn)
-        })
-        .await?;
+        let opened = login.clone();
+        let conn = blocking(move || open(&opened)).await?;
         let identity_columns = conn
             .server_version()
             .map(|(version, _)| version.major() >= 12)
             .unwrap_or(false);
         Ok(Self {
-            conn: Arc::new(conn),
+            link: Arc::new(Link {
+                conn: Mutex::new(Arc::new(conn)),
+                login,
+                schema: Mutex::new(None),
+                last_used: Mutex::new(Instant::now()),
+                broken: AtomicBool::new(false),
+                in_tx: AtomicBool::new(false),
+                lost: AtomicBool::new(false),
+            }),
             identity_columns,
             manual: false,
         })
@@ -360,8 +462,24 @@ impl OracleDriver {
         T: Send + 'static,
         F: FnOnce(&Connection) -> Result<T> + Send + 'static,
     {
-        let conn = self.conn.clone();
-        blocking(move || work(&conn)).await
+        let conn = self.link.ready().await?;
+        let link = self.link.clone();
+        blocking(move || {
+            let outcome = work(&conn);
+            // Connexion coupée : rouverte avant l'appel suivant.
+            if matches!(&outcome, Err(e) if e.code == ErrorCode::ConnectionLost) {
+                link.broken.store(true, Ordering::Relaxed);
+            }
+            outcome
+        })
+        .await
+    }
+
+    /// Modification en validation manuelle : une transaction est (peut-être) ouverte.
+    fn track(&self, sql: &str) {
+        if self.manual && !crate::session::read_only(sql) {
+            self.link.in_tx.store(true, Ordering::Relaxed);
+        }
     }
 
     /// Lignes d'une requête de métadonnées, chaque colonne en texte.
@@ -474,7 +592,21 @@ fn missing_privilege(e: &Error) -> bool {
         .is_some_and(|d| d.contains("ORA-00942") || d.contains("ORA-01031"))
 }
 
+/// Connexion coupée : fin de communication (ORA-03113, ORA-03114, ORA-03135, ORA-12537,
+/// ORA-12547, ORA-12570), délai d'inactivité du profil (ORA-02396), session fermée ou tuée
+/// (ORA-01012, ORA-00028), connexion fermée ou rendue inutilisable par le client (DPI-1010,
+/// DPI-1080 ; DPI-1067 : délai d'appel dépassé, la connexion est alors fermée).
+fn lost_connection(e: &oracle::Error) -> bool {
+    matches!(
+        e.oci_code(),
+        Some(3113 | 3114 | 3135 | 12537 | 12547 | 12570 | 2396 | 1012 | 28)
+    ) || matches!(e.dpi_code(), Some(1010 | 1067 | 1080))
+}
+
 pub(crate) fn sql_error(e: oracle::Error) -> Error {
+    if lost_connection(&e) {
+        return err!(ConnectionLost).detail(e);
+    }
     match e.oci_code() {
         Some(1013) => err!(Cancelled),
         _ => err!(Sql).detail(
@@ -1122,6 +1254,7 @@ impl Driver for OracleDriver {
             Some(SqlPlus::Exec(block)) => block,
             None => normalize(sql),
         };
+        self.track(&sql);
         let auto = !self.manual;
         self.with(move |conn| {
             let mut stmt = conn
@@ -1170,6 +1303,7 @@ impl Driver for OracleDriver {
             None if !binds.is_empty() => normalize(sql),
             _ => return self.execute(sql, max_rows).await,
         };
+        self.track(&sql);
         let binds = binds.to_vec();
         let auto = !self.manual;
         self.with(move |conn| execute_bound(conn, &sql, max_rows, &binds, auto))
@@ -1326,7 +1460,7 @@ impl Driver for OracleDriver {
         stop: Arc<AtomicBool>,
     ) -> Result<()> {
         super::oracle_notify::listen(
-            self.conn.clone(),
+            self.link.ready().await?,
             request.kind,
             request.sources(),
             request.consumer.clone(),
@@ -1425,6 +1559,7 @@ impl Driver for OracleDriver {
         } else {
             format!("\"{}\"", schema.replace('"', "\"\""))
         };
+        *lock(&self.link.schema) = Some(name.clone());
         self.with(move |conn| {
             conn.execute(&format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"), &[])
                 .map(drop)
@@ -2067,6 +2202,7 @@ impl Driver for OracleDriver {
 
     async fn set_auto_commit(&mut self, on: bool) -> Result<()> {
         self.manual = !on;
+        self.link.in_tx.store(false, Ordering::Relaxed);
         Ok(())
     }
 
@@ -2075,15 +2211,19 @@ impl Driver for OracleDriver {
     }
 
     async fn commit(&mut self) -> Result<()> {
-        self.with(|conn| conn.commit().map_err(sql_error)).await
+        self.with(|conn| conn.commit().map_err(sql_error)).await?;
+        self.link.in_tx.store(false, Ordering::Relaxed);
+        Ok(())
     }
 
     async fn rollback(&mut self) -> Result<()> {
-        self.with(|conn| conn.rollback().map_err(sql_error)).await
+        self.with(|conn| conn.rollback().map_err(sql_error)).await?;
+        self.link.in_tx.store(false, Ordering::Relaxed);
+        Ok(())
     }
 
     fn canceller(&self) -> Option<Arc<dyn Canceller>> {
-        Some(Arc::new(OracleCanceller(self.conn.clone())))
+        Some(Arc::new(OracleCanceller(self.link.clone())))
     }
 }
 
@@ -2100,12 +2240,13 @@ fn plsql_types(kind: ObjectKind) -> &'static [&'static str] {
     }
 }
 
-struct OracleCanceller(Arc<Connection>);
+/// Annulation sur la connexion du moment (rouverte depuis, le cas échéant).
+struct OracleCanceller(Arc<Link>);
 
 #[async_trait]
 impl Canceller for OracleCanceller {
     async fn cancel(&self) -> Result<()> {
-        let conn = self.0.clone();
+        let conn = self.0.current();
         blocking(move || conn.break_execution().map_err(sql_error)).await
     }
 }

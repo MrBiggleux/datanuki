@@ -22,6 +22,8 @@ export const errors = {
     'Plan réel impossible dans une transaction ouverte : validez-la ou annulez-la d’abord',
   planParse: 'Plan d’exécution illisible',
   objectNotFound: 'Objet introuvable : {subject}',
+  conflict:
+    'Modifié ou supprimé entre-temps par quelqu’un d’autre : la bibliothèque a été relue, recommencez sur sa dernière version',
   aiDisabled: 'Fonctions IA désactivées {subject}',
   aiKeyMissing: 'Aucune clé d’API pour {subject} : ajoutez-la dans Réglages › IA',
   aiKeyRejected: 'Clé d’API refusée par {subject} : vérifiez-la dans Réglages › IA',

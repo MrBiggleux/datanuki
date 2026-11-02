@@ -65,6 +65,30 @@ export const dialogs: Messages['dialogs'] = {
     constantPatternsDesc:
       'Oracle: paketi prepoznati po nazivu za sve veze, jedan obrazac po redu (*CONSTANTS, PKG_?_CST ili regularni izraz /^K_.+$/). Prepoznati paket može se odznačiti u stablu objekata.',
     constantPatternsInvalid: 'Neispravan obrazac, zanemaren: {pattern}',
+    tnsDirectory: 'Fascikla datoteke tnsnames.ora (Oracle)',
+    tnsDirectoryDesc:
+      'Prazno: TNS_ADMIN, ORACLE_HOME, zatim fascikla network/admin Instant Client-a.',
+    tnsFound: 'Aliasi pročitani iz {path}',
+    tnsNone: 'Nije pronađen tnsnames.ora: izaberite njegovu fasciklu.',
+    tnsAuto: 'Uobičajene lokacije',
+    tnsPick: 'Izaberi fasciklu…',
+    teamLibrary: 'Timska biblioteka (isečci)',
+    teamLibraryDesc:
+      'Fascikla deljenih isečaka, obično klon Git repozitorijuma: jedna .sql datoteka po isečku. Datanuki čita i piše datoteke; git pull i git push ostaju vama.',
+    teamLibraryCount: {
+      one: '{count} timski isečak pročitan',
+      few: '{count} timska isečka pročitana',
+      other: '{count} timskih isečaka pročitano',
+    },
+    teamLibraryError: 'Fascikla se ne može pročitati: proverite putanju.',
+    teamLibraryNone: 'Nijedna',
+    teamLibraryFolder: 'Fascikla (Git)',
+    teamLibraryDatabase: 'Baza podataka',
+    teamLibraryDbDesc:
+      'Timski isečci u tabeli zajedničke baze (sačuvana veza): bez Git-a, izmena je odmah vidljiva svima. Podrazumevana tabela: DATANUKI_SNIPPETS.',
+    teamLibraryConnection: 'Veza biblioteke',
+    teamLibraryTable: 'Tabela (dozvoljeno šema.tabela)',
+    teamLibraryMissing: 'Tabela još ne postoji u ovoj bazi: napravite je.',
     highlightStatement: 'Istakni trenutnu naredbu',
     highlightStatementDesc: 'Prikazuje naredbu koju će {keys} izvršiti',
     statementGuides: 'Označi sve naredbe',

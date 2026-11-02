@@ -1,260 +1,295 @@
-# Datanuki — notes pour les agents
+# Datanuki — notes for agents
 
-Client de bases de données de bureau (l'équivalent rapide de SQL Developer) : Tauri 2 + React 19 /
-TypeScript (Vite) + moteur Rust. Windows, macOS et Linux. Voir docs/ARCHITECTURE.md.
+Desktop database client (the fast equivalent of SQL Developer): Tauri 2 + React 19 /
+TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE.md.
 
-- Moteur : `crates/datanuki-core` (sans Tauri, testable seul) : pilotes SQLite (rusqlite),
-  PostgreSQL (tokio-postgres), SQL Server (tiberius : annulation par Attention TDS,
-  connexion vérifiée après une inactivité et rouverte si coupée), Oracle (crate `oracle`, Instant Client chargé
-  à l'exécution), MySQL et MariaDB (mysql_async), DuckDB (crate `duckdb`, compilé avec
-  l'application : long à la première compilation), Salesforce en lecture seule (`drivers/salesforce.rs` :
-  API REST par reqwest, SOQL, describe ; OAuth « device » : `device_start` / `device_poll`,
-  jeton d'actualisation au trousseau comme un mot de passe, `salesforce-grant:` dans
-  `commands.rs` ; dialecte `soql` de l'éditeur, `lib/sql/codemirror.ts` ; _Query Plan_ lu par `plan::parse_salesforce`, plans candidats et `PlanNode.chosen` ; testé contre une fausse API locale ; docs/SALESFORCE.md) derrière le trait `Driver` (`driver.rs`) ; sessions et résultats paginés
-  (`session.rs` ; exécutions nommées par feuille `execute_run` / `cancel_run`, connexion de plus
-  `Worker::Extra` quand celle de la feuille est occupée, en validation automatique ; catalogue lu sur des connexions à part, `Catalog` / `reader()` : toute
-  nouvelle méthode de lecture du catalogue passe par lui), plans d'exécution normalisés et analysés (`plan.rs`), export CSV / Excel
-  (`export.rs`). Commandes Tauri, connexions enregistrées et trousseau : `src-tauri/src/`.
-- Interface : `src/` (zustand, CodeMirror 6, @tanstack/react-virtual, motion, lucide-react).
-  Panneaux ancrables façon Visual Studio, groupes d'onglets par zone (gauche, droite, sous
-  l'éditeur, tout en bas `footer` ; parts normalisées par `groupShare`, repris de Makeneko et
-  Loginu : corriger ensemble) : `lib/docking.ts` (testé),
-  `store/layout.ts`, `components/workspace/Dock.tsx` ; nouveau panneau : `TOOL_PANELS`,
-  `PANEL_INFO` (`dockMenu.tsx`), son contenu dans `Workspace` (`DockContent`). Le
-  contrat interface ↔ moteur est `src/lib/backend/index.ts` + `src/lib/types.ts` ; garder
-  `tauri.ts`, `demo.ts` et les commandes Rust (`src-tauri/src/commands.rs`) alignés. Les types
-  Rust sont sérialisés en camelCase (énumérations en kebab-case).
-- Aides IA (désactivées par défaut, docs/AI.md) : `src-tauri/src/ai.rs` (fournisseurs, flux,
-  consignes `sql_prompt`), `copilot.rs`, `assist.rs` (commandes, règle `DATANUKI_AI`, clés au
-  trousseau) ; interface `lib/assist.ts`, `store/assist.ts`, `lib/aiContext.ts` (structure
-  lue en arrière-plan par `lib/schemaIndex.ts`, instantané groupé de `compare.rs`),
-  `lib/aiActions.ts`, historique des réponses par connexion (`src-tauri/src/answers.rs`,
-  `store/aiAnswers.ts`, vues de `AssistantPanel`), `lib/aiModel.ts` (modèles EF et diagrammes), `lib/aiComments.ts`
-  (commentaires proposés, `CommentsDialog`), démo `demoAi.ts`. Couche reprise de Makeneko et Gitsune : corriger les
-  trois ensemble. Jamais de données des bases envoyées au modèle : la structure seulement.
-- `npm run dev` fait tourner l'interface dans un navigateur avec le moteur de démo (`demo.ts` :
-  vraies bases SQLite en WebAssembly par sql.js, présentées comme SQL Server, PostgreSQL, Oracle
-  et SQLite) : pratique pour développer et faire des captures (`npm run screenshots`).
-- Feuilles enregistrées (`lib/worksheetActions.ts`) et fichiers .sql (`lib/fileActions.ts`,
-  encodage détecté et conservé par `src-tauri/src/files.rs`) ; une feuille est liée à l'un ou
-  à l'autre (`savedId` ou `file`), `savedSql` signale les modifications. Onglets et feuilles
-  gardés par le moteur (`workspace.json`, `src-tauri/src/workspace.rs`, `store/tabs.ts`),
-  enregistrement automatique des feuilles liées : `lib/autoSave.ts`. Sans demande explicite,
-  un fichier s'ouvre dans l'onglet « Fichiers » (onglet sans connexion, `connectionId` nul), avec
-  le dialecte de la feuille (`lib/sql/dialect.ts`) ; nouvelle base : `Provider` (Rust et TS),
-  `PROVIDER_DIALECTS`, logo dans `src/assets/providers/`, traductions, démo.
-- Fenêtres de conception (`components/designer/`) : le SQL est produit par `lib/ddl/` (testé,
-  par dialecte ; commentaires : `comment.ts`, lus par `Driver::comment` et `ColumnInfo.comment`)
-  et exécuté par `lib/ddlActions.ts`. Conception d'une table lue en parties
-  (`Driver::table_design_part`, `DesignPart` : index, clés étrangères, CHECK, chacune sur sa
-  connexion de lecture ; pilotes réseau : `design(parts)`), colonnes affichées d'abord ;
-  `TableDesigner` aussi dans une feuille (`Sheet.design`, `openTableDesign` de
-  `lib/worksheetActions.ts`, « Aller à la définition » d'une table, `isEditorSheet`). Diagrammes : `components/diagram/`,
-  enregistrés par le moteur (`diagrams.json`, `src-tauri/src/store.rs`). EDMX (Entity
-  Framework 6) : `lib/edmx/` (testé) ; une mise à jour ne touche que les différences du modèle
-  conceptuel pour garder les renommages faits dans Visual Studio (ou approuvés depuis l'IA :
-  `refactor.ts`). Après un changement de
-  l'EDMX, le faire valider par EF 6 (.NET 8, voir `tools/edmx-check/README.md`) :
-  `DATANUKI_EDMX_SAMPLES=/tmp/edmx npx vitest run src/lib/edmx`, puis
-  `dotnet run --project tools/edmx-check -- /tmp/edmx/*.edmx`. Code EF Core :
-  `lib/efcore/` ; le compiler et l'exécuter avec `tools/efcore-check` (voir son README).
-- Comparaison de schémas et de données : moteur `compare.rs` (instantané en lot :
-  `Driver::schema_design`, `schema_sources` ; données en flux : `Driver::scan`, `Matcher`),
-  interface `lib/compare/` (testé : différences, scripts), `lib/compareActions.ts`,
-  `components/compare/` ; nouveau pilote : remplacer ces méthodes par des requêtes groupées.
-- Chaînes de connexion : `lib/connectionString.ts` (testé, extraction des champs) et
-  `ConnectionConfig.connectionString` (gardée telle quelle, sans mot de passe) lue par chaque
-  pilote réseau (`config_from_string` / `opts_from_string`, testés) ; nouveau pilote : les deux.
-  Schéma courant d'une connexion : `ConnectionConfig.schema`, appliqué par
-  `driver::connect` (`Driver::use_schema`) à chaque connexion, catalogue compris.
-  Schémas affichés : `connectionFilter` de `lib/schemaFilter.ts` (par défaut le schéma courant
-  seul pour Oracle ou un schéma fixé ; « Tout afficher » enregistre `ALL_SCHEMAS`).
-- Accueil : dossiers imbriqués (`folder` = « a/b »), étiquettes (`tags`), vue liste et
-  statistiques : `lib/connectionList.ts` (testé), `lib/folderActions.ts`, `components/home/`.
-  Vérification des connexions : moteur `check.rs` (`needs_password`, miroir `needsPassword`
-  de `types.ts`), commande `check_connections`, `store/health.ts`, `ConnectionCheckDialog`.
-- Import des connexions d'autres outils : `lib/connectionImport/` (testé, fichiers fictifs
-  `samples.ts`, jamais de vrai fichier), emplacements habituels `src-tauri/src/imports.rs`,
-  `ImportConnectionsDialog` ; nouvel outil : `ImportTool`, `detectTool`, lecteur, emplacements.
-  Archive chiffrée de SQLcl / SQL Developer (`.backup`) : `src-tauri/src/sqlcl_archive.rs`,
-  testée sur `src-tauri/testdata/sqlcl-exemple.backup` (fictive, produite par SQLcl).
-- Partage chiffré d'une connexion (texte `DNK1.…`, QR code) : moteur `src-tauri/src/share.rs`
-  (clé de `environment.rs`, expiration chiffrée, testé ; même format que `demoShare.ts`, un
-  texte de l'un s'ouvre dans l'autre), commandes `share_connection`, `inspect_share`,
-  `import_share` (mot de passe lu et rendu au trousseau par le moteur, jamais à l'interface) ;
-  `lib/share.ts` (testé : phrase de passe, texte collé, QR par qrcode-generator, lecture
-  d'une image par jsQR chargé à la demande), `ShareConnectionDialog`, `ImportShareDialog`.
-- Découpage des scripts en instructions (`src/lib/sql/split.ts`, testé) : côté interface, pour
-  « exécuter l'instruction sous le curseur » ; le moteur exécute une instruction à la fois.
-  Commandes SQL*Plus (PROMPT, `@fichier`, EXIT…) : traitées par `runStatements`
-  (`lib/sql/sqlplus.ts`). Éditeur : aller à la définition (`lib/sql/definition.ts` testé,
-  `lib/definition.ts`, `workspace/definitionLinks.ts`), majuscules à la frappe
-  (`lib/sql/keywordCase.ts`), mise en forme (`lib/sql/format.ts`, sql-formatter chargé à la
-  demande ; `formatInEditor` de `lib/editors.ts`), conditions ON des JOIN (`joinConditions` de
-  `lib/sql/complete.ts`), PL/SQL wrappé (`lib/sql/unwrap.ts`, testé sur les exemples
-  d'Oracle). Fonctions, procédures, packages et leurs membres : `Driver::routines` (Oracle :
-  ALL_PROCEDURES + ALL_ARGUMENTS, `routine_rows` testé ; ailleurs, l'arborescence), commande
-  `routines`, `TabSession.routines`, `routineSources` de `SqlEditor`, `packageAfterDot` de
-  `lib/sql/complete.ts`. Packages de constantes : `lib/sql/packages.ts` (testé : constantes et
-  membres de la spécification, remplacement `PKG.CONSTANTE`), `store/constants.ts` (packages
-  marqués, ou démarqués malgré un motif, par connexion ; motifs communs `constantPatterns` des
-  réglages, `lib/constantPatterns.ts` testé, `hooks/useConstantPackages.ts`), `lib/constantActions.ts` (`withConstants` à l'exécution). Le moteur ne renvoie aucun texte à afficher : des codes d'erreur.
-- Aide intégrée (F1, ⌘⇧? sur macOS ; reprise de Makeneko) : contenu en données par langue
-  (`src/help/fr.ts`, `en.ts`, `sr.ts`, mêmes sujets et blocs, `help.test.ts` ;
-  `{key:run}` pour un raccourci de `SHORTCUTS`, `shortcutNames` pour chacun), fenêtre
-  `components/help/HelpDialog.tsx`, visite guidée `TourDialog` au premier lancement, notes de
-  version lues dans `CHANGELOG.md` (`lib/releaseNotes.ts`, tenu à la main : pas de
-  release-please ; lu aussi par `npm run publication`) et montrées après une mise à jour
-  (`store/onboarding.ts`). Nouvelle fonction visible : une ligne dans CHANGELOG.md et le sujet
-  d'aide concerné (les trois langues).
-- Enregistrement lié par une clé étrangère (bouton d'une cellule, menu de la cellule) :
-  `lib/foreignKeys.ts` (testé : colonnes du résultat qui portent une clé des tables de la
-  requête, requête de l'enregistrement), `hooks/useResultLinks.ts` (relations lues avec
-  l'auto-complétion), fiche `workspace/LinkedRecord.tsx` (lue à la demande dans la session
-  de l'onglet, navigation de proche en proche).
-- Valeurs binaires (BLOB, RAW, bytea, varbinary) : `Value::Bytes` (aperçu hexadécimal seul
-  envoyé à l'interface, contenu gardé par le résultat dans la limite de `BLOB_BUDGET`,
-  `session.rs` ; aperçu `blob_preview` de `blob.rs` : nature d'une archive Word / Excel /
-  OpenDocument après la taille, miroir `zipKind` de `lib/zip.ts`), commandes `cell_bytes`
-  (octets bruts, `tauri::ipc::Response`) et `open_cell_file` (fichier temporaire ouvert par le
-  système, extensions de `OPENABLE`) ; `lib/blob.ts` (testé : nature reconnue aux premiers
-  octets ou à l'aperçu de la grille `previewInfo`, familles, encodages, vidage hexadécimal),
-  `lib/office.ts` + `lib/xml.ts` + `lib/zip.ts` (testés : Word, Excel, PowerPoint,
-  OpenDocument lus sans DOMParser), visionneuse `workspace/BlobViewer.tsx` (`onViewBytes` de
-  `ResultGrid`), vue Document `DocumentPreview.tsx` (chargée à la demande ; PDF par
-  pdfjs-dist, version épinglée) ; anciens formats Office et Outlook : conteneur OLE
-  `lib/cfb.ts` + `lib/oleDocs.ts` (testés sur les fichiers fictifs de `lib/oleSamples.ts` ;
-  nature lue aussi par `ole_kind` de `blob.rs`, miroir `oleKind`), courriels `lib/email.ts`
-  (testé ; HTML dans un cadre `sandbox` vide avec une CSP sans ressource extérieure),
-  Markdown `components/MarkdownView.tsx` (marked, rendu en éléments React, jamais de HTML
-  injecté) ; image : zoom et rotation (`ImagePreview`) ; bouton « Télécharger » de la cellule
-  et nom proposé : `lib/blobActions.ts`, `blobFileName` de `lib/blob.ts` ; démo : table
-  `EMPLOYEE_DOCUMENTS` de la base RH (`demoDocuments.ts`).
-- Textes longs (CLOB, XML, JSON, (n)varchar(max)…) : `lib/longText.ts` (testé : cellules
-  concernées, langage reconnu, mise en forme XML / JSON), `workspace/TextViewer.tsx` (chargé à
-  la demande ; `CodeView`, CodeMirror avec `@codemirror/lang-json` et `lang-xml`, aussi pour la
-  vue Texte de `BlobViewer`), modification appliquée à la grille (`setValue` de `ResultGrid`) ;
-  démo : table `EMPLOYEE_REVIEWS`.
-- Dates avec fuseau : chaque pilote les envoie avec un décalage explicite (`+02:00` ; Oracle par
-  `zoned_as_text`, TZH:TZM), `lib/timeZones.ts` (testé : types, lecture, fuseau du poste) les
-  montre dans la grille à l'heure du poste (réglage `localTimes`, valeur stockée en infobulle).
-- Modification des données dans la grille : `lib/gridEdit.ts` (testé : table d'une requête
-  simple, littéraux par base, UPDATE / INSERT / DELETE par la clé primaire),
-  `lib/gridEditActions.ts`, `store/gridEdits.ts`, `ResultGrid` (`edit`).
-- Requêtes paramétrées : `lib/sql/params.ts` (testé : marques, littéraux, valeurs des
-  journaux), `withParams` de `lib/actions.ts`, `Sheet.params`, panneau `ParametersView`,
-  saisie `ParamFields` / `askParameters` ; liste de choix d'une clé étrangère ou primaire :
-  `lib/paramChoices.ts` (testé : colonne comparée, clé, colonne lisible, requête par base),
+- Engine: `crates/datanuki-core` (no Tauri, testable on its own): drivers SQLite (rusqlite),
+  PostgreSQL (tokio-postgres), SQL Server (tiberius: cancellation by TDS Attention,
+  connection checked after being idle and reopened if dropped), Oracle (crate `oracle`, Instant
+  Client loaded at run time), MySQL and MariaDB (mysql_async), DuckDB (crate `duckdb`, compiled
+  into the application: slow on the first build), read-only Salesforce (`drivers/salesforce.rs`:
+  REST API through reqwest, SOQL, describe; OAuth "device" flow: `device_start` / `device_poll`,
+  refresh token in the keyring like a password, `salesforce-grant:` in `commands.rs`; editor
+  dialect `soql`, `lib/sql/codemirror.ts`; _Query Plan_ read by `plan::parse_salesforce`,
+  candidate plans and `PlanNode.chosen`; tested against a fake local API; docs/SALESFORCE.md)
+  behind the `Driver` trait (`driver.rs`); sessions and paged results (`session.rs`; named runs
+  per worksheet `execute_run` / `cancel_run`, extra connection `Worker::Extra` when the
+  worksheet's own one is busy, in auto-commit; catalog read on separate connections,
+  `Catalog` / `reader()`: every new catalog-reading method goes through it), normalized and
+  analyzed execution plans (`plan.rs`), CSV / Excel export (`export.rs`). Tauri commands, saved
+  connections and keyring: `src-tauri/src/`.
+- UI: `src/` (zustand, CodeMirror 6, @tanstack/react-virtual, motion, lucide-react).
+  Visual Studio-style dockable panels, tab groups per zone (left, right, below the editor,
+  bottom `footer`; shares normalized by `groupShare`, taken from Makeneko and Loginu: fix them
+  together): `lib/docking.ts` (tested), `store/layout.ts`, `components/workspace/Dock.tsx`;
+  new panel: `TOOL_PANELS`, `PANEL_INFO` (`dockMenu.tsx`), its content in `Workspace`
+  (`DockContent`). The UI ↔ engine contract is `src/lib/backend/index.ts` +
+  `src/lib/types.ts`; keep `tauri.ts`, `demo.ts` and the Rust commands
+  (`src-tauri/src/commands.rs`) aligned. Rust types are serialized in camelCase (enums in
+  kebab-case).
+- AI helpers (off by default, docs/AI.md): `src-tauri/src/ai.rs` (providers, streaming,
+  `sql_prompt` instructions), `copilot.rs`, `assist.rs` (commands, `DATANUKI_AI` policy, keys in
+  the keyring); UI `lib/assist.ts`, `store/assist.ts`, `lib/aiContext.ts` (structure read in
+  the background by `lib/schemaIndex.ts`, batched snapshot from `compare.rs`),
+  `lib/aiActions.ts`, answer history per connection (`src-tauri/src/answers.rs`,
+  `store/aiAnswers.ts`, `AssistantPanel` views), `lib/aiModel.ts` (EF models and diagrams),
+  `lib/aiComments.ts` (proposed comments, `CommentsDialog`), demo `demoAi.ts`. Layer taken from
+  Makeneko and Gitsune: fix all three together. Never send database data to the model: the
+  structure only.
+- `npm run dev` runs the UI in a browser with the demo engine (`demo.ts`: real SQLite databases
+  in WebAssembly through sql.js, presented as SQL Server, PostgreSQL, Oracle and SQLite): handy
+  for development and screenshots (`npm run screenshots`).
+- Saved worksheets (`lib/worksheetActions.ts`) and .sql files (`lib/fileActions.ts`, encoding
+  detected and preserved by `src-tauri/src/files.rs`); a worksheet is linked to one or the other
+  (`savedId` or `file`), `savedSql` flags changes. Tabs and worksheets kept by the engine
+  (`workspace.json`, `src-tauri/src/workspace.rs`, `store/tabs.ts`), linked worksheets saved
+  automatically: `lib/autoSave.ts`. Unless asked otherwise, a file opens in the "Files" tab (tab
+  without a connection, `connectionId` null), with the worksheet's dialect
+  (`lib/sql/dialect.ts`); new database: `Provider` (Rust and TS), `PROVIDER_DIALECTS`, logo in
+  `src/assets/providers/`, translations, demo.
+- Design windows (`components/designer/`): the SQL is produced by `lib/ddl/` (tested, per
+  dialect; comments: `comment.ts`, read by `Driver::comment` and `ColumnInfo.comment`) and run
+  by `lib/ddlActions.ts`. A table's design is read in parts (`Driver::table_design_part`,
+  `DesignPart`: indexes, foreign keys, CHECK, each on its own reading connection; network
+  drivers: `design(parts)`), columns shown first; `TableDesigner` also in a worksheet
+  (`Sheet.design`, `openTableDesign` in `lib/worksheetActions.ts`, "Go to definition" on a
+  table, `isEditorSheet`). Diagrams: `components/diagram/`, saved by the engine
+  (`diagrams.json`, `src-tauri/src/store.rs`). EDMX (Entity Framework 6): `lib/edmx/` (tested);
+  an update only touches the differences of the conceptual model, to keep renames made in Visual
+  Studio (or approved from the AI: `refactor.ts`). After an EDMX change, have it validated by
+  EF 6 (.NET 8, see `tools/edmx-check/README.md`):
+  `DATANUKI_EDMX_SAMPLES=/tmp/edmx npx vitest run src/lib/edmx`, then
+  `dotnet run --project tools/edmx-check -- /tmp/edmx/*.edmx`. EF Core code: `lib/efcore/`;
+  compile and run it with `tools/efcore-check` (see its README).
+- Schema and data comparison: engine `compare.rs` (batched snapshot: `Driver::schema_design`,
+  `schema_sources`; streamed data: `Driver::scan`, `Matcher`), UI `lib/compare/` (tested:
+  differences, scripts), `lib/compareActions.ts`, `components/compare/`; new driver: replace
+  these methods with batched queries.
+- Connection strings: `lib/connectionString.ts` (tested, field extraction) and
+  `ConnectionConfig.connectionString` (kept as is, without the password) read by each network
+  driver (`config_from_string` / `opts_from_string`, tested); new driver: both. Current schema of
+  a connection: `ConnectionConfig.schema`, applied by `driver::connect` (`Driver::use_schema`)
+  to every connection, catalog included. Displayed schemas: `connectionFilter` in
+  `lib/schemaFilter.ts` (by default only the current schema for Oracle or a fixed schema; "Show
+  all" saves `ALL_SCHEMAS`). Oracle TNS aliases: engine `tns.rs` (tested: `tnsnames.ora` read
+  with its `IFILE` includes, usual locations, folder of the settings via `set_tns_directory`; an
+  alias connection string replaced by its descriptor in `Login::new`), commands `tns_file` and
+  `set_tns_directory`; `lib/tns.ts` (tested: alias, summary, alias kept or direct connection),
+  "TNS alias" mode of `ConnectionDialog`, `tnsnames` import tool (`withTnsChoice`), setting
+  `tnsDirectory`.
+- Home: nested folders (`folder` = "a/b"), tags (`tags`), list view and statistics:
+  `lib/connectionList.ts` (tested), `lib/folderActions.ts`, `components/home/`. Connection
+  checks: engine `check.rs` (`needs_password`, mirrored by `needsPassword` in `types.ts`),
+  command `check_connections`, `store/health.ts`, `ConnectionCheckDialog`.
+- Importing connections from other tools: `lib/connectionImport/` (tested, fictitious files in
+  `samples.ts`, never a real file), usual locations in `src-tauri/src/imports.rs`,
+  `ImportConnectionsDialog`; new tool: `ImportTool`, `detectTool`, reader, locations. Encrypted
+  SQLcl / SQL Developer archive (`.backup`): `src-tauri/src/sqlcl_archive.rs`, tested on
+  `src-tauri/testdata/sqlcl-exemple.backup` (fictitious, produced by SQLcl).
+- Encrypted sharing of a connection (`DNK1.…` text, QR code): engine `src-tauri/src/share.rs`
+  (key from `environment.rs`, encrypted expiry, tested; same format as `demoShare.ts`, a text
+  from one opens in the other), commands `share_connection`, `inspect_share`, `import_share`
+  (password read from and returned to the keyring by the engine, never to the UI);
+  `lib/share.ts` (tested: passphrase, pasted text, QR through qrcode-generator, image reading
+  through jsQR loaded on demand), `ShareConnectionDialog`, `ImportShareDialog`.
+- Splitting scripts into statements (`src/lib/sql/split.ts`, tested): UI side, for "run the
+  statement under the cursor"; `;` optional (`implicitEnd`: blank line or a line starting a
+  new statement, never inside parentheses, a block or after/before a continuation word); the engine runs one statement at a time. SQL*Plus commands
+  (PROMPT, `@file`, EXIT…): handled by `runStatements` (`lib/sql/sqlplus.ts`). Editor: go to
+  definition (`lib/sql/definition.ts` tested, `lib/definition.ts`,
+  `workspace/definitionLinks.ts`), upper case while typing (`lib/sql/keywordCase.ts`),
+  formatting (`lib/sql/format.ts`, sql-formatter loaded on demand; `formatInEditor` in
+  `lib/editors.ts`), JOIN ON conditions (`joinConditions` in `lib/sql/complete.ts`), wrapped
+  PL/SQL (`lib/sql/unwrap.ts`, tested on Oracle's samples). Functions, procedures, packages and
+  their members: `Driver::routines` (Oracle: ALL_PROCEDURES + ALL_ARGUMENTS, `routine_rows`
+  tested; elsewhere, the tree), command `routines`, `TabSession.routines`, `routineSources` in
+  `SqlEditor`, `packageAfterDot` in `lib/sql/complete.ts`. Constant packages:
+  `lib/sql/packages.ts` (tested: constants and members of the specification, `PKG.CONSTANT`
+  replacement), `store/constants.ts` (packages marked, or unmarked despite a pattern, per
+  connection; shared patterns `constantPatterns` in the settings, `lib/constantPatterns.ts`
+  tested, `hooks/useConstantPackages.ts`), `lib/constantActions.ts` (`withConstants` at run
+  time). The engine never returns text to display: error codes.
+- Built-in help (F1, ⌘⇧? on macOS; taken from Makeneko): content as data per language
+  (`src/help/fr.ts`, `en.ts`, `sr.ts`, same topics and blocks, `help.test.ts`; `{key:run}` for a
+  shortcut of `SHORTCUTS`, `shortcutNames` for each), window `components/help/HelpDialog.tsx`,
+  guided tour `TourDialog` on first launch, release notes read from `CHANGELOG.md`
+  (`lib/releaseNotes.ts`, maintained by hand: no release-please; also read by
+  `npm run publication`) and shown after an update (`store/onboarding.ts`). New visible feature:
+  a line in CHANGELOG.md and the relevant help topic (all three languages).
+- Record linked by a foreign key (cell button, cell menu): `lib/foreignKeys.ts` (tested: result
+  columns carrying a key of the query's tables, record query), `hooks/useResultLinks.ts`
+  (relations read with autocompletion), card `workspace/LinkedRecord.tsx` (read on demand in the
+  tab's session, step-by-step navigation).
+- Binary values (BLOB, RAW, bytea, varbinary): `Value::Bytes` (only a hex preview sent to the
+  UI, content kept by the result within `BLOB_BUDGET`, `session.rs`; preview `blob_preview` in
+  `blob.rs`: kind of a Word / Excel / OpenDocument archive after the size, mirrored by `zipKind`
+  in `lib/zip.ts`), commands `cell_bytes` (raw bytes, `tauri::ipc::Response`) and
+  `open_cell_file` (temporary file opened by the system, extensions in `OPENABLE`);
+  `lib/blob.ts` (tested: kind recognized from the first bytes or from the grid preview
+  `previewInfo`, families, encodings, hex dump), `lib/office.ts` + `lib/xml.ts` + `lib/zip.ts`
+  (tested: Word, Excel, PowerPoint, OpenDocument read without DOMParser), viewer
+  `workspace/BlobViewer.tsx` (`onViewBytes` of `ResultGrid`), Document view
+  `DocumentPreview.tsx` (loaded on demand; PDF through pdfjs-dist, pinned version); legacy Office
+  and Outlook formats: OLE container `lib/cfb.ts` + `lib/oleDocs.ts` (tested on the fictitious
+  files of `lib/oleSamples.ts`; kind also read by `ole_kind` in `blob.rs`, mirrored by
+  `oleKind`), e-mails `lib/email.ts` (tested; HTML in an empty `sandbox` frame with a CSP
+  allowing no external resource), Markdown `components/MarkdownView.tsx` (marked, rendered as
+  React elements, never injected HTML); image: zoom and rotation (`ImagePreview`); the cell's
+  "Download" button and suggested name: `lib/blobActions.ts`, `blobFileName` in `lib/blob.ts`;
+  demo: table `EMPLOYEE_DOCUMENTS` of the HR database (`demoDocuments.ts`).
+- Long texts (CLOB, XML, JSON, (n)varchar(max)…): `lib/longText.ts` (tested: cells concerned,
+  recognized language, XML / JSON formatting), `workspace/TextViewer.tsx` (loaded on demand;
+  `CodeView`, CodeMirror with `@codemirror/lang-json` and `lang-xml`, also for the Text view of
+  `BlobViewer`), changes applied to the grid (`setValue` of `ResultGrid`); demo: table
+  `EMPLOYEE_REVIEWS`.
+- Dates with a time zone: every driver sends them with an explicit offset (`+02:00`; Oracle
+  through `zoned_as_text`, TZH:TZM), `lib/timeZones.ts` (tested: types, parsing, local time zone)
+  shows them in the grid in the local time (setting `localTimes`, stored value in a tooltip).
+- Editing data in the grid: `lib/gridEdit.ts` (tested: table of a simple query, literals per
+  database, UPDATE / INSERT / DELETE by primary key), `lib/gridEditActions.ts`,
+  `store/gridEdits.ts`, `ResultGrid` (`edit`).
+- Parameterized queries: `lib/sql/params.ts` (tested: markers, literals, values from logs),
+  `withParams` in `lib/actions.ts`, `Sheet.params`, panel `ParametersView`, input
+  `ParamFields` / `askParameters`; pick list of a foreign or primary key:
+  `lib/paramChoices.ts` (tested: compared column, key, readable column, query per database),
   `lib/paramChoiceActions.ts`, `hooks/useParamChoices.ts`, `ParamChoices.tsx`,
-  `store/paramLabels.ts` (colonne lisible choisie par table).
-- Import de données dans une table : moteur `import.rs` (testé : CSV, classeurs par
-  calamine, littéraux, INSERT par lots ; tout ou rien), commandes `preview_data_file`,
-  `import_data`, `import_cancel` ; `lib/dataImport.ts` (testé), `ImportDataDialog`.
-- Dépendances d'un objet : `Driver::dependencies` (catalogue pour PostgreSQL, SQL Server,
-  Oracle, MySQL / MariaDB ; par défaut `by_text` de `dependencies.rs`, testé, lignes lues par
-  `dependency_rows`), commande `dependencies` ; un sens à la fois pour la fenêtre
-  (`Driver::dependencies_part`, `DependencyDirection` ; Oracle : `dependency_rows` du pilote,
-  commande `dependencies_part`, les deux sens lus en parallèle et affichés au fil de l'eau) ; `lib/dependencies.ts` (testé : miroir du
-  relevé par le texte pour la démo, disposition du mini-diagramme, script de suppression),
-  `DependenciesDialog` (menus « Dépendances… » et « Supprimer… » de l'arborescence),
-  avertissements de `dropTablesFromDiagram`. `dropObject` de `lib/ddl/drop.ts` (DROP hors
-  tables) sert aussi à la comparaison.
-- Signets de l'arborescence : `store/bookmarks.ts` (par connexion, stockage local), dossier
-  « Signets » de `ObjectTree` (clés `bx|…` / `bf|…`). Feuilles enregistrées : `folder` et
-  `pinned` (`worksheets.rs`), rangement testé dans `lib/worksheetGroups.ts`, actions
-  (épingler, ranger, exporter en .sql) dans `lib/worksheetActions.ts`, épinglées sur la carte
-  de l'accueil (`FolderGrid`).
-- Comparer deux résultats : `compare_result_rows` de `compare.rs` (colonnes rapprochées par
-  nom, `Matcher`), `Sessions::retain_result` / `compare_results` (testés), commandes
-  `retain_result` et `compare_results` ; `store/resultCompare.ts` (résultat A retenu),
-  `CompareButton` de `ResultsPanel`, `CompareResultsDialog` (`RowsTable` de l'onglet
-  Comparaison) ; démo : `compareResultRows` de `demoCompare.ts`.
-- Graphique et carte d'un résultat : `lib/chart.ts` et `lib/geo.ts` (testés : nature des
-  colonnes, séries, graduations ; WKT, GeoJSON, WKB, Mercator), `ResultChart` et `ResultMap`
-  (`React.lazy`, fond world-atlas embarqué ; tuiles OpenStreetMap en option, réglage
-  `mapTiles` désactivé par défaut, `visibleTiles`, CSP `img-src` de `tauri.conf.json`), choix de la vue `store/resultViews.ts`
-  (`ViewSwitch` de `ResultsPanel`) ; couleurs des séries `--chart-1` à `--chart-8` des thèmes
-  (palette validée pour le daltonisme, ordre fixe, couleur attachée à la colonne).
-- Snippets : `src-tauri/src/snippets.rs` (`snippets.json`, exemples au premier lancement,
-  testé), commandes `list_snippets`, `save_snippet`, `delete_snippet` ; `lib/snippets.ts`
-  (testé : portée, rangement, champs), `store/snippets.ts` (dossiers vides et couleurs : `useSnippetFolders`), `lib/snippetActions.ts`
-  (dossiers créés, renommés, supprimés depuis le panneau ; `dropInSnippetFolder`),
-  glisser-déposer `store/snippetDrag.ts` (évènements pointeur, règles `acceptsDrop` testées), panneau `SnippetList` (dock
-  `snippets`), `SnippetDialog` (apparence : `SnippetLook`, icônes `lib/snippetIcons.ts`, `SnippetIcon` ; ordre des lignes `snippetRows`, tri `sort` de `useSnippetFolders`), `insertSnippet` de `lib/editors.ts`, auto-complétion
-  (`snippetSource` de `SqlEditor`) ; démo `demoSnippets.ts`.
-- Sections des résultats sur une ou plusieurs colonnes : `lib/gridGroups.ts` (testé : `order`
-  réordonné, groupes repliés retirés avec leurs sous-groupes, bandeaux intercalés),
-  `ResultGrid` (`groupBy`, `GroupRow`, `scrollToRow` pour passer d'une ligne à sa place dans
-  la liste affichée). Formules du pied : `lib/gridAggregates.ts` (testé), `formulas` et
-  `grid-footer` de `ResultGrid`, sous-totaux dans `GroupRow`. Mise en forme conditionnelle :
-  `lib/gridFormat.ts` (testé : conditions, barres, échelles), `store/gridFormats.ts`,
-  `GridFormatDialog`, classes `.fmt-*` (couleurs du thème).
-- Objets invalides (Oracle) : `Driver::invalid_objects` / `Driver::recompile` (ALL_OBJECTS,
-  ALL_ERRORS, `compile_statement` et `invalid_rows` testés ; recompilé sur une connexion de
-  lecture, jamais celle de la feuille en validation manuelle), commandes `invalid_objects` et
-  `recompile` ; `lib/invalidObjects.ts` (testé : passes de « Tout recompiler »),
-  `lib/invalidActions.ts` (menu d'un objet), `InvalidObjectsDialog` (menu du schéma).
-- Écouteur de notifications (panneau ancrable `listener`) : moteur `notifications.rs`
-  (`ListenKind`, `for_provider`, testé), `Driver::listen` / `Driver::notify` sur une connexion à
-  part (`Sessions::listen` / `notify`, arrêt par `Jobs`) : PostgreSQL par les messages de la
-  connexion (`AsyncMessage::Notification`, testé sur un vrai serveur), SQL Server par
-  `WAITFOR (RECEIVE …)`, Oracle dans `drivers/oracle_notify.rs` (DBMS_ALERT, DBMS_PIPE, AQ par
-  `aq_unstable`, CQN par `odpic-sys` en direct : abonnement « client initiated », sinon
-  classique) ; commandes `listen`, `listen_stop`, `notify_send` ; `lib/listen.ts` (testé :
-  mécanismes par base, sources, scripts d'envoi), `lib/listenActions.ts`, `store/listeners.ts`,
-  `ListenerPanel` ; démo `demoListen.ts` (essais, CQN sur les modifications, files remplies).
-- Activité des bases (sessions, verrous) : `Driver::activity` / `Driver::end_session`
-  (requêtes par pilote, lignes lues par `activity_rows` de `drivers/mod.rs`, `kill_id` vérifié
-  par `Session::end_session`), commandes `activity` et `end_session`, `ActivityCenter` (à côté
-  de la cloche, `TabStrip`) ; démo : sessions simulées de `demo.ts`.
-- Fermeture de l'application : `confirmQuit` (`lib/transactions.ts`) relit l'état des transactions
-  avec une attente bornée (`TRANSACTION_CHECK` de `session.rs`, délai d'appel Oracle) : une
-  connexion morte ne doit jamais bloquer la fermeture.
-- Erreurs : `notify` (`store/toasts.ts`) les garde dans le centre de notifications et le
-  journal en fichiers (`src-tauri/src/applog.rs`) ; `record` pour l'historique seul.
-- Vérifications : `npm run format:check && npm run lint && npm run typecheck && npm test` et
+  `store/paramLabels.ts` (readable column chosen per table).
+- Importing data into a table: engine `import.rs` (tested: CSV, workbooks through calamine,
+  literals, batched INSERT; all or nothing), commands `preview_data_file`, `import_data`,
+  `import_cancel`; `lib/dataImport.ts` (tested), `ImportDataDialog`.
+- Dependencies of an object: `Driver::dependencies` (catalog for PostgreSQL, SQL Server,
+  Oracle, MySQL / MariaDB; by default `by_text` in `dependencies.rs`, tested, rows read by
+  `dependency_rows`), command `dependencies`; one direction at a time for the window
+  (`Driver::dependencies_part`, `DependencyDirection`; Oracle: the driver's `dependency_rows`,
+  command `dependencies_part`, both directions read in parallel and shown as they arrive);
+  `lib/dependencies.ts` (tested: mirror of the text-based scan for the demo, mini-diagram
+  layout, drop script), `DependenciesDialog` ("Dependencies…" and "Drop…" menus of the tree),
+  warnings of `dropTablesFromDiagram`. `dropObject` in `lib/ddl/drop.ts` (DROP of non-table
+  objects) is also used by the comparison.
+- Tree bookmarks: `store/bookmarks.ts` (per connection, local storage), "Bookmarks" folder of
+  `ObjectTree` (keys `bx|…` / `bf|…`). Saved worksheets: `folder` and `pinned`
+  (`worksheets.rs`), grouping tested in `lib/worksheetGroups.ts`, actions (pin, file, export as
+  .sql) in `lib/worksheetActions.ts`, pinned ones on the home card (`FolderGrid`).
+- Comparing two results: `compare_result_rows` in `compare.rs` (columns matched by name,
+  `Matcher`), `Sessions::retain_result` / `compare_results` (tested), commands `retain_result`
+  and `compare_results`; `store/resultCompare.ts` (result A retained), `CompareButton` of
+  `ResultsPanel`, `CompareResultsDialog` (`RowsTable` of the Comparison tab); demo:
+  `compareResultRows` in `demoCompare.ts`.
+- Time travel (Oracle Flashback, SQL Server temporal tables, MariaDB system-versioned tables):
+  `lib/timeTravel.ts` (tested: period lookup, row versions, `AS OF` rewrite of a single-table
+  query), `lib/timeTravelActions.ts` (run in the tab's session), `TimeTravelDialogs.tsx`
+  (`RowHistoryDialog` from the cell menu, `onRowHistory` of `ResultGrid`; `PastCompareDialog`
+  from `CompareButton`, then `CompareResultsDialog`); hidden in the demo (SQLite has no history).
+- Chart and map of a result: `lib/chart.ts` and `lib/geo.ts` (tested: column kinds, series,
+  ticks; WKT, GeoJSON, WKB, Mercator), `ResultChart` and `ResultMap` (`React.lazy`, embedded
+  world-atlas background; OpenStreetMap tiles as an option, setting `mapTiles` off by default,
+  `visibleTiles`, CSP `img-src` in `tauri.conf.json`), view choice `store/resultViews.ts`
+  (`ViewSwitch` of `ResultsPanel`); series colors `--chart-1` to `--chart-8` of the themes
+  (palette checked for color blindness, fixed order, color attached to the column).
+- Snippets: `src-tauri/src/snippets.rs` (`snippets.json`, samples on first launch, tested),
+  commands `list_snippets`, `save_snippet`, `delete_snippet`; `lib/snippets.ts` (tested: scope,
+  grouping, fields), `store/snippets.ts` (empty folders and colors: `useSnippetFolders`),
+  `lib/snippetActions.ts` (folders created, renamed, deleted from the panel;
+  `dropInSnippetFolder`), drag and drop `store/snippetDrag.ts` (pointer events, `acceptsDrop`
+  rules tested), panel `SnippetList` (dock `snippets`), `SnippetDialog` (appearance:
+  `SnippetLook`, icons `lib/snippetIcons.ts`, `SnippetIcon`; row order `snippetRows`, sorting
+  `sort` of `useSnippetFolders`), `insertSnippet` in `lib/editors.ts`, autocompletion
+  (`snippetSource` of `SqlEditor`); demo `demoSnippets.ts`. Team library (setting
+  `teamLibrary`, a folder, usually a Git clone; no Git embedded): engine
+  `src-tauri/src/library.rs` (tested: one `.sql` file per snippet, `-- name:` / `-- provider:`
+  header, ids `team:<relative path>`, rename on save), commands `library_snippets`,
+  `save_library_snippet`, `delete_library_snippet`; `lib/library.ts` (tested), `team` /
+  `loadTeam` of `store/snippets.ts` (`save` / `remove` routed by id, read again on window
+  focus), "Team" section of `SnippetList`; demo `demoLibrary`. Alternative source, a table of a
+  shared database (settings `teamLibrarySource` = `database`, `teamLibraryConnection`,
+  `teamLibraryTable`): `src-tauri/src/library_db.rs` (tested: table name check, `CREATE TABLE`
+  per driver, escaped literals, Oracle CLOB chunks, `updated_at` check → `Conflict`), commands
+  `db_library_snippets`, `create_db_library`, `save_db_library_snippet`,
+  `delete_db_library_snippet` (one connection per call); `librarySource()` of
+  `store/snippets.ts` routes both sources.
+- Result sections on one or more columns: `lib/gridGroups.ts` (tested: `order` reordered,
+  collapsed groups removed with their subgroups, interleaved banners), `ResultGrid` (`groupBy`,
+  `GroupRow`, `scrollToRow` to go from a row to its place in the displayed list). Footer
+  formulas: `lib/gridAggregates.ts` (tested), `formulas` and `grid-footer` of `ResultGrid`,
+  subtotals in `GroupRow`. Conditional formatting: `lib/gridFormat.ts` (tested: conditions,
+  bars, scales), `store/gridFormats.ts`, `GridFormatDialog`, classes `.fmt-*` (theme colors).
+- Invalid objects (Oracle): `Driver::invalid_objects` / `Driver::recompile` (ALL_OBJECTS,
+  ALL_ERRORS, `compile_statement` and `invalid_rows` tested; recompiled on a reading connection,
+  never the worksheet's one in manual commit), commands `invalid_objects` and `recompile`;
+  `lib/invalidObjects.ts` (tested: passes of "Recompile all"), `lib/invalidActions.ts` (object
+  menu), `InvalidObjectsDialog` (schema menu).
+- Notification listener (dockable panel `listener`): engine `notifications.rs` (`ListenKind`,
+  `for_provider`, tested), `Driver::listen` / `Driver::notify` on a separate connection
+  (`Sessions::listen` / `notify`, stopped through `Jobs`): PostgreSQL through the connection's
+  messages (`AsyncMessage::Notification`, tested on a real server), SQL Server through
+  `WAITFOR (RECEIVE …)`, Oracle in `drivers/oracle_notify.rs` (DBMS_ALERT, DBMS_PIPE, AQ through
+  `aq_unstable`, CQN through `odpic-sys` directly: "client initiated" subscription, otherwise
+  classic); commands `listen`, `listen_stop`, `notify_send`; `lib/listen.ts` (tested: mechanisms
+  per database, sources, sending scripts), `lib/listenActions.ts`, `store/listeners.ts`,
+  `ListenerPanel`; demo `demoListen.ts` (tests, CQN on changes, queues being filled).
+- utPLSQL unit tests (Oracle, dock panel `tests`): `lib/utplsql.ts` (tested on the real
+  output in `lib/utplsqlSamples.ts`: `get_suites_info` tree, `ut.run` with
+  `ut_realtime_reporter`, one XML event per row), `lib/utplsqlActions.ts` (named run `utplsql`),
+  `store/unitTests.ts`, `UnitTestsPanel`; demo `demoUtplsql.ts`. Next steps in issue #37.
+- Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
+  driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
+  `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the
+  bell, `TabStrip`); demo: simulated sessions in `demo.ts`.
+- Closing the application: `confirmQuit` (`lib/transactions.ts`) re-reads the transaction state
+  with a bounded wait (`TRANSACTION_CHECK` in `session.rs`, Oracle call timeout): a dead
+  connection must never block closing.
+- Errors: `notify` (`store/toasts.ts`) keeps them in the notification center and in the file log
+  (`src-tauri/src/applog.rs`); `record` for the history only.
+- Checks: `npm run format:check && npm run lint && npm run typecheck && npm test` and
   `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
-  (sous Linux, `src-tauri` exige `dist/` : `mkdir -p dist && touch dist/index.html`). Tests
-  PostgreSQL réels : `DATANUKI_TEST_PG=hôte:port:base:utilisateur:mot de passe cargo test -p datanuki-core` ;
-  MySQL / MariaDB : `DATANUKI_TEST_MYSQL=hôte:port:utilisateur:mot de passe`.
-- Raccourcis : déclarés une seule fois dans `src/lib/shortcuts.ts` (`SHORTCUTS`, variante macOS
-  si une touche de fonction est peu pratique) et affichés par `shortcutText` / `withShortcut` /
-  `<Keys>` (⌘⇧S sur macOS, Ctrl+Maj+S ailleurs) ; jamais « Ctrl+… » en dur dans un texte.
-- Transfert de l'environnement (Réglages › Transfert) : `src-tauri/src/environment.rs`
-  (chiffrement par ring, testé), commandes `export_environment`, `inspect_environment`,
-  `import_environment`, `RecordStore::import` ; `lib/environmentActions.ts` (réglages du
-  stockage local), `TransferSettings` ; démo `demoEnvironment.ts` (même format, WebCrypto).
-  Tout nouveau magasin du moteur : l'ajouter à `Environment`.
-- Secrets : mots de passe uniquement dans le trousseau du système (crate `keyring`), jamais dans
-  `connections.json` ni envoyés à l'interface.
-- Fenêtres modales : `Modal` de `components/ui.tsx` ; agrandir (bouton, double-clic sur le
-  titre) et redimensionner (coin), taille gardée par `useModalSize` (`datanuki.modal.<clé>`,
-  clé : `resizable` ou première classe d'une fenêtre d'au moins 600 px ; repris de Gitsune) ;
-  contenu qui suit la hauteur : `.modal.maximized` / `.modal.sized`, variable `--modal-h`.
-- Listes déroulantes : `Select` (choix dans une liste) ou `Combobox` (texte libre +
-  suggestions) de `src/components/Select.tsx` (repris de Makeneko et Gitsune, logique testée
-  dans `lib/listbox.ts`) plutôt que `<select>` / `<datalist>` natifs, dessinés par le système
-  hors du thème (interdits par ESLint) ; choix de la base : `ProviderSelect`. Recherche :
-  `SearchBar` (éditeur : `workspace/editorSearch.ts`, grille : `lib/gridSearch.ts`).
-- Thèmes : palettes en variables CSS (`src/styles/themes.css`, liste dans `src/lib/themes.ts`) ;
-  jamais de couleur en dur dans les composants. Icônes des objets : `src/components/objectIcons.tsx`.
-- Textes de l'interface, commentaires et docs en français ; traductions anglaise et serbe
-  (latin) obligatoires (`src/i18n/locales/`, le français est la référence typée). Quelques
-  « astuce React : … » en commentaire sont bienvenus (l'auteur apprend React).
-- Titres de PR / commits en Conventional Commits.
-- CI (`.github/workflows/ci.yml`, dépôt privé : minutes comptées, Windows ×2, macOS ×10 ;
-  mêmes règles que Makeneko) : rien sur une PR en brouillon, jobs choisis selon les fichiers
-  modifiés (`changes`), Windows sur les PR, macOS seulement sur main ou à la demande, caches
-  Rust écrits par main seulement. Garder ces économies.
-- Release (`.github/workflows/release.yml`) : tag `v*` (vérifié contre la version de
-  package.json) → installateurs Windows et Linux (ubuntu-22.04 : AppImage, deb, rpm) en
-  brouillon, notes tirées de CHANGELOG.md (`publication.mjs --notes-seules`), publiée quand tous
-  ont réussi ; exécution manuelle : systèmes au choix, tag pour compléter une release. macOS en
-  pause (minutes ×10) : l'ajouter à `systemes` du job `verifier` pour le rétablir.
-- Publication locale (sans Actions) pour le site du Bestiaire : `npm run publication`
-  (`scripts/publication.mjs`, logique testée dans `scripts/lib/publication.mjs`) →
-  `publication/historique.json` + `publication/<version>/notes.md` + installateurs (format
-  du site : `historiqueDepuisReleases` du Bestiaire) ; `--release` publie la release GitHub
-  (le job `verifier` de `release.yml` saute alors la compilation) et prévient le site. Script
-  commun aux six applications de la suite (réglages propres : `publication` de package.json) :
-  le corriger dans toutes.
+  (on Linux, `src-tauri` requires `dist/`: `mkdir -p dist && touch dist/index.html`). Real
+  PostgreSQL tests: `DATANUKI_TEST_PG=host:port:database:user:password cargo test -p datanuki-core`;
+  MySQL / MariaDB: `DATANUKI_TEST_MYSQL=host:port:user:password`.
+- Shortcuts: declared once in `src/lib/shortcuts.ts` (`SHORTCUTS`, macOS variant when a function
+  key is impractical) and displayed by `shortcutText` / `withShortcut` / `<Keys>` (⌘⇧S on macOS,
+  Ctrl+Shift+S elsewhere); never a hard-coded "Ctrl+…" in a text.
+- Environment transfer (Settings › Transfer): `src-tauri/src/environment.rs` (encryption through
+  ring, tested), commands `export_environment`, `inspect_environment`, `import_environment`,
+  `RecordStore::import`; `lib/environmentActions.ts` (local-storage settings),
+  `TransferSettings`; demo `demoEnvironment.ts` (same format, WebCrypto). Any new engine store:
+  add it to `Environment`.
+- Secrets: passwords only in the system keyring (crate `keyring`), never in `connections.json`
+  nor sent to the UI.
+- Modal windows: `Modal` in `components/ui.tsx`; maximize (button, double-click on the title)
+  and resize (corner), size kept by `useModalSize` (`datanuki.modal.<key>`, key: `resizable` or
+  the first class of a window at least 600 px wide; taken from Gitsune); content that follows the
+  height: `.modal.maximized` / `.modal.sized`, variable `--modal-h`.
+- Drop-down lists: `Select` (choice from a list) or `Combobox` (free text + suggestions) from
+  `src/components/Select.tsx` (taken from Makeneko and Gitsune, logic tested in
+  `lib/listbox.ts`) rather than native `<select>` / `<datalist>`, drawn by the system outside
+  the theme (forbidden by ESLint); database choice: `ProviderSelect`. Search: `SearchBar`
+  (editor: `workspace/editorSearch.ts`, grid: `lib/gridSearch.ts`).
+- Themes: palettes as CSS variables (`src/styles/themes.css`, list in `src/lib/themes.ts`);
+  never a hard-coded color in components. Object icons: `src/components/objectIcons.tsx`.
+- Languages:
+  - Documentation and instructions in English: this file, READMEs, `docs/`, issue and PR
+    templates, label descriptions, workflow comments; commit messages and PR descriptions too.
+  - UI texts: French is the typed reference, English and Serbian (Latin) translations are
+    mandatory (`src/i18n/locales/`); built-in help in the three languages (see above).
+  - `CHANGELOG.md` stays in French: it is shown in the application ("What's new") and is the
+    text of the GitHub releases and of the Bestiaire site.
+  - Code comments are in French so far: follow the language of the surrounding file. A few
+    "React tip" comments (« astuce React : … ») are welcome (the author is learning React).
+- PR titles / commits in Conventional Commits.
+- CI (`.github/workflows/ci.yml`, private repository: minutes are counted, Windows ×2,
+  macOS ×10; same rules as Makeneko): nothing on a draft PR, jobs chosen from the changed files
+  (`changes`), Windows on PRs, macOS only on main or on demand, Rust caches written by main only.
+  Keep these savings.
+- Release (`.github/workflows/release.yml`): tag `v*` (checked against the version in
+  package.json) → Windows installers in a draft (Linux, ubuntu-22.04: AppImage, deb, rpm, only
+  on a manual run with `linux` ticked, for now),
+  notes taken from CHANGELOG.md (`publication.mjs --notes-seules`), published once all have
+  succeeded; manual run: systems to choose, tag to complete a release. macOS paused
+  (minutes ×10): add it to `systemes` in the `verifier` job to bring it back.
+- Local publication (without Actions) for the Bestiaire site: `npm run publication`
+  (`scripts/publication.mjs`, logic tested in `scripts/lib/publication.mjs`) →
+  `publication/historique.json` + `publication/<version>/notes.md` + installers (format of the
+  site: `historiqueDepuisReleases` in Bestiaire); `--release` publishes the GitHub release (the
+  `verifier` job of `release.yml` then skips the build) and notifies the site. Script shared by
+  the six applications of the suite (own settings: `publication` in package.json): fix it in all
+  of them.

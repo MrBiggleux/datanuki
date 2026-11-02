@@ -12,7 +12,8 @@ export type ImportTool =
   | 'azure-data-studio'
   | 'vscode'
   | 'pgadmin'
-  | 'mysql-workbench';
+  | 'mysql-workbench'
+  | 'tnsnames';
 
 /** Ce qui n'a pas pu être repris tel quel (affiché à côté de la connexion). */
 export type ImportNote =
@@ -38,6 +39,11 @@ export interface ImportedConnection {
   notes: ImportNote[];
   /** Base que Datanuki ne gère pas (nom de l'outil, du pilote ou de l'URL). */
   unsupported?: string;
+  /**
+   * Oracle par un alias de `tnsnames.ora` : gardée par son alias ou en connexion directe,
+   * au choix de l'import (`withTnsChoice`).
+   */
+  tns?: { alias: string; descriptor: string };
 }
 
 export const blankConfig = (provider: Provider): ConnectionConfig => ({
@@ -136,6 +142,8 @@ export function adoConnection(textValue: string) {
       : (values.get('user id') ?? values.get('uid') ?? values.get('user') ?? ''),
     integrated,
     ssl: sslOf(values),
+    /** Mot de passe tel qu'écrit (chiffré par DPAPI dans un fichier de SSMS). */
+    password: (values.get('password') ?? values.get('pwd') ?? '').replace(/^"(.*)"$/, '$1'),
   };
 }
 

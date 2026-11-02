@@ -36,4 +36,12 @@ export const check = {
   noProblem: 'Aucun problème : toutes les connexions vérifiées répondent.',
   checkedAt: 'Vérifiées {when}',
   passwordSaved: 'Mot de passe enregistré dans le trousseau',
+  passwordsSaved: {
+    one: 'Mot de passe enregistré dans le trousseau',
+    other: 'Mot de passe enregistré dans le trousseau pour {count} connexions',
+  },
+  sameAccount: {
+    one: 'aussi pour l’autre connexion de ce compte sans mot de passe',
+    other: 'aussi pour les {count} autres connexions de ce compte sans mot de passe',
+  },
 };

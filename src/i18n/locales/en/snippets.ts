@@ -63,6 +63,27 @@ export const snippets: Messages['snippets'] = {
   fields:
     '{example}: a field filled in after insertion (Tab moves to the next one, fields with the same name are edited together).',
   fieldsFound: 'Fields: {names}',
+  team: {
+    title: 'Team',
+    choose: 'Team library…',
+    change: 'Change team library…',
+    pick: 'Team library folder (repository clone)',
+    refresh: 'Read the library again (after a git pull)',
+    refreshed: 'Team library read again',
+    newSnippet: 'New team snippet',
+    publish: 'Publish to the team library…',
+    copy: 'Copy to my snippets…',
+    empty: 'No .sql file in the library folder.',
+    unreadable: 'Library unreadable: {error}',
+    confirmDelete:
+      'The file of “{name}” will be deleted from the library folder (then push with Git).',
+    missing: 'The library table does not exist yet in this database.',
+    createTable: 'Create the table',
+    created: 'Library table created',
+    dbHint: 'Team snippet: saved in the shared database table, visible to everyone at once.',
+    gitHint:
+      'Team snippet: saved as a .sql file in the library folder; commit and push it with Git (or Gitsune) to share it.',
+  },
   completion: 'The database’s snippets are also offered by the editor’s autocompletion, by name.',
   look: {
     title: 'Appearance',

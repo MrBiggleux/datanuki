@@ -70,6 +70,15 @@ import { confirm, useUi } from '../../store/ui';
 import { useResultCompare, type ComparedResult } from '../../store/resultCompare';
 import { useResultViews, type ResultView } from '../../store/resultViews';
 import { findGeo } from '../../lib/geo';
+import { singleTable } from '../../lib/gridEdit';
+import { timeTravelSupported } from '../../lib/timeTravel';
+import type { Provider } from '../../lib/types';
+
+/** Base de l'onglet, ou `undefined` sans connexion. */
+const providerOfTab = (tabId: string): Provider | undefined => {
+  const id = tabById(tabId)?.connectionId;
+  return id ? connectionById(id)?.provider : undefined;
+};
 
 // Astuce React : `lazy` découpe ces vues dans leur propre fichier, chargé au premier
 // affichage d'un graphique ou d'une carte (fond de carte compris) ; la grille n'en paie rien.
@@ -375,6 +384,12 @@ function CompareButton({ run, tabId }: { run: Run; tabId: string }) {
   const retained = useResultCompare((s) => s.retained);
   const current = comparedOf(run, tabId);
   if (!current) return null;
+  // Requête simple sur une table d'une base qui garde l'historique : relue à un instant passé.
+  const provider = providerOfTab(tabId);
+  const past =
+    backend.kind !== 'demo' && timeTravelSupported(provider) && singleTable(run.sql)
+      ? provider
+      : undefined;
   const sql = (text: string) => {
     const flat = text.replace(/\s+/g, ' ').trim();
     return flat.length > 48 ? `${flat.slice(0, 47)}…` : flat;
@@ -401,6 +416,14 @@ function CompareButton({ run, tabId }: { run: Run; tabId: string }) {
                 .retain(current)
                 .then(() => notify.flash(t('resultCompare.retainedBadge')))
                 .catch((e: unknown) => notify.error(t('resultCompare.retain'), e)),
+          },
+          past && {
+            label: t('timeTravel.pastMenu'),
+            icon: <HistoryIcon size={15} />,
+            onClick: () =>
+              useUi
+                .getState()
+                .open({ kind: 'past-compare', tabId, provider: past, current: current }),
           },
           retained && {
             label: t('resultCompare.forget'),
@@ -603,6 +626,23 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
     [run.outcome, run.rows],
   );
   const state = useGridEdits((s) => s.byRun[key]);
+  const historyTarget = typeof state?.target === 'object' ? state.target : null;
+  // Historique d'une ligne : table repérée avec sa clé primaire, base qui garde l'historique
+  // (pas la démonstration, dont les bases SQLite n'en ont pas).
+  const rowHistory = useMemo(
+    () =>
+      historyTarget && backend.kind !== 'demo' && timeTravelSupported(providerOfTab(tabId))
+        ? (row: number) =>
+            useUi.getState().open({
+              kind: 'row-history',
+              tabId,
+              target: historyTarget,
+              metas: run.outcome!.columns,
+              row: run.rows[row],
+            })
+        : undefined,
+    [historyTarget, tabId, run.outcome, run.rows],
+  );
   // Astuce React : l'effet lance la recherche de la table hors du rendu (lecture du catalogue).
   useEffect(() => {
     void loadEditTarget(tabId, sheetId, run);
@@ -638,6 +678,7 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
         onOpenLink={openLink}
         onViewBytes={viewBytes}
         onDownloadBytes={downloadBytes}
+        onRowHistory={rowHistory}
       />
       {linked && (
         <LinkedRecordCard

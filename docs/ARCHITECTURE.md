@@ -1,458 +1,460 @@
-# Architecture de Datanuki
+# Datanuki architecture
 
 ```
-┌─────────────────────────── Interface (src/) ───────────────────────────┐
-│ App ─ TabStrip (onglets de session)                                    │
-│     ├ Home (connexions par dossier)                                    │
-│     ├ Workspace ─ SheetBar · SqlEditor (CodeMirror) · DiagramView ;    │
-│     │             DockZone (panneaux ancrables : ObjectTree, feuilles, │
-│     │             diagrammes, ResultGrid, console, plan, historique)    │
-│     └ Dialogs (connexion, mot de passe, réglages, confirmation,        │
-│               conception de tables / vues, routines, EDMX)             │
-│ store/ (zustand) : connections, tabs (feuilles, mémorisés), sessions,  │
-│ tree, results, history, settings, ui, toasts, notifications, layout,   │
-│ worksheets, recentFiles, diagrams, edmx                                │
-│ lib/actions.ts : exécution, plans, export, sources ; lib/sql/split.ts  │
-│ lib/worksheetActions.ts, lib/fileActions.ts : feuilles, fichiers .sql  │
-│ lib/ddl (scripts DDL), lib/diagram (disposition), lib/edmx (EF6)       │
-│ lib/backend : contrat `Backend` ─┬─ tauri.ts (moteur Rust)             │
-│                                  └─ demo.ts  (sql.js, WebAssembly)     │
-└──────────────────────────────────┬─────────────────────────────────────┘
+┌─────────────────────────────── UI (src/) ────────────────────────────────┐
+│ App ─ TabStrip (session tabs)                                            │
+│     ├ Home (connections by folder)                                       │
+│     ├ Workspace ─ SheetBar · SqlEditor (CodeMirror) · DiagramView;       │
+│     │             DockZone (dockable panels: ObjectTree, worksheets,     │
+│     │             diagrams, ResultGrid, console, plan, history)          │
+│     └ Dialogs (connection, password, settings, confirmation,             │
+│               table / view design, routines, EDMX)                       │
+│ store/ (zustand): connections, tabs (worksheets, persisted), sessions,   │
+│ tree, results, history, settings, ui, toasts, notifications, layout,     │
+│ worksheets, recentFiles, diagrams, edmx                                  │
+│ lib/actions.ts: execution, plans, export, sources; lib/sql/split.ts      │
+│ lib/worksheetActions.ts, lib/fileActions.ts: worksheets, .sql files      │
+│ lib/ddl (DDL scripts), lib/diagram (layout), lib/edmx (EF6)              │
+│ lib/backend: `Backend` contract ─┬─ tauri.ts (Rust engine)               │
+│                                  └─ demo.ts  (sql.js, WebAssembly)       │
+└──────────────────────────────────┬───────────────────────────────────────┘
                                 invoke
-┌──────────────────────────────────┴─────────────────────────────────────┐
-│ src-tauri : commandes, connexions (connections.json), feuilles          │
-│ enregistrées (worksheets.json), diagrammes (diagrams.json, store.rs),   │
-│ fichiers .sql (files.rs : encodages), journal en fichiers (applog.rs)   │
-│ et mots de passe (trousseau du système)                                 │
-│ crates/datanuki-core : Sessions (une connexion par onglet, résultats    │
-│ paginés), trait Driver ─ SQLite · PostgreSQL · SQL Server · Oracle ·    │
-│ MySQL / MariaDB · DuckDB ; plans normalisés et analysés ; export        │
-│ CSV / Excel                                                             │
-└─────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────┴───────────────────────────────────────┐
+│ src-tauri: commands, connections (connections.json), saved worksheets    │
+│ (worksheets.json), diagrams (diagrams.json, store.rs), .sql files        │
+│ (files.rs: encodings), file log (applog.rs) and passwords (system        │
+│ keyring)                                                                 │
+│ crates/datanuki-core: Sessions (one connection per tab, paged            │
+│ results), Driver trait ─ SQLite · PostgreSQL · SQL Server · Oracle ·     │
+│ MySQL / MariaDB · DuckDB; normalized and analyzed plans; CSV / Excel     │
+│ export                                                                   │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Moteur
+## Engine
 
-- **Un pilote par base** (`drivers/`), derrière le trait `Driver` : exécution d'une instruction
-  (au plus N lignes gardées), plan d'exécution, métadonnées (schémas, objets par catégorie,
-  colonnes, index, clés, déclencheurs, événements MySQL), auto-complétion, code source, clés
-  étrangères d'un schéma (`relations`, pour les diagrammes et l'EDMX), paramètres des
-  routines (`parameters` : nom, type, sens) et, pour la fenêtre des tables, index, clés
-  étrangères (avec leurs actions) et contraintes CHECK d'une table (`table_design`).
-  Colonnes auto-incrémentées (`ColumnInfo.auto_increment`) : identité ou serial (PostgreSQL),
+- **One driver per database** (`drivers/`), behind the `Driver` trait: running a statement (at
+  most N rows kept), execution plan, metadata (schemas, objects by category, columns, indexes,
+  keys, triggers, MySQL events), autocompletion, source code, a schema's foreign keys
+  (`relations`, for diagrams and the EDMX), routine parameters (`parameters`: name, type,
+  direction) and, for the table designer, a table's indexes, foreign keys (with their actions)
+  and CHECK constraints (`table_design`).
+  Auto-increment columns (`ColumnInfo.auto_increment`): identity or serial (PostgreSQL),
   `is_identity` (SQL Server), `AUTO_INCREMENT` (MySQL, MariaDB), `identity_column` (Oracle
-  12c+), alias du rowid (SQLite : clé primaire INTEGER seule, hors WITHOUT ROWID), séquence
-  par défaut (DuckDB). Écrites par `lib/ddl/table.ts` dans la syntaxe de chaque base (un serial
-  devient une identité, sa séquence n'existant pas ailleurs) et reprises par EF 6 et EF Core.
-  Case « Auto » de la fenêtre des tables : ajout ou retrait sur une colonne existante quand la
-  base le permet (PostgreSQL, MySQL, retrait sous Oracle), signalé sinon (`identity-change`).
-  - **SQLite** : rusqlite, SQLite compilé avec l'application ; annulation par `interrupt`.
-  - **PostgreSQL** : tokio-postgres ; valeurs lues au format binaire et décodées pour tous les
-    types courants (décimaux exacts, dates, intervalles, tableaux, JSON, UUID, réseau) ; NOTICE
-    recueillis ; annulation par le jeton du protocole ; TLS par rustls.
-  - **SQL Server** : tiberius (TDS en Rust pur) ; instances nommées par SQL Browser, redirection
-    d'Azure SQL, authentification Windows sous Windows.
-  - **Oracle** : crate `oracle` (ODPI-C compilé avec l'application) ; Oracle Instant Client est
-    chargé à la première connexion (erreur claire s'il manque) ; DBMS_OUTPUT relevé ; annulation
-    par `break_execution`. Rôle d'administration : `ConnectionConfig.privilege` (SYSDBA…) ou
-    « compte as sysdba » (`oracle_account`, miroir `splitOracleAccount` de `types.ts`),
-    passé à `Connector::privilege` ; `integrated` : authentification du système
-    (`external_auth`, sans compte ni mot de passe).
-  - **MySQL et MariaDB** (`mysql.rs`) : mysql_async (Rust pur, TLS par rustls) ; protocole
-    texte comme le client `mysql` (CALL, SHOW, plusieurs résultats), valeurs typées d'après
-    les colonnes ; avertissements (SHOW WARNINGS) en messages ; les « schémas » sont les bases ;
-    annulation par `KILL QUERY` depuis une autre connexion.
-  - **DuckDB** (`duckdb.rs`) : crate `duckdb`, DuckDB compilé avec l'application ; fichier
-    local ou `:memory:` ; valeurs imbriquées (listes, structures, maps) dans la syntaxe de
-    DuckDB ; annulation par `interrupt`.
-- **Sessions** (`session.rs`) : une session par onglet, une instruction à la fois (verrou), mais
-  annulable pendant l'exécution. Les lignes restent dans le moteur : l'interface reçoit la
-  première page, lit la suite par pages et exporte sans tout faire transiter. Le catalogue
-  (schémas, objets, colonnes, auto-complétion, clés, structure pour l'IA, instantanés) est lu
-  sur des connexions à part (`Catalog`, jusqu'à `CATALOG_CONNECTIONS`, la première ouverte
-  dès la connexion, les autres à la demande) : l'arborescence n'attend pas une requête en
-  cours, et ses catégories se lisent en parallèle. Exceptions : SQLite et DuckDB (locales,
-  connexion de la feuille), et PostgreSQL / SQL Server en validation manuelle (une table
-  créée et pas encore validée ne se voit que de la connexion de la feuille). Un serveur qui
-  refuse une connexion de plus : catalogue lu par celle de la feuille.
-- **Plans** (`plan.rs`) : JSON de PostgreSQL, XML de SQL Server (estimé ou réel), PLAN_TABLE
-  d'Oracle, EXPLAIN QUERY PLAN de SQLite, arbre de MySQL (`EXPLAIN FORMAT=TREE`,
-  `EXPLAIN ANALYZE`), JSON de MariaDB (`ANALYZE FORMAT=JSON`) et de DuckDB, ramenés à un arbre
-  commun ; l'analyse calcule la part
-  propre de chaque nœud (temps réel sinon coût) et signale parcours complets, points chauds,
-  estimations erronées et débords. Avec ANALYZE, les effets de la requête sont annulés
-  (transaction ou point de sauvegarde).
-- **Comparaison** (`compare.rs`, testé, et sur un vrai PostgreSQL) : `snapshot` lit un schéma
-  (objets, colonnes en une requête, `Driver::schema_design` pour les index, clés et CHECK de
-  toutes les tables, `Driver::schema_sources` pour les définitions) ; les pilotes réseau
-  remplacent les versions par défaut (une lecture par table ou par objet) par des requêtes sur
-  tout le schéma (PostgreSQL, SQL Server, MySQL / MariaDB, Oracle : `ALL_SOURCE` d'un coup,
-  `DBMS_METADATA` par sorte d'objets). Données : `Driver::scan` envoie les lignes d'une
-  requête par lots dans un canal (vrai flux pour PostgreSQL, SQL Server et MySQL ; les autres
-  lisent tout puis envoient) ; `compare_rows` lit les deux côtés en même temps
-  (`tokio::join!`) et `Matcher` rapproche les lignes par clé : tant que les deux tris
-  concordent, une ligne trouve sa jumelle aussitôt (mémoire minime) ; sinon (collations
-  différentes) les lignes attendent, le résultat reste juste. Nombres comparés quelle que soit
-  leur écriture (`canonical`), différences gardées en nombre limité, compteurs complets.
-  Annulation : `Jobs` (drapeau par opération) et `cancel` des sessions.
-- **Erreurs** : codes stables (`error.rs`) traduits par l'interface, avec le message du serveur.
+  12c+), rowid alias (SQLite: single INTEGER primary key, not WITHOUT ROWID), default sequence
+  (DuckDB). Written by `lib/ddl/table.ts` in each database's syntax (a serial becomes an
+  identity, since its sequence does not exist elsewhere) and carried over to EF 6 and EF Core.
+  The table designer's "Auto" checkbox: added to or removed from an existing column when the
+  database allows it (PostgreSQL, MySQL, removal on Oracle), reported otherwise
+  (`identity-change`).
+  - **SQLite**: rusqlite, SQLite compiled into the application; cancellation through `interrupt`.
+  - **PostgreSQL**: tokio-postgres; values read in binary format and decoded for all common
+    types (exact decimals, dates, intervals, arrays, JSON, UUID, network); NOTICEs collected;
+    cancellation through the protocol's cancel token; TLS through rustls.
+  - **SQL Server**: tiberius (pure-Rust TDS); named instances through SQL Browser, Azure SQL
+    redirection, Windows authentication on Windows.
+  - **Oracle**: `oracle` crate (ODPI-C compiled into the application); Oracle Instant Client is
+    loaded on the first connection (clear error if it is missing); DBMS_OUTPUT collected;
+    cancellation through `break_execution`. Administrative role: `ConnectionConfig.privilege`
+    (SYSDBA…) or "user as sysdba" in the account (`oracle_account`, mirrored by
+    `splitOracleAccount` in `types.ts`), passed to `Connector::privilege`; `integrated`: OS
+    authentication (`external_auth`, no account or password).
+  - **MySQL and MariaDB** (`mysql.rs`): mysql_async (pure Rust, TLS through rustls); text
+    protocol like the `mysql` client (CALL, SHOW, multiple result sets), values typed from the
+    columns; warnings (SHOW WARNINGS) as messages; "schemas" are databases; cancellation through
+    `KILL QUERY` from another connection.
+  - **DuckDB** (`duckdb.rs`): `duckdb` crate, DuckDB compiled into the application; local file
+    or `:memory:`; nested values (lists, structs, maps) in DuckDB syntax; cancellation through
+    `interrupt`.
+- **Sessions** (`session.rs`): one session per tab, one statement at a time (lock), but
+  cancellable while running. Rows stay in the engine: the UI receives the first page, fetches
+  the rest page by page and exports without moving everything across. The catalog (schemas,
+  objects, columns, autocompletion, keys, structure for the AI, snapshots) is read on separate
+  connections (`Catalog`, up to `CATALOG_CONNECTIONS`, the first opened at connect time, the
+  others on demand): the object tree never waits for a running query, and its categories load
+  in parallel. Exceptions: SQLite and DuckDB (local, the worksheet's connection), and
+  PostgreSQL / SQL Server in manual commit mode (a table created and not yet committed is only
+  visible from the worksheet's connection). A server that refuses one more connection: the
+  catalog is read through the worksheet's connection.
+- **Plans** (`plan.rs`): PostgreSQL JSON, SQL Server XML (estimated or actual), Oracle
+  PLAN_TABLE, SQLite EXPLAIN QUERY PLAN, MySQL tree (`EXPLAIN FORMAT=TREE`, `EXPLAIN ANALYZE`),
+  MariaDB JSON (`ANALYZE FORMAT=JSON`) and DuckDB JSON, mapped to a common tree; the analysis
+  computes each node's own share (actual time, otherwise cost) and flags full scans, hot spots,
+  wrong estimates and spills. With ANALYZE, the query's effects are rolled back (transaction or
+  savepoint).
+- **Comparison** (`compare.rs`, tested, including against a real PostgreSQL): `snapshot` reads
+  a schema (objects, columns in one query, `Driver::schema_design` for the indexes, keys and
+  CHECKs of every table, `Driver::schema_sources` for definitions); network drivers replace the
+  default versions (one read per table or per object) with schema-wide queries (PostgreSQL, SQL
+  Server, MySQL / MariaDB, Oracle: `ALL_SOURCE` in one go, `DBMS_METADATA` per object type).
+  Data: `Driver::scan` sends a query's rows in batches over a channel (true streaming for
+  PostgreSQL, SQL Server and MySQL; the others read everything, then send); `compare_rows` reads
+  both sides at once (`tokio::join!`) and `Matcher` pairs rows by key: as long as both sort
+  orders agree, a row finds its twin immediately (minimal memory); otherwise (different
+  collations) rows wait, and the result stays correct. Numbers compared however they are
+  written (`canonical`), a limited number of differences kept, complete counters.
+  Cancellation: `Jobs` (one flag per operation) and the sessions' `cancel`.
+- **Errors**: stable codes (`error.rs`) translated by the UI, along with the server's message.
 
-## Interface
+## User interface
 
-- **Auto-complétion** (`components/workspace/SqlEditor.tsx`, `lib/sql/complete.ts`, testé) :
-  après un point, colonnes de la table ou de l'alias (`dotCompletion`) ; ailleurs, la clause
-  sous le curseur (`clauseCompletion` : lexèmes sans chaînes ni commentaires, parenthèses
-  suivies) propose les colonnes des tables de l'instruction (SELECT, WHERE, SET, ON, GROUP /
-  ORDER BY, RETURNING ; table visée par INSERT INTO t ( … ) ou les tables (FROM, JOIN,
-  UPDATE, INTO), devant les mots-clés de lang-sql. Juste après `JOIN table [alias]` ou son `ON`,
-  `joinConditions` propose les égalités des clés étrangères avec les tables déjà nommées
-  (clés lues avec l'auto-complétion : `TabSession.relations`). Mots-clés en majuscules à la
-  frappe : filtre de transaction `lib/sql/keywordCase.ts` (nœuds `Keyword` et `Type` de
-  lang-sql, même annulation que la frappe).
-- **Comparaison de schémas** (`components/compare/`, `lib/compareActions.ts`,
-  `store/compare.ts`) : onglet sans connexion (`SessionTab.compare` : côtés et réglages gardés),
-  une session dédiée par côté (fermées avec l'onglet), instantanés lus en parallèle.
-  `lib/compare/diff.ts` (testé) calcule les différences : objets rapprochés par sorte, nom (et
-  arguments d'une routine surchargée), casse ignorée sur demande ; index et contraintes
-  rapprochés par nom puis par définition (noms générés) ; définitions comparées sans le schéma
-  qu'elles citent, la clause DEFINER de MySQL ni les espaces. `lib/compare/script.ts` (testé)
-  écrit le script qui met B à l'image de A avec `lib/ddl` (`creationStatements`, `alterTable`
-  sur un brouillon de B où seuls les champs différents changent), CREATE OR ALTER (SQL
-  Server), OR REPLACE, ou DROP puis CREATE ; `lib/compare/data.ts` (testé) écrit les requêtes
-  des deux côtés (clé primaire, sinon index unique, sinon la ligne entière) et le script des
-  données (IDENTITY_INSERT pour SQL Server). Définitions côte à côte : `@codemirror/merge`
-  (`SourceDiff`), rendu des feuilles partagé (`workspace/sqlTheme.ts`). Liste et lignes de
-  données virtualisées. Démo : base « Boutique — production » (`shopProductionScript`),
-  `demoCompare.ts`.
-- **Chaînes de connexion** : `lib/connectionString.ts` (testé) reconnaît la base et le format
-  (URL, JDBC, ADO.NET, libpq, Oracle, fichier), extrait les champs et retire le mot de passe
-  (trousseau) ; `ConnectionConfig.connectionString` garde la chaîne quand le moteur sait la
-  lire : `postgres::config_from_string` (tokio-postgres, `sslmode=verify-*` ramené à
-  `require` + vérification), `sqlserver::config_from_string` (ADO.NET / JDBC de tiberius,
-  compte et mot de passe fixés dans la configuration, sans réécrire la chaîne),
-  `mysql::opts_from_string` (URL `mysql://`, `mariadb://`), Oracle (chaîne passée au client :
-  descripteur, EZConnect, alias TNS). Liste des bases : `components/ProviderSelect.tsx`.
-- **Recherche** : barre commune `components/SearchBar.tsx`. Éditeur : panneau de CodeMirror
-  remplacé (`workspace/editorSearch.ts`, `search({ createPanel })`, panneau React
-  `EditorSearchPanel.tsx` monté par `createRoot`) ; grille : `lib/gridSearch.ts` (testé :
-  casse et accents ignorés lettre pour lettre pour garder les positions du surlignage),
-  ouverture depuis l'en-tête des résultats par `store/gridSearch.ts`. Listes déroulantes :
-  `components/Select.tsx` partout (règle ESLint contre `<select>` et `<datalist>`).
-- **Accueil** (`components/home/`) : `lib/connectionList.ts` (testé) construit l'arborescence
-  des dossiers (`folder` en chemin « a/b », dossiers créés vides dans `useConnections.folders`),
-  filtre (texte, étiquettes `ConnectionConfig.tags`, toutes exigées), trie la vue liste et
-  résume l'utilisation ; compteurs gardés sur le poste (`useConnections.opens`,
-  `useHistory.stats` : toutes les instructions, l'historique dédoublonnant). Dossiers :
-  `lib/folderActions.ts` (renommer ou déplacer réécrit le dossier des connexions concernées) ;
-  glisser-déposer aux évènements du pointeur (`store/homeDrag.ts`, cibles
-  `data-folder-drop`) ; présentation, tri et dossiers repliés : `store/home.ts`.
-- **Vérification des connexions** : moteur `check.rs` (`check_all` : six à la fois, 15 s au
-  plus chacune ; `needs_password` : sans mot de passe au trousseau, une base qui en demande un
-  n'est pas essayée, statut `missing-password`), commande `check_connections` qui envoie
-  chaque résultat par un `Channel` dès qu'il est connu ; interface `store/health.ts`
-  (résultats en mémoire, oubliés quand la connexion est modifiée), `ConnectionCheckDialog`,
-  pastilles `home/HealthDot.tsx` ; règle du mot de passe reprise côté interface
-  (`needsPassword`, `types.ts`) pour la démo.
-- **Schémas affichés** : `ConnectionConfig.schemaFilter` (schéma du compte, noms retenus),
-  enregistré avec la connexion ; `lib/schemaFilter.ts` (testé) filtre les listes sans toucher
-  au chargement (`store/tree.ts` garde tous les schémas, l'arborescence affiche le nombre de
-  masqués), sélecteurs gardant le schéma en cours ; fenêtre `SchemaFilterDialog`.
-- **Import des connexions** (`lib/connectionImport/`, testé sur des fichiers fictifs
-  `samples.ts`) : `detectTool` reconnaît le format d'après le nom et le contenu, un lecteur par
-  outil (`tools.ts` : JSON, XML par `@xmldom/xmldom`, URL JDBC et chaînes ADO dans
-  `common.ts`) renvoie des `ImportedConnection` (configuration, notes, mot de passe éventuel) ;
-  `duplicates` repère les connexions déjà présentes. Les identifiants de DBeaver
-  (`credentials-config.json`, AES à clé publique) sont déchiffrés par WebCrypto. Le moteur
-  (`src-tauri/src/imports.rs`) cherche les fichiers aux emplacements habituels de chaque
-  système (`find_import_sources`) et les lit avec leurs voisins utiles (`read_import_source` ;
-  la base SQLite de pgAdmin est rendue au format `servers.json` ; SQL Developer : mots de
-  passe déchiffrés par le moteur, PBEWithMD5AndDES avec le `db.system.id` de
-  `product-preferences.xml` ou la clé d'un export, `tnsnames.ora` joint et ses alias résolus
-  par `tnsEntries` / `oracleDescriptor` ; archive chiffrée de SQLcl / SQL Developer,
-  `.backup` de `CONNMGR EXPORT` : `sqlcl_archive.rs`, ZIP → portefeuille `ewallet.p12`
-  (PKCS#12 en PBES2 : PBKDF2 par ring, AES-CBC) ouvert avec la clé → secret
-  `connections.export.data` (ZIP en Base64) → un dossier par connexion (`dbtools.properties`,
-  rôle dans `ojdbc.properties`, mot de passe dans le portefeuille « auto-login »
-  `credentials.sso`), rendu au format JSON de SQL Developer ; testé sur une archive fictive
-  produite par SQLcl, `src-tauri/testdata/sqlcl-exemple.backup`). Fenêtre
-  `ImportConnectionsDialog` ; démo `demoImport.ts`.
-- **Onglets et feuilles mémorisés** (`store/tabs.ts`) : enregistrement différé (pas à chaque
-  frappe) dans le stockage local ; la session est rouverte à l'affichage de l'onglet.
-- **Feuilles enregistrées** (`lib/worksheetActions.ts`, `store/worksheets.ts`) : rangées par le
-  moteur dans `worksheets.json`, rattachées à leur connexion (supprimées avec elle) ; une feuille
-  ouverte garde le lien (`savedId`) et le texte enregistré (`savedSql`) pour signaler les
-  modifications.
-- **Onglet « Fichiers »** (onglet sans connexion, `connectionId` nul) : les fichiers .sql s'y
-  ouvrent pour eux-mêmes, avec le dialecte de leur feuille (`lib/sql/dialect.ts` : deviné par
-  l'extension et des indices du texte) pour la coloration et le découpage ; « Associer à une
-  connexion… » déplace la feuille dans l'onglet d'une connexion (`moveSheet`), « Ouvrir sans
-  connexion » l'en sort.
-- **Fichiers .sql** (`lib/fileActions.ts`, `src-tauri/src/files.rs`) : le moteur détecte
-  l'encodage (BOM UTF-8 ou UTF-16, sinon UTF-8, Windows-1252 en dernier recours) et réécrit le
-  fichier dans le même ; la feuille garde le lien (`file` : chemin, encodage, date de
-  modification). Au retour sur la fenêtre, un fichier modifié ailleurs est rechargé (ou une
-  confirmation est demandée si la feuille a des modifications) ; avant d'écraser un fichier
-  changé depuis l'ouverture, l'interface demande. Glisser-déposer : évènements natifs de Tauri
-  (chemins) ; en démonstration, `File` du navigateur et téléchargement à l'enregistrement.
-- **Fenêtres de conception** (`components/designer/`) : l'état de la fenêtre (`TableDraft`,
-  requête de la vue, paramètres) produit le script dans le dialecte de la base (`lib/ddl/` :
-  `createTable`, `alterTable` par différence avec la table d'origine, `viewStatements`,
-  `callStatements`, testés : arguments nommés pour Oracle, PostgreSQL et les procédures SQL
-  Server, dans l'ordre ailleurs ; PostgreSQL : ni OUT pour une fonction, NULL pour une
-  procédure, fonction de déclencheur non exécutable ; script mis en feuille par
-  `joinStatements` de `lib/sql/split.ts`, bloc PL/SQL suivi de `/`, lot SQL Server à
-  variables de sortie suivi de `GO`). En démonstration, les
-  routines sont émulées dans SQLite (`run` de `demoData.ts`, `demoRoutines.ts`, testé) : une
-  fonction qui renvoie une valeur devient une fonction SQLite (`create_function`), une fonction
-  table sa requête dans le FROM, une procédure (CALL, EXEC, bloc BEGIN … END) ses
-  instructions ; index, clés étrangères et CHECK sont comparés à ceux de la base
-  (supprimés d'abord, recréés à la fin ; SQLite et DuckDB, qui ne modifient pas les contraintes
-  d'une table existante, le signalent) ; le script est affiché, puis exécuté instruction par instruction
-  (`lib/ddlActions.ts`, arrêt à la première erreur) et l'arborescence est rafraîchie.
-  Commentaires : lus par le moteur (`ColumnInfo.comment`, `TableColumnInfo.comment`, méthode
-  `Driver::comment` pour une table ou une vue ; COMMENT ON, `MS_Description`, COMMENT de
-  MySQL), écrits par `lib/ddl/comment.ts` (une instruction par base ; MySQL les garde dans la
-  définition des colonnes, redite par MODIFY COLUMN) ; en démonstration, interceptés et gardés
-  en mémoire (`demoComments.ts`, commentaires de départ de la base RH).
-- **Diagrammes** (`components/diagram/`, `store/diagrams.ts`, `lib/diagram/layout.ts`) : tables
-  et positions enregistrées par le moteur dans `diagrams.json` ; colonnes et relations relues à
-  l'ouverture ; dessin en SVG (liaisons en pattes d'oie) et en HTML (tables), disposition
-  automatique par couches selon les clés étrangères. Export : image SVG autonome
-  (`lib/diagram/svg.ts`, testé : formes et texte, couleurs du thème résolues par
-  `components/diagram/exportImage.ts`), PNG tramé depuis ce SVG par un canevas et écrit par
-  `write_binary_file` (contenu brut de l'appel Tauri, sans JSON). Script SQL de création
-  (`lib/ddl/script.ts`, testé ; `exportCreationScript`) : structure relue dans la base
-  (`columns`, `table_design`, source des vues), tables générées par `lib/ddl/table.ts` sans
-  leurs clés étrangères, ajoutées ensuite par ALTER TABLE (SQLite et DuckDB : dans le CREATE
-  TABLE, tables triées par dépendance), vues à la fin, lots séparés par `GO` pour SQL Server. Diagramme d'un EDMX :
-  `edmxDiagram` (tables avec leurs colonnes, relations, positions du concepteur à l'échelle
-  `DESIGNER_SCALE`, la même à l'écriture), l'EDMX attaché au diagramme ; à la mise à jour, ses
-  tables sont proposées et les formes du concepteur suivent leurs positions. Colonnes et
-  relations de l'EDMX gardées pour la session (`lib/diagramPreview.ts`) : affichées aussitôt,
-  puis comparées à la base (colonnes `missing` / `added`, tables absentes, indicateur de la
-  barre d'outils qui sélectionne les tables concernées). Grands diagrammes : à partir de dix
-  tables d'un même schéma à lire, `schema_columns` (moteur, une requête pour tout le schéma)
-  remplace une requête par table ; tables (`DiagramNodeView`, `NodeBody`) et liaisons
-  (`EdgeView`) mémorisées, avec des gestionnaires stables : déplacer une table ne redessine
-  qu'elle et ses liaisons. Relation dessinée : le rond d'une colonne se
-  glisse (écouteurs du pointeur sur `window`, cible trouvée par `elementFromPoint` et
-  `data-link-column` / `data-link-node`) vers une autre table ; au lâcher, la fenêtre de la table
-  s'ouvre avec la clé étrangère pré-remplie (`foreignKey` du dialogue, nom proposé par
-  `withAutoNames`). Après un script exécuté, `refreshSchema` (`lib/ddlActions.ts`) émet
-  `emitSchemaChanged` (`lib/schemaEvents.ts`) : le diagramme relit les relations et colonnes du
-  schéma. En démonstration, `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY` est retenu par
-  `demo.ts` (SQLite ne sait pas l'ajouter) et rendu par `relations` et `tableDesign`.
-  Suppressions : une liaison se sélectionne d'un clic (tracé large et transparent par-dessus) ;
-  `dropRelation` et `dropTableFromDiagram` (`lib/diagramActions.ts`) confirment en affichant le
-  script (`script` de la confirmation, `SqlPreview`) produit par `lib/ddl/drop.ts` (testé : les
-  clés des autres tables qui référencent la table sont supprimées avant elle) ; une table
-  supprimée est retirée des diagrammes de la connexion. Touches : `removeSelection` et
-  `dropTable` de `lib/shortcuts.ts`. La démo simule `DROP CONSTRAINT` (clés masquées).
-  Sélection multiple : clés des tables sélectionnées ; Ctrl (⌘) ou Maj + clic l'étend, un cadre
-  se trace avec Maj ou Ctrl sur le fond (Ctrl : ajouté à la sélection), le glisser d'une table
-  sélectionnée déplace le groupe ; `dropTables` supprime d'abord toutes les clés qui
-  référencent les tables supprimées, entre elles comprises. Alignement : `lib/diagram/align.ts`
-  (testé : bords, centres, répartition à espaces égaux). Annuler / rétablir
-  (`store/diagramHistory.ts`, testé) : pile des tables du diagramme avant chaque modification
-  (un déplacement compte pour une étape, au lâcher) ; une table supprimée de la base est
-  retirée de toutes les étapes. Les touches du diagramme sont écoutées sur la fenêtre tant
-  qu'il est affiché (hors saisie et dialogues).
-- **Aides IA** (voir [AI.md](AI.md)) : `src-tauri/src/ai.rs` envoie la demande au
-  fournisseur choisi (HTTP en flux, ou GitHub Copilot CLI) et diffuse le texte reçu
-  (`datanuki://ai`) ; l'interface prépare le contexte (`lib/aiContext.ts` : structure du
-  schéma, plan en texte ; jamais de données) et place la réponse : requête écrite dans
-  l'éditeur (`SqlAiPanel`, `lib/aiInsert.ts`), explications dans le panneau ancrable
-  « Assistant IA » (`AssistantPanel`, Markdown de `lib/markdown.ts`, SQL coloré par
-  l'analyseur de l'éditeur). Modèles Entity Framework et diagrammes : objets choisis par l'IA
-  (`AiPickForm`, réponse JSON lue par `lib/aiModel.ts`), relecture d'un EDMX d'après son
-  résumé (`edmxSummary`), changements d'une mise à jour expliqués (`ModelAiAnswer`) et
-  modifications du modèle conceptuel proposées, contrôlées et approuvées une à une
-  (`ModelChangesPanel`, `lib/edmx/refactor.ts` : renommages suivis dans les références
-  qualifiées, les correspondances et les diagrammes du concepteur). Documentation d'un
-  schéma : commentaires proposés par lots (`CommentsDialog`, réponse lue par
-  `lib/aiComments.ts`), relus et approuvés, puis script de `lib/ddl/documentation.ts`
-  (`alterTable` pour une table, ce qui redit la colonne sous MySQL ; `commentStatement` pour
-  une vue).
-- **Panneaux ancrables** (`lib/docking.ts`, testé ; `store/layout.ts`, `store/dockDrag.ts`,
-  `components/workspace/Dock.tsx` et `dockMenu.tsx`, repris de Makeneko) : chaque panneau est
-  dans un groupe d'onglets d'une zone (gauche, droite, sous l'éditeur, tout en bas sur toute
-  la largeur : `footer`, visée par le bord bas des guides) ; une zone a un ou plusieurs
-  groupes (`DockGroup` : panneaux, onglet affiché, part de la place), superposés sur les côtés
-  et côte à côte en bas ; parts ramenées à une moyenne de 1 (`balanced`, un groupe retiré
-  rend sa place) et normalisées à l'affichage (`groupShare` : des `flex-grow` de somme
-  inférieure à 1 laisseraient un vide), et se replie sans perdre ses panneaux. Opérations immuables
-  (`movePanel` vers une zone, un groupe ou un nouveau groupe à côté — `DockTarget` —,
-  `showPanel`, `togglePanel`, `hideGroup`, `resizeGroups`…) ; la disposition (groupes, panneaux
-  fermés, tailles) est enregistrée et relue par `normalizeDocking` (ancienne disposition à une
-  liste par zone, panneaux ajoutés depuis : à leur place d'origine). `Workspace` fournit
-  le contenu de chaque panneau (`DockContent`) ; les panneaux des requêtes (`SQL_PANELS`)
-  sont indisponibles quand un diagramme est affiché. Glisser un onglet (évènements du pointeur,
-  comme l'arborescence) : surfaces `data-dock-surface` (barres d'onglets, guides de bord et
-  boussole), aperçu de la zone visée.
-- **Glisser-déposer depuis l'arborescence** (`store/objectDrag.ts`, `components/DragGhost.tsx`) :
-  aux évènements du pointeur, car le glisser-déposer HTML5 est capté sous Windows par celui de
-  Tauri (fichiers déposés). Une cible porte `data-drop-target` et se déclare avec
-  `registerDropTarget` (diagramme : table ajoutée sous le pointeur ; éditeur SQL : nom inséré).
-- **Entity Framework** (`lib/edmx/`, testé) : `generateEdmx` écrit un EDMX v3 (SSDL, CSDL,
-  correspondances, positions du diagramme) ; `updateEdmx` relit un EDMX (`@xmldom/xmldom`),
-  régénère le modèle de stockage et applique au modèle conceptuel les seules différences
-  (entités, propriétés, clés, associations ajoutées ou retirées), en gardant les noms choisis
-  dans Visual Studio. Diagrammes du concepteur (`designerDiagrams`) : dans l'EDMX, ou dans le
-  fichier `.edmx.diagram` voisin (Visual Studio 2012+, l'EDMX garde alors des `<Diagrams>`
-  vides), lu par `readDiagramFile` et réécrit à la mise à jour quand il les contient. Un
-  diagramme de Datanuki retient le diagramme du concepteur qu'il reflète (`edmxDiagram`,
-  enregistré par le moteur) ; `edmxDiagram(xml, { diagram })` n'en reprend que les tables, et
-  `updateEdmx(…, { target, mirror })` le met à jour ou le crée : en reflet (sous-diagramme), ses
-  formes et liaisons suivent exactement les tables du diagramme, les entités restant dans le
-  modèle. Groupe d'un EDMX (`edmxGroup` : diagrammes d'une connexion attachés au même
-  fichier, regroupés dans la liste par `diagramEntries`) : à la mise à jour, les tables des
-  autres diagrammes du groupe restent dans le modèle et leurs diagrammes du concepteur sont
-  mis à jour aussi ; ensuite (ou à la réouverture de l'EDMX, ou par « Mettre à jour depuis
-  l'EDMX »), `syncEdmxGroup` réaligne chaque diagramme sur son diagramme du concepteur
-  (`mergeEdmxNodes` : positions gardées, nouvelles tables à leur place du concepteur), crée
-  ceux des nouveaux diagrammes du concepteur et signale ceux dont le diagramme a disparu. Fonctions et procédures (`routine_columns` du moteur : colonnes d'une
-  fonction table ou du premier résultat d'une procédure) : fonction du stockage, import dans le
-  conteneur et type complexe `X_Result` ; fonction table de SQL Server composable ; fonction
-  scalaire gardée dans le stockage (EF 6 ne l'importe pas). Types du stockage aux noms du
-  manifeste du fournisseur (`storeTypeFor` : `int4` pour Npgsql, `nvarchar(max)`). Les modèles
-  T4 officiels (« EF 6.x DbContext Generator », `lib/edmx/templates/`) sont écrits à côté de
-  l'EDMX. Validation par Entity Framework 6 : `tools/edmx-check` (.NET 8) sur les exemples de
-  `edmx.samples.test.ts`. Le chemin de l'EDMX attaché est gardé par le diagramme, sinon par la
-  connexion (`store/edmx.ts`).
-- **EF Core** (`lib/efcore/`, testé) : `scaffoldEfCore` écrit le code que donnerait
-  `dotnet ef dbcontext scaffold` (noms en PascalCase, classes au singulier, Fluent API, vues
-  sans clé, navigations nommées d'après les clés étrangères), plus les fonctions et procédures en
-  méthodes du contexte (requêtes interpolées, donc paramétrées). Types CLR par fournisseur
-  (`clrType` : DateOnly, tableaux de PostgreSQL…). Vérification : `tools/efcore-check` compile
-  les exemples de `efcore.samples.test.ts` (avertissements de nullabilité en erreurs), construit
-  le modèle et, sur une vraie base, lit chaque entité et appelle chaque méthode.
-- **Logos des bases** (`src/assets/providers/`, devicon, MIT) : posés sur une tuile aux couleurs
-  du thème en grand, seuls en petit (`ProviderBadge`).
-- **Exécution** (`lib/actions.ts`) : l'interface découpe le script selon le dialecte
-  (`lib/sql/split.ts` : chaînes, commentaires, `$$`, `GO`, commandes SQL*Plus d'une ligne
-  (`sqlplusCommand`), lot SQL Server ouvert par DECLARE
-  gardé entier jusqu'au `GO` (ses variables n'existent que dans le lot), blocs PL/SQL et `/`,
-  déclencheurs SQLite, `DELIMITER` et routines BEGIN … END de MySQL) et envoie les instructions
-  une à une ; console, historique et résultats sont mis à jour au fil de l'eau. Une
-  instruction qui renvoie plusieurs jeux de résultats (lot ou procédure SQL Server, CALL
-  MySQL / MariaDB : `more` de `StatementResult` et d'`ExecOutcome`, chaque jeu gardé à part
-  par le moteur) donne un résultat par jeu (`set` du `Run`). Chaque résultat est un onglet
-  (`store/results.ts`, testé) : au début d'une exécution, les jeux de résultats précédents
-  restent (`keptRuns`), la même requête d'une exécution précédente est remplacée à sa place
-  (`withRun`), au plus `MAX_RUNS` ; les résultats retirés sont libérés dans le moteur. Une
-  simple lecture (`isQuery`) garde sa requête (`query`) : « Toutes les lignes »
-  (`fetchAllRows`) et l'export complet l'exécutent de nouveau avec `ALL_ROWS` comme limite. MySQL : `next` de mysql_async
-  lit le jeu courant puis passe au suivant, jusqu'à `is_empty` ; sans jeu, les lignes
-  modifiées du dernier paquet OK. SQL Server : un lot qui commence par DECLARE, BEGIN, IF,
-  WHILE ou SET est lu comme une requête (`simple_query`) pour ne perdre aucun jeu, sans le
-  nombre de lignes modifiées que tiberius ne donne que par `execute`.
-- **Scripts Oracle et SQL\*Plus** (`lib/sql/sqlplus.ts`, `parseSqlPlus`) : `runStatements`
-  traite lui-même les commandes SQL*Plus, comme SQL Developer, pour que leurs messages
-  suivent la langue de l'interface : PROMPT écrit dans la console, EXEC devient un bloc
-  `BEGIN …; END;`, `WHENEVER SQLERROR EXIT | CONTINUE` remplace le réglage « arrêter le
-  script à la première erreur », EXIT / QUIT arrête l'exécution, SET, SPOOL, COLUMN… sont
-  ignorées (signalées, sauf REM, SET SERVEROUTPUT, SET VERIFY, SET CONCAT et SHOW ERRORS,
-  sans objet ici). Un script
-  appelé (`@fichier`, `@@fichier`, `START fichier` ; `.sql` ajouté sans extension) est lu par
-  `readSqlFile` (encodage détecté), découpé et ses instructions passent en tête de la file :
-  `@@` est relatif au script appelant, `@` et START au fichier de la feuille (sinon au script
-  appelant) ; 20 niveaux au plus ; ses arguments deviennent `&1`, `&2`…
-- **Variables de substitution** (`lib/sql/substitution.ts`, Oracle) : avant d'être traitée,
-  chaque instruction (commande SQL*Plus comprise, sauf REM) voit ses `&nom` remplacés,
-  comme dans SQL*Plus y compris dans les chaînes, mais pas dans les commentaires ; un `.`
-  termine le nom (`&schema..table`). Valeurs : DEFINE nom = valeur, ACCEPT (saisie avec
-  son PROMPT et son DEFAULT), arguments d'un script appelé, `&&nom` (valeur demandée puis
-  gardée) ; une variable non définie est demandée (`askText`, une fois par instruction),
-  renoncer arrête l'exécution. DEFINE seul liste les variables, UNDEFINE les retire, SET
-  DEFINE OFF / ON / caractère change ou coupe la substitution. État par session
-  (`substitutionsOf`) : gardé d'une exécution à l'autre comme dans SQL*Plus, remis à zéro à
-  la reconnexion.
-- **Variables de liaison** (VARIABLE, PRINT ; Oracle) : déclarées par l'interface (état par
-  session, `bindingsOf` de `lib/actions.ts`) et envoyées avec chaque instruction
-  (`execute(…, binds)` → `execute_binds` du trait `Driver`, Oracle seulement). Le pilote
-  lie celles que l'instruction cite (`bind_names`), avec leur type (NUMBER, BINARY_FLOAT /
-  DOUBLE, VARCHAR2(n) / NVARCHAR2 / CHAR / NCHAR, 4000 par défaut, CLOB, NCLOB, REFCURSOR)
-  et leur valeur en texte, puis les relit après l'exécution (`StatementResult::binds`) ; un
-  REFCURSOR ouvert (`OPEN :rc FOR …`) est lu aussitôt et gardé par le moteur comme un
-  résultat, que PRINT affiche dans la grille une seule fois (comme SQL*Plus, le curseur est
-  alors consommé). PRINT d'une valeur, VARIABLE seul ou `VARIABLE nom` : console. Démo :
-  `:nom := expression` et `OPEN :rc FOR` émulés dans les blocs, valeurs écrites dans les
-  requêtes (`inlineBinds`).
-- **SHOW ERRORS et SPOOL** : SHOW ERRORS [type [schéma.]nom] lit ALL_ERRORS
-  (`showErrors` de `lib/actions.ts`) pour l'objet nommé, ou le dernier créé dans la
-  session (`compiledObject` de `sqlplus.ts`, retenu même si la création a échoué), et écrit
-  « ligne/colonne message » dans la console. SPOOL fichier [APPEND] (`.lst` ajouté sans
-  extension, chemin relatif au fichier de la feuille) recopie la sortie de la console et
-  les résultats des requêtes en texte aligné (`formatTable` de `lib/sql/spool.ts`, toutes
-  les lignes du résultat) ; le fichier est écrit à SPOOL OFF, à un nouveau SPOOL et à la fin
-  de chaque exécution (la démonstration le télécharge à SPOOL OFF seulement). SPOOL seul
-  donne l'état.
-- **Sortie texte : COLUMN et SET** (`lib/sql/spool.ts`, réglages par session : `textOf`) :
-  le texte d'un résultat (SPOOL) suit les réglages de SQL*Plus. COLUMN nom HEADING (`|`
-  coupe le titre), FORMAT A20 (largeur, texte continué à la ligne, ou coupé avec
-  TRUNCATED) ou masque numérique (`formatNumber` : 9, 0, `,`, `.`, `$`, FM ; trop grand :
-  `#`), NOPRINT, NULL, NEW_VALUE (variable de substitution qui reçoit la valeur de la
-  dernière ligne, `applyNewValues`), CLEAR, ON / OFF ; COLUMN seul liste, CLEAR COLUMNS
-  efface. SET accepte plusieurs options : LINESIZE (80 ; un enregistrement plus large
-  continue sur les lignes suivantes, titres compris), PAGESIZE (titres répétés à chaque page,
-  0 : sans titres ; sans réglage : une fois), HEADING, NULL, COLSEP, FEEDBACK (OFF : les
-  comptes rendus « n lignes lues » ne vont pas dans le fichier), DEFINE, AUTOCOMMIT (ON,
-  IMMEDIATE ou n > 0 : validation automatique, OFF ou 0 : manuelle ; même chemin que le bouton
-  Auto / Manuel, `setAutoCommit` de `lib/transactions.ts`, qui fait d'abord valider ou annuler
-  une transaction ouverte) ; SERVEROUTPUT,
-  VERIFY, ECHO, TRIMSPOOL… sans objet et sans message, les autres signalées. La grille des
-  résultats n'en tient pas compte, comme celle de SQL Developer.
-  SHOW USER (`SELECT USER FROM dual`, sinon l'identifiant de la connexion), SHOW ALL et SHOW
-  réglage (`SHOW_SETTINGS` de `sqlplus.ts` : autocommit, colsep, define, feedback, heading,
-  linesize, null, pagesize, serveroutput, spool) écrivent l'état de la session dans la
-  console, comme SQL*Plus.
-- Le pilote Oracle garde un repli (PROMPT, EXEC, les autres ignorées sans message)
-  pour ne jamais soumettre une commande SQL*Plus au serveur (ORA-00900). Une création PL/SQL
-  avec erreurs (ORA-24344, `last_warning`) est rendue en erreur avec les lignes d'ALL_ERRORS.
-- **Messages traduits** : le moteur ne renvoie jamais de texte dans une langue (codes d'erreur
-  de `error.rs`, traduits par `i18n/errors.ts`) ; les seuls textes libres sont ceux du serveur
-  (erreurs, NOTICE, DBMS_OUTPUT) et des scripts (PROMPT).
-- **Centre de notifications** (`components/NotificationCenter.tsx`, `store/notifications.ts`,
-  `lib/notifications.ts`, repris de Gitsune) : `notify` (`store/toasts.ts`) ajoute chaque
-  message à l'historique (`record`), `notify.flash` non (« Copié ») ; les instructions en
-  erreur (`runStatements`), les échecs de connexion et d'export y sont notés sans
-  notification flottante (la console les affiche déjà), avec la source (connexion, onglet,
-  feuille) pour y revenir d'un clic. Répétitions réunies, 300 entrées gardées
-  (`datanuki.notifications`), erreurs non rattrapées de l'interface comprises
-  (`installErrorLogging`, `lib/appLog.ts`). Journal en fichiers (`src-tauri/src/applog.rs`,
-  tauri-plugin-log) : `datanuki.log` dans le dossier des journaux du système, 1 Mo par
-  fichier, 5 gardés ; erreurs envoyées par l'interface (`log_frontend`, 60 par minute au
-  plus), paniques ; texte nettoyé (identifiants des URL, `Password=` / `Pwd=` des chaînes de
-  connexion, `IDENTIFIED BY`, en-têtes d'autorisation). `open_log_dir` ouvre le dossier.
-- **Transactions** (`lib/transactions.ts`, `TransactionControls` de `Workspace.tsx`) :
-  `set_auto_commit`, `in_transaction`, `commit`, `rollback` du trait `Driver`. Validation
-  manuelle : Oracle par OCI (laissé sans validation automatique : la connexion, partagée
-  avec l'annulation, ne peut plus en changer ; en automatique le pilote valide après chaque
-  modification), MySQL par `autocommit = 0` ; PostgreSQL, SQL Server, SQLite et DuckDB
-  l'émulent par un BEGIN avant la première instruction qui modifie (`opens_transaction` de
-  `driver.rs`, comme psql : ni lectures, ni VACUUM, CREATE DATABASE…). État : `@@TRANCOUNT`
-  (SQL Server), `dbms_transaction.local_transaction_id` (Oracle), suivi des instructions
-  ailleurs (`transaction_keyword` : BEGIN, COMMIT, ROLLBACK ; DDL MySQL qui valide). L'état
-  est relu après chaque exécution ; fermer un onglet, se déconnecter, supprimer la connexion
-  ou repasser en automatique avec une transaction ouverte demande de la valider ou de
-  l'annuler. Fermeture de la fenêtre : `onCloseRequested` du contrat (`confirmQuit`) ; Tauri
-  attend la réponse puis détruit la fenêtre (permission `core:window:allow-destroy`) ; la démo
-  n'a que l'avertissement générique `beforeunload` du navigateur. macOS : le « Quitter » (⌘Q)
-  du menu par défaut est remplacé par un élément qui ferme la fenêtre (`src-tauri/src/menu.rs`),
-  donc par la même confirmation. « Quitter » du Dock, fin de session, arrêt du Mac :
-  `terminate.rs` ajoute `applicationShouldTerminate:` au délégué de tao
-  (`TaoAppDelegateParent`, runtime Objective-C via objc2), qui annule la fin et ferme la
-  fenêtre de la même façon.
-- **Une seule instance** : `tauri-plugin-single-instance`, enregistré en premier dans
-  `src-tauri/src/lib.rs` (comme Gitsune). Un second lancement s'arrête avant de créer sa
-  fenêtre et son état (deux processus écriraient les mêmes `connections.json`,
-  `workspace.json`…) ; l'instance ouverte remonte sa fenêtre (`show_main` : rétablie si
-  réduite, montrée, mise au premier plan).
-- **Listes virtualisées** (arborescence, grille, `@tanstack/react-virtual`) : seules les lignes
-  visibles sont dessinées.
-- **Thèmes** : variables CSS par palette (`data-palette`) et famille (`data-kind`) sur `<html>`
-  (repris de Gitsune) ; l'éditeur et la coloration utilisent les mêmes variables. Accent des
-  thèmes Datanuki : le bleu du fond de l'icône (`#3d82f0`, plus foncé en clair pour rester
-  lisible). Contraste élevé (repris de Makeneko) : `useHighContrast` choisit les palettes
-  `high-contrast-*` selon le réglage ou le système (`prefers-contrast`, `forced-colors`),
-  ignore l'accent personnalisé et pose `data-focus="strong"` (contour de focus épais).
+- **Autocompletion** (`components/workspace/SqlEditor.tsx`, `lib/sql/complete.ts`, tested):
+  after a dot, columns of the table or alias (`dotCompletion`); elsewhere, the clause under the
+  cursor (`clauseCompletion`: tokens without strings or comments, parentheses tracked) suggests
+  the columns of the statement's tables (SELECT, WHERE, SET, ON, GROUP / ORDER BY, RETURNING;
+  target table of INSERT INTO t ( … )) or the tables (FROM, JOIN, UPDATE, INTO), ahead of
+  lang-sql's keywords. Right after `JOIN table [alias]` or its `ON`, `joinConditions` suggests
+  the foreign-key equalities with the tables already named (keys read along with
+  autocompletion: `TabSession.relations`). Keywords uppercased while typing: transaction filter
+  `lib/sql/keywordCase.ts` (lang-sql `Keyword` and `Type` nodes, undone together with the
+  keystroke).
+- **Schema comparison** (`components/compare/`, `lib/compareActions.ts`, `store/compare.ts`):
+  a tab without a connection (`SessionTab.compare`: sides and settings kept), one dedicated
+  session per side (closed with the tab), snapshots read in parallel. `lib/compare/diff.ts`
+  (tested) computes the differences: objects matched by kind, name (and arguments of an
+  overloaded routine), case ignored on request; indexes and constraints matched by name, then
+  by definition (generated names); definitions compared ignoring the schema they reference,
+  MySQL's DEFINER clause and whitespace. `lib/compare/script.ts` (tested) writes the script that
+  brings B in line with A using `lib/ddl` (`creationStatements`, `alterTable` on a draft of B
+  where only the differing fields change), CREATE OR ALTER (SQL Server), OR REPLACE, or DROP
+  then CREATE; `lib/compare/data.ts` (tested) writes the queries for both sides (primary key,
+  otherwise a unique index, otherwise the whole row) and the data script (IDENTITY_INSERT for
+  SQL Server). Side-by-side definitions: `@codemirror/merge` (`SourceDiff`), with the
+  worksheets' rendering (`workspace/sqlTheme.ts`). Virtualized list and data rows. Demo: the
+  "Boutique — production" database (`shopProductionScript`), `demoCompare.ts`.
+- **Connection strings**: `lib/connectionString.ts` (tested) recognizes the database and the
+  format (URL, JDBC, ADO.NET, libpq, Oracle, file), extracts the fields and strips the password
+  (keyring); `ConnectionConfig.connectionString` keeps the string when the engine can read it:
+  `postgres::config_from_string` (tokio-postgres, `sslmode=verify-*` mapped to `require` +
+  verification), `sqlserver::config_from_string` (tiberius ADO.NET / JDBC, account and password
+  set in the configuration without rewriting the string), `mysql::opts_from_string` (`mysql://`
+  and `mariadb://` URLs), Oracle (string passed to the client: descriptor, EZConnect, TNS
+  alias). Database list: `components/ProviderSelect.tsx`.
+- **Search**: shared bar `components/SearchBar.tsx`. Editor: CodeMirror's panel replaced
+  (`workspace/editorSearch.ts`, `search({ createPanel })`, React panel `EditorSearchPanel.tsx`
+  mounted with `createRoot`); grid: `lib/gridSearch.ts` (tested: case and accents ignored
+  letter by letter to keep the highlight positions), opened from the results header through
+  `store/gridSearch.ts`. Dropdowns: `components/Select.tsx` everywhere (ESLint rule against
+  `<select>` and `<datalist>`).
+- **Home** (`components/home/`): `lib/connectionList.ts` (tested) builds the folder tree
+  (`folder` as an "a/b" path, empty folders created in `useConnections.folders`), filters (text,
+  `ConnectionConfig.tags` tags, all required), sorts the list view and summarizes usage;
+  counters kept on the machine (`useConnections.opens`, `useHistory.stats`: every statement,
+  since the history deduplicates). Folders: `lib/folderActions.ts` (renaming or moving rewrites
+  the folder of the affected connections); drag and drop with pointer events
+  (`store/homeDrag.ts`, `data-folder-drop` targets); presentation, sorting and collapsed
+  folders: `store/home.ts`.
+- **Connection checks**: engine `check.rs` (`check_all`: six at a time, 15 s at most each;
+  `needs_password`: with no password in the keyring, a database that requires one is not tried,
+  status `missing-password`), command `check_connections`, which sends each result over a
+  `Channel` as soon as it is known; UI `store/health.ts` (results in memory, forgotten when the
+  connection is edited), `ConnectionCheckDialog`, `home/HealthDot.tsx` dots; password rule
+  mirrored in the UI (`needsPassword`, `types.ts`) for the demo.
+- **Displayed schemas**: `ConnectionConfig.schemaFilter` (the account's schema, selected
+  names), saved with the connection; `lib/schemaFilter.ts` (tested) filters the lists without
+  affecting loading (`store/tree.ts` keeps every schema, the tree shows how many are hidden),
+  selectors keeping the current schema; `SchemaFilterDialog` window.
+- **Connection import** (`lib/connectionImport/`, tested on the fictitious files in
+  `samples.ts`): `detectTool` recognizes the format from the name and content, one reader per
+  tool (`tools.ts`: JSON, XML through `@xmldom/xmldom`, JDBC URLs and ADO strings in
+  `common.ts`) returns `ImportedConnection`s (configuration, notes, password if any);
+  `duplicates` spots connections already present. DBeaver credentials
+  (`credentials-config.json`, AES with a publicly known key) are decrypted with WebCrypto. The
+  engine (`src-tauri/src/imports.rs`) looks for files in each OS's usual locations
+  (`find_import_sources`) and reads them along with their useful neighbours
+  (`read_import_source`; pgAdmin's SQLite database is returned in `servers.json` format; SQL
+  Developer: passwords decrypted by the engine, PBEWithMD5AndDES with the `db.system.id` from
+  `product-preferences.xml` or an export's key, `tnsnames.ora` attached and its aliases resolved
+  by `tnsEntries` / `oracleDescriptor`; SQLcl / SQL Developer encrypted archive, `.backup` from
+  `CONNMGR EXPORT`: `sqlcl_archive.rs`, ZIP → `ewallet.p12` wallet (PKCS#12 in PBES2: PBKDF2
+  through ring, AES-CBC) opened with the key → `connections.export.data` secret (Base64 ZIP) →
+  one folder per connection (`dbtools.properties`, role in `ojdbc.properties`, password in the
+  "auto-login" wallet `credentials.sso`), returned in SQL Developer's JSON format; tested on a
+  fictitious archive produced by SQLcl, `src-tauri/testdata/sqlcl-exemple.backup`). Other
+  passwords (`src-tauri/src/import_secrets.rs`): the machine's `.pgpass` attached as `pgpass`
+  (matched to PostgreSQL connections by `withPgpass`, libpq rules); SSMS's DPAPI values
+  (`ssms-passwords.json`, by encrypted value) and MySQL Workbench's `workbench_user_data.dat`
+  vault (`workbench-passwords.json`, `service\u0002user` keys) opened by `CryptUnprotectData`
+  under Windows only (nothing elsewhere). Missing passwords are typed once per account
+  (`missingAccounts` / `passwordFor` in `lib/connectionImport/passwords.ts`, tested); the
+  connection check offers a typed password to the same account's other connections.
+  `ImportConnectionsDialog` window; demo `demoImport.ts`.
+- **Persisted tabs and worksheets** (`store/tabs.ts`): deferred saving (not on every
+  keystroke) to local storage; the session is reopened when the tab is shown.
+- **Saved worksheets** (`lib/worksheetActions.ts`, `store/worksheets.ts`): stored by the engine
+  in `worksheets.json`, tied to their connection (deleted with it); an open worksheet keeps the
+  link (`savedId`) and the saved text (`savedSql`) to flag changes.
+- **"Files" tab** (a tab without a connection, `connectionId` null): .sql files open there on
+  their own, with their worksheet's dialect (`lib/sql/dialect.ts`: guessed from the extension
+  and hints in the text) for highlighting and splitting; "Attach to a connection…" moves the
+  worksheet to a connection's tab (`moveSheet`), "Open without a connection" moves it out.
+- **.sql files** (`lib/fileActions.ts`, `src-tauri/src/files.rs`): the engine detects the
+  encoding (UTF-8 or UTF-16 BOM, otherwise UTF-8, Windows-1252 as a last resort) and writes the
+  file back in the same one; the worksheet keeps the link (`file`: path, encoding, modification
+  date). When the window regains focus, a file changed elsewhere is reloaded (or a confirmation
+  is asked if the worksheet has changes); before overwriting a file changed since it was opened,
+  the UI asks. Drag and drop: Tauri's native events (paths); in the demo, the browser's `File`
+  and a download on save.
+- **Design windows** (`components/designer/`): the window's state (`TableDraft`, view query,
+  parameters) produces the script in the database's dialect (`lib/ddl/`: `createTable`,
+  `alterTable` by diffing against the original table, `viewStatements`, `callStatements`,
+  tested: named arguments for Oracle, PostgreSQL and SQL Server procedures, positional
+  elsewhere; PostgreSQL: no OUT argument for a function, NULL for a procedure, trigger function
+  not callable; script put into a worksheet by `joinStatements` in `lib/sql/split.ts`, PL/SQL
+  block followed by `/`, SQL Server batch with output variables followed by `GO`). In the demo,
+  routines are emulated in SQLite (`run` in `demoData.ts`, `demoRoutines.ts`, tested): a
+  function returning a value becomes a SQLite function (`create_function`), a table function
+  its query in the FROM, a procedure (CALL, EXEC, BEGIN … END block) its statements; indexes,
+  foreign keys and CHECKs are compared with the database's (dropped first, recreated at the
+  end; SQLite and DuckDB, which cannot alter an existing table's constraints, report it); the
+  script is shown, then run statement by statement (`lib/ddlActions.ts`, stopping at the first
+  error) and the object tree is refreshed.
+  Comments: read by the engine (`ColumnInfo.comment`, `TableColumnInfo.comment`, the
+  `Driver::comment` method for a table or a view; COMMENT ON, `MS_Description`, MySQL COMMENT),
+  written by `lib/ddl/comment.ts` (one statement per database; MySQL keeps them in the column
+  definition, restated by MODIFY COLUMN); in the demo, intercepted and kept in memory
+  (`demoComments.ts`, initial comments of the HR database).
+- **Diagrams** (`components/diagram/`, `store/diagrams.ts`, `lib/diagram/layout.ts`): tables
+  and positions stored by the engine in `diagrams.json`; columns and relations reread on
+  opening; drawn in SVG (crow's-foot links) and HTML (tables), automatic layered layout
+  following the foreign keys. Export: standalone SVG image (`lib/diagram/svg.ts`, tested:
+  shapes and text, theme colors resolved by `components/diagram/exportImage.ts`), PNG rasterized
+  from that SVG through a canvas and written by `write_binary_file` (raw payload of the Tauri
+  call, no JSON). SQL creation script (`lib/ddl/script.ts`, tested; `exportCreationScript`):
+  structure reread from the database (`columns`, `table_design`, view sources), tables
+  generated by `lib/ddl/table.ts` without their foreign keys, added afterwards by ALTER TABLE
+  (SQLite and DuckDB: inside the CREATE TABLE, tables sorted by dependency), views at the end,
+  batches separated by `GO` for SQL Server. Diagram from an EDMX: `edmxDiagram` (tables with
+  their columns, relations, designer positions at the `DESIGNER_SCALE` scale, the same on
+  write), the EDMX attached to the diagram; on update, its tables are offered and the
+  designer's shapes follow their positions. EDMX columns and relations kept for the session
+  (`lib/diagramPreview.ts`): shown immediately, then compared with the database (`missing` /
+  `added` columns, missing tables, a toolbar indicator that selects the affected tables). Large
+  diagrams: from ten tables of one schema to read, `schema_columns` (engine, one query for the
+  whole schema) replaces one query per table; tables (`DiagramNodeView`, `NodeBody`) and links
+  (`EdgeView`) memoized, with stable handlers: moving a table only redraws it and its links.
+  Drawing a relation: a column's dot is dragged (pointer listeners on `window`, target found by
+  `elementFromPoint` and `data-link-column` / `data-link-node`) onto another table; on release,
+  the table designer opens with the foreign key prefilled (the dialog's `foreignKey`, name
+  suggested by `withAutoNames`). After a script runs, `refreshSchema` (`lib/ddlActions.ts`)
+  calls `emitSchemaChanged` (`lib/schemaEvents.ts`): the diagram rereads the schema's relations
+  and columns. In the demo, `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY` is retained by
+  `demo.ts` (SQLite cannot add it) and returned by `relations` and `tableDesign`.
+  Deleting: a link is selected with a click (wide transparent stroke on top); `dropRelation`
+  and `dropTableFromDiagram` (`lib/diagramActions.ts`) confirm by showing the script (the
+  confirmation's `script`, `SqlPreview`) produced by `lib/ddl/drop.ts` (tested: other tables'
+  keys that reference the table are dropped before it); a dropped table is removed from the
+  connection's diagrams. Shortcuts: `removeSelection` and `dropTable` in `lib/shortcuts.ts`.
+  The demo simulates `DROP CONSTRAINT` (keys hidden).
+  Multiple selection: keys of the selected tables; Ctrl (⌘) or Shift + click extends it, a
+  marquee is drawn with Shift or Ctrl on the background (Ctrl: added to the selection),
+  dragging a selected table moves the group; `dropTables` first drops every key that references
+  the dropped tables, including those between them. Alignment: `lib/diagram/align.ts` (tested:
+  edges, centers, equal spacing). Undo / redo (`store/diagramHistory.ts`, tested): stack of the
+  diagram's tables before each change (a move counts as one step, on release); a table dropped
+  from the database is removed from every step. Diagram shortcuts are listened for on the
+  window while it is shown (except while typing and in dialogs).
+- **AI helpers** (see [AI.md](AI.md)): `src-tauri/src/ai.rs` sends the request to the chosen
+  provider (streaming HTTP, or GitHub Copilot CLI) and broadcasts the received text
+  (`datanuki://ai`); the UI prepares the context (`lib/aiContext.ts`: schema structure, plan as
+  text; never data) and places the answer: query written into the editor (`SqlAiPanel`,
+  `lib/aiInsert.ts`), explanations in the "AI assistant" dockable panel (`AssistantPanel`,
+  Markdown through `lib/markdown.ts`, SQL highlighted by the editor's parser). Entity Framework
+  models and diagrams: objects picked by the AI (`AiPickForm`, JSON answer read by
+  `lib/aiModel.ts`), review of an EDMX from its summary (`edmxSummary`), an update's changes
+  explained (`ModelAiAnswer`) and conceptual-model changes proposed, checked and approved one by
+  one (`ModelChangesPanel`, `lib/edmx/refactor.ts`: renames followed through qualified
+  references, mappings and designer diagrams). Schema documentation: comments proposed in
+  batches (`CommentsDialog`, answer read by `lib/aiComments.ts`), reviewed and approved, then a
+  script from `lib/ddl/documentation.ts` (`alterTable` for a table, which restates the column on
+  MySQL; `commentStatement` for a view).
+- **Dockable panels** (`lib/docking.ts`, tested; `store/layout.ts`, `store/dockDrag.ts`,
+  `components/workspace/Dock.tsx` and `dockMenu.tsx`, taken from Makeneko): each panel sits in
+  a tab group of a zone (left, right, below the editor, full width at the very bottom:
+  `footer`, targeted by the bottom edge of the guides); a zone has one or more groups
+  (`DockGroup`: panels, displayed tab, share of the space), stacked on the sides and side by
+  side at the bottom; shares are brought back to an average of 1 (`balanced`, a removed group
+  gives back its space) and normalized for display (`groupShare`: `flex-grow` values summing to
+  less than 1 would leave a gap), and a zone collapses without losing its panels. Immutable
+  operations (`movePanel` to a zone, a group or a new group next to one — `DockTarget` —,
+  `showPanel`, `togglePanel`, `hideGroup`, `resizeGroups`…); the layout (groups, closed panels,
+  sizes) is saved and read back by `normalizeDocking` (old one-list-per-zone layout, panels
+  added since: in their original place). `Workspace` provides each panel's content
+  (`DockContent`); the query panels (`SQL_PANELS`) are unavailable while a diagram is shown.
+  Dragging a tab (pointer events, like the object tree): `data-dock-surface` surfaces (tab bars,
+  edge guides and compass), preview of the targeted zone.
+- **Drag and drop from the object tree** (`store/objectDrag.ts`, `components/DragGhost.tsx`):
+  with pointer events, because on Windows HTML5 drag and drop is captured by Tauri's (dropped
+  files). A target carries `data-drop-target` and registers with `registerDropTarget`
+  (diagram: table added under the pointer; SQL editor: name inserted).
+- **Entity Framework** (`lib/edmx/`, tested): `generateEdmx` writes an EDMX v3 (SSDL, CSDL,
+  mappings, diagram positions); `updateEdmx` rereads an EDMX (`@xmldom/xmldom`), regenerates the
+  storage model and applies only the differences to the conceptual model (entities, properties,
+  keys, associations added or removed), keeping the names chosen in Visual Studio. Designer
+  diagrams (`designerDiagrams`): in the EDMX, or in the neighbouring `.edmx.diagram` file
+  (Visual Studio 2012+, the EDMX then keeps empty `<Diagrams>`), read by `readDiagramFile` and
+  rewritten on update when it contains them. A Datanuki diagram remembers the designer diagram
+  it mirrors (`edmxDiagram`, stored by the engine); `edmxDiagram(xml, { diagram })` takes only
+  its tables, and `updateEdmx(…, { target, mirror })` updates or creates it: as a mirror
+  (sub-diagram), its shapes and links follow the diagram's tables exactly, the entities staying
+  in the model. EDMX group (`edmxGroup`: a connection's diagrams attached to the same file,
+  grouped in the list by `diagramEntries`): on update, the tables of the group's other diagrams
+  stay in the model and their designer diagrams are updated too; afterwards (or when the EDMX is
+  reopened, or through "Update from the EDMX"), `syncEdmxGroup` realigns each diagram with its
+  designer diagram (`mergeEdmxNodes`: positions kept, new tables at their designer position),
+  creates diagrams for new designer diagrams and flags those whose designer diagram has
+  disappeared. Functions and procedures (the engine's `routine_columns`: columns of a table
+  function or of a procedure's first result set): storage function, function import in the
+  container and `X_Result` complex type; composable SQL Server table function; scalar function
+  kept in the storage model (EF 6 does not import it). Storage types named as in the provider
+  manifest (`storeTypeFor`: `int4` for Npgsql, `nvarchar(max)`). The official T4 templates
+  ("EF 6.x DbContext Generator", `lib/edmx/templates/`) are written next to the EDMX.
+  Validation by Entity Framework 6: `tools/edmx-check` (.NET 8) on the samples from
+  `edmx.samples.test.ts`. The attached EDMX's path is kept by the diagram, otherwise by the
+  connection (`store/edmx.ts`).
+- **EF Core** (`lib/efcore/`, tested): `scaffoldEfCore` writes the code that
+  `dotnet ef dbcontext scaffold` would produce (PascalCase names, singular classes, Fluent API,
+  keyless views, navigations named after the foreign keys), plus functions and procedures as
+  context methods (interpolated, hence parameterized, queries). CLR types per provider
+  (`clrType`: DateOnly, PostgreSQL arrays…). Verification: `tools/efcore-check` compiles the
+  samples from `efcore.samples.test.ts` (nullability warnings as errors), builds the model and,
+  against a real database, reads every entity and calls every method.
+- **Database logos** (`src/assets/providers/`, devicon, MIT): on a theme-colored tile at large
+  sizes, on their own at small sizes (`ProviderBadge`).
+- **Execution** (`lib/actions.ts`): the UI splits the script according to the dialect
+  (`lib/sql/split.ts`: strings, comments, `$$`, `GO`, one-line SQL*Plus commands
+  (`sqlplusCommand`), SQL Server batch opened by DECLARE kept whole up to `GO` (its variables
+  only exist within the batch), PL/SQL blocks and `/`, SQLite triggers, MySQL `DELIMITER` and
+  BEGIN … END routines) and sends the statements one by one; console, history and results are
+  updated as it goes. A statement that returns several result sets (SQL Server batch or
+  procedure, MySQL / MariaDB CALL: `more` in `StatementResult` and `ExecOutcome`, each set kept
+  separately by the engine) gives one result per set (`set` of the `Run`). Each result is a tab
+  (`store/results.ts`, tested): when a run starts, the previous result sets stay (`keptRuns`),
+  the same query from a previous run is replaced in place (`withRun`), up to `MAX_RUNS`;
+  removed results are released in the engine. A plain read (`isQuery`) keeps its query
+  (`query`): "All rows" (`fetchAllRows`) and the full export run it again with `ALL_ROWS` as
+  the limit. MySQL: mysql_async's `next` reads the current set, then moves to the next one,
+  until `is_empty`; with no set, the affected rows from the last OK packet. SQL Server: a batch
+  that starts with DECLARE, BEGIN, IF, WHILE or SET is read as a query (`simple_query`) so that
+  no set is lost, without the affected-row count that tiberius only gives through `execute`.
+- **Oracle and SQL\*Plus scripts** (`lib/sql/sqlplus.ts`, `parseSqlPlus`): `runStatements`
+  handles SQL*Plus commands itself, like SQL Developer, so that their messages follow the UI
+  language: PROMPT writes to the console, EXEC becomes a `BEGIN …; END;` block,
+  `WHENEVER SQLERROR EXIT | CONTINUE` overrides the "Stop script on first error" setting,
+  EXIT / QUIT stops the run, SET, SPOOL, COLUMN… are ignored (with a notice, except REM, SET
+  SERVEROUTPUT, SET VERIFY, SET CONCAT and SHOW ERRORS, which do not apply here). A called
+  script (`@file`, `@@file`, `START file`; `.sql` appended when there is no extension) is read
+  by `readSqlFile` (encoding detected), split, and its statements go to the front of the queue:
+  `@@` is relative to the calling script, `@` and START to the worksheet's file (otherwise to
+  the calling script); 20 levels at most; its arguments become `&1`, `&2`…
+- **Substitution variables** (`lib/sql/substitution.ts`, Oracle): before it is processed, each
+  statement (SQL*Plus commands included, except REM) has its `&name` references replaced, as in
+  SQL*Plus, inside strings too but not in comments; a `.` ends the name (`&schema..table`).
+  Values: DEFINE name = value, ACCEPT (input with its PROMPT and DEFAULT), arguments of a
+  called script, `&&name` (value asked for, then kept); an undefined variable is prompted for
+  (`askText`, once per statement), and cancelling stops the run. DEFINE alone lists the
+  variables, UNDEFINE removes them, SET DEFINE OFF / ON / character changes or disables
+  substitution. Per-session state (`substitutionsOf`): kept from one run to the next as in
+  SQL*Plus, reset on reconnection.
+- **Bind variables** (VARIABLE, PRINT; Oracle): declared by the UI (per-session state,
+  `bindingsOf` in `lib/actions.ts`) and sent with each statement (`execute(…, binds)` →
+  `execute_binds` of the `Driver` trait, Oracle only). The driver binds the ones the statement
+  mentions (`bind_names`), with their type (NUMBER, BINARY_FLOAT / DOUBLE, VARCHAR2(n) /
+  NVARCHAR2 / CHAR / NCHAR, 4000 by default, CLOB, NCLOB, REFCURSOR) and their value as text,
+  then reads them back after execution (`StatementResult::binds`); an opened REFCURSOR
+  (`OPEN :rc FOR …`) is read immediately and kept by the engine as a result, which PRINT shows
+  in the grid only once (as in SQL*Plus, the cursor is then consumed). PRINT of a value,
+  VARIABLE alone or `VARIABLE name`: console. Demo: `:name := expression` and `OPEN :rc FOR`
+  emulated in blocks, values written into the queries (`inlineBinds`).
+- **SHOW ERRORS and SPOOL**: SHOW ERRORS [type [schema.]name] reads ALL_ERRORS (`showErrors` in
+  `lib/actions.ts`) for the named object, or the last one created in the session
+  (`compiledObject` in `sqlplus.ts`, remembered even if the creation failed), and writes
+  "line/column message" to the console. SPOOL file [APPEND] (`.lst` appended when there is no
+  extension, path relative to the worksheet's file) copies the console output and the query
+  results as aligned text (`formatTable` in `lib/sql/spool.ts`, every row of the result); the
+  file is written at SPOOL OFF, at a new SPOOL and at the end of each run (the demo downloads it
+  at SPOOL OFF only). SPOOL alone gives the status.
+- **Text output: COLUMN and SET** (`lib/sql/spool.ts`, per-session settings: `textOf`): the
+  text of a result (SPOOL) follows the SQL*Plus settings. COLUMN name HEADING (`|` splits the
+  heading), FORMAT A20 (width, text wrapped onto the next line, or cut with TRUNCATED) or a
+  number mask (`formatNumber`: 9, 0, `,`, `.`, `$`, FM; too large: `#`), NOPRINT, NULL,
+  NEW_VALUE (substitution variable that receives the last row's value, `applyNewValues`),
+  CLEAR, ON / OFF; COLUMN alone lists, CLEAR COLUMNS clears. SET accepts several options:
+  LINESIZE (80; a wider record continues on the following lines, headings included), PAGESIZE
+  (headings repeated on each page, 0: no headings; unset: once), HEADING, NULL, COLSEP,
+  FEEDBACK (OFF: the "n rows fetched" reports do not go to the file), DEFINE, AUTOCOMMIT (ON,
+  IMMEDIATE or n > 0: auto-commit, OFF or 0: manual; same path as the Auto / Manual button,
+  `setAutoCommit` in `lib/transactions.ts`, which first has an open transaction committed or
+  rolled back); SERVEROUTPUT, VERIFY, ECHO, TRIMSPOOL… do not apply and are silent, the others
+  are reported. The results grid ignores them, like SQL Developer's.
+  SHOW USER (`SELECT USER FROM dual`, otherwise the connection's user name), SHOW ALL and SHOW
+  setting (`SHOW_SETTINGS` in `sqlplus.ts`: autocommit, colsep, define, feedback, heading,
+  linesize, null, pagesize, serveroutput, spool) write the session state to the console, as
+  SQL*Plus does.
+- The Oracle driver keeps a fallback (PROMPT, EXEC, the others ignored silently) so that a
+  SQL*Plus command is never sent to the server (ORA-00900). A PL/SQL creation with errors
+  (ORA-24344, `last_warning`) is returned as an error with the lines from ALL_ERRORS.
+- **Translated messages**: the engine never returns text in any language (error codes from
+  `error.rs`, translated by `i18n/errors.ts`); the only free text comes from the server (errors,
+  NOTICE, DBMS_OUTPUT) and from scripts (PROMPT).
+- **Notification center** (`components/NotificationCenter.tsx`, `store/notifications.ts`,
+  `lib/notifications.ts`, taken from Gitsune): `notify` (`store/toasts.ts`) adds each message
+  to the history (`record`), `notify.flash` does not ("… copied"); failed statements
+  (`runStatements`), connection failures and export failures are recorded there without a
+  toast (the console already shows them), with their source (connection, tab, worksheet) to go
+  back to it in one click. Repeats merged, 300 entries kept (`datanuki.notifications`), uncaught
+  UI errors included (`installErrorLogging`, `lib/appLog.ts`). File log
+  (`src-tauri/src/applog.rs`, tauri-plugin-log): `datanuki.log` in the OS log folder, 1 MB per
+  file, 5 kept; errors sent by the UI (`log_frontend`, 60 per minute at most), panics; text
+  scrubbed (credentials in URLs, `Password=` / `Pwd=` in connection strings, `IDENTIFIED BY`,
+  authorization headers). `open_log_dir` opens the folder.
+- **Transactions** (`lib/transactions.ts`, `TransactionControls` in `Workspace.tsx`):
+  `set_auto_commit`, `in_transaction`, `commit`, `rollback` of the `Driver` trait. Manual
+  commit: Oracle through OCI (left without auto-commit: the connection, shared with
+  cancellation, can no longer switch; in auto mode the driver commits after each change), MySQL
+  through `autocommit = 0`; PostgreSQL, SQL Server, SQLite and DuckDB emulate it with a BEGIN
+  before the first statement that modifies data (`opens_transaction` in `driver.rs`, like psql:
+  not for reads, nor VACUUM, CREATE DATABASE…). State: `@@TRANCOUNT` (SQL Server),
+  `dbms_transaction.local_transaction_id` (Oracle), statement tracking elsewhere
+  (`transaction_keyword`: BEGIN, COMMIT, ROLLBACK; MySQL DDL that commits). The state is reread
+  after each run; closing a tab, disconnecting, deleting the connection or switching back to
+  auto-commit with an open transaction asks whether to commit or roll it back. Closing the
+  window: the contract's `onCloseRequested` (`confirmQuit`); Tauri waits for the answer, then
+  destroys the window (`core:window:allow-destroy` permission); the demo only has the browser's
+  generic `beforeunload` warning. macOS: the default menu's "Quit" (⌘Q) is replaced by an item
+  that closes the window (`src-tauri/src/menu.rs`), hence the same confirmation. "Quit" from
+  the Dock, logout, Mac shutdown: `terminate.rs` adds `applicationShouldTerminate:` to tao's
+  delegate (`TaoAppDelegateParent`, Objective-C runtime through objc2), which cancels
+  termination and closes the window the same way.
+- **Single instance**: `tauri-plugin-single-instance`, registered first in
+  `src-tauri/src/lib.rs` (as in Gitsune). A second launch stops before creating its window and
+  state (two processes would write the same `connections.json`, `workspace.json`…); the
+  running instance brings its window up (`show_main`: restored if minimized, shown, brought to
+  the front).
+- **Virtualized lists** (object tree, grid, `@tanstack/react-virtual`): only the visible rows
+  are drawn.
+- **Themes**: CSS variables per palette (`data-palette`) and family (`data-kind`) on `<html>`
+  (taken from Gitsune); the editor and syntax highlighting use the same variables. Accent of
+  the Datanuki themes: the blue of the icon background (`#3d82f0`, darker in light themes to
+  stay readable). High contrast (taken from Makeneko): `useHighContrast` picks the
+  `high-contrast-*` palettes according to the setting or the system (`prefers-contrast`,
+  `forced-colors`), ignores the custom accent and sets `data-focus="strong"` (thick focus
+  outline).
+- **utPLSQL unit tests** (Oracle; `lib/utplsql.ts`, tested on a real utPLSQL 3.2.3 output in
+  `lib/utplsqlSamples.ts`; `lib/utplsqlActions.ts`, `store/unitTests.ts`, dock panel `tests`,
+  `components/workspace/UnitTestsPanel.tsx`): no engine code. `SELECT ut.version()` tells
+  whether utPLSQL is reachable; `ut_runner.get_suites_info(owner, NULL)` (named columns,
+  `DISABLED_REASON` dropped for versions before 3.1.11) gives the tree by suite path;
+  `SELECT * FROM TABLE(ut.run(ut_varchar2_list('OWNER:path', …), ut_realtime_reporter()))`
+  runs suites, contexts or tests in utPLSQL's autonomous transaction, as a named run
+  (`utplsql`, extra connection when the worksheet is busy, cancellable alone). Each row is
+  one XML event (or a line of a long one): `readRun` keeps `post-test`, `post-suite` and
+  `post-run` (counters, duration, failed expectations, error stack, server output).
+  "Open the code" uses `openSource` with a cursor position (`procedureOffset`, body first).
+  Columns read by levels (`SUITE_LEVELS`: `TAGS`, then `DISABLED_REASON`, then the base) for
+  older versions; "everything" runs the schema by name (a path without tests of the chosen tag
+  fails with ORA-20204); `failedTests`, `withTag`, `suitesForPackage` (the package or its
+  `TEST_` / `UT_` packages: tree menu and package worksheets, `runPackageTests`) and
+  `junitReport` (JUnit XML export) are tested. Live progress would need row-by-row streaming
+  from the engine: `get_lines` deletes what it reads, so polling another session is fragile.
+  Demo: `demoUtplsql.ts` (HR schema of the Oracle connection, package `TEST_SALARY`).

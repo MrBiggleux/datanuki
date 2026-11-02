@@ -38,6 +38,12 @@ export const workspace = {
     runSelection: 'Exécuter la sélection',
     runScript: 'Exécuter le script',
     runAll: 'Exécuter et lire toutes les lignes',
+    rowsFirst: '{rows} lignes',
+    rowsAll: 'Toutes les lignes',
+    rowsFirstHint:
+      'Résultats limités aux {rows} premières lignes (réglage « Lignes lues au plus ») ; cliquer pour lire toutes les lignes à chaque exécution de cette feuille',
+    rowsAllHint:
+      'Toutes les lignes lues à chaque exécution de cette feuille ; cliquer pour revenir aux {rows} premières',
     explain: 'Plan d’exécution',
     analyze: 'Plan réel (la requête est exécutée puis annulée)',
     cancel: 'Annuler la requête',
@@ -78,6 +84,12 @@ export const workspace = {
     },
     commitDetail: 'Les modifications sont enregistrées dans la base.',
     rollbackDetail: 'Les modifications sont abandonnées.',
+    lost: 'Transaction perdue',
+    quitFailedTitle: 'Impossible de régler la transaction',
+    quitFailed:
+      'La session « {name} » n’a pas pu valider ou annuler ses modifications : {error}. En quittant quand même, les modifications non validées sont perdues (le serveur les annule).',
+    quitAnyway: 'Quitter quand même',
+    quitAnywayDetail: 'Datanuki se ferme sans valider ces modifications.',
   },
   editor: {
     formatSkipped: {

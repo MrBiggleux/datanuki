@@ -61,6 +61,22 @@ export interface SettingsState {
    * (`*CONSTANTS`, `/^K_.+$/` ; `lib/constantPatterns.ts`).
    */
   constantPatterns: string[];
+  /**
+   * Dossier du `tnsnames.ora` (Oracle) ; vide : emplacements habituels (`TNS_ADMIN`,
+   * `ORACLE_HOME`, Instant Client). Transmis au moteur (`tns.rs`) au démarrage et à chaque
+   * changement (`App`).
+   */
+  tnsDirectory: string;
+  /**
+   * Bibliothèque d'équipe : dossier de snippets partagés (le clone d'un dépôt Git) ; vide :
+   * aucune. Lu et écrit par le moteur (`library.rs`), Git reste à l'utilisateur.
+   */
+  teamLibrary: string;
+  /** Source de la bibliothèque d'équipe : un dossier (`teamLibrary`) ou une table d'une base. */
+  teamLibrarySource: 'folder' | 'database';
+  /** Source « base » : connexion enregistrée et table (vide : `DATANUKI_SNIPPETS`). */
+  teamLibraryConnection: string;
+  teamLibraryTable: string;
   /** Surligne l'instruction que Ctrl+Entrée exécutera. */
   highlightStatement: boolean;
   /** Avec `highlightStatement` : toutes les instructions délimitées (fine bordure à gauche). */
@@ -116,6 +132,11 @@ export const useSettings = create<SettingsState>()(
       localTimes: true,
       uppercaseKeywords: true,
       constantPatterns: [],
+      tnsDirectory: '',
+      teamLibrary: '',
+      teamLibrarySource: 'folder',
+      teamLibraryConnection: '',
+      teamLibraryTable: '',
       highlightStatement: true,
       statementGuides: false,
       lineNumbers: true,

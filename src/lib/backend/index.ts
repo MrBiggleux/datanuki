@@ -26,6 +26,7 @@ import type {
   Diagram,
   LogLevel,
   TableDesign,
+  TnsFile,
   Relation,
   RoutineParameter,
   Provider,
@@ -141,6 +142,13 @@ export interface Backend {
    * essayées.
    */
   checkConnections(ids: string[], onResult: (check: ConnectionCheck) => void): Promise<void>;
+  /**
+   * `tnsnames.ora` du poste (dossier des réglages, `TNS_ADMIN`, `ORACLE_HOME`, Instant
+   * Client) et ses alias, inclusions comprises ; `null` s'il n'y en a pas.
+   */
+  tnsFile(): Promise<TnsFile | null>;
+  /** Dossier du `tnsnames.ora` choisi dans les réglages (`null` : emplacements habituels). */
+  setTnsDirectory(dir: string | null): Promise<void>;
   /** Fichiers de connexions d'autres outils (SQL Developer, DBeaver…) trouvés sur ce poste. */
   findImportSources(): Promise<ImportSource[]>;
   /**
@@ -159,6 +167,26 @@ export interface Backend {
   listSnippets(): Promise<Snippet[]>;
   saveSnippet(snippet: Snippet): Promise<Snippet>;
   deleteSnippet(id: string): Promise<void>;
+  /**
+   * Snippets de la bibliothèque d'équipe : un fichier `.sql` chacun dans le dossier `dir` (le
+   * clone d'un dépôt Git ; pull et push restent à l'utilisateur), sous-dossiers compris.
+   */
+  listLibrarySnippets(dir: string): Promise<Snippet[]>;
+  /** Écrit un snippet d'équipe (fichier créé, réécrit ou renommé) ; identifiant = son chemin. */
+  saveLibrarySnippet(dir: string, snippet: Snippet): Promise<Snippet>;
+  deleteLibrarySnippet(dir: string, id: string): Promise<void>;
+  /**
+   * Bibliothèque d'équipe dans une base commune : table `table` (`DATANUKI_SNIPPETS` si
+   * vide) d'une connexion enregistrée ; `exists` faux : table à créer (`createDbLibrary`).
+   */
+  dbLibrarySnippets(
+    connectionId: string,
+    table: string,
+  ): Promise<{ exists: boolean; snippets: Snippet[] }>;
+  createDbLibrary(connectionId: string, table: string): Promise<void>;
+  /** Ajoute ou modifie un snippet ; modifié entre-temps par un autre : erreur `conflict`. */
+  saveDbLibrarySnippet(connectionId: string, table: string, snippet: Snippet): Promise<Snippet>;
+  deleteDbLibrarySnippet(connectionId: string, table: string, id: string): Promise<void>;
   /** Salesforce : commence l'autorisation (code à saisir dans le navigateur). */
   salesforceDeviceStart(host: string, clientId: string): Promise<SalesforceDeviceCode>;
   /** Salesforce : état de l'autorisation commencée. */

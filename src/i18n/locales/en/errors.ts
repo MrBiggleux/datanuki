@@ -23,6 +23,8 @@ export const errors: Messages['errors'] = {
   explainInTransaction: 'No actual plan inside an open transaction: commit or roll it back first',
   planParse: 'Unreadable execution plan',
   objectNotFound: 'Object not found: {subject}',
+  conflict:
+    'Changed or deleted in the meantime by someone else: the library was read again, start over from its latest version',
   aiDisabled: 'AI features are disabled {subject}',
   aiKeyMissing: 'No API key for {subject}: add it in Settings › AI',
   aiKeyRejected: 'API key rejected by {subject}: check it in Settings › AI',

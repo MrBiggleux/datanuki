@@ -22,6 +22,11 @@ export interface Statement {
  * - MySQL / MariaDB : `DELIMITER` change le séparateur (comme le client `mysql`) ; sans lui,
  *   une procédure, une fonction, un déclencheur ou un évènement va jusqu'au `END` de son bloc
  *   BEGIN ; `#` commence un commentaire, `\` échappe dans les chaînes.
+ * - Sans `;` (comme SQL Developer ou DataGrip), hors bloc et hors parenthèses : une **ligne
+ *   vide** termine l'instruction, sauf si ce qui précède appelle une suite (virgule, AND,
+ *   FROM…) ou si ce qui suit en est une (FROM, WHERE, JOIN, UNION…) ; une **ligne qui commence
+ *   par une nouvelle instruction** (SELECT, INSERT, UPDATE, DELETE, WITH…) aussi, sauf
+ *   `INSERT INTO t … SELECT`, `CREATE … AS SELECT`, `WITH x AS (…) SELECT`, `IF … SELECT`…
  */
 /**
  * Commande SQL*Plus d'une ligne de script Oracle (mot-clé en minuscules, `@` pour un script
@@ -80,6 +85,75 @@ const SQLPLUS_COMMANDS = new Set([
   'quit',
 ]);
 
+/** Mots qui commencent une instruction (en tête de ligne : fin de la précédente). */
+const STARTERS = new Set([
+  'select',
+  'insert',
+  'update',
+  'delete',
+  'merge',
+  'with',
+  'create',
+  'alter',
+  'drop',
+  'truncate',
+  'grant',
+  'revoke',
+  'call',
+  'exec',
+  'execute',
+  'commit',
+  'rollback',
+  'declare',
+  'begin',
+  'comment',
+  'analyze',
+  'vacuum',
+  'explain',
+  'replace',
+  'upsert',
+  'show',
+  'use',
+]);
+
+/** Dernier élément qui appelle une suite : l'instruction continue après une ligne vide. */
+const CONTINUES_AFTER = new Set([
+  ...',(+-*/=<>|.%&^~!:'.split(''),
+  ...(
+    'select from where and or not join on by in as set values into union all intersect ' +
+    'except minus having group order inner left right full outer cross case when then else ' +
+    'between like ilike is distinct top with insert update delete merge using for exists ' +
+    'table view returning output partition over limit offset fetch escape any some apply ' +
+    'lateral natural unique index procedure function trigger replace create alter drop ' +
+    'grant revoke exec execute call explain'
+  ).split(' '),
+]);
+
+/** Début de la suite d'une instruction : après une ligne vide, elle continue. */
+const CONTINUES_BEFORE = new Set([
+  ...',)+-*/=<>|.%&^'.split(''),
+  ...(
+    'from where and or join inner left right full cross outer on group order having union ' +
+    'intersect except minus set values when then else end as limit offset fetch returning ' +
+    'output into using natural lateral apply window qualify connect start pivot unpivot for ' +
+    'partition over escape like ilike between in is not'
+  ).split(' '),
+]);
+
+/** Premiers mots après lesquels SELECT, WITH ou VALUES en tête de ligne font partie de l'instruction. */
+const QUERY_INSIDE = new Set([
+  'insert',
+  'create',
+  'alter',
+  'replace',
+  'merge',
+  'upsert',
+  'explain',
+]);
+
+/** Instructions dont la ligne suivante appartient encore à elles (droits, flux de contrôle). */
+const NEVER_SPLIT_AFTER = new Set(['grant', 'revoke', 'if', 'else', 'while', 'explain']);
+
 export function splitStatements(text: string, dialect: Dialect): Statement[] {
   const statements: Statement[] = [];
   let hasContent = false;
@@ -92,6 +166,10 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
   let depth = 0;
   let afterEnd = false;
   let delimiter = ';';
+  // Parenthèses ouvertes et dernier élément utile (mot en minuscules, ou ponctuation) : une
+  // instruction sans `;` ne se coupe qu'entière (`implicitEnd`).
+  let parens = 0;
+  let lastSig = '';
   let i = 0;
   const n = text.length;
 
@@ -108,6 +186,44 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
     beginBlock = false;
     depth = 0;
     afterEnd = false;
+    parens = 0;
+    lastSig = '';
+  };
+
+  /**
+   * Fin d'instruction sans `;` au début de la ligne `at` : ligne vide entre deux instructions
+   * complètes, ou ligne qui commence une nouvelle instruction.
+   */
+  const implicitEnd = (at: number): boolean => {
+    if (!hasContent || parens > 0 || delimiter !== ';' || blockMode()) return false;
+    if (CONTINUES_AFTER.has(lastSig) || NEVER_SPLIT_AFTER.has(words[0] ?? '')) return false;
+    let lineEnd = text.indexOf('\n', at);
+    if (lineEnd < 0) lineEnd = n;
+    const line = text.slice(at, lineEnd).trim();
+    if (line === '') {
+      // Ce qui suit les lignes vides : la suite de l'instruction, ou une autre.
+      const rest = text.slice(lineEnd).trimStart();
+      if (!rest || rest.startsWith('--') || rest.startsWith('/*')) return true;
+      const next = /^[A-Za-z_]+/.exec(rest)?.[0].toLowerCase() ?? rest[0];
+      return !CONTINUES_BEFORE.has(next);
+    }
+    const first = /^[A-Za-z_]+/.exec(line)?.[0].toLowerCase();
+    if (!first || !STARTERS.has(first)) return false;
+    // SQL*Plus EXEC (Oracle) : déjà une commande d'une ligne.
+    if (dialect === 'plsql' && (first === 'exec' || first === 'execute')) return false;
+    // Corps d'une routine créée (CREATE FUNCTION … RETURNS INT puis BEGIN, DECLARE).
+    if (
+      (first === 'begin' || first === 'declare') &&
+      (words[0] === 'create' || words[0] === 'alter')
+    )
+      return false;
+    // INSERT INTO t (…) SELECT, CREATE … AS SELECT, WITH x AS (…) SELECT.
+    if (
+      (first === 'select' || first === 'with' || first === 'values') &&
+      (QUERY_INSIDE.has(words[0] ?? '') || lastSig === ')')
+    )
+      return false;
+    return true;
   };
 
   const blockMode = () => {
@@ -192,6 +308,8 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
         i = end + 1;
         continue;
       }
+      // Sans `;` : ligne vide, ou nouvelle instruction en tête de ligne.
+      if (implicitEnd(i)) finish(i);
       // Oracle : commande SQL*Plus en tête d'instruction, jusqu'à la fin de sa ligne.
       if (dialect === 'plsql' && !hasContent) {
         let lineEnd = text.indexOf('\n', i);
@@ -243,6 +361,7 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
       }
       i = j + 1;
       lastWord = '';
+      lastSig = ch;
       continue;
     }
     if (ch === '$' && dialect === 'postgres') {
@@ -251,6 +370,7 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
         content(i);
         const end = text.indexOf(tag[0], i + tag[0].length);
         i = end < 0 ? n : end + tag[0].length;
+        lastSig = '$';
         continue;
       }
     }
@@ -276,6 +396,7 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
         beginBlock = !['tran', 'transaction', 'distributed'].includes(following ?? '');
       }
       lastWord = word;
+      lastSig = word;
       i = j;
       continue;
     }
@@ -293,6 +414,9 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
     if (!/\s/.test(ch)) {
       content(i);
       lastWord = '';
+      lastSig = ch;
+      if (ch === '(') parens++;
+      else if (ch === ')' && parens > 0) parens--;
     }
     i++;
   }

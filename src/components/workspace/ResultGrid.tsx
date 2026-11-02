@@ -7,6 +7,7 @@ import {
   Code,
   Columns3,
   Copy,
+  History,
   ListFilter,
   Pencil,
   Plus,
@@ -158,6 +159,7 @@ export const ResultGrid = memo(function ResultGrid({
   onOpenLink,
   onViewBytes,
   onDownloadBytes,
+  onRowHistory,
 }: {
   columns: ColumnMeta[];
   rows: Row[];
@@ -177,6 +179,8 @@ export const ResultGrid = memo(function ResultGrid({
   onViewBytes?: (row: number, col: number) => void;
   /** Enregistre directement le contenu d'une valeur binaire (bouton de la cellule). */
   onDownloadBytes?: (row: number, col: number) => void;
+  /** Versions successives d'une ligne (indice dans `rows`) : voyage dans le temps. */
+  onRowHistory?: (row: number) => void;
 }) {
   const t = useT();
   const density = useSettings((s) => s.density);
@@ -514,9 +518,22 @@ export const ResultGrid = memo(function ResultGrid({
           '-' as const,
         ]
       : [];
+    // Ligne lue de la base (pas ajoutée dans la grille) : son historique, si la base le garde.
+    const historyItems =
+      onRowHistory && row !== undefined && row < rows.length
+        ? [
+            {
+              label: t('timeTravel.rowHistory'),
+              icon: <History size={15} />,
+              onClick: () => onRowHistory(row),
+            },
+            '-' as const,
+          ]
+        : [];
     openMenu(e, [
       ...viewItems,
       ...linkItems,
+      ...historyItems,
       ...editItems,
       {
         label: t('workspace.results.copyCell'),

@@ -40,6 +40,12 @@ export const workspace: Messages['workspace'] = {
     runSelection: 'Run selection',
     runScript: 'Run script',
     runAll: 'Run and fetch all rows',
+    rowsFirst: '{rows} rows',
+    rowsAll: 'All rows',
+    rowsFirstHint:
+      'Results limited to the first {rows} rows (“Maximum rows fetched” setting); click to fetch all rows on every run of this worksheet',
+    rowsAllHint:
+      'All rows fetched on every run of this worksheet; click to go back to the first {rows}',
     explain: 'Execution plan',
     analyze: 'Actual plan (the query is run, then rolled back)',
     cancel: 'Cancel query',
@@ -77,6 +83,12 @@ export const workspace: Messages['workspace'] = {
     },
     commitDetail: 'Changes are saved to the database.',
     rollbackDetail: 'Changes are discarded.',
+    lost: 'Transaction lost',
+    quitFailedTitle: 'Could not settle the transaction',
+    quitFailed:
+      'Session "{name}" could not commit or roll back its changes: {error}. If you quit anyway, the uncommitted changes are lost (the server rolls them back).',
+    quitAnyway: 'Quit anyway',
+    quitAnywayDetail: 'Datanuki closes without committing these changes.',
   },
   editor: {
     formatSkipped: {

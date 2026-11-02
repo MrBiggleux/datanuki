@@ -18,15 +18,13 @@ import {
   runCompare,
   swapSides,
 } from '../../lib/compareActions';
-import { normalizeFolder } from '../../lib/connectionList';
-import { connectionTarget } from '../../lib/format';
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import type { SnapshotStep } from '../../lib/types';
 import { useAnimations } from '../../hooks/useTheme';
 import { EMPTY_COMPARE, useCompare, type SideState } from '../../store/compare';
 import { useConnections } from '../../store/connections';
 import type { CompareSettings, CompareSide, SessionTab } from '../../store/tabs';
-import { ProviderBadge } from '../objectIcons';
+import { connectionItems } from '../connectionItems';
 import { Select, type SelectItem } from '../Select';
 import { Spinner, Switch } from '../ui';
 import { CompareResults } from './CompareResults';
@@ -131,27 +129,7 @@ function SidePicker({
   const connection = connections.find((c) => c.id === value.connectionId);
   const snapshot = state.snapshot;
   // Connexions rangées par dossier (titres de groupe), comme sur l'accueil.
-  const connectionOptions = useMemo(() => {
-    const byFolder = new Map<string, SelectItem<string>[]>();
-    for (const c of [...connections].sort((x, y) => x.name.localeCompare(y.name))) {
-      const folder = normalizeFolder(c.folder);
-      byFolder.set(folder, [
-        ...(byFolder.get(folder) ?? []),
-        {
-          value: c.id,
-          label: c.name,
-          icon: <ProviderBadge provider={c.provider} size={16} />,
-          hint: connectionTarget(c),
-        },
-      ]);
-    }
-    const folders = [...byFolder.keys()].sort((x, y) => (!x ? 1 : !y ? -1 : x.localeCompare(y)));
-    const grouped = folders.length > 1 || folders[0] !== '';
-    return folders.flatMap((folder): SelectItem<string>[] => [
-      ...(grouped ? [`#${folder || t('home.noFolder')}` as const] : []),
-      ...(byFolder.get(folder) ?? []),
-    ]);
-  }, [connections, t]);
+  const connectionOptions = useMemo(() => connectionItems(connections, t), [connections, t]);
   const schemaOptions = useMemo((): SelectItem<string>[] => {
     if (state.connecting || !state.schemas)
       return value.schema

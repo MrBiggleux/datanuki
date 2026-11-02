@@ -6,9 +6,10 @@ import {
   ListChecks,
   Plug,
   PlugZap,
+  Route,
   TriangleAlert,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
 import { parseConnectionString, type ParsedConnection } from '../../lib/connectionString';
@@ -23,7 +24,9 @@ import {
   type Provider,
   type SavedConnection,
   type SslMode,
+  type TnsFile,
 } from '../../lib/types';
+import { aliasFields, directFields, findAlias, isTnsAlias, tnsSummary } from '../../lib/tns';
 import { forgetCheck, recordCheck } from '../../store/health';
 import { useConnections } from '../../store/connections';
 import { formatDuration } from '../../lib/format';
@@ -71,7 +74,8 @@ type SchemaChoices =
 const NO_CHOICES: SchemaChoices = { status: 'idle', names: [] };
 
 /** Saisie de l'adresse : champs séparés, ou chaîne de connexion entière. */
-type Mode = 'fields' | 'string';
+/** Saisie de l'adresse : champs, chaîne de connexion, ou alias TNS (Oracle). */
+type Mode = 'fields' | 'string' | 'tns';
 
 /** Ressemble à une chaîne de connexion plutôt qu'à un nom d'hôte (collée dans « Hôte »). */
 const looksLikeString = (text: string) => /:\/\/|[;=@(]|^jdbc:/i.test(text.trim());
@@ -105,7 +109,12 @@ export function ConnectionDialog({
     return rest;
   });
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState<Mode>(connection?.connectionString ? 'string' : 'fields');
+  const [mode, setMode] = useState<Mode>(() => {
+    if (!connection?.connectionString) return 'fields';
+    return connection.provider === 'oracle' && isTnsAlias(connection.connectionString)
+      ? 'tns'
+      : 'string';
+  });
   const [text, setText] = useState(connection?.connectionString ?? '');
   // Nom proposé d'après la chaîne tant que l'utilisateur n'en a pas tapé un.
   const [autoName, setAutoName] = useState(!connection?.name);
@@ -125,8 +134,25 @@ export function ConnectionDialog({
   const isFile = isFileProvider(config.provider);
   // Salesforce : ni chaîne de connexion ni mot de passe, une autorisation OAuth.
   const isSalesforce = config.provider === 'salesforce';
-  const stringMode = mode === 'string' && !isFile && !isSalesforce;
   const isOracle = config.provider === 'oracle';
+  // Alias TNS : une chaîne de connexion qui n'est qu'un alias, choisi dans tnsnames.ora.
+  const tnsMode = mode === 'tns' && isOracle;
+  const stringMode = (mode === 'string' || tnsMode) && !isFile && !isSalesforce;
+  const shownMode: Mode = mode === 'tns' && !isOracle ? 'fields' : mode;
+  // tnsnames.ora du poste : lu en entrant dans le mode TNS (`undefined` : pas encore lu).
+  const [tns, setTns] = useState<TnsFile | null | undefined>(undefined);
+  useEffect(() => {
+    if (!tnsMode || tns !== undefined) return;
+    let cancelled = false;
+    void backend
+      .tnsFile()
+      .then((file) => !cancelled && setTns(file))
+      .catch(() => !cancelled && setTns(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [tnsMode, tns]);
+  const descriptor = tnsMode && tns ? findAlias(tns.aliases, text) : undefined;
   // Oracle : authentification du système choisie à part (la chaîne ne la donne pas toujours).
   const integrated = stringMode && !isOracle ? !!parsed?.fields.integrated : config.integrated;
   const needsPassword = !isFile && !integrated;
@@ -182,6 +208,15 @@ export function ConnectionDialog({
       return { ...config, privilege, schema, clientId, connectionString: null };
     const f = parsed.fields;
     const oracle = parsed.provider === 'oracle';
+    // Alias TNS : hôte et service du descripteur affichés (accueil, doublons), l'alias gardé.
+    if (tnsMode)
+      return {
+        ...config,
+        ...aliasFields(text, descriptor),
+        privilege: config.privilege ?? null,
+        schema,
+        clientId: null,
+      };
     return {
       ...config,
       provider: parsed.provider,
@@ -239,6 +274,28 @@ export function ConnectionDialog({
     setMode('fields');
   };
   const invalid = Object.values(missing).some(Boolean);
+
+  /**
+   * Alias TNS converti en connexion directe : hôte, port et service ; descripteur entier en
+   * chaîne de connexion s'il en dit plus (adresses de secours, SID, options).
+   */
+  const toDirect = (from: string) => {
+    const { fields, kept } = directFields(from);
+    if (kept) {
+      setText(fields.connectionString ?? from);
+      setMode('string');
+    } else {
+      setMode('fields');
+    }
+    set(fields);
+  };
+
+  const switchMode = (value: Mode) => {
+    // Vers le mode TNS : une chaîne qui n'est pas un alias n'y a pas de sens.
+    if (value === 'tns' && !isTnsAlias(text)) setText('');
+    setMode(value);
+    setTest(null);
+  };
 
   /** Mot de passe à transmettre : saisi, effacé, ou inchangé (`undefined`). */
   const passwordToSave = () => {
@@ -431,23 +488,32 @@ export function ConnectionDialog({
             role="radiogroup"
             aria-label={t('connection.mode.label')}
           >
-            {(['fields', 'string'] as const).map((value) => (
+            {(isOracle
+              ? (['fields', 'string', 'tns'] as const)
+              : (['fields', 'string'] as const)
+            ).map((value) => (
               <button
                 key={value}
                 type="button"
                 role="radio"
-                aria-checked={mode === value}
-                className={mode === value ? 'active' : ''}
-                onClick={() => {
-                  setMode(value);
-                  setTest(null);
-                }}
+                aria-checked={shownMode === value}
+                className={shownMode === value ? 'active' : ''}
+                onClick={() => switchMode(value)}
               >
                 {t(`connection.mode.${value}`)}
               </button>
             ))}
           </div>
-          {stringMode ? (
+          {tnsMode ? (
+            <TnsFields
+              file={tns}
+              alias={text}
+              descriptor={descriptor}
+              invalid={touched && missing.string}
+              onChange={changeText}
+              onDirect={toDirect}
+            />
+          ) : stringMode ? (
             <>
               <Field label={t('connection.string.label')} help={t('connection.string.help')}>
                 <textarea
@@ -723,6 +789,87 @@ export function ConnectionDialog({
 }
 
 /** Ce que dit la chaîne : base, format, champs trouvés, gardée telle quelle ou non. */
+/**
+ * Mode TNS : alias choisi parmi ceux du tnsnames.ora du poste (ou tapé, le client Oracle le
+ * cherchant alors dans sa propre configuration), descripteur résumé, conversion en
+ * connexion directe.
+ */
+function TnsFields({
+  file,
+  alias,
+  descriptor,
+  invalid,
+  onChange,
+  onDirect,
+}: {
+  /** `undefined` : en cours de lecture ; `null` : aucun tnsnames.ora trouvé. */
+  file: TnsFile | null | undefined;
+  alias: string;
+  descriptor: string | undefined;
+  invalid: boolean;
+  onChange: (alias: string) => void;
+  onDirect: (descriptor: string) => void;
+}) {
+  const t = useT();
+  const names = useMemo(() => file?.aliases.map((a) => a.name) ?? [], [file]);
+  const summary = descriptor ? tnsSummary(descriptor) : null;
+  return (
+    <>
+      <Field
+        label={t('connection.tns.alias')}
+        help={
+          file
+            ? t('connection.tns.found', { count: names.length, path: file.path })
+            : file === null
+              ? t('connection.tns.none')
+              : t('connection.tns.loading')
+        }
+      >
+        <Combobox
+          className="input mono"
+          value={alias}
+          suggestions={names}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder={names[0] ?? 'ORCL'}
+          aria-label={t('connection.tns.alias')}
+          onChange={(value) => onChange(value.trim().toUpperCase())}
+        />
+        {invalid && <span className="field-error">{t('connection.required')}</span>}
+      </Field>
+      {alias.trim() && file !== undefined && (
+        <div className={`connection-string-summary${summary ? '' : ' warn'}`}>
+          {summary ? (
+            <>
+              <div className="connection-string-head">
+                <Route size={15} />
+                <strong className="mono ellipsis">{summary.text || descriptor}</strong>
+                <span className="grow" />
+                <button
+                  type="button"
+                  className="btn small"
+                  title={t('connection.tns.directHint')}
+                  onClick={() => descriptor && onDirect(descriptor)}
+                >
+                  <ListChecks size={14} /> {t('connection.tns.direct')}
+                </button>
+              </div>
+              {summary.notes.includes('failover') && (
+                <p className="faint">{t('connection.tns.failover')}</p>
+              )}
+              <p className="faint">{t('connection.tns.kept')}</p>
+            </>
+          ) : (
+            <span>
+              <TriangleAlert size={14} /> {t('connection.tns.unknown')}
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 function StringSummary({ parsed, onFill }: { parsed: ParsedConnection; onFill: () => void }) {
   const t = useT();
   const f = parsed.fields;

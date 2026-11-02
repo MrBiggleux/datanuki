@@ -7,6 +7,7 @@ import {
   legacyDocuments,
   officeDocuments,
 } from './demoDocuments';
+import { TEST_SALARY_SOURCE } from '../utplsqlSamples';
 import type {
   ColumnInfo,
   DbObject,
@@ -493,6 +494,8 @@ const connection = (
 });
 
 const oracleExtra: DemoObject[] = [
+  // Package de tests utPLSQL (panneau Tests, `demoUtplsql.ts`).
+  { schema: 'HR', name: 'TEST_SALARY', kind: 'package', source: TEST_SALARY_SOURCE },
   {
     schema: 'HR',
     name: 'EMP_PKG',

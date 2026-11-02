@@ -1,12 +1,14 @@
 import { Braces } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useT } from '../../i18n';
+import { isTeamSnippet } from '../../lib/library';
 import { snippetFields } from '../../lib/snippets';
 import { PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import { PROVIDERS, type Provider, type Snippet } from '../../lib/types';
 import { cleanFolder } from '../../lib/worksheetGroups';
 import { useConnections } from '../../store/connections';
 import { useSessions } from '../../store/sessions';
+import { useSettings } from '../../store/settings';
 import { useSnippets } from '../../store/snippets';
 import { useTabs } from '../../store/tabs';
 import { notify } from '../../store/toasts';
@@ -47,7 +49,12 @@ export function SnippetDialog({
 }) {
   const t = useT();
   const connections = useConnections((s) => s.list);
-  const all = useSnippets((s) => s.list);
+  const personal = useSnippets((s) => s.list);
+  const teamList = useSnippets((s) => s.team);
+  // Snippet d'équipe : un fichier du dépôt partagé, ses dossiers, jamais une connexion du poste.
+  const team = isTeamSnippet(snippet);
+  const teamSource = useSettings((s) => s.teamLibrarySource);
+  const all = team ? teamList : personal;
   const [draft, setDraft] = useState(snippet);
   const [saving, setSaving] = useState(false);
   const bound = draft.connectionId || connectionId;
@@ -108,7 +115,10 @@ export function SnippetDialog({
     <Modal
       open
       onClose={onClose}
-      title={snippet.id ? t('snippets.title') : t('snippets.titleNew')}
+      title={
+        (snippet.id ? t('snippets.title') : t('snippets.titleNew')) +
+        (team ? ` · ${t('snippets.team.title')}` : '')
+      }
       icon={<Braces size={18} />}
       width={720}
       className="snippet-dialog"
@@ -155,7 +165,7 @@ export function SnippetDialog({
                 label: t('snippets.scopes.provider', { provider: t(`common.providers.${p}`) }),
                 icon: <ProviderBadge provider={p} size={16} />,
               })),
-              ...(bound
+              ...(bound && !team
                 ? [
                     {
                       value: 'connection',
@@ -199,6 +209,14 @@ export function SnippetDialog({
         />
       </div>
       <p className="faint snippet-help">
+        {team && (
+          <>
+            <strong>
+              {t(teamSource === 'database' ? 'snippets.team.dbHint' : 'snippets.team.gitHint')}
+            </strong>
+            <br />
+          </>
+        )}
         {t('snippets.fields', { example: '${table}' })}
         {fields.length > 0 && (
           <>

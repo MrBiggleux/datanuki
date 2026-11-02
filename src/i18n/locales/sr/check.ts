@@ -42,4 +42,14 @@ export const check: Messages['check'] = {
   noProblem: 'Nema problema: sve proverene veze odgovaraju.',
   checkedAt: 'Provereno {when}',
   passwordSaved: 'Lozinka je sačuvana u privesku ključeva',
+  passwordsSaved: {
+    one: 'Lozinka sačuvana u privesku ključeva',
+    few: 'Lozinka sačuvana u privesku ključeva za {count} veze',
+    other: 'Lozinka sačuvana u privesku ključeva za {count} veza',
+  },
+  sameAccount: {
+    one: 'i za drugu vezu ovog naloga bez lozinke',
+    few: 'i za {count} druge veze ovog naloga bez lozinke',
+    other: 'i za {count} drugih veza ovog naloga bez lozinke',
+  },
 };

@@ -91,6 +91,41 @@ describe('complétion après un point', () => {
     expect([...tableAliases('SELECT * FROM employees WHERE 1 = 1').keys()]).toEqual([]);
   });
 
+  it('dernière colonne de la liste suivie de FROM : le mot-clé n’est pas pris pour un alias', () => {
+    // Cas réel : « ib.CreationDate FROM … AS ib » avalait le FROM, `ib.` restait inconnu.
+    const sql = [
+      'SELECT',
+      '    ib.ItemId,',
+      '    ib.CreationDate',
+      'FROM ASSETS_Items_Base AS ib',
+      'INNER JOIN ASSETS_ItemData_Types AS it',
+      '    ON it.ItemId = ib.ItemId',
+      'INNER JOIN ASSETS_UserLists_Types AS t',
+      '    ON t.TypeId = it.TypeId',
+      "WHERE ib.ItemTypeKey = N'Books'",
+      'ORDER BY ib.Title;',
+    ].join('\n');
+    expect([...tableAliases(sql)]).toEqual([
+      ['ib', ['ASSETS_Items_Base']],
+      ['it', ['ASSETS_ItemData_Types']],
+      ['t', ['ASSETS_UserLists_Types']],
+    ]);
+    const assets: TableColumns[] = [
+      { table: 'ASSETS_Items_Base', kind: 'table', columns: ['ItemId', 'Title', 'ItemTypeKey'] },
+    ];
+    const at = sql.indexOf('ib.ItemTypeKey') + 3;
+    expect(dotCompletion(sql.slice(0, at), sql, assets)?.names).toEqual([
+      'ItemId',
+      'Title',
+      'ItemTypeKey',
+    ]);
+    // Même chose sur une ligne, et avec un mot-clé d'expression après le nom.
+    expect(complete('SELECT e.first_name FROM employees AS e WHERE e.')?.names).toContain(
+      'FIRST_NAME',
+    );
+    expect(tableAliases('UPDATE employees SET x = 1 WHERE y IN (1)').size).toBe(0);
+  });
+
   it('nom qualifié par le schéma, et tables du schéma', () => {
     expect(complete('SELECT hr.employees.')?.names).toEqual(['EMPLOYEE_ID', 'FIRST_NAME']);
     expect(complete('SELECT * FROM hr.')).toMatchObject({

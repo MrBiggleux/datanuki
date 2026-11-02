@@ -63,6 +63,29 @@ export const dialogs = {
     constantPatternsDesc:
       'Oracle : packages reconnus par leur nom pour toutes les connexions, un motif par ligne (*CONSTANTS, PKG_?_CST, ou une expression régulière /^K_.+$/). Un package reconnu peut être démarqué dans l’arborescence.',
     constantPatternsInvalid: 'Motif invalide, ignoré : {pattern}',
+    tnsDirectory: 'Dossier du tnsnames.ora (Oracle)',
+    tnsDirectoryDesc:
+      'Vide : TNS_ADMIN, ORACLE_HOME, puis le dossier network/admin de l’Instant Client.',
+    tnsFound: 'Alias lus dans {path}',
+    tnsNone: 'Aucun tnsnames.ora trouvé : choisissez son dossier.',
+    tnsAuto: 'Emplacements habituels',
+    tnsPick: 'Choisir le dossier…',
+    teamLibrary: 'Bibliothèque d’équipe (snippets)',
+    teamLibraryDesc:
+      'Dossier de snippets partagés, en pratique le clone d’un dépôt Git : un fichier .sql par snippet. Datanuki lit et écrit les fichiers ; git pull et git push restent à vous.',
+    teamLibraryCount: {
+      one: '{count} snippet d’équipe lu',
+      other: '{count} snippets d’équipe lus',
+    },
+    teamLibraryError: 'Dossier illisible : vérifiez le chemin.',
+    teamLibraryNone: 'Aucune',
+    teamLibraryFolder: 'Dossier (Git)',
+    teamLibraryDatabase: 'Base de données',
+    teamLibraryDbDesc:
+      'Snippets d’équipe dans une table d’une base commune (connexion enregistrée) : pas de Git, une modification est visible de tous aussitôt. Table par défaut : DATANUKI_SNIPPETS.',
+    teamLibraryConnection: 'Connexion de la bibliothèque',
+    teamLibraryTable: 'Table (schéma.table possible)',
+    teamLibraryMissing: 'La table n’existe pas encore dans cette base : créez-la.',
     highlightStatement: 'Surligner l’instruction courante',
     highlightStatementDesc: 'Montre l’instruction que {keys} exécutera',
     statementGuides: 'Délimiter toutes les instructions',

@@ -1,16 +1,17 @@
 ## Description
 
-<!-- Quoi et pourquoi. Le titre de la PR suit Conventional Commits (feat:, fix:, perf:…) :
-     il devient le commit et alimente le CHANGELOG. -->
+<!-- What and why. The PR title follows Conventional Commits (feat:, fix:, perf:…):
+     it becomes the commit message. -->
 
 Closes #
 
-## Vérifications
+## Checks
 
 - [ ] `npm run format:check && npm run lint && npm run typecheck && npm test`
 - [ ] `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
-- [ ] Testé dans l'application (`npm run app`) si l'interface ou le moteur change
+- [ ] Tested in the application (`npm run app`) if the UI or the engine changes
+- [ ] New visible feature: a line in `CHANGELOG.md` (in French) and the help topic (fr, en, sr)
 
-## Captures
+## Screenshots
 
-<!-- Pour un changement visuel. -->
+<!-- For a visual change. -->

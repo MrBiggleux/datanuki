@@ -104,7 +104,17 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Uvoz iz drugih alata' },
         {
           type: 'p',
-          text: 'Meni „+” ili meni „Fajl” na početnoj strani › **Uvezi veze**: SQL Developer (TNS aliasi, lozinke, SQLcl arhive `.backup`), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Veze se pregledaju pre uvoza, a duplikati su odčekirani.',
+          text: 'Meni „+” ili meni „Fajl” na početnoj strani › **Uvezi veze**: SQL Developer (TNS aliasi, lozinke, SQLcl arhive `.backup`), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Veze se pregledaju pre uvoza, a duplikati su odčekirani. **Lozinke**: preuzimaju se lozinke iz SQL Developera, DBeavera, SQLcl arhiva, SSMS-a i MySQL Workbencha (Windows, isti nalog) i iz `.pgpass` (PostgreSQL); one koje nedostaju unose se **jednom po nalogu** („APP_USER” za sve njegove aliase, na primer). Kasnije, **Provera veza** daje unetu lozinku i ostalim vezama istog naloga koje je nemaju.',
+        },
+        { type: 'h', text: 'TNS aliasi (Oracle)' },
+        {
+          type: 'list',
+          items: [
+            'Režim **TNS alias** u prozoru veze: alias se bira među onima iz `tnsnames.ora` na računaru (uključujući `IFILE`), uz adresu na koju upućuje. Veza zadržava alias: izmenjen `tnsnames.ora` čita se ponovo pri sledećem povezivanju.',
+            '`tnsnames.ora` se traži u fascikli izabranoj u podešavanjima („Editor i rezultati”), zatim u `TNS_ADMIN`, `ORACLE_HOME` i fascikli `network/admin` Instant Client-a.',
+            '**Pretvori u direktnu vezu**: host, port i servis prenose se u polja (ili ceo deskriptor kada ima više adresa, SID ili opcije); veza više ne zavisi od datoteke.',
+            '**Uvoz** datoteke `tnsnames.ora` (meni „Fajl” › Uvezi veze, ili ručno izabrana datoteka): jedna veza po aliasu, uz zajednički nalog po potrebi; „Zadrži TNS aliase”, ili direktne veze kada se isključi.',
+          ],
         },
         { type: 'h', text: 'Deljenje sa kolegom' },
         {
@@ -151,6 +161,10 @@ export const sr: HelpContent = {
           type: 'p',
           text: 'Naredba koju će {key:run} izvršiti **uokvirena** je na margini. Istorija svake veze čuva izvršene naredbe.',
         },
+        {
+          type: 'p',
+          text: '`;` nije obavezan: **prazan red** razdvaja dve naredbe, kao i red koji **počinje novu naredbu** (`SELECT`, `INSERT`, `UPDATE`…). Naredba se nikada ne seče na pola: prazan red posle zareza ili `AND`, pre `FROM`, `WHERE` ili `UNION`, unutar zagrada, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blokovi i procedure (koji zadržavaju `/` ili `GO`).',
+        },
         { type: 'h', text: 'Brže pisanje' },
         {
           type: 'list',
@@ -186,13 +200,14 @@ export const sr: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Svi redovi**: rezultat je ograničen podešavanjima; „Svi redovi” ponovo izvršava upit bez ograničenja ({key:runAll}).',
+            '**Svi redovi**: rezultat je ograničen podešavanjima; „Svi redovi” ponovo izvršava upit bez ograničenja ({key:runAll}). Za dug upit, dugme „1.000 redova” na traci radnog lista prelazi na „Svi redovi”: svako izvršavanje tog radnog lista tada odmah čita sve.',
             '**Izmena podataka** tabele koja sadrži svoj primarni ključ: dvoklik u ćeliju, redovi se dodaju ili brišu iz menija, skripta se prikazuje pre „Primeni”.',
             '**Odeljci**: meni zaglavlja kolone › „Grupiši po…”; redovi su okupljeni pod trakama koje se rašire, bez diranja upita.',
             '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',
             '**Uslovno formatiranje**: meni zaglavlja › boje prema vrednosti, trake podataka, skale.',
             '**Grafikon i mapa**: dugmad na vrhu rezultata; mapa čita geografsku širinu / dužinu ili geometrije (WKT, GeoJSON, WKB).',
             '**Poređenje dva rezultata**: zadržite jedan rezultat (A), ponovo izvršite upit ili promenite bazu, pa uporedite (B).',
+            '**Putovanje kroz vreme** (Oracle Flashback, temporalne tabele SQL Servera, verzionisane tabele MariaDB-a): „Istorija reda” u meniju ćelije (uzastopne verzije, izmenjene vrednosti istaknute); „Uporedi sa prošlošću…” u meniju Uporedi (upit ponovo pročitan pre 15 min, 1 h… ili na datum, poređen sa trenutnim rezultatom). Oracle: pravo FLASHBACK, istorija ograničena UNDO zadržavanjem.',
             '**Dugački tekstovi** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), tekstovi u više redova): dugme levo od vrednosti ili dvostruki klik otvaraju preglednik, obojen prema prepoznatom (JSON, XML, HTML, SQL, Markdown) ili izabranom jeziku; „Formatiraj” uvlači tekst, „Pregled” prikazuje formatiran Markdown tekst. U izmenjivoj mreži tekst se tu menja i primenjuje na ćeliju, zajedno sa ostalim izmenama.',
             '**Datumi sa zonom** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset): prikazani po vremenu računara sa njegovim pomakom, sačuvana vrednost u opisu; podešavanje „Datumi sa zonom u vremenskoj zoni računara” ih prikazuje kako su sačuvani.',
             '**Binarne vrednosti** (BLOB, RAW, bytea, varbinary): ćelija pokazuje vrstu sadržaja i veličinu (PNG slika, PDF dokument, Word dokument, Excel radna sveska, tekst…). Dugme levo, dvostruki klik ili „Prikaži sadržaj…” u meniju otvaraju preglednik: slika (uvećanje i rotacija klizačima, uvećanje i točkićem miša uz Ctrl); dokument (PDF iscrtan u aplikaciji, Word i OpenDocument kao formatiran tekst, Excel i Calc radne sveske kao tabele, prezentacije po slajdovima, čitaju se i stari formati .doc, .xls i .ppt, datoteke ZIP arhive, formatiran Markdown); imejl .eml ili .msg (zaglavlja, poruka prikazana bez skripti i spoljnih slika, prilozi za čuvanje); tekst u izabranom kodiranju; heksadecimalno. Sadržaj se kopira, čuva u datoteku ili otvara aplikacijom sistema. Drugo dugme ćelije odmah čuva datoteku, pod imenom iz susedne kolone (`FILE_NAME`, `FILENAME`…) kada postoji.',
@@ -267,6 +282,17 @@ export const sr: HelpContent = {
             '**Redosled**: na svakom nivou prvo podfascikle pa isečci, sortirani po nazivu, poslednjoj izmeni ili datumu dodavanja (dugme za sortiranje u panelu).',
             '**Izgled**: ikona sa liste ili emodži, i boja, u prozoru isečka; boja se menja i desnim klikom.',
             '„Isečak od izbora” preuzima izbor ili naredbu pod kursorom.',
+          ],
+        },
+        { type: 'h', text: 'Timska biblioteka' },
+        {
+          type: 'list',
+          items: [
+            'Podešavanja › Editor i rezultati › **Timska biblioteka** (ili desni klik u panelu): fascikla deljenih isečaka, obično **klon Git repozitorijuma**. Njeni isečci pojavljuju se u odeljku „Tim” panela i u automatskom dovršavanju.',
+            'Jedna `.sql` datoteka po isečku, njene podfascikle kao fascikle; opciono zaglavlje u komentarima: `-- name:`, `-- provider:` (oracle, sql-server…), `-- description:`, `-- icon:`, `-- color:`.',
+            'Izmena, pravljenje ili brisanje timskog isečka direktno piše datoteku: **commit i push radite sami** preko Git-a ili Gitsune (Datanuki ne ugrađuje Git). Posle `git pull`, biblioteka se ponovo čita pri povratku na prozor (ili dugmetom ⟳).',
+            '„Objavi u timskoj biblioteci” kopira lični isečak u fasciklu; „Kopiraj u moje isečke” radi obrnuto, da ga zadržite za sebe.',
+            '**Ili u zajedničkoj bazi** (izvor „Baza podataka” istog podešavanja): sačuvana veza i tabela (podrazumevano `DATANUKI_SNIPPETS`, pravi je „Napravi tabelu”). Bez Git-a: izmena je odmah vidljiva svima; ako je kolega u međuvremenu izmenio isti isečak, biblioteka se ponovo čita i ništa se ne prepisuje.',
           ],
         },
       ],
@@ -555,6 +581,33 @@ export const sr: HelpContent = {
         {
           type: 'tip',
           text: 'Oracle prava: EXECUTE nad DBMS_ALERT, DBMS_PIPE ili DBMS_AQ, i CHANGE NOTIFICATION za CQN. Uz Oracle 19.4 i novije, CQN pretplatu pokreće ovaj računar: ne treba otvarati port; inače server mora moći da pozove računar. Čitanje reda (AQ u običnom režimu, Service Broker) uklanja poruke. MySQL, MariaDB, SQLite i DuckDB nemaju odgovarajući mehanizam.',
+        },
+      ],
+    },
+    unitTests: {
+      title: 'Jedinični testovi (utPLSQL)',
+      summary: 'Izvršavanje PL/SQL testova Oracle šeme i čitanje rezultata.',
+      keywords:
+        'utplsql jedinični testovi skup test expect anotacija paket oracle plsql neuspeh greška',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Panel **Testovi** (meni panela) prikazuje **utPLSQL** (v3) skupove testova tekuće šeme: pakete anotirane sa `--%suite`, njihove kontekste i testove (`--%test`), raspoređene po `--%suitepath`. utPLSQL mora biti instaliran u bazi i dostupan ovom nalogu.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Izvrši** pokreće sve testove šeme; dugme ▷ u redu (ili njegov meni) pokreće jedan skup, jedan kontekst ili samo jedan test. „Zaustavi” prekida izvršavanje.',
+            'Svaki test je **uspešan**, **neuspešan** (očekivanje nije ispunjeno), **sa greškom** (izuzetak) ili **isključen** (`--%disabled`), sa trajanjem; rezime broji izvršavanje.',
+            'Klik na test prikazuje detalje: neispunjena očekivanja (poruka i red poziva), ORA stek greške, izlaz `DBMS_OUTPUT`, upozorenja.',
+            'Dvoklik (ili „Otvori kôd”): paket se otvara u radnom listu, kursor na proceduri testa.',
+            '**Iz paketa**: meni stabla › „Izvrši njegove testove (utPLSQL)”, ili dugme na traci radnog lista koji prikazuje njegov kôd: paket ako je skup, inače njegovi test paketi (`TEST_NAZIV`, `UT_NAZIV`…).',
+            '**Ponovo pokreni neuspešne** izvršava samo neuspešne testove ili one sa greškom; lista **oznaka** (`--%tags`) sužava stablo i izvršavanja na testove jedne oznake; dugme za izvoz čuva poslednje izvršavanje kao **JUnit XML**.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Testovi se izvršavaju kroz `ut.run` u autonomnoj transakciji koja se na kraju poništava (na dodatnoj vezi kada je radni list zauzet): izmene na čekanju u radnom listu niti se potvrđuju niti ih testovi vide. Promena šeme na traci radnog lista ponovo čita skupove.',
         },
       ],
     },

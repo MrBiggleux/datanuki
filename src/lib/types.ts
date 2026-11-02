@@ -134,6 +134,18 @@ export interface SchemaFilter {
   names: string[];
 }
 
+/** Alias d'un `tnsnames.ora` (nom en majuscules) et son descripteur `(DESCRIPTION=…)`. */
+export interface TnsAlias {
+  name: string;
+  descriptor: string;
+}
+
+/** `tnsnames.ora` trouvé sur le poste et ses alias, dans l'ordre du fichier. */
+export interface TnsFile {
+  path: string;
+  aliases: TnsAlias[];
+}
+
 /** Vérification d'une connexion enregistrée (accueil). */
 export interface ConnectionCheck {
   id: string;
@@ -213,6 +225,11 @@ export interface Snippet {
   color?: string | null;
   createdAt: number;
   updatedAt: number;
+  /**
+   * Interface seulement : nouveau snippet destiné à la bibliothèque d'équipe (un snippet
+   * d'équipe enregistré se reconnaît à son identifiant `team:…`, `lib/library.ts`).
+   */
+  library?: boolean;
 }
 
 /**

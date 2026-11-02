@@ -54,8 +54,12 @@ export const sqlTheme = EditorView.theme({
   },
   '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--text-muted)' },
   '.cm-activeLine': { backgroundColor: 'var(--row-alt)' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
-    backgroundColor: 'var(--accent-soft) !important',
+  // Sélection marquée quand l'éditeur a le focus, plus légère sinon (variables des thèmes).
+  '.cm-selectionBackground': {
+    backgroundColor: 'var(--selection-inactive) !important',
+  },
+  '&.cm-focused .cm-selectionBackground, ::selection': {
+    backgroundColor: 'var(--selection) !important',
   },
   '.cm-selectionMatch': {
     backgroundColor: 'color-mix(in srgb, var(--highlight) 22%, transparent)',

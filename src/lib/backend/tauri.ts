@@ -122,6 +122,8 @@ export const tauriBackend: Backend = {
     channel.onmessage = onResult;
     return call<void>('check_connections')({ ids, onResult: channel });
   },
+  tnsFile: () => call<never>('tns_file')(),
+  setTnsDirectory: (dir) => call<void>('set_tns_directory')({ dir }),
   findImportSources: () => call<never>('find_import_sources')(),
   readImportSource: (path, key) => call<never>('read_import_source')({ path, key }),
 
@@ -131,6 +133,17 @@ export const tauriBackend: Backend = {
   listSnippets: () => call<never>('list_snippets')({}),
   saveSnippet: (snippet) => call<never>('save_snippet')({ snippet }),
   deleteSnippet: (id) => call<void>('delete_snippet')({ id }),
+  listLibrarySnippets: (dir) => call<never>('library_snippets')({ dir }),
+  saveLibrarySnippet: (dir, snippet) => call<never>('save_library_snippet')({ dir, snippet }),
+  deleteLibrarySnippet: (dir, id) => call<void>('delete_library_snippet')({ dir, id }),
+  dbLibrarySnippets: (connectionId, table) =>
+    call<never>('db_library_snippets')({ connectionId, table }),
+  createDbLibrary: (connectionId, table) =>
+    call<void>('create_db_library')({ connectionId, table }),
+  saveDbLibrarySnippet: (connectionId, table, snippet) =>
+    call<never>('save_db_library_snippet')({ connectionId, table, snippet }),
+  deleteDbLibrarySnippet: (connectionId, table, id) =>
+    call<void>('delete_db_library_snippet')({ connectionId, table, id }),
   salesforceDeviceStart: (host, clientId) =>
     call<never>('salesforce_device_start')({ host, clientId }),
   salesforceDevicePoll: (host, clientId, deviceCode) =>

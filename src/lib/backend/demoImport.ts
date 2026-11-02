@@ -2,10 +2,13 @@
 // emplacements habituels de quelques outils, sous Windows.
 
 import type { ImportFile, ImportSource } from '../connectionImport';
-import type { ImportTool } from '../connectionImport/common';
+import { tnsEntries, type ImportTool } from '../connectionImport/common';
+import { compactDescriptor } from '../connectionString';
+import type { TnsFile } from '../types';
 import * as samples from '../connectionImport/samples';
 
 const ROAMING = 'C:\\Users\\demo\\AppData\\Roaming';
+const TNS_PATH = 'C:\\app\\oracle\\product\\19.0.0\\client_1\\network\\admin\\tnsnames.ora';
 
 const FILES: { tool: ImportTool; path: string; text: string; age: number }[] = [
   {
@@ -27,12 +30,29 @@ const FILES: { tool: ImportTool; path: string; text: string; age: number }[] = [
     age: 40,
   },
   {
+    tool: 'tnsnames',
+    path: TNS_PATH,
+    text: samples.TNSNAMES_ORA,
+    age: 12,
+  },
+  {
     tool: 'pgadmin',
     path: `${ROAMING}\\pgAdmin\\pgadmin4.db`,
     text: samples.PGADMIN_JSON,
     age: 90,
   },
 ];
+
+/** `tnsnames.ora` fictif du poste de démonstration et ses alias. */
+export function demoTnsFile(): TnsFile {
+  return {
+    path: TNS_PATH,
+    aliases: Array.from(tnsEntries(samples.TNSNAMES_ORA), ([name, descriptor]) => ({
+      name,
+      descriptor: compactDescriptor(descriptor),
+    })),
+  };
+}
 
 export function demoImportSources(): ImportSource[] {
   return FILES.map(({ tool, path, age }) => ({

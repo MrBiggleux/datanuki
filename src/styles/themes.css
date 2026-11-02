@@ -10,6 +10,8 @@
  *   --border, --border-strong                 bordures
  *   --text, --text-muted, --text-faint        texte principal, secondaire, discret
  *   --highlight, --highlight-text             résultat de recherche
+ * Dérivées de l'accent (bloc [data-palette] plus bas) : --accent-soft, --accent-strong,
+ *   --selection et --selection-inactive (texte sélectionné), --diff-*.
  *   --accent                                  accent par défaut (un réglage le remplace)
  *   --syn-*                                   coloration syntaxique (diffs, conflits)
  * Variables d'une famille : --logo-surface, --logo-border (tuile des logos des bases)…
@@ -489,6 +491,10 @@
   --on-accent: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --accent-strong: color-mix(in srgb, var(--accent) 80%, white);
+  /* Texte sélectionné (champs, grille, éditeur) : assez marqué pour se voir sur un champ
+     sombre ; plus léger quand l'éditeur n'a pas le focus. */
+  --selection: color-mix(in srgb, var(--accent) 48%, transparent);
+  --selection-inactive: color-mix(in srgb, var(--accent) 26%, transparent);
   /* Différences : lignes ajoutées / supprimées, dérivées de --ok et --error. */
   --diff-add: color-mix(in srgb, var(--ok) 15%, transparent);
   --diff-add-strong: color-mix(in srgb, var(--ok) 32%, transparent);
@@ -502,6 +508,8 @@
 }
 [data-kind='light'] {
   --accent-strong: color-mix(in srgb, var(--accent) 85%, black);
+  --selection: color-mix(in srgb, var(--accent) 30%, transparent);
+  --selection-inactive: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 /*
@@ -512,11 +520,13 @@
 [data-palette='high-contrast-dark'] {
   --on-accent: #000000;
   --accent-soft: color-mix(in srgb, var(--accent) 30%, transparent);
+  --selection: color-mix(in srgb, var(--accent) 60%, transparent);
   --accent-strong: #fff27a;
   --shadow: 0 0 0 1px #ffffff;
 }
 [data-palette='high-contrast-light'] {
   --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
+  --selection: color-mix(in srgb, var(--accent) 40%, transparent);
   --accent-strong: #002a80;
   --shadow: 0 0 0 1px #000000;
 }

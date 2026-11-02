@@ -1743,6 +1743,12 @@
   font-size: 12.5px;
   cursor: pointer;
 }
+.import-option.nowrap {
+  white-space: nowrap;
+}
+.import-option .input {
+  width: 160px;
+}
 .import-actions {
   display: flex;
   align-items: center;
@@ -1914,12 +1920,13 @@
 .check-password {
   grid-column: 3 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 .check-password .input {
   flex: 1;
-  min-width: 0;
+  min-width: 180px;
 }
 .check-problems {
   display: inline-flex;
@@ -3199,4 +3206,136 @@ button.dep-node:focus-visible {
   align-items: center;
   gap: 4px;
   font-size: 12px;
+}
+
+/* Voyage dans le temps : historique d'une ligne, comparaison avec le passé. */
+.row-history-scroll {
+  overflow: auto;
+  max-height: min(60vh, var(--modal-h, 60vh));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.row-history {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: max-content;
+  min-width: 100%;
+}
+.row-history th,
+.row-history td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-history th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+  font-weight: 600;
+  z-index: 1;
+}
+.row-history tr.current td {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.row-history tr.delete td {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+.row-history td.changed {
+  background: color-mix(in srgb, var(--modified) 22%, transparent);
+  font-weight: 600;
+}
+.row-history td.null {
+  color: var(--text-faint);
+}
+.row-history-op {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+}
+.row-history-op.insert {
+  background: color-mix(in srgb, var(--diff-add) 60%, transparent);
+  color: var(--text);
+}
+.row-history-op.delete {
+  background: color-mix(in srgb, var(--diff-del) 60%, transparent);
+  color: var(--text);
+}
+.row-history-empty {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 18px 4px;
+  color: var(--text-muted);
+}
+.row-history-empty.warn {
+  color: var(--warn);
+}
+.row-history-empty p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+.past-compare-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+}
+
+/* Import : mots de passe manquants, un champ par compte. */
+.import-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  font-size: 12.5px;
+}
+.import-accounts-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.import-accounts-head .grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.import-accounts-list {
+  display: grid;
+  gap: 4px;
+  max-height: 168px;
+  overflow: auto;
+}
+.import-account {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) auto auto minmax(140px, 220px);
+  align-items: center;
+  gap: 10px;
+}
+.import-account-providers {
+  display: inline-flex;
+  gap: 3px;
+}
+.check-shared {
+  order: 1;
+  flex-basis: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
 }

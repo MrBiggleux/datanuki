@@ -31,6 +31,8 @@ import { gridFormat } from './gridFormat';
 import { share } from './share';
 import { invalid } from './invalid';
 import { listen } from './listen';
+import { timeTravel } from './timeTravel';
+import { unitTests } from './unitTests';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const fr = {
@@ -67,4 +69,6 @@ export const fr = {
   share,
   invalid,
   listen,
+  timeTravel,
+  unitTests,
 };

@@ -42,6 +42,8 @@ export interface Sheet {
   design?: { schema: string; table?: string; rev?: number };
   /** Valeurs des paramètres de ses requêtes (`:id`, `@p0`, `?1`…), par nom. */
   params?: Record<string, ParamValue>;
+  /** Toutes les lignes des résultats à chaque exécution, sans la limite des réglages. */
+  allRows?: boolean;
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */

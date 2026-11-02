@@ -104,7 +104,17 @@ export const en: HelpContent = {
         { type: 'h', text: 'Import from other tools' },
         {
           type: 'p',
-          text: '“+” menu or the home page “File” menu › **Import connections**: SQL Developer (TNS aliases, passwords, SQLcl `.backup` archives), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Connections are reviewed before the import, with duplicates unticked.',
+          text: '“+” menu or the home page “File” menu › **Import connections**: SQL Developer (TNS aliases, passwords, SQLcl `.backup` archives), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Connections are reviewed before the import, with duplicates unticked. **Passwords**: those of SQL Developer, DBeaver, SQLcl archives, SSMS and MySQL Workbench (Windows, same account) and `.pgpass` (PostgreSQL) are carried over; missing ones are typed **once per account** (“APP_USER” for all its aliases, for instance). Afterwards, **Check connections** also gives a typed password to the other connections of the same account that have none.',
+        },
+        { type: 'h', text: 'TNS aliases (Oracle)' },
+        {
+          type: 'list',
+          items: [
+            '**TNS alias** mode of the connection window: the alias is picked among those of the machine’s `tnsnames.ora` (`IFILE` includes too), with the address it points to. The connection keeps the alias: a changed `tnsnames.ora` is read again at the next connection.',
+            '`tnsnames.ora` is looked up in the folder chosen in the settings (“Editor and results”), then `TNS_ADMIN`, `ORACLE_HOME` and the Instant Client’s `network/admin` folder.',
+            '**Convert to a direct connection**: host, port and service copied into the fields (or the whole descriptor when it has several addresses, a SID or options); the connection no longer depends on the file.',
+            '**Import** a `tnsnames.ora` (“File” menu › Import connections, or the file picked by hand): one connection per alias, with a shared account if needed; “Keep TNS aliases”, or direct connections by turning it off.',
+          ],
         },
         { type: 'h', text: 'Share with a colleague' },
         {
@@ -151,6 +161,10 @@ export const en: HelpContent = {
           type: 'p',
           text: 'The statement that {key:run} will run is **outlined** in the gutter. Each connection’s history keeps the statements that were run.',
         },
+        {
+          type: 'p',
+          text: 'The `;` is not required: a **blank line** separates two statements, as does a line that **starts a new statement** (`SELECT`, `INSERT`, `UPDATE`…). A statement is never cut in the middle: blank line after a comma or an `AND`, before `FROM`, `WHERE` or `UNION`, inside parentheses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blocks and procedures (which keep `/` or `GO`).',
+        },
         { type: 'h', text: 'Write faster' },
         {
           type: 'list',
@@ -185,13 +199,14 @@ export const en: HelpContent = {
         {
           type: 'list',
           items: [
-            '**All rows**: the result is limited by the settings; “All rows” runs the query again with no limit ({key:runAll}).',
+            '**All rows**: the result is limited by the settings; “All rows” runs the query again with no limit ({key:runAll}). For a long query, the “1,000 rows” button of the worksheet bar switches to “All rows”: every run of that worksheet then fetches everything at once.',
             '**Edit the data** of a table that includes its primary key: double-click a cell, add or delete rows from the menu, and the script is shown before “Apply”.',
             '**Sections**: a column header’s menu › “Group by…”; rows are gathered under expandable bands, without touching the query.',
             '**Formulas in the grid footer**: click a column’s footer (count, sum, average, minimum, maximum…).',
             '**Conditional formatting**: the header’s menu › colours by value, data bars, colour scales.',
             '**Chart and map**: buttons at the top of the result; the map reads latitude / longitude or geometries (WKT, GeoJSON, WKB).',
             '**Compare two results**: keep a result (A), run again or switch database, then compare (B).',
+            '**Time travel** (Oracle Flashback, SQL Server temporal tables, MariaDB system-versioned tables): “Row history” in a cell’s menu (successive versions, changed values highlighted); “Compare with the past…” in the Compare menu (the query read again 15 min, 1 h… ago or at a date, compared with the current result). Oracle: FLASHBACK privilege, history limited by the UNDO retention.',
             '**Long texts** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), multi-line texts): the button left of the value or a double-click open the viewer, highlighted for the recognised (JSON, XML, HTML, SQL, Markdown) or chosen language; “Format” indents the text, “Preview” shows Markdown text formatted. In an editable grid, the text is edited there and applied to the cell, along with the other changes.',
             '**Zoned dates** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset): shown in this computer’s time with its offset, the stored value in the tooltip; the “Zoned dates in this computer’s time zone” setting shows them as stored.',
             '**Binary values** (BLOB, RAW, bytea, varbinary): the cell shows the kind of content and its size (PNG image, PDF document, Word document, Excel workbook, text…). The button on the left, a double-click or “View content…” in the menu open the viewer: image (zoom and rotation with the sliders, zoom also with Ctrl and the mouse wheel); document (PDF drawn in the application, Word and OpenDocument as formatted text, Excel and Calc workbooks as tables, presentations slide by slide, older .doc, .xls and .ppt files read too, the files of a ZIP archive, formatted Markdown); .eml or .msg email (headers, message shown without scripts or remote images, attachments to save); text in the chosen encoding; hexadecimal. The content can be copied, saved to a file or opened with the system’s application. The cell’s second button saves the file directly, named after a neighbouring column (`FILE_NAME`, `FILENAME`…) when there is one.',
@@ -265,6 +280,17 @@ export const en: HelpContent = {
             '**Order**: at each level, subfolders then snippets, sorted by name, last change or date added (the panel’s sort button).',
             '**Appearance**: an icon from the list or an emoji, and a colour, in the snippet’s window; the colour can also be changed with a right-click.',
             '“New snippet from selection” takes the selection or the statement under the cursor.',
+          ],
+        },
+        { type: 'h', text: 'Team library' },
+        {
+          type: 'list',
+          items: [
+            'Settings › Editor and results › **Team library** (or right-click in the panel): a folder of shared snippets, usually the **clone of a Git repository**. Its snippets appear in the panel’s “Team” section, and in autocompletion.',
+            'One `.sql` file per snippet, its subfolders as folders; optional comment header: `-- name:`, `-- provider:` (oracle, sql-server…), `-- description:`, `-- icon:`, `-- color:`.',
+            'Editing, creating or deleting a team snippet writes the file directly: **commit and push it yourself** with Git or Gitsune (Datanuki does not embed Git). After a `git pull`, the library is read again when you come back to the window (or with the ⟳ button).',
+            '“Publish to the team library” copies a personal snippet into the folder; “Copy to my snippets” does the opposite, to keep it for yourself.',
+            '**Or in a shared database** (“Database” source of the same setting): a saved connection and a table (`DATANUKI_SNIPPETS` by default, created by “Create the table”). No Git: a change is visible to everyone at once; if a colleague changed the same snippet in the meantime, the library is read again and nothing is overwritten.',
           ],
         },
       ],
@@ -545,6 +571,33 @@ export const en: HelpContent = {
         {
           type: 'tip',
           text: 'Oracle privileges: EXECUTE on DBMS_ALERT, DBMS_PIPE or DBMS_AQ, and CHANGE NOTIFICATION for CQN. With Oracle 19.4 and later, the CQN subscription is initiated by this computer: no port to open; otherwise the server must be able to call this computer back. Reading a queue (AQ in normal mode, Service Broker) removes its messages. MySQL, MariaDB, SQLite and DuckDB have no equivalent mechanism.',
+        },
+      ],
+    },
+    unitTests: {
+      title: 'Unit tests (utPLSQL)',
+      summary: 'Run the PL/SQL tests of an Oracle schema and read their results.',
+      keywords:
+        'utplsql unit tests suite test expect annotation package oracle plsql failure error',
+      blocks: [
+        {
+          type: 'p',
+          text: 'The **Tests** panel (panel menu) lists the **utPLSQL** (v3) suites of the current schema: packages annotated with `--%suite`, their contexts and tests (`--%test`), arranged by `--%suitepath`. utPLSQL must be installed in the database and reachable by this account.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Run** runs all the tests of the schema; a row’s ▷ button (or its menu) runs one suite, one context or a single test. “Stop” interrupts the run.',
+            'Each test is **passed**, **failed** (an expectation not met), **errored** (an exception) or **disabled** (`--%disabled`), with its duration; the summary counts the run.',
+            'Clicking a test shows its details: failed expectations (message and calling line), ORA error stack, `DBMS_OUTPUT` output, warnings.',
+            'Double-click (or “Open the code”): the package opens in a worksheet, cursor on the test’s procedure.',
+            '**From a package**: object tree menu › “Run its tests (utPLSQL)”, or the button in the bar of a worksheet showing its code: the package if it is a suite, otherwise its test packages (`TEST_NAME`, `UT_NAME`…).',
+            '**Re-run failures** runs only the failed or errored tests again; the **tags** list (`--%tags`) narrows the tree and the runs to one tag’s tests; the export button saves the last run as **JUnit XML**.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Tests run through `ut.run` in an autonomous transaction rolled back at the end (on an extra connection when the worksheet is busy): pending changes in the worksheet are neither committed nor seen by the tests. Changing the schema in the worksheet bar reads the suites again.',
         },
       ],
     },

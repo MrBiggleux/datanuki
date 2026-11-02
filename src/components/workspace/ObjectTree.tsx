@@ -24,6 +24,7 @@ import {
   Table2,
   TextCursorInput,
   FileUp,
+  FlaskConical,
   Trash2,
   Star,
   StarOff,
@@ -40,6 +41,7 @@ import { COMMENTS } from '../../lib/ddl/comment';
 import { DROPPABLE } from '../../lib/dependencies';
 import { COMPILE_TYPES } from '../../lib/invalidObjects';
 import { recompileObject } from '../../lib/invalidActions';
+import { runPackageTests } from '../../lib/utplsqlActions';
 import {
   ALL_SCHEMAS,
   connectionFilter,
@@ -827,6 +829,13 @@ function TreeRowView({
           icon: constants ? <Check size={15} /> : <Pi size={15} />,
           onClick: () => void toggleConstantPackage(tabId, object),
         },
+        provider === 'oracle' &&
+          object.kind === 'package' && {
+            label: t('unitTests.runPackage'),
+            title: t('unitTests.runPackageHint'),
+            icon: <FlaskConical size={15} />,
+            onClick: () => void runPackageTests(tabId, object.schema, object.name),
+          },
         constants && {
           label: t('constants.refresh'),
           icon: <RefreshCw size={15} />,

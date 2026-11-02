@@ -38,4 +38,12 @@ export const check: Messages['check'] = {
   noProblem: 'No problem: every checked connection responds.',
   checkedAt: 'Checked {when}',
   passwordSaved: 'Password saved in the keychain',
+  passwordsSaved: {
+    one: 'Password saved in the keychain',
+    other: 'Password saved in the keychain for {count} connections',
+  },
+  sameAccount: {
+    one: 'also for the other connection of this account without a password',
+    other: 'also for the {count} other connections of this account without a password',
+  },
 };

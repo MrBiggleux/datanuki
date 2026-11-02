@@ -640,6 +640,16 @@ describe('connexions des autres outils', () => {
         notes: [],
       },
     ]);
+    // Mot de passe chiffré par DPAPI : repris quand le moteur l'a déchiffré (Windows).
+    const unlocked = await readConnections(
+      file('RegSrvr.xml', samples.SSMS_XML, [
+        {
+          name: 'ssms-passwords.json',
+          text: JSON.stringify({ AQAAANCMnd8BFdERjHoAwE: 'Dev#2026' }),
+        },
+      ]),
+    );
+    expect(unlocked.connections.map((c) => c.password)).toEqual([undefined, 'Dev#2026']);
     const workbench = await readConnections(file('connections.xml', samples.MYSQL_WORKBENCH_XML));
     expect(workbench.connections.map(summary)).toEqual([
       {
@@ -661,6 +671,27 @@ describe('connexions des autres outils', () => {
         notes: ['ssh'],
       },
     ]);
+    // Coffre de Workbench déchiffré (Windows) : « Mysql@hôte:port », compte ; tunnel SSH :
+    // l'hôte SSH suit.
+    const vault = await readConnections(
+      file('connections.xml', samples.MYSQL_WORKBENCH_XML, [
+        {
+          name: 'workbench-passwords.json',
+          text: JSON.stringify({
+            'Mysql@mysql.exemple.local:3306\u0002app': 'B0utique',
+            'Mysql@127.0.0.1:3306@bastion.exemple.local:22\u0002root': 'R00t',
+          }),
+        },
+      ]),
+    );
+    expect(vault.connections.map((c) => c.password)).toEqual(['B0utique', 'R00t']);
+    // .pgpass du poste : mots de passe PostgreSQL manquants.
+    const withPgpass = await readConnections(
+      file('servers.json', samples.PGADMIN_JSON, [
+        { name: 'pgpass', text: '*:*:*:postgres:Pgp4ss\n' },
+      ]),
+    );
+    expect(withPgpass.connections.some((c) => c.password === 'Pgp4ss')).toBe(true);
   });
 
   it('repère les connexions déjà présentes', async () => {

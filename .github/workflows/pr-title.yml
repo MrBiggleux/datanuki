@@ -1,6 +1,6 @@
-# Le titre des PR devient le message du commit (squash merge) : il doit suivre
-# Conventional Commits pour que release-please calcule la version et le CHANGELOG.
-name: Titre de PR
+# The PR title becomes the commit message (squash merge): it must follow
+# Conventional Commits.
+name: PR title
 
 on:
   pull_request_target:

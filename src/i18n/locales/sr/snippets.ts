@@ -65,6 +65,27 @@ export const snippets: Messages['snippets'] = {
   fields:
     '{example}: polje koje se popunjava posle umetanja (Tab prelazi na sledeće, polja istog naziva menjaju se zajedno).',
   fieldsFound: 'Polja: {names}',
+  team: {
+    title: 'Tim',
+    choose: 'Timska biblioteka…',
+    change: 'Promeni timsku biblioteku…',
+    pick: 'Fascikla timske biblioteke (klon repozitorijuma)',
+    refresh: 'Ponovo pročitaj biblioteku (posle git pull)',
+    refreshed: 'Timska biblioteka ponovo pročitana',
+    newSnippet: 'Novi timski isečak',
+    publish: 'Objavi u timskoj biblioteci…',
+    copy: 'Kopiraj u moje isečke…',
+    empty: 'Nema .sql datoteka u fascikli biblioteke.',
+    unreadable: 'Biblioteka se ne može pročitati: {error}',
+    confirmDelete:
+      'Datoteka „{name}” biće obrisana iz fascikle biblioteke (zatim pošaljite izmenu Git-om).',
+    missing: 'Tabela biblioteke još ne postoji u ovoj bazi.',
+    createTable: 'Napravi tabelu',
+    created: 'Tabela biblioteke napravljena',
+    dbHint: 'Timski isečak: čuva se u tabeli zajedničke baze, odmah vidljiv svima.',
+    gitHint:
+      'Timski isečak: čuva se kao .sql datoteka u fascikli biblioteke; commit i push preko Git-a (ili Gitsune) da bi se podelio.',
+  },
   completion: 'Isečci baze nude se i u automatskom dovršavanju editora, po nazivu.',
   look: {
     title: 'Izgled',

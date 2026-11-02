@@ -71,7 +71,25 @@ export const connection: Messages['connection'] = {
   required: 'Required field',
   sqliteHelp: 'Existing .db, .sqlite or .sqlite3 file.',
   duckdbHelp: 'Existing .duckdb file, or :memory: for an in-memory database.',
-  mode: { label: 'Address entry', fields: 'Fields', string: 'Connection string' },
+  mode: {
+    label: 'Address entry',
+    fields: 'Fields',
+    string: 'Connection string',
+    tns: 'TNS alias',
+  },
+  tns: {
+    alias: 'TNS alias',
+    loading: 'Reading tnsnames.ora…',
+    found: '{count} aliases in {path}',
+    none: 'No tnsnames.ora found (TNS_ADMIN, ORACLE_HOME, Instant Client): choose its folder in the settings, or type an alias known to the Oracle client.',
+    unknown:
+      'Alias not in tnsnames.ora: the Oracle client will look it up in its own configuration.',
+    kept: 'The connection keeps the alias: a change to tnsnames.ora is picked up at the next connection.',
+    failover: 'Several addresses (RAC, standby server): the Oracle client tries them all.',
+    direct: 'Convert to a direct connection',
+    directHint:
+      'Host, port and service copied into the fields (or the whole descriptor as a connection string): the connection no longer depends on tnsnames.ora.',
+  },
   string: {
     label: 'Connection string',
     help: 'Paste a whole string (URL, ADO.NET, JDBC, key=value, Oracle): the database and fields are recognized. Kept as is, it is used to connect with all its parameters; its password is removed and stored in the keychain.',

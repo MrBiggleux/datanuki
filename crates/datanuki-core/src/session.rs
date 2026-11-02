@@ -776,7 +776,12 @@ impl Sessions {
         };
         let open = tokio::time::timeout(TRANSACTION_CHECK, check)
             .await
-            .map_err(|_| err!(ConnectionLost).subject(session_id))??;
+            .map_err(|_| err!(ConnectionLost).subject(session_id))?;
+        // Connexion rouverte : la transaction a été annulée par le serveur (dit à l'interface).
+        if matches!(&open, Err(e) if e.code == crate::ErrorCode::TransactionLost) {
+            session.pending_changes.store(false, Ordering::Relaxed);
+        }
+        let open = open?;
         // État relu : une feuille sans transaction peut lire sur une connexion de plus.
         session.pending_changes.store(open, Ordering::Relaxed);
         Ok(open)
@@ -785,15 +790,25 @@ impl Sessions {
     pub async fn commit(&self, session_id: &str) -> Result<()> {
         let session = self.session(session_id)?;
         let mut driver = session.driver.lock().await;
-        driver.commit().await?;
-        session.pending_changes.store(false, Ordering::Relaxed);
-        Ok(())
+        let outcome = driver.commit().await;
+        // Transaction perdue (connexion rouverte) : plus rien à valider, mais c'est dit.
+        if outcome.is_ok()
+            || matches!(&outcome, Err(e) if e.code == crate::ErrorCode::TransactionLost)
+        {
+            session.pending_changes.store(false, Ordering::Relaxed);
+        }
+        outcome
     }
 
+    /// Annule la transaction ; perdue avec la connexion (rouverte depuis), elle l'a déjà été
+    /// par le serveur : rien de plus à faire.
     pub async fn rollback(&self, session_id: &str) -> Result<()> {
         let session = self.session(session_id)?;
         let mut driver = session.driver.lock().await;
-        driver.rollback().await?;
+        match driver.rollback().await {
+            Err(e) if e.code != crate::ErrorCode::TransactionLost => return Err(e),
+            _ => {}
+        }
         session.pending_changes.store(false, Ordering::Relaxed);
         Ok(())
     }

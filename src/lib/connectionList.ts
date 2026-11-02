@@ -108,6 +108,37 @@ export function allFolders(node: FolderNode): string[] {
   return node.folders.flatMap((f) => [f.path, ...allFolders(f)]);
 }
 
+/** Groupe de connexions d'un dossier, pour une liste de choix. */
+export interface ConnectionGroup {
+  /** Chemin du dossier (« a/b »), vide pour les connexions sans dossier. */
+  folder: string;
+  connections: SavedConnection[];
+}
+
+/**
+ * Connexions rangées comme sur l'accueil : chaque dossier (ordre de l'arborescence) avec ses
+ * connexions dans l'ordre de l'utilisateur, puis ses sous-dossiers ; les connexions sans dossier
+ * à la fin. Les dossiers sans connexion retenue sont omis.
+ */
+export function connectionGroups(
+  connections: SavedConnection[],
+  keep: (c: SavedConnection) => boolean = () => true,
+): ConnectionGroup[] {
+  const out: ConnectionGroup[] = [];
+  const walk = (node: FolderNode) => {
+    for (const folder of node.folders) {
+      const kept = folder.connections.filter(keep);
+      if (kept.length) out.push({ folder: folder.path, connections: kept });
+      walk(folder);
+    }
+  };
+  const root = folderTree(connections);
+  walk(root);
+  const loose = root.connections.filter(keep);
+  if (loose.length) out.push({ folder: '', connections: loose });
+  return out;
+}
+
 /* ── Étiquettes ───────────────────────────────────────────────────────────── */
 
 /** Étiquette sans espaces superflus ni « # » de tête ; vide si rien ne reste. */

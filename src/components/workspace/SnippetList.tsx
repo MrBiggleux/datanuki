@@ -14,13 +14,18 @@ import {
   Pencil,
   Plug,
   Plus,
+  RefreshCw,
   Search,
   TextCursorInput,
   Trash2,
+  Upload,
+  Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../../i18n';
+import { backend } from '../../lib/backend';
+import { toPersonal, toTeam } from '../../lib/library';
 import { editorOf, insertSnippet, statementsToRun } from '../../lib/editors';
 import {
   deleteSnippetFolder,
@@ -35,10 +40,12 @@ import { groupSnippets, scopeOf, snippetRows, SNIPPET_SORTS } from '../../lib/sn
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import type { SavedConnection, Snippet } from '../../lib/types';
 import { useSnippetDrag, useSnippetDropTarget, startSnippetDrag } from '../../store/snippetDrag';
+import { useConnections } from '../../store/connections';
+import { useSettings } from '../../store/settings';
 import { useSnippetFolders, useSnippets } from '../../store/snippets';
 import type { SessionTab } from '../../store/tabs';
-import { notify } from '../../store/toasts';
-import { confirm } from '../../store/ui';
+import { errorText, notify } from '../../store/toasts';
+import { confirm, useUi } from '../../store/ui';
 import { openMenu, openMenuBelow, type MenuItem } from '../Menu';
 import { CONNECTION_COLORS, ProviderBadge, connectionColor } from '../objectIcons';
 import { SnippetIcon } from '../snippetIcons';
@@ -84,6 +91,67 @@ export function SnippetList({
     () => snippetRows(groups, sort, filter ? undefined : collapsed),
     [groups, sort, filter, collapsed],
   );
+  // Bibliothèque d'équipe (dossier des réglages) : même filtre et même portée, dossiers repliés
+  // à part.
+  // Source de la bibliothèque : un dossier, ou la table d'une base (connexion enregistrée).
+  const teamDir = useSettings((s) =>
+    s.teamLibrarySource === 'database'
+      ? s.teamLibraryConnection &&
+        `${s.teamLibraryTable.trim() || 'DATANUKI_SNIPPETS'} · ${s.teamLibraryConnection}`
+      : s.teamLibrary.trim(),
+  );
+  const teamDatabase = useSettings((s) => s.teamLibrarySource === 'database');
+  const teamMissing = useSnippets((s) => s.teamMissing);
+  const [creating, setCreating] = useState(false);
+  const createTable = () => {
+    setCreating(true);
+    void useSnippets
+      .getState()
+      .createTeamTable()
+      .then(() => notify.flash(t('snippets.team.created')))
+      .catch((error: unknown) => notify.error(t('snippets.team.createTable'), error))
+      .finally(() => setCreating(false));
+  };
+  const team = useSnippets((s) => s.team);
+  const teamError = useSnippets((s) => s.teamError);
+  const connections = useConnections((s) => s.list);
+  const teamConnection = useSettings((s) => s.teamLibraryConnection);
+  const teamTitle =
+    teamDatabase && teamDir
+      ? teamDir.replace(
+          teamConnection,
+          connections.find((c) => c.id === teamConnection)?.name ?? teamConnection,
+        )
+      : teamDir;
+  const [teamCollapsed, setTeamCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const teamGroups = useMemo(
+    () => groupSnippets(team, target, filter, all, []),
+    [team, target, filter, all],
+  );
+  const teamRows = useMemo(
+    () => snippetRows(teamGroups, sort, filter ? undefined : teamCollapsed),
+    [teamGroups, sort, filter, teamCollapsed],
+  );
+  const toggleTeam = (path: string) =>
+    setTeamCollapsed((set) => {
+      const next = new Set(set);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  // Choix de la source : un dossier tout de suite, une base dans les réglages (connexion, table).
+  const pickTeamDir = async () => {
+    if (teamDatabase) {
+      useUi.getState().open({ kind: 'settings', section: 'editor' });
+      return;
+    }
+    const dir = await backend.pickDirectory(t('snippets.team.pick'));
+    if (dir) useSettings.getState().set({ teamLibrary: dir });
+  };
+  const refreshTeam = () =>
+    void useSnippets
+      .getState()
+      .loadTeam()
+      .then(() => notify.flash(t('snippets.team.refreshed')));
   const toggle = (path: string) =>
     setCollapsed((set) => {
       const next = new Set(set);
@@ -146,6 +214,12 @@ export function SnippetList({
         disabled: collapsed.size === 0,
         onClick: () => setCollapsed(new Set()),
       },
+      '-',
+      {
+        label: teamDir ? t('snippets.team.change') : t('snippets.team.choose'),
+        icon: <Users size={15} />,
+        onClick: () => void pickTeamDir(),
+      },
     ]);
 
   const folderMenu = (e: React.MouseEvent, path: string) =>
@@ -197,6 +271,11 @@ export function SnippetList({
         icon: <FolderInput size={15} />,
         onClick: () => void moveSnippet(snippet),
       },
+      teamDir && {
+        label: t('snippets.team.publish'),
+        icon: <Upload size={15} />,
+        onClick: () => open(toTeam(snippet, connections)),
+      },
       `#${t('snippets.look.color')}`,
       {
         colors: CONNECTION_COLORS,
@@ -233,28 +312,82 @@ export function SnippetList({
       },
     ]);
 
-  const item = (snippet: Snippet, depth: number) => (
+  // Snippet d'équipe : un fichier du dossier partagé ; le modifier réécrit le fichier (à
+  // pousser ensuite avec Git), le copier en fait un snippet personnel.
+  const teamMenu = (e: React.MouseEvent, snippet: Snippet) =>
+    openMenu(e, [
+      {
+        label: t('snippets.insert'),
+        icon: <TextCursorInput size={15} />,
+        onClick: () => insertSnippet(tab.id, snippet.sql),
+      },
+      { label: t('snippets.edit'), icon: <Pencil size={15} />, onClick: () => open(snippet) },
+      {
+        label: t('snippets.team.copy'),
+        icon: <CopyPlus size={15} />,
+        onClick: () => open(toPersonal(snippet)),
+      },
+      '-',
+      ...teamCreation(snippet.folder ?? null),
+      '-',
+      {
+        label: t('snippets.delete'),
+        icon: <Trash2 size={15} />,
+        danger: true,
+        onClick: () =>
+          confirm({
+            title: t('snippets.confirmDelete'),
+            message: t('snippets.team.confirmDelete', { name: snippet.name }),
+            confirm: t('common.delete'),
+            danger: true,
+            async onConfirm() {
+              await useSnippets.getState().remove(snippet.id);
+              notify.flash(t('snippets.deleted'));
+            },
+          }),
+      },
+    ]);
+  const teamCreation = (folder: string | null): MenuItem[] => [
+    {
+      label: t(folder ? 'snippets.newHere' : 'snippets.new'),
+      icon: <Plus size={15} />,
+      onClick: () => open({ ...draftSnippet(connection, folder), library: true }),
+    },
+  ];
+  const teamFolderMenu = (e: React.MouseEvent, path: string) =>
+    openMenu(e, [`#${path.split('/').pop()}`, ...teamCreation(path)]);
+
+  const item = (snippet: Snippet, depth: number, inTeam = false) => (
     <button
       key={snippet.id}
       type="button"
       className="worksheet-item snippet-item"
       style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
       title={`${snippet.description ? `${snippet.description}\n\n` : ''}${snippet.sql}`}
-      // Déposé sur un snippet : rangé dans le même dossier que lui.
-      data-snippet-drop={snippet.folder ?? ''}
-      data-snippet-drag=""
-      onPointerDown={(e) =>
-        startSnippetDrag(
-          e,
-          { kind: 'snippet', id: snippet.id, label: snippet.name, folder: snippet.folder ?? null },
-          (dragged, folder) => void dropInSnippetFolder(dragged, folder),
-        )
+      // Déposé sur un snippet : rangé dans le même dossier que lui (snippets personnels).
+      data-snippet-drop={inTeam ? undefined : (snippet.folder ?? '')}
+      data-snippet-drag={inTeam ? undefined : ''}
+      onPointerDown={
+        inTeam
+          ? undefined
+          : (e) =>
+              startSnippetDrag(
+                e,
+                {
+                  kind: 'snippet',
+                  id: snippet.id,
+                  label: snippet.name,
+                  folder: snippet.folder ?? null,
+                },
+                (dragged, folder) => void dropInSnippetFolder(dragged, folder),
+              )
       }
       onClick={() => insertSnippet(tab.id, snippet.sql)}
       onDoubleClick={() => open(snippet)}
       onContextMenu={(e) => {
         e.stopPropagation();
-        menu(e, snippet);
+        if (inTeam) teamMenu(e, snippet);
+        else menu(e, snippet);
       }}
     >
       <SnippetIcon snippet={snippet} />
@@ -268,7 +401,7 @@ export function SnippetList({
     </button>
   );
 
-  const empty = groups.folders.length === 0 && groups.root.length === 0;
+  const empty = groups.folders.length === 0 && groups.root.length === 0 && !teamDir;
   return (
     // Clic droit n'importe où dans le panneau : son menu, jamais celui du navigateur (sauf
     // dans le champ de filtre, pour copier-coller).
@@ -368,6 +501,78 @@ export function SnippetList({
                 {t('snippets.folders.dropRoot')}
               </div>
             )}
+            {teamDir && (
+              <div className="snippet-team">
+                <div
+                  className="snippet-team-head"
+                  title={teamTitle || undefined}
+                  onContextMenu={(e) => {
+                    e.stopPropagation();
+                    teamFolderMenu(e, '');
+                  }}
+                >
+                  <Users size={14} />
+                  <span className="ellipsis">{t('snippets.team.title')}</span>
+                  <span className="faint">{team.length}</span>
+                  <span className="grow" />
+                  <button
+                    type="button"
+                    className="icon-btn small"
+                    title={t('snippets.team.refresh')}
+                    aria-label={t('snippets.team.refresh')}
+                    onClick={refreshTeam}
+                  >
+                    <RefreshCw size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn small"
+                    title={t('snippets.team.newSnippet')}
+                    aria-label={t('snippets.team.newSnippet')}
+                    onClick={() => open({ ...draftSnippet(connection, null), library: true })}
+                  >
+                    <Plus size={13} />
+                  </button>
+                </div>
+                {teamError ? (
+                  <p className="snippet-team-note warn">
+                    {t('snippets.team.unreadable', { error: errorText(teamError) })}
+                  </p>
+                ) : teamMissing ? (
+                  <div className="snippet-team-note">
+                    <p className="faint">{t('snippets.team.missing')}</p>
+                    <button
+                      type="button"
+                      className="btn small"
+                      disabled={creating}
+                      onClick={createTable}
+                    >
+                      <Plus size={13} /> {t('snippets.team.createTable')}
+                    </button>
+                  </div>
+                ) : team.length === 0 ? (
+                  <p className="snippet-team-note faint">{t('snippets.team.empty')}</p>
+                ) : (
+                  teamRows.map((row) =>
+                    row.kind === 'folder' ? (
+                      <FolderRow
+                        key={`team#${row.folder.path}`}
+                        path={row.folder.path}
+                        depth={row.folder.depth}
+                        total={row.folder.total}
+                        closed={!filter && teamCollapsed.has(row.folder.path)}
+                        color={undefined}
+                        onToggle={toggleTeam}
+                        onMenu={teamFolderMenu}
+                        fixed
+                      />
+                    ) : (
+                      item(row.snippet, row.depth, true)
+                    ),
+                  )
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -389,6 +594,7 @@ function FolderRow({
   color,
   onToggle,
   onMenu,
+  fixed = false,
 }: {
   path: string;
   depth: number;
@@ -397,6 +603,8 @@ function FolderRow({
   color: string | undefined;
   onToggle: (path: string) => void;
   onMenu: (e: React.MouseEvent, path: string) => void;
+  /** Dossier de la bibliothèque d'équipe (un répertoire) : ni glissé, ni cible de dépôt. */
+  fixed?: boolean;
 }) {
   const over = useSnippetDropTarget(path);
   const name = path.split('/').pop() ?? path;
@@ -411,14 +619,17 @@ function FolderRow({
         } as React.CSSProperties
       }
       aria-expanded={!closed}
-      data-snippet-drop={path}
-      data-snippet-drag=""
-      onPointerDown={(e) =>
-        startSnippetDrag(
-          e,
-          { kind: 'folder', path, label: name },
-          (dragged, folder) => void dropInSnippetFolder(dragged, folder),
-        )
+      data-snippet-drop={fixed ? undefined : path}
+      data-snippet-drag={fixed ? undefined : ''}
+      onPointerDown={
+        fixed
+          ? undefined
+          : (e) =>
+              startSnippetDrag(
+                e,
+                { kind: 'folder', path, label: name },
+                (dragged, folder) => void dropInSnippetFolder(dragged, folder),
+              )
       }
       onClick={() => onToggle(path)}
       onContextMenu={(e) => {

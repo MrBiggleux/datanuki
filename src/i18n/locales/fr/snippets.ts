@@ -61,6 +61,28 @@ export const snippets = {
   fields:
     '{example} : champ à remplir après l’insertion (Tab passe au suivant, les champs du même nom sont modifiés ensemble).',
   fieldsFound: 'Champs : {names}',
+  team: {
+    title: 'Équipe',
+    choose: 'Bibliothèque d’équipe…',
+    change: 'Changer de bibliothèque d’équipe…',
+    pick: 'Dossier de la bibliothèque d’équipe (clone du dépôt)',
+    refresh: 'Relire la bibliothèque (après un git pull)',
+    refreshed: 'Bibliothèque d’équipe relue',
+    newSnippet: 'Nouveau snippet d’équipe',
+    publish: 'Publier dans la bibliothèque d’équipe…',
+    copy: 'Copier dans mes snippets…',
+    empty: 'Aucun fichier .sql dans le dossier de la bibliothèque.',
+    unreadable: 'Bibliothèque illisible : {error}',
+    confirmDelete:
+      'Le fichier de « {name} » sera supprimé du dossier de la bibliothèque (à pousser ensuite avec Git).',
+    missing: 'La table de la bibliothèque n’existe pas encore dans cette base.',
+    createTable: 'Créer la table',
+    created: 'Table de la bibliothèque créée',
+    dbHint:
+      'Snippet d’équipe : enregistré dans la table de la base commune, visible de tous aussitôt.',
+    gitHint:
+      'Snippet d’équipe : enregistré comme fichier .sql dans le dossier de la bibliothèque ; à committer et pousser avec Git (ou Gitsune) pour le partager.',
+  },
   completion:
     'Les snippets de la base sont aussi proposés par l’auto-complétion de l’éditeur, par leur nom.',
   look: {

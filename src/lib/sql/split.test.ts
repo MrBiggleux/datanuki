@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Dialect } from './dialect';
 import { joinStatements, splitStatements, sqlplusCommand, statementAt } from './split';
 
 const texts = (sql: string, provider: Parameters<typeof splitStatements>[1] = 'postgres') =>
@@ -171,6 +172,54 @@ CREATE TABLE event (id INT);`;
       routine.slice(routine.indexOf('CREATE'), routine.indexOf('END;\nSELECT') + 3),
       "SELECT 'l\\'a;b', f(3)",
       'CREATE TABLE event (id INT)',
+    ]);
+  });
+
+  it('sans « ; » : ligne vide ou nouvelle instruction en tête de ligne', () => {
+    // Cas réel : deux SELECT séparés d'une ligne vide, sans point-virgule.
+    const sql = `SELECT * FROM TableUserIdentity
+
+SELECT u.USERIDENTITYKEY,
+                u.LOGINIG
+FROM TableUserIdentity u
+WHERE u.LOGINID = 'administrator'`;
+    for (const dialect of ['tsql', 'plsql', 'postgres', 'mysql', 'sql'] as const)
+      expect(texts(sql, dialect)).toEqual([
+        'SELECT * FROM TableUserIdentity',
+        sql.slice(sql.indexOf('SELECT u.')),
+      ]);
+    // Sans ligne vide : une ligne qui commence par SELECT.
+    expect(texts('SELECT 1 FROM a\nSELECT 2 FROM b\nUPDATE t SET x = 1', 'tsql')).toEqual([
+      'SELECT 1 FROM a',
+      'SELECT 2 FROM b',
+      'UPDATE t SET x = 1',
+    ]);
+  });
+
+  it('sans « ; » : jamais au milieu d’une instruction', () => {
+    const whole = (sql: string, dialect: Dialect = 'tsql') =>
+      expect(texts(sql, dialect)).toEqual([sql]);
+    // Ligne vide après une virgule, un mot qui appelle une suite, ou avant FROM, WHERE, UNION…
+    whole('SELECT a,\n\n  b\nFROM t');
+    whole('SELECT a\n\nFROM t\n\nWHERE x = 1\n\nORDER BY a');
+    whole('SELECT a FROM t WHERE x = 1 AND\n\ny = 2');
+    whole('SELECT a FROM t\n\nUNION ALL\n\nSELECT b FROM u');
+    whole('SELECT a FROM t\nUNION\nSELECT b FROM u');
+    // Requête dans l'instruction : INSERT … SELECT, CREATE … AS SELECT, CTE, sous-requête.
+    whole('INSERT INTO t (a)\nSELECT a FROM u');
+    whole('INSERT INTO t\nSELECT a FROM u');
+    whole('CREATE VIEW v AS\nSELECT a FROM t');
+    whole('CREATE TABLE x AS\n\nSELECT a FROM t', 'plsql');
+    whole('WITH c AS (\n  SELECT 1 AS a\n)\nSELECT a FROM c');
+    whole('SELECT a FROM t WHERE a IN (\n\nSELECT b FROM u\n\n)');
+    // Flux de contrôle et droits : la ligne suivante leur appartient.
+    whole('IF @x = 1\nSELECT 1');
+    whole('GRANT\nSELECT ON t TO u');
+    // Blocs : leurs propres règles (GO, /, END).
+    whole('CREATE PROCEDURE p AS\nSELECT 1\n\nSELECT 2');
+    expect(texts('BEGIN\n  NULL;\n\n  NULL;\nEND;\n/\nSELECT 1 FROM dual', 'plsql')).toEqual([
+      'BEGIN\n  NULL;\n\n  NULL;\nEND;',
+      'SELECT 1 FROM dual',
     ]);
   });
 

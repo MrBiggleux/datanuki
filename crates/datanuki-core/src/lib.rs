@@ -15,6 +15,7 @@ pub mod import;
 pub mod notifications;
 pub mod plan;
 pub mod session;
+pub mod tns;
 pub mod types;
 
 pub use error::{Error, ErrorCode, Result};

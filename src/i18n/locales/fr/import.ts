@@ -35,12 +35,23 @@ export const imports = {
   duplicate: 'Déjà présente',
   passwordFound: 'Mot de passe trouvé',
   folders: 'Ranger dans les dossiers de l’outil',
+  account: 'Compte pour tous les alias',
+  accountPlaceholder: 'facultatif',
+  keepAlias: 'Garder les alias TNS',
+  keepAliasHint: 'les connexions suivent les changements du tnsnames.ora',
+  directHint: 'connexions directes (hôte, port, service), sans dépendre du tnsnames.ora',
+  accounts: {
+    title: 'Mots de passe par compte',
+    hint: 'saisis une fois, donnés à toutes les connexions choisies de ce compte ; facultatifs',
+    count: { one: '{count} connexion', other: '{count} connexions' },
+    placeholder: 'Mot de passe',
+    show: 'Montrer les mots de passe saisis',
+  },
   passwords: 'Reprendre les mots de passe',
   passwordsHint: 'rangés dans le trousseau du système, jamais dans un fichier',
-  noPasswords:
-    'Les mots de passe ne sont pas repris : ils seront demandés à la première connexion.',
+  noPasswords: 'Un mot de passe non saisi ci-dessus sera demandé à la première connexion.',
   noPasswordsElse:
-    'Les autres mots de passe seront demandés à la première connexion (et gardés au trousseau si vous le souhaitez).',
+    'Les mots de passe ni trouvés ni saisis seront demandés à la première connexion (et gardés au trousseau si vous le souhaitez).',
   run: { one: 'Importer {count} connexion', other: 'Importer {count} connexions' },
   done: { one: '{count} connexion importée', other: '{count} connexions importées' },
   failed: {

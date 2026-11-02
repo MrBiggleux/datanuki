@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  # `contents: read` : nécessaire à actions/checkout sur un dépôt privé.
+  # `contents: read`: required by actions/checkout on a private repository.
   contents: read
   issues: write
 
@@ -19,5 +19,5 @@ jobs:
       - uses: EndBug/label-sync@v2
         with:
           config-file: .github/labels.yml
-          # Les labels absents du fichier sont conservés.
+          # Labels missing from the file are kept.
           delete-other-labels: false

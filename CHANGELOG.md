@@ -5,6 +5,26 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.2.0
+
+### ✨ Nouveautés
+
+* Import des connexions : mots de passe manquants saisis une fois par compte (« APP_USER » pour tous ses alias…) ; mots de passe de SSMS et de MySQL Workbench repris sous Windows, et ceux du `.pgpass` pour PostgreSQL ; « Vérifier les connexions » propose le mot de passe saisi aux autres connexions du même compte qui n’en ont pas
+* Tests unitaires utPLSQL (Oracle) : panneau « Tests » avec les suites du schéma (suites logiques, packages, contextes, tests), exécution de tout, d’une suite, d’un contexte ou d’un seul test (annulable), résultats dans l’arbre (réussi, en échec, en erreur, désactivé, durée), détail du test choisi (expectations en échec, pile d’erreur, sortie DBMS_OUTPUT) et code du test ouvert sur sa procédure ; tests d’un package lancés depuis l’arborescence ou sa feuille, « Relancer les échecs », filtre par tag (`--%tags`), export JUnit XML
+* Feuille : bouton « 1 000 lignes » / « Toutes les lignes » dans sa barre, pour lire tout le résultat d’une requête longue dès sa première exécution (gardé avec la feuille)
+* Découpage des instructions sans `;` : une ligne vide, ou une ligne qui commence une nouvelle instruction (SELECT, INSERT, UPDATE…), sépare les requêtes pour l'exécution sous le curseur et la marge, sans jamais couper une instruction au milieu (virgule, AND, FROM, UNION, parenthèses, INSERT … SELECT, CTE, blocs PL/SQL et procédures)
+* Bibliothèque d'équipe : snippets partagés dans un dossier (le clone d'un dépôt Git), un fichier `.sql` chacun avec un petit en-tête, affichés dans la section « Équipe » du panneau et dans l'auto-complétion ; créés, modifiés et supprimés depuis Datanuki (fichiers à committer et pousser soi-même), relus au retour sur la fenêtre ; « Publier dans la bibliothèque d'équipe » et « Copier dans mes snippets » ; ou, au choix, dans une table d'une base commune (connexion enregistrée, table créée à la demande, sans Git, modifications concurrentes détectées)
+* Voyage dans le temps (Oracle Flashback, tables temporelles de SQL Server, tables versionnées de MariaDB) : historique d'une ligne depuis le menu d'une cellule (versions successives, valeurs changées en évidence), requête relue à un instant passé et comparée au résultat actuel (« Comparer avec le passé… »)
+* Oracle : alias TNS pris en charge — mode « Alias TNS » de la fenêtre de connexion (alias du `tnsnames.ora` du poste, inclusions `IFILE` comprises, relu à chaque connexion), dossier du `tnsnames.ora` dans les réglages, conversion d'un alias en connexion directe ; import d'un `tnsnames.ora` (une connexion par alias, compte commun au choix), alias gardés ou convertis en connexions directes ; descripteur Oracle collé sur plusieurs lignes reconnu
+
+### 🐛 Corrections
+
+* Thèmes sombres : texte sélectionné bien visible (champs des fenêtres, grille, éditeur), sélection de l’éditeur plus légère quand il n’a pas le focus
+* Voyage dans le temps : historique d’une ligne au-delà de 200 versions lu en entier (seule la première page l’était)
+* Réglages : connexions de la bibliothèque d’équipe proposées dans l’ordre et les dossiers de l’accueil (comme la fenêtre de comparaison)
+* Auto-complétion : après « alias. », colonnes de nouveau proposées quand la dernière colonne de la liste du SELECT précède FROM (« ib.Date FROM table AS ib » : FROM était pris pour un alias et l'alias suivant ignoré)
+* Oracle : connexion coupée après une longue inactivité (pare-feu, délai du profil) rouverte avant l'instruction suivante, la transaction perdue étant signalée ; fermeture de l'application qui n'était plus possible (« DPI-1010: not connected » à la validation comme à l'annulation), et « Quitter quand même » si une transaction ne peut pas être réglée
+
 ## 0.1.0 (2026-10-30)
 
 ### ✨ Nouveautés

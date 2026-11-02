@@ -12,7 +12,10 @@ mod copilot;
 mod diagrams;
 mod environment;
 mod files;
+mod import_secrets;
 mod imports;
+mod library;
+mod library_db;
 mod menu;
 mod secrets;
 mod share;
@@ -111,6 +114,8 @@ pub fn run() {
             commands::test_connection,
             commands::connection_schemas,
             commands::check_connections,
+            commands::tns_file,
+            commands::set_tns_directory,
             commands::open_session,
             commands::close_session,
             commands::execute,
@@ -155,6 +160,13 @@ pub fn run() {
             commands::clear_ai_answers,
             commands::save_snippet,
             commands::delete_snippet,
+            commands::library_snippets,
+            commands::save_library_snippet,
+            commands::delete_library_snippet,
+            commands::db_library_snippets,
+            commands::create_db_library,
+            commands::save_db_library_snippet,
+            commands::delete_db_library_snippet,
             commands::save_worksheet,
             commands::delete_worksheet,
             commands::load_workspace,

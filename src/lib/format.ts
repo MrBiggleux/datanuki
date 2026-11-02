@@ -1,5 +1,6 @@
 import { t, currentLocale } from '../i18n';
 import { isFileProvider, type CellValue, type SavedConnection, type ValueKind } from './types';
+import { isTnsAlias } from './tns';
 
 /** Durée lisible : « 12 ms », « 1,4 s ». */
 export function formatDuration(ms: number): string {
@@ -88,12 +89,15 @@ export function columnList(values: CellValue[], kind: ValueKind, quote: "'" | '"
 /** Adresse affichée d'une connexion : fichier (SQLite, DuckDB), sinon serveur/base. */
 export function connectionTarget(c: SavedConnection) {
   if (isFileProvider(c.provider)) return c.file;
-  // Chaîne sans hôte reconnu (alias TNS…) : la chaîne elle-même.
-  if (!c.host && c.connectionString) return c.connectionString;
   const port = c.port ? `:${c.port}` : '';
   // Oracle : « / » en authentification du système, privilège à la manière de SQL*Plus.
   const user =
     (c.provider === 'oracle' && c.integrated ? '/' : c.username) +
     (c.provider === 'oracle' && c.privilege ? ` as ${c.privilege.toUpperCase()}` : '');
+  // Alias TNS : compte@ALIAS, comme dans SQL*Plus (l'hôte suit le tnsnames.ora).
+  if (c.provider === 'oracle' && isTnsAlias(c.connectionString))
+    return `${user ? `${user}@` : ''}${c.connectionString?.trim()}`;
+  // Chaîne sans hôte reconnu : la chaîne elle-même.
+  if (!c.host && c.connectionString) return c.connectionString;
   return `${user ? `${user}@` : ''}${c.host}${port}${c.database ? `/${c.database}` : ''}`;
 }

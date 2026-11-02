@@ -87,6 +87,22 @@ pub fn log_frontend(
     crate::applog::log_front(&limiter, level, &message);
 }
 
+/// `tnsnames.ora` du poste (dossier des réglages, `TNS_ADMIN`, `ORACLE_HOME`, Instant Client)
+/// et ses alias ; `None` s'il n'y en a pas.
+#[tauri::command]
+pub async fn tns_file() -> Option<datanuki_core::tns::TnsFile> {
+    tauri::async_runtime::spawn_blocking(datanuki_core::tns::find)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Dossier du `tnsnames.ora` choisi dans les réglages (vide : emplacements habituels).
+#[tauri::command]
+pub fn set_tns_directory(dir: Option<String>) {
+    datanuki_core::tns::set_directory(dir.map(std::path::PathBuf::from));
+}
+
 /// Ouvre le dossier des journaux dans l'explorateur ; `false` s'il est introuvable.
 #[tauri::command]
 pub fn open_log_dir(app: tauri::AppHandle) -> bool {
@@ -229,6 +245,148 @@ pub fn list_snippets(state: State<'_, AppState>) -> Vec<Snippet> {
 #[tauri::command]
 pub fn save_snippet(state: State<'_, AppState>, snippet: Snippet) -> CmdResult<Snippet> {
     state.snippets.save(snippet)
+}
+
+/// Snippets de la bibliothèque d'équipe (dossier choisi dans les réglages).
+#[tauri::command]
+pub async fn library_snippets(dir: String) -> CmdResult<Vec<Snippet>> {
+    tauri::async_runtime::spawn_blocking(move || crate::library::list(Path::new(&dir)))
+        .await
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?
+}
+
+/// Écrit un snippet de la bibliothèque d'équipe (créé, modifié ou renommé).
+#[tauri::command]
+pub fn save_library_snippet(dir: String, snippet: Snippet) -> CmdResult<Snippet> {
+    crate::library::save(Path::new(&dir), snippet)
+}
+
+/// Supprime le fichier d'un snippet de la bibliothèque d'équipe.
+#[tauri::command]
+pub fn delete_library_snippet(dir: String, id: String) -> CmdResult<()> {
+    crate::library::delete(Path::new(&dir), &id)
+}
+
+/* ── Bibliothèque d'équipe dans une base commune (`library_db.rs`) ─────────────── */
+
+/// Snippets d'équipe lus dans la table d'une base ; `exists` faux : table à créer.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbLibrary {
+    pub exists: bool,
+    pub snippets: Vec<Snippet>,
+}
+
+/// Connexion enregistrée ouverte pour la bibliothèque (mot de passe du trousseau).
+async fn library_driver(
+    state: &AppState,
+    connection_id: &str,
+) -> CmdResult<(Box<dyn datanuki_core::driver::Driver>, Provider)> {
+    let connection = state.connections.get(connection_id)?;
+    let password = state.connections.password(connection_id)?;
+    let driver = datanuki_core::driver::connect(&connection.config, password.as_deref()).await?;
+    Ok((driver, connection.config.provider))
+}
+
+/// Compte du poste, gardé avec chaque modification (`updated_by`).
+fn library_user() -> String {
+    std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn db_library_snippets(
+    state: State<'_, AppState>,
+    connection_id: String,
+    table: String,
+) -> CmdResult<DbLibrary> {
+    let table = crate::library_db::table_name(&table)?;
+    let (mut driver, _) = library_driver(&state, &connection_id).await?;
+    let read = driver
+        .execute(
+            &crate::library_db::select_statement(&table),
+            crate::library_db::MAX_ROWS,
+        )
+        .await;
+    match read {
+        Ok(result) => Ok(DbLibrary {
+            exists: true,
+            snippets: crate::library_db::snippets_of(&result),
+        }),
+        Err(e) if crate::library_db::missing_table(&e) => Ok(DbLibrary {
+            exists: false,
+            snippets: Vec::new(),
+        }),
+        Err(e) => Err(e),
+    }
+}
+
+/// Crée la table de la bibliothèque (demandé explicitement : elle modifie une base partagée).
+#[tauri::command]
+pub async fn create_db_library(
+    state: State<'_, AppState>,
+    connection_id: String,
+    table: String,
+) -> CmdResult<()> {
+    let table = crate::library_db::table_name(&table)?;
+    let (mut driver, provider) = library_driver(&state, &connection_id).await?;
+    let sql = crate::library_db::create_statement(provider, &table)?;
+    driver.execute(&sql, 1).await.map(drop)
+}
+
+/// Ajoute ou modifie un snippet d'équipe ; modifié entre-temps par un autre : `Conflict`.
+#[tauri::command]
+pub async fn save_db_library_snippet(
+    state: State<'_, AppState>,
+    connection_id: String,
+    table: String,
+    snippet: Snippet,
+) -> CmdResult<Snippet> {
+    use crate::library_db::{check_affected, insert_statement, row_id, update_statement};
+    let table = crate::library_db::table_name(&table)?;
+    if snippet.name.trim().is_empty() {
+        return Err(Error::new(datanuki_core::ErrorCode::MissingParameter).subject("name"));
+    }
+    let (mut driver, provider) = library_driver(&state, &connection_id).await?;
+    let now = crate::library_db::now_ms();
+    let user = library_user();
+    let (id, created_at) = match row_id(&snippet.id) {
+        Some(id) => {
+            let sql = update_statement(provider, &table, id, &snippet, now, &user);
+            check_affected(&driver.execute(&sql, 1).await?)?;
+            (id.to_string(), snippet.created_at)
+        }
+        None => {
+            let id = uuid::Uuid::new_v4().simple().to_string();
+            let sql = insert_statement(provider, &table, &id, &snippet, now, &user);
+            driver.execute(&sql, 1).await?;
+            (id, now)
+        }
+    };
+    Ok(Snippet {
+        id: format!("{}{id}", crate::library::ID_PREFIX),
+        name: snippet.name.trim().to_string(),
+        connection_id: String::new(),
+        created_at,
+        updated_at: now,
+        ..snippet
+    })
+}
+
+#[tauri::command]
+pub async fn delete_db_library_snippet(
+    state: State<'_, AppState>,
+    connection_id: String,
+    table: String,
+    id: String,
+) -> CmdResult<()> {
+    let table = crate::library_db::table_name(&table)?;
+    let row = crate::library_db::row_id(&id)
+        .ok_or_else(|| Error::new(datanuki_core::ErrorCode::MissingParameter).subject("id"))?;
+    let (mut driver, provider) = library_driver(&state, &connection_id).await?;
+    let sql = crate::library_db::delete_statement(provider, &table, row);
+    crate::library_db::check_affected(&driver.execute(&sql, 1).await?)
 }
 
 #[tauri::command]
