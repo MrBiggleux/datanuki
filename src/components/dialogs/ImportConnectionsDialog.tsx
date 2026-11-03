@@ -44,6 +44,7 @@ const TOOLS: Record<ImportTool, { name: string; mark: string }> = {
   vscode: { name: 'VS Code (mssql)', mark: 'VS' },
   pgadmin: { name: 'pgAdmin 4', mark: 'PG' },
   'mysql-workbench': { name: 'MySQL Workbench', mark: 'WB' },
+  toad: { name: 'Toad for Oracle', mark: 'TO' },
   tnsnames: { name: 'tnsnames.ora (Oracle)', mark: 'TN' },
 };
 

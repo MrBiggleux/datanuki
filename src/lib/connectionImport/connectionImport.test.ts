@@ -35,6 +35,7 @@ const summary = (c: {
     ssl: string;
     color: string | null;
     folder: string | null;
+    sid?: boolean;
   };
   notes: string[];
   unsupported?: string;
@@ -44,7 +45,8 @@ const summary = (c: {
     ? { name: c.config.name, unsupported: c.unsupported }
     : {
         name: c.config.name,
-        target: `${c.config.provider} ${c.config.host}:${c.config.port ?? ''}/${c.config.database}${c.config.file}`,
+        // Oracle par SID : « hôte:port:SID », comme l'écrit JDBC.
+        target: `${c.config.provider} ${c.config.host}:${c.config.port ?? ''}${c.config.sid ? ':' : '/'}${c.config.database}${c.config.file}`,
         user: c.config.integrated ? '(windows)' : c.config.username,
         folder: c.config.folder,
         color: c.config.color,
@@ -64,8 +66,15 @@ describe('URL JDBC et adresses', () => {
     });
     expect(parseJdbcUrl('jdbc:oracle:thin:@db:1521:ORCL')).toMatchObject({
       database: 'ORCL',
-      notes: ['sid'],
+      sid: true,
+      notes: [],
     });
+    expect(parseJdbcUrl('jdbc:oracle:thin:@//db:1521/ORCLPDB')?.sid).toBe(false);
+    expect(
+      parseJdbcUrl(
+        'jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(HOST=h)(PORT=1521))(CONNECT_DATA=(SID=COMPTA)))',
+      ),
+    ).toMatchObject({ host: 'h', database: 'COMPTA', sid: true, notes: [] });
     expect(
       parseJdbcUrl(
         'jdbc:oracle:thin:@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1525))(CONNECT_DATA=(SERVICE_NAME=S)))',
@@ -143,6 +152,7 @@ describe('connexions des autres outils', () => {
     expect(detectTool('settings.json', samples.AZURE_DATA_STUDIO_JSON)).toBe('azure-data-studio');
     expect(detectTool('servers.json', samples.PGADMIN_JSON)).toBe('pgadmin');
     expect(detectTool('connections.xml', samples.MYSQL_WORKBENCH_XML)).toBe('mysql-workbench');
+    expect(detectTool('Connections.xml', samples.TOAD_XML)).toBe('toad');
     expect(
       detectTool(
         'connexions.backup',
@@ -168,12 +178,12 @@ describe('connexions des autres outils', () => {
       },
       {
         name: 'Compta (SID)',
-        target: 'oracle ora-compta:1522/COMPTA',
+        target: 'oracle ora-compta:1522:COMPTA',
         user: 'COMPTA',
         folder: null,
         color: null,
         ssl: 'prefer',
-        notes: ['sid'],
+        notes: [],
       },
       {
         name: 'Entrepôt (TNS)',
@@ -456,12 +466,14 @@ describe('connexions des autres outils', () => {
       host: 'dwh-db.exemple.local',
       port: 1530,
       database: 'dwh.exemple.local',
+      sid: false,
       notes: [],
     });
     expect(oracleDescriptor(resolveTns(entries, 'PAIE_RAC.world')!)).toEqual({
       host: 'paie-1',
       port: 1521,
       database: 'PAIE',
+      sid: false,
       notes: ['failover'],
     });
     expect(resolveTns(entries, 'INCONNU')).toBeUndefined();
@@ -481,7 +493,7 @@ describe('connexions des autres outils', () => {
     expect(read.locked).toBe(1);
     expect(read.connections.map(summary).slice(0, 3)).toMatchObject([
       { name: 'RH — production', password: 's3cret' },
-      { name: 'Compta (SID)', notes: ['sid'] },
+      { name: 'Compta (SID)', target: 'oracle ora-compta:1522:COMPTA', notes: [] },
       {
         name: 'Entrepôt (TNS)',
         target: 'oracle dwh-db.exemple.local:1530/dwh.exemple.local',
@@ -698,5 +710,68 @@ describe('connexions des autres outils', () => {
     const { connections } = await readConnections(file('servers.json', samples.PGADMIN_JSON));
     const existing = { ...connections[1].config, id: 'x', name: 'Autre nom', host: 'LOCALHOST' };
     expect([...duplicates(connections, [existing])]).toEqual([connections[1].key]);
+  });
+});
+
+describe('Toad for Oracle', () => {
+  it('lit les connexions directes et par alias TNS, rôle et couleur compris', async () => {
+    const read = await readConnections(
+      file('Connections.xml', samples.TOAD_XML, [
+        { name: 'tnsnames.ora', text: samples.TNSNAMES_ORA },
+      ]),
+    );
+    expect(read.tool).toBe('toad');
+    expect(read.connections.map(summary)).toEqual([
+      {
+        name: 'DWH_READ@DWH.EXEMPLE.LOCAL',
+        target: 'oracle dwh-db.exemple.local:1530/dwh.exemple.local',
+        user: 'DWH_READ',
+        folder: null,
+        color: 'red',
+        ssl: 'prefer',
+        notes: [],
+      },
+      {
+        name: 'sys@oracledb1:1522/ventes',
+        target: 'oracle oracledb1:1522/ventes',
+        user: 'sys',
+        folder: null,
+        color: null,
+        ssl: 'prefer',
+        notes: [],
+      },
+      {
+        name: 'scott@db2:1521:orcl1',
+        target: 'oracle db2:1521:orcl1',
+        user: 'scott',
+        folder: null,
+        color: 'green',
+        ssl: 'prefer',
+        notes: [],
+      },
+      {
+        name: 'COMPTA@compta-db:1530/compta.exemple.local',
+        target: 'oracle compta-db:1530/compta.exemple.local',
+        user: 'COMPTA',
+        folder: null,
+        color: null,
+        ssl: 'prefer',
+        notes: [],
+      },
+      {
+        name: '/@INCONNU',
+        target: 'oracle :/INCONNU',
+        user: '(windows)',
+        folder: null,
+        color: null,
+        ssl: 'prefer',
+        notes: ['tns'],
+      },
+    ]);
+    // Rôle : SYSDBA repris ; alias résolu, gardé pour le choix « Garder les alias TNS ».
+    expect(read.connections[1].config.privilege).toBe('sysdba');
+    expect(read.connections[0].tns?.alias).toBe('DWH.EXEMPLE.LOCAL');
+    // Mots de passe chiffrés par Toad pour le profil Windows : jamais repris.
+    expect(read.connections.every((c) => !c.password)).toBe(true);
   });
 });

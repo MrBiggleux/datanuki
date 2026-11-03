@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectTool, readConnections, withTnsChoice } from './connectionImport';
+import { blankConfig } from './connectionImport/common';
 import { TNSNAMES_ORA } from './connectionImport/samples';
 import { parseConnectionString } from './connectionString';
 import { connectionTarget } from './format';
@@ -48,6 +49,7 @@ describe('alias TNS', () => {
         host: 'dwh-db.exemple.local',
         port: 1530,
         database: 'dwh.exemple.local',
+        sid: false,
         connectionString: null,
       },
       kept: false,
@@ -62,8 +64,14 @@ describe('alias TNS', () => {
     expect(parseConnectionString(`(DESCRIPTION =\n  ${RAC.slice(13)}`, 'oracle')?.fields.host).toBe(
       'paie-1',
     );
+    // Une adresse et un SID : de simples champs aussi, le SID gardé comme tel.
     const sid = directFields('(DESCRIPTION=(ADDRESS=(HOST=h)(PORT=1521))(CONNECT_DATA=(SID=RH)))');
-    expect(sid.kept).toBe(true);
+    expect(sid).toEqual({
+      fields: { host: 'h', port: 1521, database: 'RH', sid: true, connectionString: null },
+      kept: false,
+    });
+    const saved = { ...blankConfig('oracle'), ...sid.fields, username: 'rh', hasPassword: false };
+    expect(connectionTarget(saved)).toBe('rh@h:1521:RH');
   });
 });
 

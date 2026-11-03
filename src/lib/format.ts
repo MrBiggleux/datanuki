@@ -99,5 +99,7 @@ export function connectionTarget(c: SavedConnection) {
     return `${user ? `${user}@` : ''}${c.connectionString?.trim()}`;
   // Chaîne sans hôte reconnu : la chaîne elle-même.
   if (!c.host && c.connectionString) return c.connectionString;
-  return `${user ? `${user}@` : ''}${c.host}${port}${c.database ? `/${c.database}` : ''}`;
+  // Oracle par SID : « hôte:port:SID », comme l'écrivent JDBC et SQL Developer.
+  const sep = c.provider === 'oracle' && c.sid ? ':' : '/';
+  return `${user ? `${user}@` : ''}${c.host}${port}${c.database ? `${sep}${c.database}` : ''}`;
 }

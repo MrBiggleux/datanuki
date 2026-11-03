@@ -180,7 +180,8 @@ impl Login {
     pub(crate) fn new(config: &ConnectionConfig, password: &str) -> Result<Self> {
         // Chaîne gardée telle quelle (descripteur, EZConnect) ; alias TNS remplacé par son
         // descripteur du tnsnames.ora du poste (`tns.rs`), sinon laissé au client Oracle
-        // (sa propre configuration, LDAP) ; sans chaîne, EZConnect : //hôte:port/service.
+        // (sa propre configuration, LDAP) ; sans chaîne, EZConnect : //hôte:port/service, ou
+        // un descripteur pour un SID (EZConnect ne connaît que les noms de service).
         let connect_string = match config.raw_connection_string() {
             Some(text) if crate::tns::is_alias(text) => {
                 crate::tns::resolve(text).unwrap_or_else(|| text.to_string())
@@ -190,12 +191,7 @@ impl Login {
                 if config.host.trim().is_empty() {
                     return Err(missing("host"));
                 }
-                format!(
-                    "//{}:{}/{}",
-                    config.host.trim(),
-                    config.port.unwrap_or(1521),
-                    config.database.trim()
-                )
+                address(config)
             }
         };
         let external = config.integrated;
@@ -212,6 +208,21 @@ impl Login {
             external,
             privilege,
         })
+    }
+}
+
+/// Adresse d'une connexion saisie par champs : EZConnect `//hôte:port/service`, ou
+/// descripteur `(CONNECT_DATA=(SID=…))` quand la base est désignée par son SID.
+fn address(config: &ConnectionConfig) -> String {
+    let host = config.host.trim();
+    let port = config.port.unwrap_or(1521);
+    let target = config.database.trim();
+    if config.sid {
+        format!(
+            "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST={host})(PORT={port}))(CONNECT_DATA=(SID={target})))"
+        )
+    } else {
+        format!("//{host}:{port}/{target}")
     }
 }
 
@@ -2294,6 +2305,31 @@ fn routine_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn address_by_service_or_sid() {
+        let mut config: ConnectionConfig = serde_json::from_value(serde_json::json!({
+            "id": "c",
+            "name": "Compta",
+            "provider": "oracle",
+            "host": " srv-compta ",
+            "database": "COMPTA",
+        }))
+        .unwrap();
+        assert!(!config.sid);
+        assert_eq!(address(&config), "//srv-compta:1521/COMPTA");
+        config.sid = true;
+        config.port = Some(1522);
+        assert_eq!(
+            address(&config),
+            "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=srv-compta)(PORT=1522))(CONNECT_DATA=(SID=COMPTA)))"
+        );
+        let login = Login::new(&config, "secret").unwrap();
+        assert_eq!(login.connect_string, address(&config));
+        // Champ absent du fichier enregistré quand il est faux.
+        config.sid = false;
+        assert!(serde_json::to_value(&config).unwrap().get("sid").is_none());
+    }
 
     #[test]
     fn routines_from_the_dictionary() {

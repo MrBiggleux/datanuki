@@ -1,5 +1,6 @@
 // Lecture des connexions de chaque outil : SQL Developer, DBeaver, DataGrip (et IDE
-// JetBrains), SSMS, Azure Data Studio, VS Code (mssql), pgAdmin, MySQL Workbench. Les mots de
+// JetBrains), SSMS, Azure Data Studio, VS Code (mssql), pgAdmin, MySQL Workbench, Toad for
+// Oracle. Les mots de
 // passe ne sont repris que de DBeaver (chiffrés avec une clé publique connue) et de SQL
 // Developer (déchiffrés par le moteur) ; ceux des autres outils restent à saisir à la
 // première connexion.
@@ -10,6 +11,7 @@ import {
   adoConnection,
   blankConfig,
   javaColor,
+  nearestColor,
   oracleDescriptor,
   parseJdbcUrl,
   parseJsonc,
@@ -104,6 +106,7 @@ function fromJdbc(
       username: extra.username || fields.username || '',
       integrated: fields.integrated ?? false,
       ssl: fields.ssl ?? 'prefer',
+      ...(fields.sid ? { sid: true } : {}),
     };
     if (!config.host && !config.file && !config.connectionString && !notes.includes('tns'))
       notes.push('no-host');
@@ -155,7 +158,13 @@ function withTns(c: ImportedConnection, entries: Map<string, string>): ImportedC
   if (!descriptor || !target?.host) return c;
   return {
     ...c,
-    config: { ...c.config, host: target.host, port: target.port, database: target.database },
+    config: {
+      ...c.config,
+      host: target.host,
+      port: target.port,
+      database: target.database,
+      ...(target.sid ? { sid: true } : {}),
+    },
     notes: [...c.notes.filter((n) => n !== 'tns' && n !== 'no-host'), ...target.notes],
     tns: { alias, descriptor },
   };
@@ -264,10 +273,8 @@ function sqlDeveloperEntry(name: string, info: Json, i: number): ImportedConnect
     port: port(info.port),
     database: text(info.serviceName),
   };
-  if (!config.database && text(info.sid)) {
-    config.database = text(info.sid);
-    notes.push('sid');
-  }
+  if (!config.database && text(info.sid))
+    Object.assign(config, { database: text(info.sid), sid: true });
   const connectionType = text(info.OracleConnectionType);
   if (connectionType === 'TNS') {
     config.database = text(info.TnsEntry ?? info.tnsEntry ?? info.customUrl);
@@ -659,5 +666,107 @@ export function mysqlWorkbench(
         ),
       ),
     };
+  });
+}
+
+/* ── Toad for Oracle ──────────────────────────────────────────────────────── */
+
+/** Couleur Delphi (`TColor`, entier 0x00BBGGRR) ; les couleurs système (négatives) ignorées. */
+export function delphiColor(value: string): string | null {
+  const n = Number(value);
+  if (!value.trim() || !Number.isFinite(n) || n < 0) return null;
+  return nearestColor(n & 255, (n >> 8) & 255, (n >> 16) & 255);
+}
+
+/**
+ * `Connections.xml` de Toad for Oracle (version 12 et suivantes, dossier « User Files ») :
+ * une connexion par compte et base, nommée comme dans Toad (« COMPTE@BASE ») ; connexion
+ * directe (hôte, port, service ou SID) ou par alias TNS (résolu par `tnsnames.ora` comme pour
+ * SQL Developer) ; rôle (SYSDBA…) et couleur repris. Les mots de passe, chiffrés pour le
+ * profil Windows par un procédé propre à Toad, ne sont pas lus : ils se saisissent par compte.
+ * Lecture tolérante : les noms des éléments ne sont pas documentés par Quest.
+ */
+export function toad(source: string, extras: { tnsnames?: string } = {}): ImportedConnection[] {
+  const doc = new DOMParser().parseFromString(source.replace(/^\uFEFF/, ''), 'text/xml');
+  const tns = tnsEntries(extras.tnsnames ?? '');
+  const elements = (node: Element) =>
+    Array.from(node.childNodes).filter((n): n is Element => n.nodeType === 1);
+  const records = Array.from(doc.getElementsByTagName('*')).filter(
+    (e) =>
+      (e.localName ?? '').toLowerCase() === 'connection' &&
+      elements(e).some((c) => /^(user|username|server|host)$/i.test(c.localName ?? '')),
+  );
+  return records.map((record, i) => {
+    const child = (...names: string[]) =>
+      elements(record).find((c) =>
+        names.some((n) => n.toLowerCase() === (c.localName ?? '').toLowerCase()),
+      );
+    const field = (...names: string[]) => child(...names)?.textContent?.trim() ?? '';
+    const key = `toad-${i}`;
+    const user = field('User', 'UserName', 'Login');
+    const server = field('Server', 'Database', 'TNSAlias');
+    const typeNode = child('ConnectionType');
+    const type = typeNode?.textContent?.trim() ?? '';
+    const serviceAttr = typeNode?.getAttribute('ServiceName') ?? '';
+    const name = field('Alias', 'Name', 'Description') || [user, server].filter(Boolean).join('@');
+    const parent = record.parentNode as Element | null;
+    const folder =
+      (parent?.nodeType === 1 && /^(folder|group|category)$/i.test(parent.localName ?? '')
+        ? parent.getAttribute('name') || parent.getAttribute('Name')
+        : null) ||
+      field('Category', 'Folder', 'Group') ||
+      null;
+    const kind = record.getAttribute('type') ?? record.getAttribute('Type') ?? '';
+    if (kind && !/oracle/i.test(kind))
+      return {
+        key,
+        config: { ...blankConfig('oracle'), name, folder },
+        notes: [],
+        unsupported: `Toad (${kind})`,
+      };
+    const notes: ImportNote[] = [];
+    const config = {
+      ...blankConfig('oracle'),
+      name: name || `#${i + 1}`,
+      username: user,
+      color: delphiColor(field('Color')),
+      folder,
+    };
+    const os = user === '/';
+    let host = field('Host');
+    let portValue = port(field('Port'));
+    const service = field('ServiceName', 'Service');
+    let database = service || field('Sid', 'SID');
+    // SID : champ « Sid » seul, ou `ServiceName="False"` (case « Service Name » décochée).
+    let sid = !service && !!database;
+    const direct = /direct/i.test(type) || (!/client|tns|ldap/i.test(type) && !!host);
+    if (direct) {
+      // Hôte vide : adresse écrite dans « Server » (hôte:port/service, ou hôte:port:SID).
+      const written = /^([^:/\s]+)(?::(\d+))?([/:])(.+)$/.exec(server);
+      if (!host && written) {
+        host = written[1];
+        portValue = port(written[2]) ?? portValue;
+        if (!database) sid = written[3] === ':';
+        database = database || written[4];
+      } else if (serviceAttr.toLowerCase() === 'false' && database) sid = true;
+      else if (serviceAttr.toLowerCase() === 'true') sid = false;
+      if (!host) notes.push('no-host');
+      return withOracleAccount(
+        {
+          key,
+          config: { ...config, host, port: portValue, database, ...(sid ? { sid: true } : {}) },
+          notes,
+        },
+        field('ConnectAs', 'ConnectMode', 'Privilege'),
+        os,
+      );
+    }
+    // Alias TNS (« Client », et LDAP faute de mieux) : résolu par tnsnames.ora s'il y est.
+    notes.push('tns');
+    return withOracleAccount(
+      withTns({ key, config: { ...config, database: server }, notes }, tns),
+      field('ConnectAs', 'ConnectMode', 'Privilege'),
+      os,
+    );
   });
 }

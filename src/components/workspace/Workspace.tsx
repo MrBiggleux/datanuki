@@ -2,6 +2,7 @@ import { TableDesigner } from '../designer/TableDesigner';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Braces,
+  BrickWallShield,
   CheckCheck,
   ChevronsDown,
   Rows3,
@@ -49,6 +50,7 @@ import {
   unwrapSheet,
 } from '../../lib/actions';
 import { isWrapped } from '../../lib/sql/unwrap';
+import { firewallBlock } from '../../lib/azureFirewall';
 import { backend } from '../../lib/backend';
 import { goToDefinition, knownDefinition, prefetchDefinitions } from '../../lib/definition';
 import { editorOf, formatInEditor, insertIntoSheet, statementsToRun } from '../../lib/editors';
@@ -1184,6 +1186,7 @@ function ConnectionOverlay({ tab, connection }: { tab: SessionTab; connection: S
   const t = useT();
   const session = useSessions((s) => s.byTab[tab.id]);
   const status = session?.status ?? 'idle';
+  const firewall = status === 'error' ? firewallBlock(session?.error) : null;
   return (
     <AnimatePresence>
       {(status === 'connecting' || status === 'error') && (
@@ -1209,6 +1212,23 @@ function ConnectionOverlay({ tab, connection }: { tab: SessionTab; connection: S
                 <strong>{t('workspace.status.failed', { name: connection.name })}</strong>
                 <pre>{errorText(session?.error)}</pre>
                 <div className="overlay-actions">
+                  {/* Pare-feu d'Azure SQL : règle ajoutée sans quitter Datanuki. */}
+                  {firewall && (
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() =>
+                        useUi.getState().open({
+                          kind: 'azure-firewall',
+                          connectionId: connection.id,
+                          tabId: tab.id,
+                          block: firewall,
+                        })
+                      }
+                    >
+                      <BrickWallShield size={14} /> {t('azure.addRule')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn"
@@ -1218,7 +1238,7 @@ function ConnectionOverlay({ tab, connection }: { tab: SessionTab; connection: S
                   </button>
                   <button
                     type="button"
-                    className="btn primary"
+                    className={firewall ? 'btn' : 'btn primary'}
                     onClick={() => {
                       useSessions.setState((s) => ({
                         byTab: { ...s.byTab, [tab.id]: { status: 'idle', completion: {} } },

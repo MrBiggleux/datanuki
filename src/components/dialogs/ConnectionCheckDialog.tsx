@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BrickWallShield,
   Activity,
   CircleCheck,
   CircleDashed,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
+import { firewallBlock } from '../../lib/azureFirewall';
 import { normalizeFolder } from '../../lib/connectionList';
 import { connectionTarget, formatDuration, relativeTime } from '../../lib/format';
 import { needsPassword, type ConnectionCheck, type SavedConnection } from '../../lib/types';
@@ -238,10 +240,29 @@ function CheckRow({
             </span>
           </>
         )}
-        {status === 'failed' && check && (
-          <span className="check-error ellipsis" title={errorText(check.error)}>
-            {errorText(check.error)}
-          </span>
+        {status === 'failed' && check && firewallBlock(check.error) ? (
+          // Pare-feu d'Azure SQL : la règle s'ajoute d'ici.
+          <button
+            type="button"
+            className="btn small"
+            title={errorText(check.error)}
+            onClick={() =>
+              useUi.getState().open({
+                kind: 'azure-firewall',
+                connectionId: connection.id,
+                block: firewallBlock(check.error)!,
+              })
+            }
+          >
+            <BrickWallShield size={13} /> {t('azure.addRule')}
+          </button>
+        ) : (
+          status === 'failed' &&
+          check && (
+            <span className="check-error ellipsis" title={errorText(check.error)}>
+              {errorText(check.error)}
+            </span>
+          )
         )}
         {status === 'missing-password' && !editing && (
           <button type="button" className="btn small" onClick={() => onEdit(true)}>

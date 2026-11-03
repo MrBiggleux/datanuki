@@ -1,6 +1,8 @@
 import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
   Activity,
+  AzureServer,
+  AzureStatus,
   DataPreview,
   ImportRequest,
   DbNotification,
@@ -202,6 +204,20 @@ export interface Backend {
     includePassword: boolean,
     expiresInHours: number | null,
   ): Promise<string>;
+  /* Pare-feu Azure SQL (session d'Azure CLI ; jeton gardé par le moteur) */
+  /** Azure CLI installée, et compte connecté s'il y en a un. */
+  azureStatus(): Promise<AzureStatus>;
+  /** `az login` : le navigateur s'ouvre ; résolu une fois connecté. */
+  azureLogin(): Promise<AzureStatus>;
+  /** Serveur Azure SQL d'un nom d'hôte, cherché dans les abonnements du compte. */
+  azureFindServer(host: string): Promise<AzureServer>;
+  /** Règle de pare-feu créée (ou remplacée) sur le serveur pour une plage d'adresses. */
+  azureAddFirewallRule(
+    serverId: string,
+    name: string,
+    startIp: string,
+    endIp: string,
+  ): Promise<void>;
   /** Contenu d'un partage (phrase vérifiée, expiration contrôlée), avant l'import. */
   inspectShare(text: string, passphrase: string): Promise<SharePreview>;
   /** Importe un partage en nouvelle connexion (sous `name` si donné), mot de passe au trousseau. */

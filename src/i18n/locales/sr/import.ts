@@ -62,7 +62,6 @@ export const imports: Messages['import'] = {
     other: 'Uvoz prekinut posle {count} veza',
   },
   noteShort: {
-    sid: 'SID',
     tns: 'TNS',
     failover: 'Rezerva',
     ssh: 'SSH',
@@ -75,7 +74,6 @@ export const imports: Messages['import'] = {
     string: 'Niz',
   },
   notes: {
-    sid: 'Veza preko SID-a: SID se koristi kao ime servisa (često isto; ispravite ako nije).',
     tns: 'TNS alijas nije u pronađenom tnsnames.ora (ili tnsnames.ora ne postoji): unesite host, port i ime servisa.',
     failover: 'Više adresa (RAC, rezervni server): preuzima se samo prva.',
     ssh: 'SSH tunel nije preuzet: otvorite ga pre povezivanja (ili koristite direktan pristup).',

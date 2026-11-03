@@ -33,7 +33,9 @@
   password removed and stored in the keyring. Oracle **TNS aliases**: picked from the
   machine's `tnsnames.ora` (folder chosen in the settings, `TNS_ADMIN`, `ORACLE_HOME`, Instant
   Client; `IFILE` includes followed), resolved by Datanuki at each connection (the Oracle client
-  needs no `TNS_ADMIN`), or turned into a direct connection. Oracle: administrative connection (**SYSDBA**,
+  needs no `TNS_ADMIN`), or turned into a direct connection. Oracle database designated by its
+  **service name** or its **SID** (chosen in the connection; kept by imports and pasted
+  `host:port:SID` strings). Oracle: administrative connection (**SYSDBA**,
   SYSOPER, SYSBACKUP, SYSDG, SYSKM, SYSRAC, SYSASM) chosen in the connection, written in the
   user name as in SQL\*Plus ("sys as sysdba") or carried over on import (SQL Developer, DBeaver,
   DataGrip), and operating system authentication (`/ AS SYSDBA`, OPS$ accounts).
@@ -44,7 +46,9 @@
   place, stored in the keyring then checked). Status badge on the tiles and in the list.
 - **Connection import** from other tools (home page or "+" menu): SQL Developer, DBeaver,
   DataGrip and JetBrains IDEs, SSMS (registered servers), Azure Data Studio, the VS Code SQL
-  Server extension, pgAdmin 4 and MySQL Workbench. Files looked up in their usual locations (or
+  Server extension, pgAdmin 4, MySQL Workbench and Toad for Oracle (`Connections.xml`: direct
+  and TNS connections, role and color; its passwords, encrypted by Toad for the Windows
+  profile, are typed per account). Files looked up in their usual locations (or
   picked by hand), connections reviewed before import: duplicates unchecked, folders
   and colors carried over, limitations flagged (SID, SSH tunnel, Azure authentication); SQL
   Developer TNS aliases resolved through the machine's `tnsnames.ora` (`TNS_ADMIN`, folder set in
@@ -56,6 +60,11 @@
   connections"); encrypted
   SQLcl and SQL Developer archives (`CONNMGR EXPORT`, `.backup`) opened with their key,
   folders, roles (SYSDBA…) and passwords included.
+- **Azure SQL firewall**: a connection refused because the computer's IP address is not
+  allowed shows "Add an Azure firewall rule…" (also in "Check connections"). Datanuki uses the
+  **Azure CLI** session (`az login` offered when needed), finds the server in the account's
+  subscriptions (Azure Resource Graph), creates the rule (the address or a range, named like
+  SSMS does) and retries the connection while Azure applies it. The token stays in the engine.
 - **Sharing a connection** with a colleague (connection menu › "Share…"): the
   configuration, and the keyring password if requested, encrypted with a suggested passphrase
   (AES-256-GCM, PBKDF2-SHA256 key with 600,000 iterations; valid for an hour, a

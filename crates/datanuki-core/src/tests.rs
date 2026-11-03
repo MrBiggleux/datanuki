@@ -24,6 +24,7 @@ fn sqlite_config(file: &str) -> ConnectionConfig {
         tags: Vec::new(),
         connection_string: None,
         client_id: None,
+        sid: false,
     }
 }
 
@@ -153,6 +154,7 @@ async fn postgres_par_chaine() {
         username: String::new(),
         connection_string: Some(url),
         client_id: None,
+        sid: false,
         ..config
     };
     let sessions = Sessions::new();
@@ -2181,4 +2183,50 @@ async fn postgres_notifications() {
         .await
         .unwrap_err();
     assert_eq!(other.code, ErrorCode::Unsupported);
+}
+
+/// Serveur Oracle de `DATANUKI_TEST_ORACLE` : `hôte:port:utilisateur:mot de passe:SID:service`
+/// (Oracle Free : `localhost:1521:system:…:FREE:FREEPDB1`), Instant Client chargeable.
+fn oracle_config() -> Option<(ConnectionConfig, String, String, String)> {
+    let spec = std::env::var("DATANUKI_TEST_ORACLE").ok()?;
+    let parts: Vec<&str> = spec.splitn(6, ':').collect();
+    let [host, port, user, password, sid, service] = parts[..] else {
+        return None;
+    };
+    Some((
+        ConnectionConfig {
+            provider: Provider::Oracle,
+            host: host.into(),
+            port: port.parse().ok(),
+            username: user.into(),
+            ..sqlite_config("")
+        },
+        password.into(),
+        sid.into(),
+        service.into(),
+    ))
+}
+
+#[tokio::test]
+async fn oracle_sid_or_service() {
+    let Some((config, password, sid, service)) = oracle_config() else {
+        eprintln!("DATANUKI_TEST_ORACLE absent : test Oracle ignoré");
+        return;
+    };
+    let open = |database: &str, by_sid: bool| {
+        let config = ConnectionConfig {
+            database: database.into(),
+            sid: by_sid,
+            ..config.clone()
+        };
+        let password = password.clone();
+        async move { crate::test_connection(&config, Some(&password)).await }
+    };
+    // L'instance par son SID (descripteur), la base par son nom de service (EZConnect).
+    open(&sid, true).await.unwrap();
+    open(&service, false).await.unwrap();
+    // Un nom de service qui n'est pas un SID : refusé par le listener en mode SID.
+    if !service.eq_ignore_ascii_case(&sid) {
+        assert!(open(&service, true).await.is_err());
+    }
 }

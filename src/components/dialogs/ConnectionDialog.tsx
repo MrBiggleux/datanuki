@@ -9,7 +9,7 @@ import {
   Route,
   TriangleAlert,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
 import { parseConnectionString, type ParsedConnection } from '../../lib/connectionString';
@@ -43,7 +43,7 @@ import { TagInput } from '../home/Tags';
 import { ProviderSelect } from '../ProviderSelect';
 import { Combobox, Select } from '../Select';
 import { CONNECTION_COLORS, ProviderBadge } from '../objectIcons';
-import { Field, Modal, Spinner } from '../ui';
+import { Field, Modal, Segmented, Spinner } from '../ui';
 import { SalesforceFields } from './SalesforceFields';
 import { StatusIcon } from './ConnectionCheckDialog';
 
@@ -204,8 +204,10 @@ export function ConnectionDialog({
     const privilege = isOracle ? (config.privilege ?? null) : null;
     const schema = withSchema ? config.schema?.trim() || null : null;
     const clientId = isSalesforce ? config.clientId?.trim() || null : null;
+    // SID : Oracle saisi par champs seulement (une chaîne de connexion dit elle-même sa cible).
+    const sid = isOracle && !!config.sid;
     if (!stringMode || !parsed)
-      return { ...config, privilege, schema, clientId, connectionString: null };
+      return { ...config, sid, privilege, schema, clientId, connectionString: null };
     const f = parsed.fields;
     const oracle = parsed.provider === 'oracle';
     // Alias TNS : hôte et service du descripteur affichés (accueil, doublons), l'alias gardé.
@@ -213,6 +215,7 @@ export function ConnectionDialog({
       return {
         ...config,
         ...aliasFields(text, descriptor),
+        sid: false,
         privilege: config.privilege ?? null,
         schema,
         clientId: null,
@@ -223,6 +226,7 @@ export function ConnectionDialog({
       host: f.host ?? '',
       port: f.port ?? null,
       database: f.database ?? '',
+      sid: oracle && !!f.sid,
       username: f.username || config.username,
       integrated: oracle ? config.integrated : !!f.integrated,
       privilege: oracle ? (config.privilege ?? null) : null,
@@ -263,6 +267,7 @@ export function ConnectionDialog({
       host: f.host ?? '',
       port: f.port ?? null,
       database: f.database ?? '',
+      sid: from.provider === 'oracle' && !!f.sid,
       username: f.username || config.username,
       file: f.file ?? '',
       integrated: from.provider === 'oracle' ? (f.integrated ?? config.integrated) : !!f.integrated,
@@ -574,24 +579,23 @@ export function ConnectionDialog({
                 </Field>
               </div>
               <div className="form-grid">
-                <Field
-                  label={
-                    config.provider === 'oracle'
-                      ? t('connection.service')
-                      : t('connection.database')
-                  }
-                  help={config.provider === 'oracle' ? t('connection.oracleHelp') : undefined}
-                >
-                  <input
-                    className="input mono"
+                {isOracle ? (
+                  <OracleTarget
                     value={config.database}
-                    placeholder={
-                      config.provider === 'oracle' ? t('connection.servicePlaceholder') : ''
-                    }
-                    onChange={(e) => set({ database: e.target.value })}
+                    sid={!!config.sid}
+                    onChange={set}
+                    error={error('database')}
                   />
-                  {error('database')}
-                </Field>
+                ) : (
+                  <Field label={t('connection.database')}>
+                    <input
+                      className="input mono"
+                      value={config.database}
+                      onChange={(e) => set({ database: e.target.value })}
+                    />
+                    {error('database')}
+                  </Field>
+                )}
                 <Field label={t('connection.ssl')} help={t('connection.sslHelp')}>
                   <Select
                     value={config.ssl}
@@ -870,6 +874,50 @@ function TnsFields({
   );
 }
 
+/**
+ * Cible Oracle saisie par champs : nom de service (EZConnect, le cas courant) ou SID de
+ * l'instance (anciennes bases, RAC visé sur une instance), choisi à côté du libellé.
+ */
+function OracleTarget({
+  value,
+  sid,
+  onChange,
+  error,
+}: {
+  value: string;
+  sid: boolean;
+  onChange: (patch: Partial<ConnectionConfig>) => void;
+  error: ReactNode;
+}) {
+  const t = useT();
+  return (
+    <div className="field oracle-target">
+      {/* Le choix tient lieu de libellé, comme les boutons radio de SQL Developer. */}
+      <Segmented<'service' | 'sid'>
+        value={sid ? 'sid' : 'service'}
+        options={[
+          {
+            value: 'service',
+            label: t('connection.byService'),
+            title: t('connection.serviceHint'),
+          },
+          { value: 'sid', label: t('connection.bySid'), title: t('connection.sidHint') },
+        ]}
+        onChange={(next) => onChange({ sid: next === 'sid' })}
+      />
+      <input
+        className="input mono"
+        aria-label={sid ? t('connection.sid') : t('connection.service')}
+        value={value}
+        placeholder={sid ? t('connection.sidPlaceholder') : t('connection.servicePlaceholder')}
+        onChange={(e) => onChange({ database: e.target.value })}
+      />
+      {error}
+      <span className="field-help">{t('connection.oracleHelp')}</span>
+    </div>
+  );
+}
+
 function StringSummary({ parsed, onFill }: { parsed: ParsedConnection; onFill: () => void }) {
   const t = useT();
   const f = parsed.fields;
@@ -877,7 +925,11 @@ function StringSummary({ parsed, onFill }: { parsed: ParsedConnection; onFill: (
     [t('connection.host'), f.host ?? ''],
     [t('connection.port'), f.port ? String(f.port) : ''],
     [
-      parsed.provider === 'oracle' ? t('connection.service') : t('connection.database'),
+      parsed.provider !== 'oracle'
+        ? t('connection.database')
+        : f.sid
+          ? t('connection.sid')
+          : t('connection.service'),
       f.database ?? '',
     ],
     [t('connection.username'), f.username ?? ''],

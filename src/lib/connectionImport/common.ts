@@ -13,11 +13,11 @@ export type ImportTool =
   | 'vscode'
   | 'pgadmin'
   | 'mysql-workbench'
+  | 'toad'
   | 'tnsnames';
 
 /** Ce qui n'a pas pu être repris tel quel (affiché à côté de la connexion). */
 export type ImportNote =
-  | 'sid'
   | 'tns'
   | 'failover'
   | 'ssh'
@@ -156,6 +156,8 @@ export function parseJdbcUrl(url: string): {
   host: string;
   port: number | null;
   database: string;
+  /** Oracle : `database` est un SID (`hôte:port:SID`, descripteur `SID=`). */
+  sid: boolean;
   file: string;
   username: string;
   integrated: boolean;
@@ -171,6 +173,7 @@ export function parseJdbcUrl(url: string): {
     host: '',
     port: null as number | null,
     database: '',
+    sid: false,
     file: '',
     username: '',
     integrated: false,
@@ -187,8 +190,8 @@ export function parseJdbcUrl(url: string): {
     out.host = ez[1];
     out.port = port(ez[2]);
     out.database = (ez[4] ?? '').trim();
-    // hôte:port:SID (ancienne syntaxe) : le SID tient lieu de nom de service.
-    if (ez[3] === ':') out.notes.push('sid');
+    // hôte:port:SID (ancienne syntaxe, propre à JDBC) : connexion par le SID.
+    out.sid = ez[3] === ':';
     // Alias TNS seul (jdbc:oracle:thin:@ALIAS).
     if (!ez[2] && !ez[3] && !target.includes('.') && !target.includes('/')) {
       out.host = '';
@@ -307,7 +310,7 @@ export function javaColor(value: unknown): string | null {
 }
 
 /**
- * Hôte, port et service d'un descripteur Oracle
+ * Hôte, port et service (ou SID) d'un descripteur Oracle
  * `(DESCRIPTION=(ADDRESS=(HOST=…)(PORT=…))(CONNECT_DATA=(SERVICE_NAME=…)))` ; avec plusieurs
  * adresses (RAC, secours), la première.
  */
@@ -321,9 +324,14 @@ export function oracleDescriptor(descriptor: string) {
   const service = all('SERVICE_NAME')[0] ?? '';
   const sid = all('SID')[0] ?? '';
   const notes: ImportNote[] = [];
-  if (!service && sid) notes.push('sid');
   if (hosts.length > 1) notes.push('failover');
-  return { host: hosts[0] ?? '', port: port(all('PORT')[0]), database: service || sid, notes };
+  return {
+    host: hosts[0] ?? '',
+    port: port(all('PORT')[0]),
+    database: service || sid,
+    sid: !service && !!sid,
+    notes,
+  };
 }
 
 /** Alias d'un `tnsnames.ora` (en majuscules) et leur descripteur ; `IFILE` ignoré. */

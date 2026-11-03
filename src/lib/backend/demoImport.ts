@@ -30,6 +30,12 @@ const FILES: { tool: ImportTool; path: string; text: string; age: number }[] = [
     age: 40,
   },
   {
+    tool: 'toad',
+    path: `${ROAMING}\\Quest Software\\Toad for Oracle\\16.1\\User Files\\Connections.xml`,
+    text: samples.TOAD_XML,
+    age: 8,
+  },
+  {
     tool: 'tnsnames',
     path: TNS_PATH,
     text: samples.TNSNAMES_ORA,
@@ -69,6 +75,14 @@ export function demoImportFile(path: string, key?: string): ImportFile | null {
   const file = FILES.find((f) => f.path === path);
   if (!file) return null;
   const name = file.tool === 'pgadmin' ? 'servers.json' : (path.split('\\').pop() ?? path);
+  // Toad : tnsnames.ora du poste joint, comme le moteur, pour ses connexions par alias.
+  if (file.tool === 'toad')
+    return {
+      path,
+      name,
+      text: file.text,
+      companions: [{ name: 'tnsnames.ora', text: samples.TNSNAMES_ORA }],
+    };
   if (file.tool !== 'sql-developer') return { path, name, text: file.text, companions: [] };
   // Comme le moteur : mots de passe déchiffrés par la clé du poste, sauf un (clé d'export).
   const unlocked = key === DEMO_EXPORT_KEY;

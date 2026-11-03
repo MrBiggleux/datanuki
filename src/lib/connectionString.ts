@@ -25,6 +25,8 @@ export interface ConnectionFields {
   host?: string;
   port?: number | null;
   database?: string;
+  /** Oracle : `database` est un SID (`hôte:port:SID`, descripteur `SID=`). */
+  sid?: boolean;
   username?: string;
   file?: string;
   ssl?: SslMode;
@@ -223,6 +225,7 @@ function parseJdbc(text: string): ParsedConnection | null {
       host: parsed.host,
       port: parsed.port,
       database: parsed.database,
+      ...(parsed.sid ? { sid: true } : {}),
       username: parsed.username || /^jdbc:oracle:[a-z0-9]+:([^/@]+)\//i.exec(text)?.[1] || '',
       file: parsed.file,
       integrated: parsed.integrated,
@@ -244,6 +247,14 @@ export function compactDescriptor(descriptor: string): string {
     .replace(/\s*([()=])\s*/g, '$1');
 }
 
+/**
+ * Descripteur Oracle d'une instance désignée par son SID (EZConnect ne connaît que les noms de
+ * service) ; miroir de `address` du pilote Oracle (`drivers/oracle.rs`).
+ */
+export function sidDescriptor(host: string, port: number | null, sid: string): string {
+  return `(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=${host.trim()})(PORT=${port ?? 1521}))(CONNECT_DATA=(SID=${sid.trim()})))`;
+}
+
 /** Cible Oracle : `compte/mot de passe@cible`, EZConnect, descripteur ou alias TNS. */
 function parseOracle(input: string): ParsedConnection | null {
   // « … as sysdba » à la fin, comme dans SQL*Plus.
@@ -255,6 +266,7 @@ function parseOracle(input: string): ParsedConnection | null {
   const target = raw.startsWith('(') ? compactDescriptor(raw) : raw;
   if (!target || /\s/.test(target.replace(/\([^)]*\)/g, '').trim())) return null;
   const parsed = parseJdbcUrl(`jdbc:oracle:thin:@${target}`);
+  const sid = !!parsed?.sid;
   return {
     provider: 'oracle',
     format: 'oracle',
@@ -262,11 +274,16 @@ function parseOracle(input: string): ParsedConnection | null {
       host: parsed?.host ?? '',
       port: parsed?.port ?? null,
       database: parsed?.database ?? target,
+      ...(sid ? { sid } : {}),
       ...(m ? { username: m[1] } : {}),
       ...(privilege ? { privilege } : {}),
     },
     password: m?.[2] || undefined,
-    raw: target,
+    // hôte:port:SID (syntaxe JDBC, inconnue du client Oracle) : descripteur équivalent.
+    raw:
+      sid && parsed && !target.startsWith('(')
+        ? sidDescriptor(parsed.host, parsed.port, parsed.database)
+        : target,
   };
 }
 

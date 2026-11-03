@@ -59,7 +59,6 @@ export const imports = {
     other: 'Import interrompu après {count} connexions',
   },
   noteShort: {
-    sid: 'SID',
     tns: 'TNS',
     failover: 'Secours',
     ssh: 'SSH',
@@ -72,7 +71,6 @@ export const imports = {
     string: 'Chaîne',
   },
   notes: {
-    sid: 'Connexion par SID : le SID est repris comme nom de service (souvent le même ; à corriger sinon).',
     tns: 'Alias TNS absent du tnsnames.ora trouvé (ou aucun tnsnames.ora) : indiquez l’hôte, le port et le nom de service.',
     failover: 'Plusieurs adresses (RAC, serveur de secours) : seule la première est reprise.',
     ssh: 'Tunnel SSH non repris : ouvrez-le avant de vous connecter (ou utilisez un accès direct).',

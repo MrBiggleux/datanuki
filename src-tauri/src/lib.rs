@@ -6,6 +6,7 @@ mod ai;
 mod answers;
 mod applog;
 mod assist;
+mod azure;
 mod commands;
 mod connections;
 mod copilot;
@@ -153,6 +154,10 @@ pub fn run() {
             commands::inspect_environment,
             commands::import_environment,
             commands::share_connection,
+            commands::azure_status,
+            commands::azure_login,
+            commands::azure_find_server,
+            commands::azure_add_firewall_rule,
             commands::inspect_share,
             commands::import_share,
             commands::save_ai_answer,

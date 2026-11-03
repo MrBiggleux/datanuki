@@ -152,6 +152,7 @@ mod tests {
             tags: Vec::new(),
             connection_string: None,
             client_id: None,
+            sid: false,
         }
     }
 
@@ -162,6 +163,7 @@ mod tests {
         let windows = ConnectionConfig {
             connection_string: Some("Server=sql;Integrated Security=SSPI".into()),
             client_id: None,
+            sid: false,
             ..config("ms", Provider::SqlServer)
         };
         assert!(!needs_password(&windows));

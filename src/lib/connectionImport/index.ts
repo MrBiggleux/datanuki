@@ -14,6 +14,7 @@ import {
   sqlDeveloper,
   ssms,
   tnsnames,
+  toad,
 } from './tools';
 
 export type { ImportedConnection, ImportNote, ImportTool } from './common';
@@ -27,7 +28,7 @@ export interface ImportFile {
   text: string;
   /**
    * `credentials-config.json` de DBeaver (octets), `dataSources.local.xml` de DataGrip ;
-   * SQL Developer : `tnsnames.ora`, `sqldeveloper-passwords.json` (déchiffrés par le moteur),
+   * SQL Developer et Toad : `tnsnames.ora` ; SQL Developer : `sqldeveloper-passwords.json` (déchiffrés par le moteur),
    * `sqldeveloper-locked` (nombre de mots de passe restés chiffrés) ; SSMS :
    * `ssms-passwords.json`, MySQL Workbench : `workbench-passwords.json` (déchiffrés par le
    * moteur sous Windows) ; pour tous : `pgpass` (fichier `.pgpass` du poste).
@@ -49,6 +50,9 @@ export function detectTool(name: string, content: string): ImportTool | null {
   const head = content.slice(0, 20000);
   if (file.endsWith('.regsrvr') || /RegisteredServers/.test(head)) return 'ssms';
   if (/db\.mgmt\.Connection/.test(head)) return 'mysql-workbench';
+  // Toad for Oracle : <Connection type="Oracle"> … <ConnectionType>Direct|Client</…>.
+  if (/<Connection\b[^>]*\btype\s*=\s*"Oracle"/i.test(head) || /<ConnectionType\b/.test(head))
+    return 'toad';
   if (/<data-source\b/.test(head) || file.startsWith('datasources')) return 'datagrip';
   if (/StringRefAddr|RaptorConnectionType|OracleConnectionType/.test(head)) return 'sql-developer';
   // Archive chiffrée de SQLcl / SQL Developer (.backup), rendue par le moteur au format JSON.
@@ -145,6 +149,8 @@ async function readToolConnections(
         tool,
         connections: mysqlWorkbench(file.text, json(companion('workbench-passwords.json')?.text)),
       };
+    case 'toad':
+      return { tool, connections: toad(file.text, { tnsnames: companion('tnsnames.ora')?.text }) };
     case 'tnsnames':
       return { tool, connections: tnsnames(file.text) };
     default:

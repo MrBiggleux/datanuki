@@ -5,10 +5,13 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
-## 0.2.0
+## 0.2.0 (2026-11-02)
 
 ### ✨ Nouveautés
 
+* Oracle : connexion par **SID** ou par **nom de service**, au choix dans la fenêtre de connexion (descripteur construit pour un SID, EZConnect ne connaissant que les services) ; SID gardé par les imports (SQL Developer, Toad, URL JDBC `hôte:port:SID`, `tnsnames.ora`) au lieu d'être repris comme nom de service, et chaîne `hôte:port:SID` collée reconnue
+* Azure SQL : connexion refusée par le pare-feu d'Azure (adresse IP du poste non autorisée) débloquée sans quitter Datanuki — « Ajouter une règle de pare-feu Azure… » sous le message ou dans « Vérifier les connexions », avec la session d'Azure CLI (connexion proposée), serveur retrouvé dans les abonnements, règle pour l'adresse du poste ou une plage, puis nouveaux essais de connexion le temps qu'Azure l'applique
+* Import des connexions de Toad for Oracle (`Connections.xml` des dossiers « User Files ») : connexions directes et par alias TNS (résolus par le `tnsnames.ora` du poste), rôle (SYSDBA…) et couleur ; mots de passe saisis une fois par compte
 * Import des connexions : mots de passe manquants saisis une fois par compte (« APP_USER » pour tous ses alias…) ; mots de passe de SSMS et de MySQL Workbench repris sous Windows, et ceux du `.pgpass` pour PostgreSQL ; « Vérifier les connexions » propose le mot de passe saisi aux autres connexions du même compte qui n’en ont pas
 * Tests unitaires utPLSQL (Oracle) : panneau « Tests » avec les suites du schéma (suites logiques, packages, contextes, tests), exécution de tout, d’une suite, d’un contexte ou d’un seul test (annulable), résultats dans l’arbre (réussi, en échec, en erreur, désactivé, durée), détail du test choisi (expectations en échec, pile d’erreur, sortie DBMS_OUTPUT) et code du test ouvert sur sa procédure ; tests d’un package lancés depuis l’arborescence ou sa feuille, « Relancer les échecs », filtre par tag (`--%tags`), export JUnit XML
 * Feuille : bouton « 1 000 lignes » / « Toutes les lignes » dans sa barre, pour lire tout le résultat d’une requête longue dès sa première exécution (gardé avec la feuille)

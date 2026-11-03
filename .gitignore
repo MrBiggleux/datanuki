@@ -17,3 +17,6 @@ publication/
 
 # Captures de travail
 screenshots/tmp/
+
+# Journal du serveur de développement lancé en arrière-plan
+vite.log

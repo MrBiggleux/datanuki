@@ -88,8 +88,13 @@ export interface ConnectionConfig {
   provider: Provider;
   host: string;
   port: number | null;
-  /** Base (PostgreSQL, SQL Server) ou nom de service (Oracle). */
+  /** Base (PostgreSQL, SQL Server) ou nom de service (Oracle ; SID avec `sid`). */
   database: string;
+  /**
+   * Oracle : `database` est le SID de l'instance, pas un nom de service (le moteur se
+   * connecte alors par un descripteur `(CONNECT_DATA=(SID=…))`).
+   */
+  sid?: boolean;
   username: string;
   /** Fichier de la base (SQLite). */
   file: string;
@@ -1003,4 +1008,23 @@ export interface ActivitySession {
   blockedBy: string[];
   /** Connexion de Datanuki qui a lu la liste. */
   current: boolean;
+}
+
+/** Azure CLI du poste (pare-feu des serveurs Azure SQL). */
+export interface AzureStatus {
+  installed: boolean;
+  /** Compte de la session de la CLI ; `null` : `az login` à faire. */
+  account: string | null;
+}
+
+/** Serveur Azure SQL retrouvé dans les abonnements du compte. */
+export interface AzureServer {
+  /** Identifiant de ressource Azure du serveur. */
+  id: string;
+  name: string;
+  resourceGroup: string;
+  subscriptionId: string;
+  subscriptionName: string | null;
+  /** Compte Azure utilisé. */
+  account: string | null;
 }

@@ -71,7 +71,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   a connection: `ConnectionConfig.schema`, applied by `driver::connect` (`Driver::use_schema`)
   to every connection, catalog included. Displayed schemas: `connectionFilter` in
   `lib/schemaFilter.ts` (by default only the current schema for Oracle or a fixed schema; "Show
-  all" saves `ALL_SCHEMAS`). Oracle TNS aliases: engine `tns.rs` (tested: `tnsnames.ora` read
+  all" saves `ALL_SCHEMAS`). Oracle service name or SID: `ConnectionConfig.sid` (descriptor
+  built by `address` in `drivers/oracle.rs`, mirrored by `sidDescriptor`; imports set it, never
+  a note). Oracle TNS aliases: engine `tns.rs` (tested: `tnsnames.ora` read
   with its `IFILE` includes, usual locations, folder of the settings via `set_tns_directory`; an
   alias connection string replaced by its descriptor in `Login::new`), commands `tns_file` and
   `set_tns_directory`; `lib/tns.ts` (tested: alias, summary, alias kept or direct connection),
@@ -231,6 +233,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   output in `lib/utplsqlSamples.ts`: `get_suites_info` tree, `ut.run` with
   `ut_realtime_reporter`, one XML event per row), `lib/utplsqlActions.ts` (named run `utplsql`),
   `store/unitTests.ts`, `UnitTestsPanel`; demo `demoUtplsql.ts`. Next steps in issue #37.
+- Azure SQL firewall (refusal 40615): engine `src-tauri/src/azure.rs` (Azure CLI session, token
+  kept in the engine, Resource Graph lookup, ARM firewall rule; formats tested), commands
+  `azure_status`, `azure_login`, `azure_find_server`, `azure_add_firewall_rule`;
+  `lib/azureFirewall.ts` (tested), `AzureFirewallDialog` (from `ConnectionOverlay` and
+  `ConnectionCheckDialog`); demo connection `demo-azure`.
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the
@@ -244,7 +251,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
   (on Linux, `src-tauri` requires `dist/`: `mkdir -p dist && touch dist/index.html`). Real
   PostgreSQL tests: `DATANUKI_TEST_PG=host:port:database:user:password cargo test -p datanuki-core`;
-  MySQL / MariaDB: `DATANUKI_TEST_MYSQL=host:port:user:password`.
+  MySQL / MariaDB: `DATANUKI_TEST_MYSQL=host:port:user:password`; Oracle (SID and service):
+  `DATANUKI_TEST_ORACLE=host:port:user:password:SID:service`.
 - Shortcuts: declared once in `src/lib/shortcuts.ts` (`SHORTCUTS`, macOS variant when a function
   key is impractical) and displayed by `shortcutText` / `withShortcut` / `<Keys>` (⌘⇧S on macOS,
   Ctrl+Shift+S elsewhere); never a hard-coded "Ctrl+…" in a text.

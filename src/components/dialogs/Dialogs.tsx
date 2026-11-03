@@ -1,3 +1,4 @@
+import { AzureFirewallDialog } from './AzureFirewallDialog';
 import { openTableDesign } from '../../lib/worksheetActions';
 import { FileCode2, KeyRound, Network, PenLine, TriangleAlert, Variable } from 'lucide-react';
 import { useState } from 'react';
@@ -84,6 +85,14 @@ export function Dialogs() {
       )}
       {dialog?.kind === 'compare-results' && (
         <CompareResultsDialog a={dialog.a} b={dialog.b} onClose={close} />
+      )}
+      {dialog?.kind === 'azure-firewall' && (
+        <AzureFirewallDialog
+          connectionId={dialog.connectionId}
+          tabId={dialog.tabId}
+          block={dialog.block}
+          onClose={close}
+        />
       )}
       {dialog?.kind === 'row-history' && (
         <RowHistoryDialog

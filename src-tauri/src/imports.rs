@@ -1,6 +1,6 @@
 //! Import des connexions d'autres outils : fichiers trouvés à leurs emplacements habituels
 //! (SQL Developer, DBeaver, DataGrip, SSMS, Azure Data Studio, VS Code, pgAdmin, MySQL
-//! Workbench), lus avec leurs fichiers voisins utiles ; la base SQLite de pgAdmin est rendue
+//! Workbench, Toad for Oracle), lus avec leurs fichiers voisins utiles ; la base SQLite de pgAdmin est rendue
 //! au format de son export (`servers.json`). Les formats sont lus par l'interface
 //! (`src/lib/connectionImport/`). SQL Developer : mots de passe déchiffrés ici (clé du poste,
 //! `db.system.id`, ou clé choisie à l'export) et `tnsnames.ora` joint pour les alias TNS.
@@ -200,6 +200,16 @@ fn candidates(places: &Places) -> Vec<(&'static str, PathBuf)> {
         ));
     }
 
+    // Toad for Oracle (Windows) : un dossier par version (« 13.3 », « 16.1 »…), sous Quest
+    // Software, ou Dell pour les versions 12.x publiées sous ce nom.
+    if let (Os::Windows, Some(appdata)) = (places.os, &places.appdata) {
+        for vendor in ["Quest Software", "Dell"] {
+            for version in children(&appdata.join(vendor).join("Toad for Oracle"), "") {
+                out.push(("toad", version.join("User Files").join("Connections.xml")));
+            }
+        }
+    }
+
     // pgAdmin 4 : base SQLite de ses réglages.
     let pgadmin = match places.os {
         Os::Windows => places
@@ -336,6 +346,17 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
         );
     }
     companions.extend(pgpass_companion(places));
+    // Toad for Oracle : tnsnames.ora du poste pour ses connexions par alias (inclusions IFILE
+    // comprises, comme à la connexion).
+    if file.text.contains("<ConnectionType") || file.text.contains("<Connection type=\"Oracle\"") {
+        if let Some(tns) = datanuki_core::tns::locate() {
+            let aliases: String = datanuki_core::tns::load(&tns)
+                .iter()
+                .map(|a| format!("{} = {}\n", a.name, a.descriptor))
+                .collect();
+            companions.push(text("tnsnames.ora", aliases));
+        }
+    }
     if name.eq_ignore_ascii_case("dataSources.xml") {
         if let Ok(local) = files::read(&dir.join("dataSources.local.xml")) {
             companions.push(Companion {
@@ -630,6 +651,7 @@ async fn pgadmin_servers(path: &Path) -> Result<String, Error> {
         tags: Vec::new(),
         connection_string: None,
         client_id: None,
+        sid: false,
     };
     let mut driver = datanuki_core::driver::connect(&config, None).await?;
     const QUERY: &str = "SELECT s.id, s.name, s.host, s.port, s.maintenance_db, s.username, \
@@ -850,6 +872,10 @@ mod tests {
             &appdata.join("azuredatastudio/User/settings.json"),
             "{\"datasource.connections\": []}",
         );
+        touch(
+            &appdata.join("Quest Software/Toad for Oracle/16.1/User Files/Connections.xml"),
+            "<Connections/>",
+        );
         // tnsnames.ora du client Oracle de la machine de test : hors de ce test.
         let mut tools: Vec<&str> = find(&windows)
             .iter()
@@ -857,7 +883,10 @@ mod tests {
             .filter(|t| *t != "tnsnames")
             .collect();
         tools.sort();
-        assert_eq!(tools, ["azure-data-studio", "mysql-workbench", "ssms"]);
+        assert_eq!(
+            tools,
+            ["azure-data-studio", "mysql-workbench", "ssms", "toad"]
+        );
     }
 
     #[tokio::test]
@@ -920,6 +949,7 @@ mod tests {
             tags: Vec::new(),
             connection_string: None,
             client_id: None,
+            sid: false,
         };
         std::fs::write(&db, b"").unwrap();
         let mut driver = datanuki_core::driver::connect(&config, None).await.unwrap();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pairs, parseConnectionString } from './connectionString';
+import { pairs, parseConnectionString, sidDescriptor } from './connectionString';
 import { splitOracleAccount } from './types';
 
 const parse = parseConnectionString;
@@ -125,6 +125,30 @@ describe('chaînes de connexion', () => {
       password: 'x',
       raw: descriptor,
     });
+  });
+
+  it('Oracle : SID (hôte:port:SID de JDBC, descripteur SID=)', () => {
+    // Syntaxe JDBC, inconnue du client Oracle : gardée sous forme de descripteur.
+    expect(parse('compta/x@ora-compta:1522:COMPTA', 'oracle')).toEqual({
+      provider: 'oracle',
+      format: 'oracle',
+      fields: { host: 'ora-compta', port: 1522, database: 'COMPTA', sid: true, username: 'compta' },
+      password: 'x',
+      raw: '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=ora-compta)(PORT=1522))(CONNECT_DATA=(SID=COMPTA)))',
+    });
+    const descriptor = '(DESCRIPTION=(ADDRESS=(HOST=h)(PORT=1521))(CONNECT_DATA=(SID=RH)))';
+    expect(parse(descriptor, 'oracle')).toMatchObject({
+      fields: { host: 'h', database: 'RH', sid: true },
+      raw: descriptor,
+    });
+    expect(parse('jdbc:oracle:thin:@db:1521:ORCL', 'oracle')?.fields).toMatchObject({
+      database: 'ORCL',
+      sid: true,
+    });
+    expect(parse('//ora:1521/ORCL', 'oracle')?.fields.sid).toBeUndefined();
+    expect(sidDescriptor(' h ', null, 'ORCL')).toBe(
+      '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1521))(CONNECT_DATA=(SID=ORCL)))',
+    );
   });
 
   it('Oracle : rôle (as sysdba, DBA Privilege) et authentification du système', () => {

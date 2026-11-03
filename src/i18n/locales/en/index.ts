@@ -34,6 +34,7 @@ import { invalid } from './invalid';
 import { listen } from './listen';
 import { timeTravel } from './timeTravel';
 import { unitTests } from './unitTests';
+import { azure } from './azure';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const en: Messages = {
@@ -72,4 +73,5 @@ export const en: Messages = {
   listen,
   timeTravel,
   unitTests,
+  azure,
 };

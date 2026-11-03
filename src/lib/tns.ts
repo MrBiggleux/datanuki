@@ -46,9 +46,9 @@ export function aliasFields(alias: string, descriptor?: string): Partial<Connect
 }
 
 /**
- * Champs d'une connexion directe : hôte, port et service quand le descripteur n'a qu'une
- * adresse et un nom de service ; sinon le descripteur entier gardé comme chaîne de connexion
- * (adresses de secours, RAC, SID, options), qui ne dépend pas non plus de `tnsnames.ora`.
+ * Champs d'une connexion directe : hôte, port et service (ou SID) quand le descripteur n'a
+ * qu'une adresse ; sinon le descripteur entier gardé comme chaîne de connexion (adresses de
+ * secours, RAC, options), qui ne dépend pas non plus de `tnsnames.ora`.
  */
 export function directFields(descriptor: string): {
   fields: Partial<ConnectionConfig>;
@@ -59,13 +59,14 @@ export function directFields(descriptor: string): {
   const simple =
     !!target.host &&
     target.notes.length === 0 &&
-    !/\b(SID|FAILOVER|LOAD_BALANCE)\s*=/i.test(descriptor);
+    !/\b(FAILOVER|LOAD_BALANCE)\s*=/i.test(descriptor);
   return simple
     ? {
         fields: {
           host: target.host,
           port: target.port,
           database: target.database,
+          sid: target.sid,
           connectionString: null,
         },
         kept: false,
@@ -75,6 +76,7 @@ export function directFields(descriptor: string): {
           host: target.host,
           port: target.port,
           database: target.database,
+          sid: target.sid,
           connectionString: compactDescriptor(descriptor),
         },
         kept: true,
@@ -82,4 +84,4 @@ export function directFields(descriptor: string): {
 }
 
 /** Notes d'import remplacées par le choix alias / direct (le descripteur dit le reste). */
-export const TNS_NOTES: ImportNote[] = ['tns', 'no-host', 'sid', 'failover'];
+export const TNS_NOTES: ImportNote[] = ['tns', 'no-host', 'failover'];

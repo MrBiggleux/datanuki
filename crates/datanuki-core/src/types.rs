@@ -131,9 +131,13 @@ pub struct ConnectionConfig {
     pub host: String,
     #[serde(default)]
     pub port: Option<u16>,
-    /// Base (PostgreSQL, SQL Server) ou nom de service (Oracle).
+    /// Base (PostgreSQL, SQL Server) ou nom de service (Oracle ; SID avec `sid`).
     #[serde(default)]
     pub database: String,
+    /// Oracle : `database` est le SID de l'instance, pas un nom de service (connexion par un
+    /// descripteur `(CONNECT_DATA=(SID=…))`, EZConnect ne connaissant que les services).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sid: bool,
     #[serde(default)]
     pub username: String,
     /// Fichier de la base (SQLite).

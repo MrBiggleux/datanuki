@@ -321,6 +321,12 @@ interface DemoEnvironment {
 }
 
 /** Interrogations de l'autorisation Salesforce simulée. */
+/** Azure CLI simulée : compte connecté, règles de pare-feu ajoutées (serveur → date). */
+let azureAccount: string | null = null;
+const azureRules = new Map<string, number>();
+/** Adresse IP du poste vue par Azure (plage réservée à la documentation). */
+const DEMO_IP = '203.0.113.42';
+
 let salesforcePolls = 0;
 
 /** Fichiers d'environnement exportés ou choisis pendant la session (chemin → texte). */
@@ -1166,6 +1172,35 @@ export const demoBackend: Backend = {
       ? { status: 'pending' }
       : { status: 'done', grant: 'salesforce-grant:demo', username: 'vous@exemple.com' };
   },
+  async azureStatus() {
+    await latency(200);
+    return { installed: true, account: azureAccount };
+  },
+  async azureLogin() {
+    // `az login` : le navigateur s'ouvre, l'utilisateur se connecte.
+    await latency(1500);
+    azureAccount = 'vous@exemple.onmicrosoft.com';
+    return { installed: true, account: azureAccount };
+  },
+  async azureFindServer(host) {
+    await latency(700);
+    if (!azureAccount) throw engineError('azureLogin');
+    const name = host.split('.')[0].toLowerCase();
+    const subscriptionId = '00000000-0000-4000-8000-000000000000';
+    return {
+      id: `/subscriptions/${subscriptionId}/resourceGroups/rg-bibliotheque/providers/Microsoft.Sql/servers/${name}`,
+      name,
+      resourceGroup: 'rg-bibliotheque',
+      subscriptionId,
+      subscriptionName: 'Démonstration',
+      account: azureAccount,
+    };
+  },
+  async azureAddFirewallRule(serverId) {
+    await latency(900);
+    if (!azureAccount) throw engineError('azureLogin');
+    azureRules.set(serverId.split('/').pop() ?? '', Date.now());
+  },
   async shareConnection(id, passphrase, includePassword, expiresInHours) {
     const saved = (await this.listConnections()).find((c) => c.id === id);
     if (!saved) throw engineError('objectNotFound', undefined, id);
@@ -1392,6 +1427,17 @@ export const demoBackend: Backend = {
       );
     }
     await latency(150);
+    // Azure SQL derrière son pare-feu : refus d'Azure (erreur 40615) tant que la règle ajoutée
+    // n'est pas prise en compte (quelques secondes ici, jusqu'à cinq minutes chez Azure).
+    if (demo.azureFirewall) {
+      const server = demo.connection.host.split('.')[0];
+      const since = azureRules.get(server);
+      if (since === undefined || Date.now() - since < 6000)
+        throw engineError(
+          'sql',
+          `Cannot open server '${server}' requested by the login. Client with IP address '${DEMO_IP}' is not allowed to access the server.  To enable access, use the Azure Management Portal or run sp_set_firewall_rule on the master database to create a firewall rule for this IP address or address range.  It may take up to five minutes for this change to take effect.`,
+        );
+    }
     const db = await createDatabase(demo);
     if (demo.comments) seedComments(demo.connection.id, demo.comments);
     const sessionId = `s${++counter}`;

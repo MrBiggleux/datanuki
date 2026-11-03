@@ -3339,3 +3339,74 @@ button.dep-node:focus-visible {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* Règle de pare-feu Azure. */
+.azure-firewall .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.azure-intro {
+  margin: 0;
+  line-height: 1.5;
+}
+.azure-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  font-size: 12.5px;
+}
+.azure-step.faint,
+.azure-waiting {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.azure-actions {
+  display: flex;
+  gap: 8px;
+}
+.azure-target {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  font-size: 12.5px;
+}
+.azure-target dt {
+  color: var(--text-muted);
+}
+.azure-target dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.azure-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.azure-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 12.5px;
+}
+
+/* Cible Oracle : le choix Nom de service / SID tient lieu de libellé (marges négatives : le
+   champ reste aligné sur celui d'à côté, sous un libellé ordinaire). */
+.oracle-target > .segmented {
+  align-self: flex-start;
+  margin: -6px 0 -4px;
+}
+.oracle-target > .segmented button {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 12px;
+}

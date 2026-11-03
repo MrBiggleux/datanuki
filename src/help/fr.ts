@@ -104,7 +104,17 @@ export const fr: HelpContent = {
         { type: 'h', text: 'Importer depuis d’autres outils' },
         {
           type: 'p',
-          text: 'Menu « + » ou menu « Fichier » de l’accueil › **Importer des connexions** : SQL Developer (alias TNS, mots de passe, archives `.backup` de SQLcl), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Les connexions sont passées en revue avant l’import, doublons décochés. **Mots de passe** : ceux de SQL Developer, DBeaver, des archives SQLcl, de SSMS et de MySQL Workbench (Windows, même compte) et du `.pgpass` (PostgreSQL) sont repris ; ceux qui manquent se saisissent **une fois par compte** (« APP_USER » pour tous ses alias, par exemple). Après coup, **Vérifier les connexions** donne aussi un mot de passe saisi aux autres connexions du même compte qui n’en ont pas.',
+          text: 'Menu « + » ou menu « Fichier » de l’accueil › **Importer des connexions** : SQL Developer (alias TNS, mots de passe, archives `.backup` de SQLcl), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench, Toad for Oracle… Les connexions sont passées en revue avant l’import, doublons décochés. **Mots de passe** : ceux de SQL Developer, DBeaver, des archives SQLcl, de SSMS et de MySQL Workbench (Windows, même compte) et du `.pgpass` (PostgreSQL) sont repris ; ceux qui manquent se saisissent **une fois par compte** (« APP_USER » pour tous ses alias, par exemple). Après coup, **Vérifier les connexions** donne aussi un mot de passe saisi aux autres connexions du même compte qui n’en ont pas.',
+        },
+        { type: 'h', text: 'Pare-feu Azure SQL' },
+        {
+          type: 'p',
+          text: 'Quand Azure refuse la connexion parce que l’adresse IP du poste n’est pas autorisée, **Ajouter une règle de pare-feu Azure…** (sous le message, ou dans « Vérifier les connexions ») crée la règle sans quitter Datanuki : **Azure CLI** doit être installée sur le poste, sa session est utilisée (« Se connecter à Azure » lance `az login`). Le serveur est retrouvé dans vos abonnements ; la règle vaut pour votre adresse ou une plage, puis la connexion est réessayée le temps qu’Azure l’applique (jusqu’à cinq minutes). Il faut le droit de modifier le pare-feu du serveur (rôle « SQL Server Contributor » ou équivalent).',
+        },
+        { type: 'h', text: 'Nom de service ou SID (Oracle)' },
+        {
+          type: 'p',
+          text: 'Une base Oracle saisie par champs se désigne par son **nom de service** (le cas courant, `hôte:port/service`) ou par le **SID** de son instance (anciennes bases, une instance précise d’un RAC) : le choix est au-dessus du champ. Les imports (SQL Developer, Toad, URL JDBC `hôte:port:SID`) et les chaînes collées gardent le SID tel quel ; l’accueil l’affiche `hôte:port:SID`.',
         },
         { type: 'h', text: 'Alias TNS (Oracle)' },
         {
@@ -112,7 +122,7 @@ export const fr: HelpContent = {
           items: [
             'Mode **Alias TNS** de la fenêtre de connexion : l’alias est choisi parmi ceux du `tnsnames.ora` du poste (inclusions `IFILE` comprises), avec l’adresse qu’il désigne. La connexion garde l’alias : un `tnsnames.ora` modifié est relu à la connexion suivante.',
             'Le `tnsnames.ora` est cherché dans le dossier choisi dans les réglages (« Éditeur et résultats »), puis `TNS_ADMIN`, `ORACLE_HOME` et le dossier `network/admin` de l’Instant Client.',
-            '**Convertir en connexion directe** : hôte, port et service repris dans les champs (ou le descripteur entier quand il a plusieurs adresses, un SID ou des options) ; la connexion ne dépend plus du fichier.',
+            '**Convertir en connexion directe** : hôte, port et service repris dans les champs (nom de service ou SID ; le descripteur entier quand il a plusieurs adresses ou des options) ; la connexion ne dépend plus du fichier.',
             '**Importer** un `tnsnames.ora` (menu « Fichier » › Importer des connexions, ou le fichier choisi à la main) : une connexion par alias, avec un compte commun au besoin ; « Garder les alias TNS », ou des connexions directes en le décochant.',
           ],
         },

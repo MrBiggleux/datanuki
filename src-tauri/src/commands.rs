@@ -1301,3 +1301,38 @@ pub async fn write_binary_file(request: tauri::ipc::Request<'_>) -> CmdResult<Fi
 pub fn file_modified(path: PathBuf) -> Option<i64> {
     files::modified(&path)
 }
+
+/* ── Pare-feu Azure SQL (Azure CLI) ──────────────────────────────────────── */
+
+/// Azure CLI installée, et compte connecté s'il y en a un.
+#[tauri::command]
+pub async fn azure_status() -> crate::azure::AzureStatus {
+    tauri::async_runtime::spawn_blocking(crate::azure::status)
+        .await
+        .unwrap_or_default()
+}
+
+/// `az login` : le navigateur s'ouvre, la commande se termine une fois connecté.
+#[tauri::command]
+pub async fn azure_login() -> CmdResult<crate::azure::AzureStatus> {
+    tauri::async_runtime::spawn_blocking(crate::azure::login)
+        .await
+        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+}
+
+/// Serveur Azure SQL d'un nom d'hôte, dans les abonnements du compte de la CLI.
+#[tauri::command]
+pub async fn azure_find_server(host: String) -> CmdResult<crate::azure::AzureServer> {
+    crate::azure::find_server(&host).await
+}
+
+/// Règle de pare-feu créée sur le serveur (identifiant de ressource) pour une plage d'adresses.
+#[tauri::command]
+pub async fn azure_add_firewall_rule(
+    server_id: String,
+    name: String,
+    start_ip: String,
+    end_ip: String,
+) -> CmdResult<()> {
+    crate::azure::add_firewall_rule(&server_id, &name, &start_ip, &end_ip).await
+}

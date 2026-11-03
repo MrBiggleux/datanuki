@@ -129,7 +129,10 @@
   verification), `sqlserver::config_from_string` (tiberius ADO.NET / JDBC, account and password
   set in the configuration without rewriting the string), `mysql::opts_from_string` (`mysql://`
   and `mariadb://` URLs), Oracle (string passed to the client: descriptor, EZConnect, TNS
-  alias). Database list: `components/ProviderSelect.tsx`.
+  alias; without a string, `address` in `drivers/oracle.rs`: EZConnect `//host:port/service`,
+  or a `(CONNECT_DATA=(SID=…))` descriptor when `ConnectionConfig.sid` is set, mirrored by
+  `sidDescriptor` in `lib/connectionString.ts`, which also turns a pasted JDBC-style
+  `host:port:SID` into that descriptor). Database list: `components/ProviderSelect.tsx`.
 - **Search**: shared bar `components/SearchBar.tsx`. Editor: CodeMirror's panel replaced
   (`workspace/editorSearch.ts`, `search({ createPanel })`, React panel `EditorSearchPanel.tsx`
   mounted with `createRoot`); grid: `lib/gridSearch.ts` (tested: case and accents ignored
@@ -178,6 +181,10 @@
   under Windows only (nothing elsewhere). Missing passwords are typed once per account
   (`missingAccounts` / `passwordFor` in `lib/connectionImport/passwords.ts`, tested); the
   connection check offers a typed password to the same account's other connections.
+  Toad for Oracle: `toad` in `tools.ts` reads `User Files\Connections.xml` tolerantly (element
+  names undocumented by Quest: `<Connection type="Oracle">`, `User`, `Server`, `Host`, `Sid`,
+  `Port`, `ConnectionType` Direct / Client with its `ServiceName` attribute, `ConnectAs`,
+  Delphi `Color`), `tnsnames.ora` attached by the engine for its aliases; passwords not read.
   `ImportConnectionsDialog` window; demo `demoImport.ts`.
 - **Persisted tabs and worksheets** (`store/tabs.ts`): deferred saving (not on every
   keystroke) to local storage; the session is reopened when the tab is shown.
@@ -458,3 +465,15 @@
   `junitReport` (JUnit XML export) are tested. Live progress would need row-by-row streaming
   from the engine: `get_lines` deletes what it reads, so polling another session is fragile.
   Demo: `demoUtplsql.ts` (HR schema of the Oracle connection, package `TEST_SALARY`).
+- **Azure SQL firewall** (`src-tauri/src/azure.rs`, tested on the formats; `lib/azureFirewall.ts`,
+  tested; `AzureFirewallDialog`): the refusal (error 40615) is recognized from the message
+  (`firewallBlock`: server and IP seen by Azure). The engine finds Azure CLI (`az.cmd` on
+  Windows, usual install folders), reads `az account show` / `az account get-access-token
+--resource https://management.azure.com/` (the token never reaches the UI), finds the server
+  through Azure Resource Graph (one query across subscriptions, subscription name joined) and
+  creates the rule with `PUT …/Microsoft.Sql/servers/{server}/firewallRules/{name}`. Commands
+  `azure_status`, `azure_login` (`az login`, browser), `azure_find_server`,
+  `azure_add_firewall_rule`; errors `azureCliMissing`, `azureLogin`, `azureServerNotFound`,
+  `azureForbidden`, `azureRequest`. The dialog then retries the tab's session (or the
+  connection check) every 15 s for up to five minutes. Demo: connection "Bibliothèque —
+  staging" (`azureFirewall` in `demoData.ts`), refused until a rule is added.

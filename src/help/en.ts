@@ -104,7 +104,17 @@ export const en: HelpContent = {
         { type: 'h', text: 'Import from other tools' },
         {
           type: 'p',
-          text: '“+” menu or the home page “File” menu › **Import connections**: SQL Developer (TNS aliases, passwords, SQLcl `.backup` archives), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Connections are reviewed before the import, with duplicates unticked. **Passwords**: those of SQL Developer, DBeaver, SQLcl archives, SSMS and MySQL Workbench (Windows, same account) and `.pgpass` (PostgreSQL) are carried over; missing ones are typed **once per account** (“APP_USER” for all its aliases, for instance). Afterwards, **Check connections** also gives a typed password to the other connections of the same account that have none.',
+          text: '“+” menu or the home page “File” menu › **Import connections**: SQL Developer (TNS aliases, passwords, SQLcl `.backup` archives), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench, Toad for Oracle… Connections are reviewed before the import, with duplicates unticked. **Passwords**: those of SQL Developer, DBeaver, SQLcl archives, SSMS and MySQL Workbench (Windows, same account) and `.pgpass` (PostgreSQL) are carried over; missing ones are typed **once per account** (“APP_USER” for all its aliases, for instance). Afterwards, **Check connections** also gives a typed password to the other connections of the same account that have none.',
+        },
+        { type: 'h', text: 'Azure SQL firewall' },
+        {
+          type: 'p',
+          text: 'When Azure refuses the connection because this computer’s IP address is not allowed, **Add an Azure firewall rule…** (under the message, or in “Check connections”) creates the rule without leaving Datanuki: **Azure CLI** must be installed on the computer, and its session is used (“Sign in to Azure” runs `az login`). The server is found in your subscriptions; the rule covers your address or a range, then the connection is retried while Azure applies it (up to five minutes). You need the right to change the server’s firewall (“SQL Server Contributor” role or equivalent).',
+        },
+        { type: 'h', text: 'Service name or SID (Oracle)' },
+        {
+          type: 'p',
+          text: 'An Oracle database typed field by field is designated by its **service name** (the usual case, `host:port/service`) or by the **SID** of its instance (older databases, a given instance of a RAC): the choice is above the field. Imports (SQL Developer, Toad, JDBC URLs `host:port:SID`) and pasted strings keep the SID as is; the home page shows it as `host:port:SID`.',
         },
         { type: 'h', text: 'TNS aliases (Oracle)' },
         {
@@ -112,7 +122,7 @@ export const en: HelpContent = {
           items: [
             '**TNS alias** mode of the connection window: the alias is picked among those of the machine’s `tnsnames.ora` (`IFILE` includes too), with the address it points to. The connection keeps the alias: a changed `tnsnames.ora` is read again at the next connection.',
             '`tnsnames.ora` is looked up in the folder chosen in the settings (“Editor and results”), then `TNS_ADMIN`, `ORACLE_HOME` and the Instant Client’s `network/admin` folder.',
-            '**Convert to a direct connection**: host, port and service copied into the fields (or the whole descriptor when it has several addresses, a SID or options); the connection no longer depends on the file.',
+            '**Convert to a direct connection**: host, port and service copied into the fields (service name or SID; the whole descriptor when it has several addresses or options); the connection no longer depends on the file.',
             '**Import** a `tnsnames.ora` (“File” menu › Import connections, or the file picked by hand): one connection per alias, with a shared account if needed; “Keep TNS aliases”, or direct connections by turning it off.',
           ],
         },

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FirewallBlock } from '../lib/azureFirewall';
 import type { ComparedResult } from './resultCompare';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
@@ -89,6 +90,8 @@ export type Dialog =
   | { kind: 'snippet'; snippet: Snippet; connectionId: string | null; tabId?: string }
   /** Deux résultats de requête comparés (A retenu, B celui de l'onglet). */
   | { kind: 'compare-results'; a: ComparedResult; b: ComparedResult }
+  /** Règle de pare-feu Azure pour une connexion refusée (`tabId` : session à rouvrir). */
+  | { kind: 'azure-firewall'; connectionId: string; tabId?: string; block: FirewallBlock }
   /** Versions successives d'une ligne (voyage dans le temps). */
   | { kind: 'row-history'; tabId: string; target: EditTarget; metas: ColumnMeta[]; row: Row }
   /** Requête d'un résultat relue à un instant passé, comparée au résultat actuel. */

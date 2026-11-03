@@ -932,6 +932,7 @@ mod tests {
             tags: Vec::new(),
             connection_string: None,
             client_id: None,
+            sid: false,
         }
     }
 

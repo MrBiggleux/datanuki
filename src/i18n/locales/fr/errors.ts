@@ -40,6 +40,14 @@ export const errors = {
     'GitHub Copilot CLI est introuvable : installez-la (voir Réglages › IA), puis relancez Datanuki',
   copilotLogin:
     'GitHub Copilot CLI n’est pas connectée à votre compte : utilisez « Se connecter » dans Réglages › IA, ou lancez `copilot login` dans un terminal',
+  azureCliMissing:
+    'Azure CLI est introuvable : installez-la (https://aka.ms/installazurecliwindows), puis connectez-vous par `az login`',
+  azureLogin: 'Azure CLI n’est pas connectée (ou sa session a expiré) : connectez-vous à Azure',
+  azureServerNotFound:
+    'Serveur Azure SQL « {subject} » introuvable dans les abonnements de votre compte Azure (autre tenant : `az login --tenant …`)',
+  azureForbidden:
+    'Azure refuse la modification : votre compte n’a pas le droit de changer le pare-feu de ce serveur (rôle « SQL Server Contributor » ou équivalent)',
+  azureRequest: 'Réponse inattendue de {subject}',
   aiNetwork: 'Impossible de joindre {subject} : vérifiez la connexion à Internet ou le proxy',
   aiTimeout: '{subject} ne répond pas dans le délai : réessayez dans un instant',
   io: 'Erreur de lecture ou d’écriture',

@@ -41,6 +41,14 @@ export const errors: Messages['errors'] = {
     'GitHub Copilot CLI was not found: install it (see Settings › AI), then restart Datanuki',
   copilotLogin:
     'GitHub Copilot CLI is not signed in: use “Sign in” in Settings › AI, or run `copilot login` in a terminal',
+  azureCliMissing:
+    'Azure CLI was not found: install it (https://aka.ms/installazurecliwindows), then sign in with `az login`',
+  azureLogin: 'Azure CLI is not signed in (or its session expired): sign in to Azure',
+  azureServerNotFound:
+    'Azure SQL server “{subject}” was not found in your Azure account’s subscriptions (other tenant: `az login --tenant …`)',
+  azureForbidden:
+    'Azure refused the change: your account may not modify this server’s firewall (“SQL Server Contributor” role or equivalent)',
+  azureRequest: 'Unexpected answer from {subject}',
   aiNetwork: 'Could not reach {subject}: check the Internet connection or the proxy',
   aiTimeout: '{subject} did not answer in time: try again in a moment',
   io: 'Read or write error',

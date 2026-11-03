@@ -82,6 +82,17 @@ pub enum ErrorCode {
     CopilotMissing,
     /// GitHub Copilot CLI sans connexion valide (`copilot login`).
     CopilotLogin,
+    /* Azure (application : src-tauri/src/azure.rs) */
+    /// Azure CLI introuvable sur le poste.
+    AzureCliMissing,
+    /// Azure CLI sans session valide (`az login` à faire).
+    AzureLogin,
+    /// Serveur Azure SQL absent des abonnements du compte (`subject` : serveur).
+    AzureServerNotFound,
+    /// Droits insuffisants pour modifier le pare-feu du serveur.
+    AzureForbidden,
+    /// Réponse inattendue d'Azure ou de la CLI (`subject` : service).
+    AzureRequest,
     /* Génériques */
     Io,
     Export,

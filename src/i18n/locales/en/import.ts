@@ -61,7 +61,6 @@ export const imports: Messages['import'] = {
     other: 'Import stopped after {count} connections',
   },
   noteShort: {
-    sid: 'SID',
     tns: 'TNS',
     failover: 'Failover',
     ssh: 'SSH',
@@ -74,7 +73,6 @@ export const imports: Messages['import'] = {
     string: 'String',
   },
   notes: {
-    sid: 'SID connection: the SID is used as the service name (often the same; fix it otherwise).',
     tns: 'TNS alias missing from the tnsnames.ora found (or no tnsnames.ora): enter the host, port and service name.',
     failover: 'Several addresses (RAC, standby server): only the first one is kept.',
     ssh: 'SSH tunnel not imported: open it before connecting (or use direct access).',

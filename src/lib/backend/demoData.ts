@@ -469,6 +469,11 @@ export interface DemoDatabase {
   extra: DemoObject[];
   /** Commentaires de départ (« table » ou « table.colonne »), comme le schéma HR d'Oracle. */
   comments?: Record<string, string>;
+  /**
+   * Serveur Azure SQL derrière son pare-feu : connexion refusée (erreur 40615) tant qu'aucune
+   * règle n'a été ajoutée (« Ajouter une règle de pare-feu Azure… », `demo.ts`).
+   */
+  azureFirewall?: boolean;
 }
 
 const connection = (
@@ -963,6 +968,23 @@ export const DEMO_DATABASES: DemoDatabase[] = [
     ],
     script: shopScript,
     extra: sqlServerExtra,
+  },
+  {
+    // Même base que « Ventes », hébergée sur Azure SQL derrière son pare-feu.
+    connection: connection('demo-azure', 'Bibliothèque — staging', 'sql-server', {
+      tags: ['azure'],
+      host: 'az01-demo-sqlsrv-staging.database.windows.net',
+      database: 'Bibliotheque',
+      username: 'app_biblio',
+      color: 'purple',
+      folder: 'Cloud',
+    }),
+    version: 'Microsoft SQL Azure (RTM) - 12.0.2000.8',
+    schema: 'dbo',
+    otherSchemas: [{ name: 'sys', isSystem: true }],
+    script: shopScript,
+    extra: sqlServerExtra,
+    azureFirewall: true,
   },
   {
     connection: connection('demo-postgres', 'Boutique — recette', 'postgres', {

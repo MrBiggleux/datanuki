@@ -299,3 +299,50 @@ export const MYSQL_WORKBENCH_XML = `<?xml version="1.0"?>
     </value>
   </value>
 </data>`;
+
+/**
+ * Toad for Oracle (12 et suivants), `User Files\Connections.xml` : fichier fictif, écrit
+ * d'après les extraits publiés sur les forums de Quest (aucun vrai fichier dans le dépôt).
+ */
+export const TOAD_XML = `<?xml version="1.0" encoding="utf-8"?>
+<Connections>
+  <Connection type="Oracle">
+    <User><![CDATA[DWH_READ]]></User>
+    <Server>DWH.EXEMPLE.LOCAL</Server>
+    <AutoConnect>False</AutoConnect>
+    <SavePassword>True</SavePassword>
+    <Password>QUJDREVGR0hJSktMTU5PUA==</Password>
+    <ConnectAs>Normal</ConnectAs>
+    <ConnectionType>Client</ConnectionType>
+    <Color>255</Color>
+  </Connection>
+  <Connection type="Oracle">
+    <User><![CDATA[sys]]></User>
+    <Server>oracledb1:1522/ventes</Server>
+    <Host>oracledb1</Host>
+    <Sid>ventes</Sid>
+    <Port>1522</Port>
+    <ConnectAs>SYSDBA</ConnectAs>
+    <ConnectionType ServiceName="True">Direct</ConnectionType>
+    <Color>16777215</Color>
+  </Connection>
+  <Connection type="Oracle">
+    <User><![CDATA[scott]]></User>
+    <Server>db2:1521:orcl1</Server>
+    <Host>db2</Host>
+    <Sid>orcl1</Sid>
+    <Port>1521</Port>
+    <ConnectionType ServiceName="False">Direct</ConnectionType>
+    <Color>32768</Color>
+  </Connection>
+  <Connection type="Oracle">
+    <User><![CDATA[COMPTA]]></User>
+    <Server>compta-db:1530/compta.exemple.local</Server>
+    <ConnectionType ServiceName="True">Direct</ConnectionType>
+  </Connection>
+  <Connection type="Oracle">
+    <User><![CDATA[/]]></User>
+    <Server>INCONNU</Server>
+    <ConnectionType>Client</ConnectionType>
+  </Connection>
+</Connections>`;

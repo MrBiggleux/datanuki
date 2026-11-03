@@ -150,6 +150,11 @@ export const tauriBackend: Backend = {
     call<never>('salesforce_device_poll')({ host, clientId, deviceCode }),
   shareConnection: (id, passphrase, includePassword, expiresInHours) =>
     call<never>('share_connection')({ id, passphrase, includePassword, expiresInHours }),
+  azureStatus: () => invoke('azure_status'),
+  azureLogin: () => call<never>('azure_login')(),
+  azureFindServer: (host) => call<never>('azure_find_server')({ host }),
+  azureAddFirewallRule: (serverId, name, startIp, endIp) =>
+    call<never>('azure_add_firewall_rule')({ serverId, name, startIp, endIp }),
   inspectShare: (text, passphrase) => call<never>('inspect_share')({ text, passphrase }),
   importShare: (text, passphrase, name) =>
     call<never>('import_share')({ text, passphrase, name: name ?? null }),

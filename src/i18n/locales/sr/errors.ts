@@ -43,6 +43,14 @@ export const errors: Messages['errors'] = {
     'GitHub Copilot CLI nije pronađen: instalirajte ga (vidi Podešavanja › AI), zatim ponovo pokrenite Datanuki',
   copilotLogin:
     'GitHub Copilot CLI nije prijavljen: koristite „Prijavi se” u Podešavanja › AI, ili pokrenite `copilot login` u terminalu',
+  azureCliMissing:
+    'Azure CLI nije pronađen: instalirajte ga (https://aka.ms/installazurecliwindows), pa se prijavite sa `az login`',
+  azureLogin: 'Azure CLI nije prijavljen (ili je sesija istekla): prijavite se na Azure',
+  azureServerNotFound:
+    'Azure SQL server „{subject}” nije pronađen u pretplatama vašeg Azure naloga (drugi tenant: `az login --tenant …`)',
+  azureForbidden:
+    'Azure odbija izmenu: vaš nalog ne sme da menja zaštitni zid ovog servera (uloga „SQL Server Contributor” ili slična)',
+  azureRequest: 'Neočekivan odgovor od {subject}',
   aiNetwork: 'Nije moguće povezati se sa {subject}: proverite internet vezu ili proksi',
   aiTimeout: '{subject} ne odgovara na vreme: pokušajte ponovo za trenutak',
   io: 'Greška pri čitanju ili pisanju',

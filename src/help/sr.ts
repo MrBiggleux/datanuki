@@ -104,7 +104,17 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Uvoz iz drugih alata' },
         {
           type: 'p',
-          text: 'Meni „+” ili meni „Fajl” na početnoj strani › **Uvezi veze**: SQL Developer (TNS aliasi, lozinke, SQLcl arhive `.backup`), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench… Veze se pregledaju pre uvoza, a duplikati su odčekirani. **Lozinke**: preuzimaju se lozinke iz SQL Developera, DBeavera, SQLcl arhiva, SSMS-a i MySQL Workbencha (Windows, isti nalog) i iz `.pgpass` (PostgreSQL); one koje nedostaju unose se **jednom po nalogu** („APP_USER” za sve njegove aliase, na primer). Kasnije, **Provera veza** daje unetu lozinku i ostalim vezama istog naloga koje je nemaju.',
+          text: 'Meni „+” ili meni „Fajl” na početnoj strani › **Uvezi veze**: SQL Developer (TNS aliasi, lozinke, SQLcl arhive `.backup`), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench, Toad for Oracle… Veze se pregledaju pre uvoza, a duplikati su odčekirani. **Lozinke**: preuzimaju se lozinke iz SQL Developera, DBeavera, SQLcl arhiva, SSMS-a i MySQL Workbencha (Windows, isti nalog) i iz `.pgpass` (PostgreSQL); one koje nedostaju unose se **jednom po nalogu** („APP_USER” za sve njegove aliase, na primer). Kasnije, **Provera veza** daje unetu lozinku i ostalim vezama istog naloga koje je nemaju.',
+        },
+        { type: 'h', text: 'Azure SQL zaštitni zid' },
+        {
+          type: 'p',
+          text: 'Kada Azure odbije vezu jer IP adresa računara nije dozvoljena, **Dodaj pravilo Azure zaštitnog zida…** (ispod poruke, ili u „Provera veza”) pravi pravilo bez napuštanja Datanukija: na računaru mora biti instaliran **Azure CLI**, koristi se njegova sesija („Prijavi se na Azure” pokreće `az login`). Server se pronalazi u vašim pretplatama; pravilo važi za vašu adresu ili opseg, a veza se ponovo pokušava dok ga Azure primenjuje (do pet minuta). Potrebno je pravo izmene zaštitnog zida servera (uloga „SQL Server Contributor” ili slična).',
+        },
+        { type: 'h', text: 'Ime servisa ili SID (Oracle)' },
+        {
+          type: 'p',
+          text: 'Oracle baza uneta polje po polje označava se **imenom servisa** (uobičajen slučaj, `host:port/servis`) ili **SID-om** svoje instance (starije baze, određena instanca RAC-a): izbor je iznad polja. Uvozi (SQL Developer, Toad, JDBC URL `host:port:SID`) i nalepljeni nizovi zadržavaju SID kakav jeste; početna strana ga prikazuje kao `host:port:SID`.',
         },
         { type: 'h', text: 'TNS aliasi (Oracle)' },
         {
@@ -112,7 +122,7 @@ export const sr: HelpContent = {
           items: [
             'Režim **TNS alias** u prozoru veze: alias se bira među onima iz `tnsnames.ora` na računaru (uključujući `IFILE`), uz adresu na koju upućuje. Veza zadržava alias: izmenjen `tnsnames.ora` čita se ponovo pri sledećem povezivanju.',
             '`tnsnames.ora` se traži u fascikli izabranoj u podešavanjima („Editor i rezultati”), zatim u `TNS_ADMIN`, `ORACLE_HOME` i fascikli `network/admin` Instant Client-a.',
-            '**Pretvori u direktnu vezu**: host, port i servis prenose se u polja (ili ceo deskriptor kada ima više adresa, SID ili opcije); veza više ne zavisi od datoteke.',
+            '**Pretvori u direktnu vezu**: host, port i servis prenose se u polja (ime servisa ili SID; ceo deskriptor kada ima više adresa ili opcije); veza više ne zavisi od datoteke.',
             '**Uvoz** datoteke `tnsnames.ora` (meni „Fajl” › Uvezi veze, ili ručno izabrana datoteka): jedna veza po aliasu, uz zajednički nalog po potrebi; „Zadrži TNS aliase”, ili direktne veze kada se isključi.',
           ],
         },
