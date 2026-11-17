@@ -17,6 +17,7 @@ visible.
 * utPLSQL : installation trouvée dans son propre schéma (UT3 sans synonymes publics) et prise en charge d'utPLSQL v2 (packages de tests UT_… avec UT_SETUP / UT_TEARDOWN, exécution par utplsql.run, résultats lus dans la sortie DBMS_OUTPUT) ; utPLSQL 3.0, trop ancien, signalé comme tel
 * Réglage « Rouvrir les connexions des onglets au lancement » : désactivé, les onglets restaurés restent déconnectés jusqu'à « Se connecter » ou l'exécution d'une requête
 * Concepteur de table toujours ouvert dans une feuille de l'onglet, comme une feuille de calcul (arborescence, « Nouvelle table… », diagrammes, « Aller à la définition ») : plus de fenêtre modale qui bloque le reste de l'application ; la feuille déjà ouverte d'une table est réutilisée
+* Affichage allégé (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide sans carte graphique (machine virtuelle, serveur) ou en Bureau à distance ; « Automatique » (par défaut) l’active quand le rendu est logiciel ou la session distante, « Activé » et « Désactivé » le forcent, la description dit ce qui a été détecté
 
 ### 🐛 Corrections
 
@@ -25,25 +26,16 @@ visible.
 * MySQL : valeurs par défaut écrites en SQL (texte entre guillemets, expression entre parenthèses), le script ALTER d'une colonne modifiée ne cassant plus sa valeur par défaut ; `ON UPDATE CURRENT_TIMESTAMP` lu, gardé par le script d'une colonne modifiée (il disparaissait sans un mot) et réglable d'un clic dans le concepteur de table (bouton à droite de la valeur par défaut d'une colonne TIMESTAMP ou DATETIME), repris par la comparaison de schémas ; MariaDB : plus de « NULL » affiché en valeur par défaut des colonnes qui n'en ont pas
 * SQL Server : valeurs par défaut affichées sans leurs parenthèses (`0` au lieu de `((0))`)
 * Entity Framework : EDMX refusé (illisible, pas un EDMX v3 ou incomplet) signalé dans la langue de l'interface, en anglais et en serbe aussi ; EDMX, code EF Core et calculs des diagrammes viennent désormais du kit du Bestiaire, partagés avec Baku, sans autre changement
-
-## 0.2.1
-
-### ✨ Nouveautés
-
-* Affichage allégé (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide sans carte graphique (machine virtuelle, serveur) ou en Bureau à distance ; « Automatique » (par défaut) l’active quand le rendu est logiciel ou la session distante, « Activé » et « Désactivé » le forcent, la description dit ce qui a été détecté
+* Sécurité : un fichier `.sql` enregistré ne peut plus être détourné vers un autre fichier par un lien symbolique déposé à côté (dépôt Git, bibliothèque d’équipe) ; liens symboliques ignorés dans la bibliothèque d’équipe (lecture hors du dossier, lecture sans fin)
+* Sécurité : « Copier en INSERT » et « Copier en liste » échappent valeurs et noms de colonnes selon la base (barres obliques de MySQL et MariaDB : une valeur ne peut plus fermer la chaîne et ajouter une instruction)
+* Sécurité : documents Office, e-mails et XML malveillants dans une cellule sans effet sur la fluidité (lecture XML linéaire, archive ZIP limitée à 64 Mo une fois décompressée) ; `tnsnames.ora` qui s’inclut en boucle lu une seule fois ; fichier d’environnement au nombre d’itérations absurde refusé
+* Sécurité : document d’une cellule ouvert depuis le cache de l’utilisateur (plus un dossier partagé de `/tmp`), marqué comme venant d’Internet sous Windows (mode protégé d’Office) ; bibliothèques mises à jour (SQLite, lecture des classeurs Excel, Tokio)
 
 ### ⚡ Performances
 
 * Frappe fluide dans l’éditeur SQL : une touche ou un déplacement du curseur ne redessine plus que l’éditeur (auparavant toute l’application : arborescence, panneaux, barre d’onglets, autres onglets) ; mesuré sans carte graphique, processeur ralenti 4× : 80 → 32 ms par touche en affichage allégé (56 ms en affichage complet, p95), images perdues 25 → 1, et 96 → 64 ms avec un grand résultat affiché
 * Grille des résultats : déplacer la sélection ou faire défiler ne redessine que les cellules qui changent (flèches : 104 → 64 ms, p95)
 * Réglages ouverts sans saccade en affichage allégé (144 → 96 ms, images perdues 10 → 1) ; retour sur un onglet sans redessiner ses panneaux (200 → 136 ms) ; espace de travail converti en JSON au moment de l’enregistrer, plus à chaque frappe (gros scripts ouverts)
-
-### 🐛 Corrections
-
-* Sécurité : un fichier `.sql` enregistré ne peut plus être détourné vers un autre fichier par un lien symbolique déposé à côté (dépôt Git, bibliothèque d’équipe) ; liens symboliques ignorés dans la bibliothèque d’équipe (lecture hors du dossier, lecture sans fin)
-* Sécurité : « Copier en INSERT » et « Copier en liste » échappent valeurs et noms de colonnes selon la base (barres obliques de MySQL et MariaDB : une valeur ne peut plus fermer la chaîne et ajouter une instruction)
-* Sécurité : documents Office, e-mails et XML malveillants dans une cellule sans effet sur la fluidité (lecture XML linéaire, archive ZIP limitée à 64 Mo une fois décompressée) ; `tnsnames.ora` qui s’inclut en boucle lu une seule fois ; fichier d’environnement au nombre d’itérations absurde refusé
-* Sécurité : document d’une cellule ouvert depuis le cache de l’utilisateur (plus un dossier partagé de `/tmp`), marqué comme venant d’Internet sous Windows (mode protégé d’Office) ; bibliothèques mises à jour (SQLite, lecture des classeurs Excel, Tokio)
 
 ## 0.2.0 (2026-11-02)
 
