@@ -17,7 +17,7 @@ log = "0.4"
 async-trait = "0.1"
 futures-util = "0.3"
 # SQLite compilé avec l'application : rien à installer.
-rusqlite = { version = "0.41", features = ["bundled", "column_decltype"] }
+rusqlite = { version = "0.42", features = ["bundled", "column_decltype"] }
 # PostgreSQL et SQL Server en Rust pur, TLS par rustls (pas d'OpenSSL à installer).
 tokio-postgres = "0.7"
 tokio-postgres-rustls = { version = "0.14", features = ["ring"] }
@@ -35,7 +35,7 @@ connection-string = "0.2"
 # `aq_unstable` : files Advanced Queuing (écoute des notifications) ; odpic-sys, la même
 # bibliothèque que la crate `oracle` (version identique), pour les abonnements CQN.
 oracle = { version = "0.6", features = ["aq_unstable"] }
-odpic-sys = "=0.1.1"
+odpic-sys = "=0.2.0"
 # MySQL et MariaDB en Rust pur (même protocole), TLS par rustls.
 mysql_async = { version = "0.37", default-features = false, features = ["default-rustls-ring"] }
 # DuckDB (base analytique dans un fichier local), compilé avec l'application.
@@ -47,7 +47,7 @@ csv = "1.4"
 # Import de données : classeurs Excel et OpenDocument (lecture), encodages des CSV.
 calamine = { version = "0.38", features = ["chrono"] }
 encoding_rs = "0.8"
-rust_xlsxwriter = "0.101"
+rust_xlsxwriter = "0.102"
 roxmltree = "0.21"
 
 # Authentification Windows (compte de la session) pour SQL Server.
