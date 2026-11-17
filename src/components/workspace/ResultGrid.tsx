@@ -59,6 +59,14 @@ import { useGridFormats } from '../../store/gridFormats';
 import { useUi } from '../../store/ui';
 import { cellText, columnList, sqlLiteral, toTsv } from '../../lib/format';
 import type { CellValue, ColumnMeta, Row } from '../../lib/types';
+import {
+  editorFor,
+  fromInput,
+  toggled,
+  toInput,
+  validInput,
+  type CellEditor,
+} from '../../lib/cellEditors';
 import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
 import {
   aggregate,
@@ -107,6 +115,16 @@ export interface GridEditProps {
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 
 /** Texte saisi converti selon la colonne : nombre, booléen, sinon texte. */
+/** Champ du navigateur de chaque éditeur (la case à cocher n'en a pas). */
+const INPUT_TYPES: Record<CellEditor, string | undefined> = {
+  checkbox: undefined,
+  date: 'date',
+  datetime: 'datetime-local',
+  time: 'time',
+  number: undefined,
+  text: undefined,
+};
+
 function parseInput(text: string, kind: ColumnMeta['kind']): CellValue {
   const trimmed = text.trim();
   if (kind === 'number' && NUMBER.test(trimmed)) {
@@ -250,7 +268,13 @@ export const ResultGrid = memo(function ResultGrid({
     [formatRules, connectionId, columns, viewRows],
   );
   // Cellule en cours de saisie (ligne réelle, pas l'ordre affiché).
-  const [editing, setEditing] = useState<{ row: number; col: number; text: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    row: number;
+    col: number;
+    text: string;
+    /** Éditeur selon le type de la colonne (`lib/cellEditors.ts`). */
+    editor: CellEditor;
+  } | null>(null);
 
   // Nouveau résultat (autres colonnes) : largeurs recalculées, tri et sélection remis à zéro.
   const signature = columns.map((c) => c.name).join('\u0001');
@@ -345,14 +369,34 @@ export const ResultGrid = memo(function ResultGrid({
     const row = order[visual];
     if (row === undefined || !editable(row, col)) return false;
     const value = viewRows[row][col];
-    setEditing({ row, col, text: text ?? (value === null ? '' : cellText(value)) });
+    const editor = editorFor(columns[col], value);
+    // Booléen : la case est cochée ou décochée tout de suite, sans champ de saisie.
+    if (editor === 'checkbox') {
+      setValue(row, col, toggled(value));
+      return true;
+    }
+    const current = value === null ? '' : cellText(value);
+    // Date, heure : le calendrier du champ ; une touche tapée ne remplace pas la valeur.
+    const typed = editor === 'text' || editor === 'number' ? text : undefined;
+    setEditing({ row, col, editor, text: typed ?? toInput(editor, current) });
     return true;
   };
   const setValue = (row: number, col: number, value: CellValue) =>
     edit?.onChange(withEdit(edit.changes, rows, row, col, value));
-  const commitEdit = () => {
+  /** `leaving` : le champ perd le focus ; une saisie invalide est alors abandonnée. */
+  const commitEdit = (leaving = false) => {
     if (!editing) return;
-    setValue(editing.row, editing.col, parseInput(editing.text, columns[editing.col].kind));
+    if (!validInput(editing.editor, editing.text)) {
+      if (leaving) cancelEdit();
+      return;
+    }
+    setValue(
+      editing.row,
+      editing.col,
+      editing.editor === 'text'
+        ? parseInput(editing.text, columns[editing.col].kind)
+        : fromInput(editing.editor, editing.text),
+    );
     setEditing(null);
     scrollRef.current?.focus();
   };
@@ -492,6 +536,7 @@ export const ResultGrid = memo(function ResultGrid({
         else if (textAt(real, col)) setTextView({ row: real, col });
       },
       download: (real, col) => onDownloadBytes?.(real, col),
+      toggle: (real, col) => setValue(real, col, toggled(viewRows[real][col])),
     };
   });
   const cellMenu = (e: React.MouseEvent, visual: number, col: number) => {
@@ -1023,12 +1068,17 @@ export const ResultGrid = memo(function ResultGrid({
                   editing?.row === real && editing.col === col ? (
                     <input
                       key={col}
-                      className="grid-cell grid-input"
+                      className={`grid-cell grid-input editor-${editing.editor}${validInput(editing.editor, editing.text) ? '' : ' invalid'}`}
                       style={{ width: widths[col] }}
+                      type={INPUT_TYPES[editing.editor]}
+                      step={
+                        editing.editor === 'datetime' || editing.editor === 'time' ? 1 : undefined
+                      }
+                      inputMode={editing.editor === 'number' ? 'decimal' : undefined}
                       value={editing.text}
                       autoFocus
                       onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-                      onBlur={commitEdit}
+                      onBlur={() => commitEdit(true)}
                       onKeyDown={(e) => {
                         e.stopPropagation();
                         if (e.key === 'Enter' || e.key === 'Tab') {
@@ -1059,6 +1109,7 @@ export const ResultGrid = memo(function ResultGrid({
                       handlers={cellHandlers}
                       link={!added && !!linkAt(visual, col)}
                       view={viewable(real, col) || !!textAt(real, col)}
+                      toggle={typeof value === 'boolean' && editable(real, col)}
                       viewKind={columns[col]?.kind === 'binary' ? 'binary' : 'text'}
                       download={!!onDownloadBytes && viewable(real, col)}
                     />
@@ -1212,6 +1263,8 @@ interface CellHandlers {
   link: (visual: number, col: number, anchor: HTMLElement) => void;
   view: (real: number, col: number) => void;
   download: (real: number, col: number) => void;
+  /** Booléen modifiable : la case se coche ou se décoche d'un clic. */
+  toggle: (real: number, col: number) => void;
 }
 
 interface CellProps {
@@ -1242,6 +1295,8 @@ interface CellProps {
   viewKind?: 'binary' | 'text';
   /** Valeur binaire : enregistre le contenu dans un fichier (second bouton). */
   download?: boolean;
+  /** Booléen modifiable : la case se coche ou se décoche d'un clic. */
+  toggle?: boolean;
 }
 
 /** Même mise en forme (objets recréés à chaque calcul : comparés champ par champ). */
@@ -1283,6 +1338,7 @@ function CellView({
   viewKind = 'binary',
   zoned,
   download,
+  toggle,
 }: CellProps) {
   const t = useT();
   const text = fallback
@@ -1381,7 +1437,30 @@ function CellView({
         </button>
       )}
       {/* Avec un bouton, la valeur a son propre élément pour garder ses points de suspension. */}
-      {link || view ? <span className="cell-text">{content}</span> : content}
+      {typeof value === 'boolean' && !fallback ? (
+        <span
+          className={`cell-check${value ? ' on' : ''}${toggle ? ' editable' : ''}`}
+          role="checkbox"
+          aria-checked={value}
+          aria-label={text}
+          onMouseDown={(e) => {
+            handlers.current?.select(visual, col);
+            if (toggle) e.stopPropagation();
+          }}
+          onDoubleClick={(e) => toggle && e.stopPropagation()}
+          onClick={(e) => {
+            if (!toggle) return;
+            e.stopPropagation();
+            handlers.current?.toggle(real, col);
+          }}
+        >
+          {value && <Check size={11} strokeWidth={3} />}
+        </span>
+      ) : link || view ? (
+        <span className="cell-text">{content}</span>
+      ) : (
+        content
+      )}
     </div>
   );
 }

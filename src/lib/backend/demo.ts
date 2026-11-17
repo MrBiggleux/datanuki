@@ -5,6 +5,7 @@ import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import type { EngineError } from '../../i18n/errors';
 import type {
   ActivitySession,
+  Prerequisites,
   ReadOptions,
   BindOutcome,
   BindVariable,
@@ -323,6 +324,8 @@ interface DemoEnvironment {
 /** Interrogations de l'autorisation Salesforce simulée. */
 /** Azure CLI simulée : compte connecté, règles de pare-feu ajoutées (serveur → date). */
 let azureAccount: string | null = null;
+/** Dossier d’Instant Client choisi dans les réglages (démonstration : le client « se charge »). */
+let demoClientDirectory: string | null = null;
 const azureRules = new Map<string, number>();
 /** Adresse IP du poste vue par Azure (plage réservée à la documentation). */
 const DEMO_IP = '203.0.113.42';
@@ -466,9 +469,21 @@ function runQuery(
       raw.push(values);
       rows.push(values.map((v) => (v instanceof Uint8Array ? hexPreview(v) : v)) as Row);
     }
+    // Colonnes booléennes de la démo (0 / 1 dans SQLite) : de vrais booléens, sauf sous
+    // Oracle qui n'en a pas.
+    const flags = names.map(
+      (name, i) =>
+        provider !== 'oracle' &&
+        BOOL_COLUMNS.has(name.toLowerCase()) &&
+        raw.every((r) => r[i] === null || r[i] === 0 || r[i] === 1),
+    );
+    for (const row of rows)
+      flags.forEach((flag, i) => {
+        if (flag && row[i] !== null) row[i] = row[i] === 1;
+      });
     const columns: ColumnMeta[] = names.map((name, i) => {
       const sample = raw.slice(0, 50).map((r) => r[i]);
-      const kind = kindOf(sample);
+      const kind = flags[i] ? 'bool' : kindOf(sample);
       // Texte long ou sur plusieurs lignes : le type des textes longs de la base (CLOB…).
       const long =
         kind === 'text' &&
@@ -549,6 +564,9 @@ const DATE = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/;
 /** Date avec décalage (« 2026-03-12 09:15:00+00:00 ») : colonne datée avec fuseau. */
 const ZONED_DATE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?\s*[+-]\d{2}:\d{2}$/;
 
+/** Colonnes rangées en 0 / 1 par SQLite et montrées comme des booléens. */
+const BOOL_COLUMNS = new Set(['vip']);
+
 function kindOf(values: unknown[]): ValueKind {
   const sample = values.find((v) => v !== null);
   if (sample instanceof Uint8Array) return 'binary';
@@ -580,6 +598,7 @@ function typeName(kind: ValueKind, provider: string): string {
   const names: Record<string, Partial<Record<ValueKind, string>>> = {
     oracle: { number: 'NUMBER', text: 'VARCHAR2', date: 'DATE', json: 'CLOB', binary: 'BLOB' },
     postgres: {
+      bool: 'boolean',
       number: 'numeric',
       text: 'text',
       date: 'timestamp',
@@ -587,6 +606,7 @@ function typeName(kind: ValueKind, provider: string): string {
       binary: 'bytea',
     },
     'sql-server': {
+      bool: 'bit',
       number: 'decimal',
       text: 'nvarchar',
       date: 'datetime2',
@@ -1406,6 +1426,48 @@ export const demoBackend: Backend = {
     return demoTnsFile();
   },
   async setTnsDirectory() {},
+  async setOracleClientDirectory(dir) {
+    demoClientDirectory = dir;
+  },
+  async prerequisites() {
+    // Démonstration : le poste du navigateur, Instant Client absent tant qu'aucun dossier
+    // n'est choisi (message réel d'ODPI-C sous Linux).
+    const platform = navigator.userAgent;
+    const os = /Windows/.test(platform) ? 'windows' : /Mac/.test(platform) ? 'macos' : 'linux';
+    await latency(300);
+    return {
+      os,
+      arch: /arm|aarch64/i.test(platform) ? 'aarch64' : 'x86_64',
+      distribution:
+        os === 'linux'
+          ? { id: 'ubuntu', like: ['debian'], version: '24.04', name: 'Ubuntu 24.04.1 LTS' }
+          : null,
+      oracle: demoClientDirectory
+        ? {
+            version: '23.6.0.24.10',
+            error: null,
+            directory: demoClientDirectory,
+            restartNeeded: false,
+          }
+        : {
+            version: null,
+            error:
+              os === 'windows'
+                ? 'DPI-1047: Cannot locate a 64-bit Oracle Client library: "The specified module could not be found". See https://oracle.github.io/odpi/doc/installation.html#windows for help'
+                : os === 'macos'
+                  ? 'DPI-1047: Cannot locate a 64-bit Oracle Client library: "dlopen(libclntsh.dylib, 0x0001): tried: \'libclntsh.dylib\' (no such file)". See https://oracle.github.io/odpi/doc/installation.html#macos for help'
+                  : 'DPI-1047: Cannot locate a 64-bit Oracle Client library: "libclntsh.so: cannot open shared object file: No such file or directory". See https://oracle.github.io/odpi/doc/installation.html#linux for help',
+            directory: null,
+            restartNeeded: false,
+          },
+      libaio:
+        os === 'linux'
+          ? { found: false, t64Only: '/usr/lib/x86_64-linux-gnu/libaio.so.1t64' }
+          : null,
+      keyringError: null,
+      azureCli: false,
+    } satisfies Prerequisites;
+  },
   // Navigateur : pas de session à distance détectable, seul le moteur WebGL compte.
   async displayInfo() {
     return { remoteSession: false };
@@ -1734,6 +1796,11 @@ export const demoBackend: Backend = {
   },
   async inTransaction(sessionId) {
     return session(sessionId).open;
+  },
+  async checkSession(sessionId) {
+    // Bases locales en WebAssembly : jamais coupées.
+    session(sessionId);
+    return { reopened: false, transactionLost: false };
   },
   async commit(sessionId) {
     const s = session(sessionId);

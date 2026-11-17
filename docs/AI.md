@@ -59,7 +59,7 @@ provider comes from Kodama.
 - **Improve with AI**: the AI proposes changes to the conceptual model, in JSON — rename an
   entity, a set, a property, a navigation or a function import, mark a version column as a
   concurrency token — based on the developer's request (otherwise C# and EF conventions) and
-  the displayed review. Each one is **checked** (`lib/edmx/refactor.ts`: C# identifier,
+  the displayed review. Each one is **checked** (`checkModelChange` of `@bestiaire/ef`: C# identifier,
   reserved word, name already taken, entity name, target not found), then **approved or
   refused** one by one, its name fixed if needed; only the approved ones are written,
   together (EDMX and `.edmx.diagram`). Tables, columns and mappings do not change: an update
@@ -114,7 +114,7 @@ The `DATANUKI_AI` environment variable overrides the settings:
   `lib/aiContext.ts` (schema and plan as text), `lib/aiActions.ts` (requests),
   `lib/aiInsert.ts` (where the written SQL goes), `lib/markdown.ts` (reading the answers),
   `lib/aiModel.ts` (selection read as JSON, changes as text), `edmxSummary`
-  (`lib/edmx/edmx.ts`), changes checked and applied by `lib/edmx/refactor.ts`
+  (`@bestiaire/ef`, Bestiaire kit), changes checked and applied by `applyModelChanges` (same package)
   (tested, validated by EF 6), `components/AiPickForm.tsx`, `designer/ModelAiAnswer.tsx`,
   `designer/ModelChangesPanel.tsx` (review), `lib/aiComments.ts` and
   `designer/CommentsDialog.tsx` (proposed comments),

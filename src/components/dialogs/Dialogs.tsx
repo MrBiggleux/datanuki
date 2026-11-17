@@ -1,5 +1,5 @@
 import { AzureFirewallDialog } from './AzureFirewallDialog';
-import { openTableDesign } from '../../lib/worksheetActions';
+import { PrerequisitesDialog } from './PrerequisitesDialog';
 import { FileCode2, KeyRound, Network, PenLine, TriangleAlert, Variable } from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../../i18n';
@@ -23,7 +23,6 @@ import { ParamFields } from '../workspace/ParamFields';
 import { useParamChoices } from '../../hooks/useParamChoices';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import type { ParamValue } from '../../lib/sql/params';
-import { TableDesigner } from '../designer/TableDesigner';
 import { ViewDesigner } from '../designer/ViewDesigner';
 import { useTabs } from '../../store/tabs';
 import { ConnectionCheckDialog } from './ConnectionCheckDialog';
@@ -48,25 +47,6 @@ export function Dialogs() {
   });
   return (
     <>
-      {dialog?.kind === 'table' && provider && (
-        <TableDesigner
-          tabId={dialog.tabId}
-          provider={provider}
-          schema={dialog.schema}
-          table={dialog.table}
-          foreignKey={dialog.foreignKey}
-          initialTab={dialog.tab}
-          onMoveToSheet={
-            dialog.table && !dialog.foreignKey
-              ? () => {
-                  close();
-                  openTableDesign(dialog.tabId, dialog.schema, dialog.table!);
-                }
-              : undefined
-          }
-          onClose={close}
-        />
-      )}
       {dialog?.kind === 'snippet' && (
         <SnippetDialog
           snippet={dialog.snippet}
@@ -86,6 +66,7 @@ export function Dialogs() {
       {dialog?.kind === 'compare-results' && (
         <CompareResultsDialog a={dialog.a} b={dialog.b} onClose={close} />
       )}
+      {dialog?.kind === 'prerequisites' && <PrerequisitesDialog onClose={close} />}
       {dialog?.kind === 'azure-firewall' && (
         <AzureFirewallDialog
           connectionId={dialog.connectionId}

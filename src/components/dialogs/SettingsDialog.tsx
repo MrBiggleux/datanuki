@@ -15,6 +15,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  ListChecks,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../../i18n';
@@ -40,7 +41,7 @@ import { Modal, Segmented, Setting, Switch } from '../ui';
 import { AiSettings } from './AiSettings';
 import { TransferSettings } from './TransferSettings';
 import { LanguageSelect } from './LanguageSelect';
-import type { SettingsSection } from '../../store/ui';
+import { useUi, type SettingsSection } from '../../store/ui';
 import { connectionItems } from '../connectionItems';
 import { Select, type SelectItem } from '../Select';
 import { useSnippets } from '../../store/snippets';
@@ -496,6 +497,15 @@ function EditorSettings() {
       <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
         <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />
       </Setting>
+      <Setting
+        title={t('dialogs.settings.reconnectOnStart')}
+        desc={t('dialogs.settings.reconnectOnStartDesc')}
+      >
+        <Switch
+          on={s.reconnectOnStart}
+          onChange={(reconnectOnStart) => s.set({ reconnectOnStart })}
+        />
+      </Setting>
       <Setting title={t('dialogs.settings.uppercase')} desc={t('dialogs.settings.uppercaseDesc')}>
         <Switch
           on={s.uppercaseKeywords}
@@ -504,6 +514,15 @@ function EditorSettings() {
       </Setting>
       <ConstantPatternsSetting />
       <TnsDirectorySetting />
+      <Setting title={t('prerequisites.title')} desc={t('prerequisites.oracle.folderHelp')}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => useUi.getState().open({ kind: 'prerequisites' })}
+        >
+          <ListChecks size={14} /> {t('prerequisites.menu')}
+        </button>
+      </Setting>
       <TeamLibrarySetting />
       <Setting
         title={t('dialogs.settings.highlightStatement')}

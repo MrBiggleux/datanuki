@@ -17,9 +17,9 @@
     "moduleDetection": "force",
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // Kit du Bestiaire (sous-module `vendor/bestiaire`) : paquets lus depuis leurs sources.
+    "paths": { "@bestiaire/*": ["./vendor/bestiaire/packages/*/src/index.ts"] }
   },
-  "include": ["src"],
-  // Exemples écrits sur disque (API de Node) : vérifiés avec tsconfig.node.json.
-  "exclude": ["src/**/*.samples.test.ts"]
+  "include": ["src"]
 }

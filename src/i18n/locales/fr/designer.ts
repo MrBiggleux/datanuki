@@ -21,7 +21,6 @@ export const designer = {
   table: {
     ddl: 'Script DDL',
     ddlHint: 'Ouvrir le CREATE TABLE de la table dans une feuille',
-    inSheet: 'Ouvrir dans un onglet',
     partsLoading: 'Index, clés étrangères ou CHECK encore en lecture',
     new: 'Nouvelle table',
     edit: 'Modifier la table {name}',
@@ -35,6 +34,9 @@ export const designer = {
     key: 'Clé',
     auto: 'Auto',
     autoIncrement: 'Auto-incrément (valeur attribuée par la base à l’insertion)',
+    onUpdate:
+      'Mise à jour automatique : ON UPDATE {value} (valeur reprise à chaque modification de la ligne)',
+    onUpdateSet: 'Mise à jour automatique : ON UPDATE {value} (cliquer pour la retirer)',
     autoIncrementHint:
       'Auto-incrément : valeur attribuée par la base à l’insertion (IDENTITY, AUTO_INCREMENT, rowid)',
     autoIncrementDuckdb:

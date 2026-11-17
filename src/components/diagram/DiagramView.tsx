@@ -28,6 +28,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { openSource, showData } from '../../lib/actions';
+import { openTableDesign } from '../../lib/worksheetActions';
 import { backend } from '../../lib/backend';
 import {
   dropRelation,
@@ -37,19 +38,24 @@ import {
 } from '../../lib/diagramActions';
 import { hasMod, matchesShortcut, shortcutText, withShortcut } from '../../lib/shortcuts';
 import { onSchemaChanged } from '../../lib/schemaEvents';
-import { align, ALIGNMENTS, canAlign, type Alignment } from '../../lib/diagram/align';
-import { diagramSvg, type ExportNode } from '../../lib/diagram/svg';
-import { centeredView, validationIssues } from '../../lib/diagram/validation';
 import {
+  align,
+  ALIGNMENTS,
   autoLayout,
   bounds,
+  canAlign,
+  centeredView,
+  diagramSvg,
   HEADER_HEIGHT,
   MAX_ROWS,
   NODE_WIDTH,
   relationPath,
   rowCenter,
   shownHeight,
-} from '../../lib/diagram/layout';
+  validationIssues,
+  type Alignment,
+  type ExportNode,
+} from '@bestiaire/diagram';
 import { useDiagramPreview } from '../../lib/diagramPreview';
 import type { ColumnInfo, DiagramNode, Provider, Relation } from '../../lib/types';
 import { useDiagramHistory } from '../../store/diagramHistory';
@@ -548,11 +554,7 @@ export function DiagramView({
         : columnsOf(dest)
             .filter((c) => c.primaryKey)
             .map((c) => c.name);
-      useUi.getState().open({
-        kind: 'table',
-        tabId: tab.id,
-        schema: node.schema,
-        table: node.name,
+      openTableDesign(tab.id, node.schema, node.name, {
         foreignKey: { columns: [column], refSchema: dest.schema, refTable: dest.name, refColumns },
       });
     };
@@ -665,14 +667,7 @@ export function DiagramView({
         label: t('diagram.relation.edit'),
         icon: <Pencil size={15} />,
         disabled: !connected,
-        onClick: () =>
-          useUi.getState().open({
-            kind: 'table',
-            tabId: tab.id,
-            schema: r.schema,
-            table: r.table,
-            tab: 'foreign-keys',
-          }),
+        onClick: () => openTableDesign(tab.id, r.schema, r.table, { tab: 'foreign-keys' }),
       },
       '-',
       {
@@ -858,13 +853,11 @@ export function DiagramView({
       {
         label: node.kind === 'view' ? t('designer.menu.editView') : t('designer.menu.editTable'),
         onClick: () =>
-          useUi
-            .getState()
-            .open(
-              node.kind === 'view'
-                ? { kind: 'view', tabId: tab.id, schema: node.schema, view: node.name }
-                : { kind: 'table', tabId: tab.id, schema: node.schema, table: node.name },
-            ),
+          node.kind === 'view'
+            ? useUi
+                .getState()
+                .open({ kind: 'view', tabId: tab.id, schema: node.schema, view: node.name })
+            : openTableDesign(tab.id, node.schema, node.name),
       },
       '-',
       {

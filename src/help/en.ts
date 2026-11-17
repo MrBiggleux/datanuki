@@ -106,6 +106,24 @@ export const en: HelpContent = {
           type: 'p',
           text: '“+” menu or the home page “File” menu › **Import connections**: SQL Developer (TNS aliases, passwords, SQLcl `.backup` archives), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench, Toad for Oracle… Connections are reviewed before the import, with duplicates unticked. **Passwords**: those of SQL Developer, DBeaver, SQLcl archives, SSMS and MySQL Workbench (Windows, same account) and `.pgpass` (PostgreSQL) are carried over; missing ones are typed **once per account** (“APP_USER” for all its aliases, for instance). Afterwards, **Check connections** also gives a typed password to the other connections of the same account that have none.',
         },
+        { type: 'h', text: 'Computer prerequisites' },
+        {
+          type: 'p',
+          text: 'Home page **Tools › Computer prerequisites…** menu (or Settings, or under the “Oracle client not found” error): Datanuki really loads **Oracle Instant Client** and shows its version, or why it fails (library not found, libaio missing…); it also checks libaio and the keychain on Linux, and Azure CLI. The steps follow the system, processor and distribution (deb or rpm packages, dmg on macOS, zip on Windows), with links and commands to copy. The **Instant Client folder** can be chosen there: on Linux, Datanuki then relaunches itself once at startup with that folder.',
+        },
+        { type: 'h', text: 'Tabs' },
+        {
+          type: 'list',
+          items: [
+            '**Tab groups**: right-click a tab › “New tab group…” or “Add to group”; a tab dropped between two tabs of a group joins it. Clicking the group’s name collapses or expands it; its menu renames it, changes its color, ungroups it or closes its tabs.',
+            '**Mouse wheel** over the strip: previous or next tab. When the strip is full, the ⌄ button lists the open tabs, by group.',
+          ],
+        },
+        { type: 'h', text: 'Dropped connection' },
+        {
+          type: 'p',
+          text: 'A firewall, an Oracle profile’s idle timeout or a network outage can close a connection left open for a long time. Datanuki checks idle sessions every 4 minutes and when you come back to the window, and reopens them if needed (which also keeps them open). A statement that hits a dropped connection is run again on the reopened connection by itself when it is safe: a read, or a statement that had not reached the server; otherwise, run it again. The tab’s dot turns **orange** while the connection is dropped. An open transaction is lost with the connection (rolled back by the server): this is always reported. Setting **Reopen tab connections on startup**: when off, restored tabs stay disconnected until “Connect” or running a query.',
+        },
         { type: 'h', text: 'Azure SQL firewall' },
         {
           type: 'p',
@@ -180,6 +198,8 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             '**Clause-aware autocomplete**: columns after `SELECT`, `WHERE`, `SET`, tables after `FROM` or `JOIN`, and `ON` conditions suggested from the foreign keys ({key:complete} to open it).',
+            '**Compound keywords** offered whole: `ORD` offers `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (and each database’s own: `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
+            'Oracle: **data dictionary views** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) and their columns, after the schema’s tables.',
             '**Functions, procedures and packages** of the current schema, inserted with their parameters to fill in (Tab).',
             '**Go to definition**: {key:mod} + click on an object’s underlined name, or {key:definition}. A table opens in its designer, in a sheet of the tab (“DDL script” button for its CREATE TABLE); a view or a routine, in its code.',
             '**Formatting** of the selection or the statement for the database: {key:format}.',
@@ -211,6 +231,7 @@ export const en: HelpContent = {
           items: [
             '**All rows**: the result is limited by the settings; “All rows” runs the query again with no limit ({key:runAll}). For a long query, the “1,000 rows” button of the worksheet bar switches to “All rows”: every run of that worksheet then fetches everything at once.',
             '**Edit the data** of a table that includes its primary key: double-click a cell, add or delete rows from the menu, and the script is shown before “Apply”.',
+            '**Editor by type**: a checkbox for a boolean (one click checks or unchecks it), a calendar for a date (with or without time), a time picker, a checked number (an unreadable input is refused); a date with a time zone stays as text.',
             '**Sections**: a column header’s menu › “Group by…”; rows are gathered under expandable bands, without touching the query.',
             '**Formulas in the grid footer**: click a column’s footer (count, sum, average, minimum, maximum…).',
             '**Conditional formatting**: the header’s menu › colours by value, data bars, colour scales.',
@@ -505,7 +526,7 @@ export const en: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Design windows** for tables (columns, primary key, auto-increment, indexes, foreign keys, CHECK, comments) and views: the SQL script is shown in the database’s dialect, then run or copied into the sheet. Columns show right away, indexes, foreign keys and CHECKs as soon as they arrive; “Open in a tab” moves the window into a sheet.',
+            '**Design windows** for tables (columns, primary key, auto-increment, default values — and their automatic update `ON UPDATE CURRENT_TIMESTAMP` on MySQL and MariaDB —, indexes, foreign keys, CHECK, comments) and views: the SQL script is shown in the database’s dialect, then run or copied into the sheet. A table always opens in a sheet of the tab, like a worksheet (one per table); columns show right away, indexes, foreign keys and CHECKs as soon as they arrive.',
             '**Diagrams**: tables dragged from the object tree, relationships drawn with the mouse, alignment, undo / redo, export to PNG, SVG or SQL script.',
             '**Entity Framework 6**: EDMX model generated from a diagram or a schema, updated from the database while keeping the renames made in Visual Studio.',
             '**EF Core**: classes and context like `dotnet ef dbcontext scaffold`.',
@@ -594,7 +615,7 @@ export const en: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'The **Tests** panel (panel menu) lists the **utPLSQL** (v3) suites of the current schema: packages annotated with `--%suite`, their contexts and tests (`--%test`), arranged by `--%suitepath`. utPLSQL must be installed in the database and reachable by this account.',
+          text: 'The **Tests** panel (panel menu) lists the **utPLSQL** suites (v3, or v2’s test packages) of the current schema: packages annotated with `--%suite`, their contexts and tests (`--%test`), arranged by `--%suitepath`. utPLSQL must be installed in the database (in its own schema, such as UT3, if needed) and reachable by this account. **utPLSQL v2**: `UT_…` packages with `UT_SETUP` and `UT_TEARDOWN`, run through `utplsql.run`, results read from the DBMS_OUTPUT output.',
         },
         {
           type: 'list',

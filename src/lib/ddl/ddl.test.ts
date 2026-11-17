@@ -9,6 +9,7 @@ import {
   draftDesign,
   invalidColumns,
   invalidConstraints,
+  onUpdateFor,
   suggestedName,
   unwrapExpression,
   withAutoNames,
@@ -753,5 +754,57 @@ describe('commentaires', () => {
     );
     // MySQL : pas de commentaire de vue.
     expect(viewStatements('mysql', { ...view, schema: 'shop' })).toHaveLength(1);
+  });
+});
+
+describe('ON UPDATE (MySQL, MariaDB)', () => {
+  const before: TableDraft = {
+    schema: 'shop',
+    name: 'orders',
+    columns: existing([
+      column('id', 'int', { nullable: false, primaryKey: true }),
+      column('maj', 'timestamp', {
+        defaultValue: 'CURRENT_TIMESTAMP',
+        onUpdate: 'CURRENT_TIMESTAMP',
+      }),
+      column('note', 'varchar(20)'),
+    ]),
+  };
+
+  it('proposé pour une colonne date de MySQL ou MariaDB, à la précision du type', () => {
+    expect(onUpdateFor('mysql', 'timestamp')).toBe('CURRENT_TIMESTAMP');
+    expect(onUpdateFor('mariadb', 'DATETIME(3)')).toBe('CURRENT_TIMESTAMP(3)');
+    expect(onUpdateFor('mysql', 'datetime(0)')).toBe('CURRENT_TIMESTAMP');
+    expect(onUpdateFor('mysql', 'date')).toBe('');
+    expect(onUpdateFor('mysql', 'varchar(20)')).toBe('');
+    expect(onUpdateFor('postgres', 'timestamp')).toBe('');
+  });
+
+  it('écrit dans CREATE TABLE et gardé par MODIFY COLUMN', () => {
+    expect(createStatements('mysql', { ...before, schema: 'shop' })[0]).toContain(
+      'maj timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    );
+    // Type changé : MODIFY redonne ON UPDATE, sinon MySQL le retirerait.
+    const typed = {
+      ...before,
+      columns: before.columns.map((c) => (c.name === 'maj' ? { ...c, type: 'datetime' } : c)),
+    };
+    expect(alterTable('mysql', before, typed).statements).toEqual([
+      'ALTER TABLE shop.orders MODIFY COLUMN maj datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ]);
+  });
+
+  it('retiré ou ajouté seul : une modification de la colonne', () => {
+    const removed = {
+      ...before,
+      columns: before.columns.map((c) => (c.name === 'maj' ? { ...c, onUpdate: '' } : c)),
+    };
+    expect(alterTable('mariadb', before, removed).statements).toEqual([
+      'ALTER TABLE shop.orders MODIFY COLUMN maj timestamp DEFAULT CURRENT_TIMESTAMP',
+    ]);
+    expect(alterTable('mysql', removed, before).statements).toEqual([
+      'ALTER TABLE shop.orders MODIFY COLUMN maj timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ]);
+    expect(alterTable('mysql', before, before).statements).toEqual([]);
   });
 });

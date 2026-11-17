@@ -74,6 +74,11 @@ export interface SettingsState {
    */
   tnsDirectory: string;
   /**
+   * Dossier d'Oracle Instant Client ; vide : emplacements du système (PATH, ldconfig, ~/lib
+   * sous macOS). Pris en compte avant la première connexion Oracle.
+   */
+  oracleClientDirectory: string;
+  /**
    * Bibliothèque d'équipe : dossier de snippets partagés (le clone d'un dépôt Git) ; vide :
    * aucune. Lu et écrit par le moteur (`library.rs`), Git reste à l'utilisateur.
    */
@@ -102,6 +107,11 @@ export interface SettingsState {
    * Valider ou Annuler (comme SQL Developer pour Oracle). Modifiable ensuite par onglet.
    */
   autoCommit: boolean;
+  /**
+   * Au lancement, les onglets restaurés rouvrent leur connexion quand on les affiche ; sinon
+   * ils restent déconnectés jusqu'à une demande (bouton, exécution d'une requête).
+   */
+  reconnectOnStart: boolean;
   /**
    * Fonctions IA affichées (écrire du SQL, expliquer, optimiser), désactivées par défaut :
    * rien de ce qui touche à l'IA n'apparaît tant qu'elles ne sont pas activées dans
@@ -140,6 +150,7 @@ export const useSettings = create<SettingsState>()(
       uppercaseKeywords: true,
       constantPatterns: [],
       tnsDirectory: '',
+      oracleClientDirectory: '',
       teamLibrary: '',
       teamLibrarySource: 'folder',
       teamLibraryConnection: '',
@@ -151,6 +162,7 @@ export const useSettings = create<SettingsState>()(
       stopOnError: true,
       autoSave: 'worksheets',
       autoCommit: true,
+      reconnectOnStart: true,
       aiEnabled: false,
       aiProvider: 'anthropic',
       aiModels: { ...DEFAULT_MODELS },

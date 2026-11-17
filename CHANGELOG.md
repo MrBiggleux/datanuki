@@ -5,6 +5,27 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.3.0
+
+### ✨ Nouveautés
+
+* Prérequis du poste (menu Outils de l'accueil, Réglages, ou sous l'erreur « client Oracle introuvable ») : Oracle Instant Client réellement chargé, ou la raison exacte (bibliothèque, libaio…), libaio et trousseau sous Linux, Azure CLI ; instructions selon le système, le processeur et la distribution (paquets deb ou rpm, dmg sous macOS, zip sous Windows), avec les liens et les commandes à copier ; nouveau réglage « Dossier d'Oracle Instant Client » (sous Linux, l'application se relance une fois au démarrage avec ce dossier)
+* Onglets : groupes d'onglets nommés et colorés, repliables (menu d'un onglet, ou glissé entre deux onglets d'un groupe) ; molette sur la barre pour passer d'un onglet à l'autre ; liste des onglets ouverts quand la barre est pleine
+* Grille : éditeur selon le type de la colonne — case à cocher pour les booléens (un clic la coche ou la décoche), calendrier pour les dates (avec ou sans heure), heure, nombre vérifié
+* Auto-complétion : mots-clés en plusieurs mots proposés d'un bloc (ORDER BY, GROUP BY, INNER JOIN, LEFT OUTER JOIN, IS NOT NULL, UNION ALL…, et ceux de chaque base : CONNECT BY, CROSS APPLY, ON CONFLICT…)
+* Oracle : vues du dictionnaire (USER_TABLES, ALL_OBJECTS, DBA_USERS, V$SESSION…) et leurs colonnes proposées par l'auto-complétion
+* utPLSQL : installation trouvée dans son propre schéma (UT3 sans synonymes publics) et prise en charge d'utPLSQL v2 (packages de tests UT_… avec UT_SETUP / UT_TEARDOWN, exécution par utplsql.run, résultats lus dans la sortie DBMS_OUTPUT) ; utPLSQL 3.0, trop ancien, signalé comme tel
+* Réglage « Rouvrir les connexions des onglets au lancement » : désactivé, les onglets restaurés restent déconnectés jusqu'à « Se connecter » ou l'exécution d'une requête
+* Concepteur de table toujours ouvert dans une feuille de l'onglet, comme une feuille de calcul (arborescence, « Nouvelle table… », diagrammes, « Aller à la définition ») : plus de fenêtre modale qui bloque le reste de l'application ; la feuille déjà ouverte d'une table est réutilisée
+
+### 🐛 Corrections
+
+* Connexion restée longtemps ouverte puis coupée (pare-feu, délai d'inactivité, réseau ; « DPI-1080 … ORA-03113 » sous Oracle) : les sessions inactives sont vérifiées toutes les 4 minutes et au retour sur la fenêtre, et rouvertes si besoin, ce qui les garde aussi ouvertes ; une instruction qui tombe sur une connexion coupée est relancée d'elle-même sur la connexion rouverte quand c'est sans risque (lecture, ou instruction qui n'avait pas atteint le serveur ; Oracle et SQL Server) ; la pastille de l'onglet passe à l'orange quand la connexion est coupée, au lieu de rester verte
+* Oracle : valeurs par défaut des colonnes de nouveau affichées dans le concepteur de table, les diagrammes et la comparaison de schémas (elles étaient toujours vides) ; ni l'expression d'une colonne virtuelle ni un `DEFAULT NULL` ne sont pris pour une valeur par défaut
+* MySQL : valeurs par défaut écrites en SQL (texte entre guillemets, expression entre parenthèses), le script ALTER d'une colonne modifiée ne cassant plus sa valeur par défaut ; `ON UPDATE CURRENT_TIMESTAMP` lu, gardé par le script d'une colonne modifiée (il disparaissait sans un mot) et réglable d'un clic dans le concepteur de table (bouton à droite de la valeur par défaut d'une colonne TIMESTAMP ou DATETIME), repris par la comparaison de schémas ; MariaDB : plus de « NULL » affiché en valeur par défaut des colonnes qui n'en ont pas
+* SQL Server : valeurs par défaut affichées sans leurs parenthèses (`0` au lieu de `((0))`)
+* Entity Framework : EDMX refusé (illisible, pas un EDMX v3 ou incomplet) signalé dans la langue de l'interface, en anglais et en serbe aussi ; EDMX, code EF Core et calculs des diagrammes viennent désormais du kit du Bestiaire, partagés avec Baku, sans autre changement
+
 ## 0.2.1
 
 ### ✨ Nouveautés

@@ -84,6 +84,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Bestiaire kit (private submodule `vendor/bestiaire`): fine-grained token limited to
+          # the `bestiaire` repository, Contents read-only (BESTIAIRE_TOKEN secret). The Rust
+          # jobs do not read it (no kit crate yet): add these lines there with the first one.
+          submodules: true
+          token: ${{ secrets.BESTIAIRE_TOKEN }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22

@@ -36,6 +36,9 @@ type SqlClient = Client<Compat<TcpStream>>;
 /// instruction : Azure SQL ferme les connexions restées inactives (« An existing connection
 /// was forcibly closed by the remote host »), une bascule de serveur aussi.
 const IDLE_CHECK: Duration = Duration::from_secs(60);
+
+/// Délai de la vérification d'une session inactive (`check_alive`).
+const PING_TIMEOUT: Duration = Duration::from_secs(5);
 /// Sondes TCP sur une connexion inactive : gardent ouverte la passerelle d'Azure et des
 /// pare-feu, et signalent plus tôt une connexion coupée.
 const KEEPALIVE: Duration = Duration::from_secs(30);
@@ -636,7 +639,19 @@ impl Driver for SqlServerDriver {
             return Err(err!(Cancelled));
         };
         self.last_used = Instant::now();
-        let result = outcome.map_err(|e| self.fail(e))?;
+        let result = match outcome {
+            // Connexion coupée sous une lecture, hors transaction : relue une fois sur une
+            // connexion rouverte (une modification n'est jamais relancée : elle a pu passer).
+            Err(e) if is_broken(&e) && !self.in_tx && crate::session::read_only(sql) => {
+                self.reconnect().await?;
+                let mut result = run(&mut self.client, sql, max_rows)
+                    .await
+                    .map_err(|e| self.fail(e))?;
+                result.reconnected = true;
+                result
+            }
+            other => other.map_err(|e| self.fail(e))?,
+        };
         // Base changée par la feuille : reprise si la connexion doit être rouverte.
         if first_keyword(sql) == "use" {
             self.database = self
@@ -803,6 +818,34 @@ impl Driver for SqlServerDriver {
 
     async fn in_transaction(&mut self) -> Result<bool> {
         Ok(self.trancount().await? > 0)
+    }
+
+    async fn check_alive(&mut self) -> Result<SessionHealth> {
+        if !self.broken {
+            let ping = tokio::time::timeout(PING_TIMEOUT, async {
+                self.client
+                    .simple_query("SELECT 1")
+                    .await?
+                    .into_results()
+                    .await
+            })
+            .await;
+            match ping {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) if !is_broken(&e) => return Err(sql_error(e)),
+                // Sans réponse ou coupée : rouverte.
+                _ => self.broken = true,
+            }
+        }
+        let reopened = self.broken;
+        if reopened {
+            self.reconnect().await?;
+        }
+        self.last_used = Instant::now();
+        Ok(SessionHealth {
+            reopened,
+            transaction_lost: reopened && std::mem::take(&mut self.in_tx),
+        })
     }
 
     async fn commit(&mut self) -> Result<()> {
@@ -993,6 +1036,7 @@ impl Driver for SqlServerDriver {
         Ok(rows
             .iter()
             .map(|r| ColumnInfo {
+                on_update: None,
                 name: r
                     .try_get::<&str, _>(0)
                     .ok()
@@ -1006,7 +1050,11 @@ impl Driver for SqlServerDriver {
                     .unwrap_or_default()
                     .into(),
                 nullable: r.try_get::<bool, _>(2).ok().flatten().unwrap_or(true),
-                default: r.try_get::<&str, _>(3).ok().flatten().map(Into::into),
+                default: r
+                    .try_get::<&str, _>(3)
+                    .ok()
+                    .flatten()
+                    .map(|d| super::unwrap_parens(d).to_string()),
                 primary_key: r.try_get::<i32, _>(4).ok().flatten() == Some(1),
                 auto_increment: r.try_get::<bool, _>(5).ok().flatten().unwrap_or(false),
                 comment: super::comment(r.try_get::<&str, _>(6).ok().flatten().map(Into::into)),
@@ -1054,6 +1102,7 @@ impl Driver for SqlServerDriver {
                     .to_string(),
                 super::comment(r.try_get::<&str, _>(8).ok().flatten().map(Into::into)),
                 ColumnInfo {
+                    on_update: None,
                     name: r
                         .try_get::<&str, _>(1)
                         .ok()
@@ -1067,7 +1116,11 @@ impl Driver for SqlServerDriver {
                         .unwrap_or_default()
                         .into(),
                     nullable: r.try_get::<bool, _>(3).ok().flatten().unwrap_or(true),
-                    default: r.try_get::<&str, _>(4).ok().flatten().map(Into::into),
+                    default: r
+                        .try_get::<&str, _>(4)
+                        .ok()
+                        .flatten()
+                        .map(|d| super::unwrap_parens(d).to_string()),
                     primary_key: r.try_get::<i32, _>(5).ok().flatten() == Some(1),
                     auto_increment: r.try_get::<bool, _>(6).ok().flatten().unwrap_or(false),
                     comment: super::comment(r.try_get::<&str, _>(7).ok().flatten().map(Into::into)),

@@ -15,7 +15,7 @@ import {
   type ConsoleLine,
   type Run,
 } from '../store/results';
-import { sessionOf, sheetTitle, useSessions } from '../store/sessions';
+import { sessionOf, setLost, sheetTitle, useSessions } from '../store/sessions';
 import { useSettings } from '../store/settings';
 import { tabById, useTabs } from '../store/tabs';
 import { treeOf, useTree } from '../store/tree';
@@ -839,6 +839,10 @@ async function executeStatements(
         ...(more.length ? { set: 1 } : {}),
       };
       store.patchRun(sheetId, run.id, done);
+      // Connexion trouvée coupée puis rouverte par le moteur, l'instruction relancée : dit
+      // dans la console ; l'onglet est de nouveau en état.
+      if (outcome.reconnected) log({ level: 'info', text: t('workspace.console.reconnected') });
+      setLost(tabId, null);
       // Jeux suivants : un résultat de plus chacun, à la suite de l'instruction.
       const sets: Run[] = more.map((set, k) => ({
         ...done,
@@ -891,8 +895,12 @@ async function executeStatements(
         await useSessions.getState().disconnect(tabId);
         break;
       }
+      // Connexion coupée sous l'instruction : pastille de l'onglet en orange jusqu'à sa
+      // réouverture (instruction suivante, ou vérification régulière).
+      if (isEngineError(error) && error.code === 'connectionLost') setLost(tabId, error);
       // Transaction perdue (connexion rouverte) : la suite s'exécuterait hors d'elle.
       const lost = isEngineError(error) && error.code === 'transactionLost';
+      if (lost) setLost(tabId, null);
       if (cancelled || lost || stopAfterError()) break;
     }
   }

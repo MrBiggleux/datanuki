@@ -1033,6 +1033,7 @@ impl Driver for SalesforceDriver {
                     .unwrap_or_default(),
                 table: o.name,
                 kind: ObjectKind::Table,
+                system: false,
             })
             .collect())
     }
@@ -1100,6 +1101,7 @@ impl Driver for SalesforceDriver {
 fn column_info(field: &Field) -> ColumnInfo {
     let (data_type, _) = field_type(field);
     ColumnInfo {
+        on_update: None,
         name: field.name.clone(),
         data_type,
         nullable: field.nillable,

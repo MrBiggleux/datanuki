@@ -369,6 +369,9 @@ pub async fn listen_changes(
 ) -> Result<()> {
     let login = Login::new(config, password.unwrap_or_default())?;
     let queries = queries.to_vec();
+    // Client chargé d'abord depuis le dossier des réglages : le contexte ODPI-C de
+    // l'abonnement reprend la même bibliothèque.
+    blocking(crate::oracle_client::load).await?;
     blocking(move || cqn::run(&login, &queries, tx, &stop)).await
 }
 

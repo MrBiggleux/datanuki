@@ -20,7 +20,7 @@ import {
   refreshEdmxGroup,
   renameDiagram,
 } from '../../lib/diagramActions';
-import { diagramEntries, type DiagramEntry } from '../../lib/diagram/edmxSync';
+import { diagramEntries, type DiagramEntry } from '@bestiaire/diagram';
 import { relativeTime } from '../../lib/format';
 import type { Diagram } from '../../lib/types';
 import { useAnimations } from '../../hooks/useTheme';

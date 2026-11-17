@@ -14,7 +14,7 @@
 │ worksheets, recentFiles, diagrams, edmx                                  │
 │ lib/actions.ts: execution, plans, export, sources; lib/sql/split.ts      │
 │ lib/worksheetActions.ts, lib/fileActions.ts: worksheets, .sql files      │
-│ lib/ddl (DDL scripts), lib/diagram (layout), lib/edmx (EF6)              │
+│ lib/ddl (DDL scripts); @bestiaire/diagram, @bestiaire/ef (kit)           │
 │ lib/backend: `Backend` contract ─┬─ tauri.ts (Rust engine)               │
 │                                  └─ demo.ts  (sql.js, WebAssembly)       │
 └──────────────────────────────────┬───────────────────────────────────────┘
@@ -244,10 +244,10 @@
   written by `lib/ddl/comment.ts` (one statement per database; MySQL keeps them in the column
   definition, restated by MODIFY COLUMN); in the demo, intercepted and kept in memory
   (`demoComments.ts`, initial comments of the HR database).
-- **Diagrams** (`components/diagram/`, `store/diagrams.ts`, `lib/diagram/layout.ts`): tables
+- **Diagrams** (`components/diagram/`, `store/diagrams.ts`, layout of `@bestiaire/diagram`): tables
   and positions stored by the engine in `diagrams.json`; columns and relations reread on
   opening; drawn in SVG (crow's-foot links) and HTML (tables), automatic layered layout
-  following the foreign keys. Export: standalone SVG image (`lib/diagram/svg.ts`, tested:
+  following the foreign keys. Export: standalone SVG image (`diagramSvg` of the kit, tested:
   shapes and text, theme colors resolved by `components/diagram/exportImage.ts`), PNG rasterized
   from that SVG through a canvas and written by `write_binary_file` (raw payload of the Tauri
   call, no JSON). SQL creation script (`lib/ddl/script.ts`, tested; `exportCreationScript`):
@@ -265,7 +265,7 @@
   (`EdgeView`) memoized, with stable handlers: moving a table only redraws it and its links.
   Drawing a relation: a column's dot is dragged (pointer listeners on `window`, target found by
   `elementFromPoint` and `data-link-column` / `data-link-node`) onto another table; on release,
-  the table designer opens with the foreign key prefilled (the dialog's `foreignKey`, name
+  the table designer opens with the foreign key prefilled (`Sheet.design.foreignKey`, name
   suggested by `withAutoNames`). After a script runs, `refreshSchema` (`lib/ddlActions.ts`)
   calls `emitSchemaChanged` (`lib/schemaEvents.ts`): the diagram rereads the schema's relations
   and columns. In the demo, `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY` is retained by
@@ -279,8 +279,9 @@
   Multiple selection: keys of the selected tables; Ctrl (⌘) or Shift + click extends it, a
   marquee is drawn with Shift or Ctrl on the background (Ctrl: added to the selection),
   dragging a selected table moves the group; `dropTables` first drops every key that references
-  the dropped tables, including those between them. Alignment: `lib/diagram/align.ts` (tested:
-  edges, centers, equal spacing). Undo / redo (`store/diagramHistory.ts`, tested): stack of the
+  the dropped tables, including those between them. Alignment: `align` of the kit (tested:
+  edges, centers, equal spacing). Undo / redo (`store/diagramHistory.ts`, tested, over the
+  kit's `recordStep` / `undoStep` / `redoStep`): stack of the
   diagram's tables before each change (a move counts as one step, on release); a table dropped
   from the database is removed from every step. Diagram shortcuts are listened for on the
   window while it is shown (except while typing and in dialogs).
@@ -293,7 +294,7 @@
   models and diagrams: objects picked by the AI (`AiPickForm`, JSON answer read by
   `lib/aiModel.ts`), review of an EDMX from its summary (`edmxSummary`), an update's changes
   explained (`ModelAiAnswer`) and conceptual-model changes proposed, checked and approved one by
-  one (`ModelChangesPanel`, `lib/edmx/refactor.ts`: renames followed through qualified
+  one (`ModelChangesPanel`, `applyModelChanges` of `@bestiaire/ef`: renames followed through qualified
   references, mappings and designer diagrams). Schema documentation: comments proposed in
   batches (`CommentsDialog`, answer read by `lib/aiComments.ts`), reviewed and approved, then a
   script from `lib/ddl/documentation.ts` (`alterTable` for a table, which restates the column on
@@ -317,7 +318,7 @@
   with pointer events, because on Windows HTML5 drag and drop is captured by Tauri's (dropped
   files). A target carries `data-drop-target` and registers with `registerDropTarget`
   (diagram: table added under the pointer; SQL editor: name inserted).
-- **Entity Framework** (`lib/edmx/`, tested): `generateEdmx` writes an EDMX v3 (SSDL, CSDL,
+- **Entity Framework** (`@bestiaire/ef`, kit, tested there): `generateEdmx` writes an EDMX v3 (SSDL, CSDL,
   mappings, diagram positions); `updateEdmx` rereads an EDMX (`@xmldom/xmldom`), regenerates the
   storage model and applies only the differences to the conceptual model (entities, properties,
   keys, associations added or removed), keeping the names chosen in Visual Studio. Designer
@@ -338,16 +339,17 @@
   container and `X_Result` complex type; composable SQL Server table function; scalar function
   kept in the storage model (EF 6 does not import it). Storage types named as in the provider
   manifest (`storeTypeFor`: `int4` for Npgsql, `nvarchar(max)`). The official T4 templates
-  ("EF 6.x DbContext Generator", `lib/edmx/templates/`) are written next to the EDMX.
-  Validation by Entity Framework 6: `tools/edmx-check` (.NET 8) on the samples from
-  `edmx.samples.test.ts`. The attached EDMX's path is kept by the diagram, otherwise by the
+  ("EF 6.x DbContext Generator", in the kit) are written next to the EDMX.
+  Validation by Entity Framework 6: the kit's `tools/edmx-check` (.NET 8) on the samples from
+  its `edmx.samples.test.ts`. A refused EDMX throws `EdmxError` (`edmxUnreadable`,
+  `edmxNotV3`, `edmxIncomplete`), translated by `describeError` (`errors.*`). The attached EDMX's path is kept by the diagram, otherwise by the
   connection (`store/edmx.ts`).
-- **EF Core** (`lib/efcore/`, tested): `scaffoldEfCore` writes the code that
+- **EF Core** (`@bestiaire/ef`, kit, tested there): `scaffoldEfCore` writes the code that
   `dotnet ef dbcontext scaffold` would produce (PascalCase names, singular classes, Fluent API,
   keyless views, navigations named after the foreign keys), plus functions and procedures as
   context methods (interpolated, hence parameterized, queries). CLR types per provider
-  (`clrType`: DateOnly, PostgreSQL arrays…). Verification: `tools/efcore-check` compiles the
-  samples from `efcore.samples.test.ts` (nullability warnings as errors), builds the model and,
+  (`clrType`: DateOnly, PostgreSQL arrays…). Verification: the kit's `tools/efcore-check` compiles the
+  samples from its `efcore.samples.test.ts` (nullability warnings as errors), builds the model and,
   against a real database, reads every entity and calls every method.
 - **Database logos** (`src/assets/providers/`, devicon, MIT): on a theme-colored tile at large
   sizes, on their own at small sizes (`ProviderBadge`).
@@ -500,3 +502,30 @@
   `azureForbidden`, `azureRequest`. The dialog then retries the tab's session (or the
   connection check) every 15 s for up to five minutes. Demo: connection "Bibliothèque —
   staging" (`azureFirewall` in `demoData.ts`), refused until a rule is added.
+
+## Bestiaire kit
+
+Code shared with the other applications of the suite comes from the **Bestiaire kit**,
+submodule `vendor/bestiaire` (repository `MrBiggleux/bestiaire`, `docs/KIT.md`; decision 19 of
+Baku's ADR 0018). After a clone: `git submodule update --init`.
+
+- **`@bestiaire/ef`**: Entity Framework 6 EDMX (generation, update keeping renames, designer
+  diagrams, refactoring, T4 templates) and EF Core code, formerly `src/lib/edmx/` and
+  `src/lib/efcore/`, with their tests and the `tools/edmx-check` / `tools/efcore-check`
+  validation tools. They read a **neutral schema model** (`DbTable`, `DbColumn`, `DbRelation`,
+  `DbRoutine`, `DbProvider`): Datanuki's engine types have the same shapes and pass as they are,
+  `src/lib/schemaModel.ts` checks it at compile time. `quoteIdent` / `qualifiedName` are
+  written there too (`lib/sql/ident.ts` re-exports them, next to `selectTop`).
+- **`@bestiaire/diagram`**: the pure diagram code, formerly `src/lib/diagram/` (layout,
+  alignment, SVG, validation, EDMX sync) and the undo stack of `store/diagramHistory.ts`. The
+  view (`components/diagram/`) stays in Datanuki; a store-free ER canvas is the kit's next step,
+  shared with Baku (keyboard navigation and list view).
+- Resolution: alias `@bestiaire/*` → `vendor/bestiaire/packages/*/src/index.ts`
+  (`vite.config.ts`, `paths` of `tsconfig.app.json`); the packages are TypeScript sources
+  checked with Datanuki's own options. Their dependencies are peers installed by Datanuki
+  (`@xmldom/xmldom`); the T4 templates are imported with Vite's `?raw`.
+- Rules: a fix to shared code goes to the `bestiaire` repository, then the submodule is bumped
+  (`build(kit): …`); never a change in `vendor/`. ESLint, Prettier and Vitest ignore `vendor/`;
+  Cargo excludes it (`exclude = ["vendor"]`). CI reads the private submodule with the
+  `BESTIAIRE_TOKEN` secret (fine-grained token, Contents read-only on `bestiaire`): UI job of
+  `ci.yml` and the build job of `release.yml`.

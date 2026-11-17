@@ -118,6 +118,9 @@ export const dialogs = {
     autoCommit: 'Validation automatique',
     autoCommitDesc:
       'Pour les nouvelles sessions. Désactivée : les modifications attendent Valider ou Annuler (bouton « Auto » de la barre d’outils pour un onglet).',
+    reconnectOnStart: 'Rouvrir les connexions des onglets au lancement',
+    reconnectOnStartDesc:
+      'Désactivé : les onglets restaurés restent déconnectés jusqu’à « Se connecter » ou l’exécution d’une requête.',
     about: 'Client de bases de données de bureau, rapide et élégant.',
     version: 'Version {version}',
     engine: 'Moteur : {engine}',

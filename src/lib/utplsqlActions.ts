@@ -14,18 +14,27 @@ import { ALL_ROWS, allRows, openSource } from './actions';
 import { backend } from './backend';
 import { useLayout } from '../store/layout';
 import {
+  detectInstall,
   failedTests,
+  INSTALL_SQL,
   junitReport,
   procedureOffset,
   readRun,
+  readV2Output,
   reportText,
   runStatement,
   suiteTree,
   SUITE_LEVELS,
   suitesForPackage,
   suitesStatement,
-  UT_VERSION_SQL,
+  testsOf,
+  v2RunStatement,
+  v2SuitesStatement,
+  v2Tree,
+  versionStatement,
+  type UtInstall,
   type UtItem,
+  type UtResult,
 } from './utplsql';
 
 /** Nom de l'exécution des tests dans la session (annulation sans toucher aux feuilles). */
@@ -65,12 +74,37 @@ export async function loadTests(tabId: string, owner = ownerOf(tabId)) {
   const store = useUnitTests.getState();
   if (!owner) return;
   store.patch(tabId, { status: 'loading', owner, error: undefined });
+  // Installation cherchée dans ALL_OBJECTS : v3 ou v2, dans quel schéma (avec ou sans
+  // synonymes publics).
+  let install: UtInstall | null;
+  try {
+    install = detectInstall((await query(tabId, INSTALL_SQL)).rows);
+  } catch {
+    install = null;
+  }
+  if (!install) {
+    store.patch(tabId, { status: 'missing', tree: [], install: undefined });
+    return;
+  }
   let version: string | undefined;
   try {
-    version = String((await query(tabId, UT_VERSION_SQL)).rows[0]?.[0] ?? '');
+    version = String((await query(tabId, versionStatement(install))).rows[0]?.[0] ?? '');
   } catch {
-    // ut.version() inconnu (ORA-00904, PLS-00201) : utPLSQL n'est pas installé, ou pas accordé.
-    store.patch(tabId, { status: 'missing', tree: [] });
+    // Version illisible (droit EXECUTE manquant…) : la suite le dira si elle échoue aussi.
+    version = undefined;
+  }
+  if (install.flavor === 'v2') {
+    try {
+      const outcome = await query(tabId, v2SuitesStatement(owner));
+      store.patch(tabId, {
+        status: 'ready',
+        version: version ? `v2 ${version}` : 'v2',
+        install,
+        tree: v2Tree(owner, outcome.rows),
+      });
+    } catch (error) {
+      store.patch(tabId, { status: 'error', version, install, error });
+    }
     return;
   }
   // Colonnes des versions récentes d'abord ; une colonne inconnue d'une version plus ancienne
@@ -78,10 +112,11 @@ export async function loadTests(tabId: string, owner = ownerOf(tabId)) {
   let error: unknown;
   for (const level of SUITE_LEVELS) {
     try {
-      const outcome = await query(tabId, suitesStatement(owner, level));
+      const outcome = await query(tabId, suitesStatement(owner, level, install));
       store.patch(tabId, {
         status: 'ready',
         version,
+        install,
         tree: suiteTree(outcome.columns, outcome.rows),
       });
       return;
@@ -89,7 +124,7 @@ export async function loadTests(tabId: string, owner = ownerOf(tabId)) {
       error = e;
     }
   }
-  store.patch(tabId, { status: 'error', version, error });
+  store.patch(tabId, { status: 'error', version, install, error });
 }
 
 /**
@@ -111,12 +146,68 @@ export async function runTests(tabId: string, items: UtItem[]) {
     Object.entries(state.results).filter(([path]) => !shown.some((p) => covers(p, path))),
   );
   store.patch(tabId, { running: shown, results: kept });
+  const install = state.install;
+  if (install?.flavor === 'v2') {
+    await runV2(tabId, install, owner, items.length ? items : state.tree);
+    return;
+  }
   try {
-    const outcome = await query(tabId, runStatement(owner, paths, tags), RUN);
+    // v3 sans rapport en temps réel (3.0) : résultats illisibles, dit plutôt que muet.
+    if (install && !install.realtime) throw new Error(t('unitTests.tooOld'));
+    const outcome = await query(tabId, runStatement(owner, paths, tags, install), RUN);
     const run = readRun(reportText(outcome.rows));
     store.patch(tabId, {
       results: { ...unitTestsOf(tabId).results, ...run.results },
       last: { summary: run.summary, paths: shown, at: Date.now() },
+    });
+  } catch (error) {
+    if (!(isEngineError(error) && error.code === 'cancelled'))
+      notify.error(t('unitTests.runFailed'), error);
+  } finally {
+    store.patch(tabId, { running: [] });
+  }
+}
+
+/**
+ * utPLSQL v2 : un appel par package de test (une procédure seule pour un test choisi), les
+ * résultats lus dans la sortie DBMS_OUTPUT.
+ */
+async function runV2(tabId: string, install: UtInstall, owner: string, items: UtItem[]) {
+  const store = useUnitTests.getState();
+  const suites = unitTestsOf(tabId).tree;
+  // Par package : tous ses tests, ou ceux choisis.
+  const plan = new Map<string, { suite: UtItem; tests: UtItem[] | null }>();
+  for (const item of items) {
+    const suite = suites.find((s) => s.object === item.object);
+    if (!suite) continue;
+    const entry = plan.get(suite.object) ?? { suite, tests: [] };
+    if (item.kind === 'suite') entry.tests = null;
+    else if (entry.tests) entry.tests.push(...testsOf(item));
+    plan.set(suite.object, entry);
+  }
+  const results: Record<string, UtResult> = {};
+  let summary: UtResult | null = null;
+  try {
+    for (const { suite, tests } of plan.values()) {
+      const runs = tests
+        ? tests.map((test) => ({ test, part: { ...suite, children: [test] } }))
+        : [];
+      if (!tests) runs.push({ test: suite, part: suite });
+      for (const { test, part } of runs) {
+        const sql = v2RunStatement(install, owner, suite.object, tests ? test.name : undefined);
+        const outcome = await query(tabId, sql, RUN);
+        const run = readV2Output(outcome.messages, part);
+        Object.assign(results, run.results);
+        summary = run.summary;
+        store.patch(tabId, { results: { ...unitTestsOf(tabId).results, ...run.results } });
+      }
+    }
+    store.patch(tabId, {
+      last: {
+        summary: plan.size === 1 ? summary : null,
+        paths: items.map((i) => i.path),
+        at: Date.now(),
+      },
     });
   } catch (error) {
     if (!(isEngineError(error) && error.code === 'cancelled'))

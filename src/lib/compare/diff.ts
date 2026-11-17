@@ -181,7 +181,11 @@ function columnChanges(
     const fields: ColumnField[] = [];
     if (typeName(ca.dataType) !== typeName(cb.dataType)) fields.push('type');
     if (ca.nullable !== cb.nullable) fields.push('nullable');
-    if (defaultValue(ca.default) !== defaultValue(cb.default)) fields.push('default');
+    if (
+      defaultValue(ca.default) !== defaultValue(cb.default) ||
+      defaultValue(ca.onUpdate) !== defaultValue(cb.onUpdate)
+    )
+      fields.push('default');
     if (!!ca.autoIncrement !== !!cb.autoIncrement) fields.push('autoIncrement');
     if (ca.primaryKey !== cb.primaryKey) fields.push('primaryKey');
     if (options.comments && (ca.comment ?? '').trim() !== (cb.comment ?? '').trim())

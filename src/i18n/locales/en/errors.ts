@@ -57,6 +57,10 @@ export const errors: Messages['errors'] = {
   task: 'Internal error',
   wrongPassword: 'Wrong password, or damaged file',
   shareExpired: 'This share has expired: ask for a new one',
+  // EDMX refusé par `@bestiaire/ef` (EdmxError).
+  edmxUnreadable: 'Unreadable EDMX',
+  edmxNotV3: 'This file is not an Entity Framework 6 EDMX (EDMX v3).',
+  edmxIncomplete: 'Incomplete EDMX: storage model, conceptual model or mappings missing.',
   unsupported: 'Unsupported operation',
   unknown: 'Unexpected error',
   withDetail: '{message}: {detail}',

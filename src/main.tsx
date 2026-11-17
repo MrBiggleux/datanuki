@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { installErrorLogging } from './lib/appLog';
+import { backend } from './lib/backend';
+import { useSettings } from './store/settings';
 import { initRenderEnv } from './lib/renderMode';
 import './styles/themes.css';
 import './styles/app.css';
@@ -13,6 +15,12 @@ import './styles/help.css';
 
 // Erreurs non rattrapées : journal de l'application et centre de notifications.
 installErrorLogging();
+
+// Dossier d'Oracle Instant Client donné au moteur avant tout rendu : un onglet restauré peut
+// ouvrir sa connexion Oracle dès son premier affichage (l'effet d'`App` passe après).
+void backend
+  .setOracleClientDirectory(useSettings.getState().oracleClientDirectory.trim() || null)
+  .catch(() => {});
 
 // Rendu sans carte graphique ou session à distance : affichage allégé en automatique
 // (lib/renderMode.ts), détecté avant le premier rendu.

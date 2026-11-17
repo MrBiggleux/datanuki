@@ -52,6 +52,8 @@ import type {
   FileInfo,
   SchemaInfo,
   ServerInfo,
+  Prerequisites,
+  SessionHealth,
   SessionInfo,
   TableColumnInfo,
   TableColumns,
@@ -152,6 +154,10 @@ export interface Backend {
   tnsFile(): Promise<TnsFile | null>;
   /** Dossier du `tnsnames.ora` choisi dans les réglages (`null` : emplacements habituels). */
   setTnsDirectory(dir: string | null): Promise<void>;
+  /** Dossier d'Oracle Instant Client (réglage) ; vide : emplacements du système. */
+  setOracleClientDirectory(dir: string | null): Promise<void>;
+  /** Prérequis du poste : client Oracle chargé, libaio, trousseau, Azure CLI. */
+  prerequisites(): Promise<Prerequisites>;
   /**
    * Environnement d'affichage (session Bureau à distance…), lu par le moteur pour
    * l'affichage allégé automatique (voir lib/renderMode.ts).
@@ -314,6 +320,11 @@ export interface Backend {
   setAutoCommit(sessionId: string, on: boolean): Promise<void>;
   /** Transaction ouverte : modifications à valider ou annuler. */
   inTransaction(sessionId: string): Promise<boolean>;
+  /**
+   * Connexion d'une session inactive vérifiée (aller-retour borné) et rouverte si elle a été
+   * coupée ; appelée régulièrement, ce qui la garde aussi ouverte.
+   */
+  checkSession(sessionId: string): Promise<SessionHealth>;
   commit(sessionId: string): Promise<void>;
   rollback(sessionId: string): Promise<void>;
   explain(sessionId: string, sql: string, analyze: boolean): Promise<Plan>;

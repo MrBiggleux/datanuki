@@ -478,6 +478,10 @@ pub struct ColumnInfo {
     /// Commentaire de la colonne (COMMENT ON, MS_Description de SQL Server, COMMENT de MySQL).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// Valeur reprise à chaque modification de la ligne (`ON UPDATE CURRENT_TIMESTAMP` de
+    /// MySQL et MariaDB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_update: Option<String>,
 }
 
 /// Colonnes détaillées d'une table ou d'une vue (diagrammes : tout un schéma en une requête).
@@ -498,6 +502,10 @@ pub struct TableColumns {
     pub table: String,
     pub kind: ObjectKind,
     pub columns: Vec<String>,
+    /// Vue du dictionnaire (Oracle : USER_TABLES, V$SESSION…), hors du schéma : proposée
+    /// à l'écriture, jamais prise pour un objet du schéma.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
 }
 
 /// Fonction, procédure ou package d'un schéma, pour l'auto-complétion. Membre d'un package
@@ -758,6 +766,18 @@ pub struct StatementResult {
     pub more: Vec<StatementResult>,
     /// Variables de liaison de l'instruction après son exécution (`execute_binds`).
     pub binds: Vec<BoundValue>,
+    /// Connexion trouvée coupée et rouverte, l'instruction relancée dessus (elle n'avait pas
+    /// atteint le serveur, ou ne modifiait rien).
+    pub reconnected: bool,
+}
+
+/// Session vérifiée (`Sessions::check`) : connexion rouverte parce qu'elle était coupée, et
+/// transaction ouverte alors perdue (annulée par le serveur).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionHealth {
+    pub reopened: bool,
+    pub transaction_lost: bool,
 }
 
 /// Variable de liaison (VARIABLE de SQL*Plus), déclarée par l'interface et liée à chaque
@@ -831,6 +851,9 @@ pub struct ExecOutcome {
     /// Variables de liaison après l'instruction (Oracle, VARIABLE de SQL*Plus).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub binds: Vec<BindOutcome>,
+    /// Connexion coupée, rouverte, et instruction relancée dessus.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reconnected: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -603,6 +603,7 @@ impl Sessions {
             messages: result.messages,
             more,
             binds,
+            reconnected: result.reconnected,
             ..self.outcome(
                 session_id,
                 result.columns,
@@ -646,6 +647,7 @@ impl Sessions {
             elapsed_ms,
             more: Vec::new(),
             binds: Vec::new(),
+            reconnected: false,
         }
     }
 
@@ -785,6 +787,24 @@ impl Sessions {
         // État relu : une feuille sans transaction peut lire sur une connexion de plus.
         session.pending_changes.store(open, Ordering::Relaxed);
         Ok(open)
+    }
+
+    /// Connexion de la session vérifiée et rouverte si elle a été coupée (pare-feu, délai
+    /// d'inactivité, serveur redémarré) : appelée régulièrement par l'interface pour les
+    /// sessions inactives, ce qui les garde aussi ouvertes. Session occupée (instruction en
+    /// cours) : rien à vérifier.
+    pub async fn check(&self, session_id: &str) -> Result<SessionHealth> {
+        let session = self.session(session_id)?;
+        let Ok(mut driver) = session.driver.try_lock() else {
+            return Ok(SessionHealth::default());
+        };
+        let health = tokio::time::timeout(TRANSACTION_CHECK * 4, driver.check_alive())
+            .await
+            .map_err(|_| err!(ConnectionLost).subject(session_id))??;
+        if health.transaction_lost {
+            session.pending_changes.store(false, Ordering::Relaxed);
+        }
+        Ok(health)
     }
 
     pub async fn commit(&self, session_id: &str) -> Result<()> {

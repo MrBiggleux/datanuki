@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/datanuki-core", "src-tauri"]
+# Kit du Bestiaire (sous-module, docs/ARCHITECTURE.md) : son propre espace de travail.
+exclude = ["vendor"]
 resolver = "2"
 
 [workspace.package]

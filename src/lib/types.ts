@@ -594,6 +594,8 @@ export interface ColumnInfo {
   autoIncrement?: boolean;
   /** Commentaire de la colonne (COMMENT ON, MS_Description, COMMENT de MySQL). */
   comment?: string | null;
+  /** Valeur reprise à chaque modification de la ligne (ON UPDATE de MySQL et MariaDB). */
+  onUpdate?: string | null;
 }
 
 /** Colonnes détaillées d'une table ou d'une vue (`schemaColumns` : tout un schéma). */
@@ -608,6 +610,11 @@ export interface TableColumns {
   table: string;
   kind: ObjectKind;
   columns: string[];
+  /**
+   * Vue du dictionnaire (Oracle : USER_TABLES, V$SESSION…), hors du schéma : proposée à
+   * l'écriture, jamais prise pour un objet du schéma (définition, concepteurs).
+   */
+  system?: boolean;
 }
 
 /**
@@ -647,6 +654,40 @@ export interface ExecOutcome {
   more?: ExecOutcome[];
   /** Variables de liaison citées par l'instruction, après son exécution (Oracle). */
   binds?: BindOutcome[];
+  /**
+   * Connexion trouvée coupée et rouverte, l'instruction relancée dessus (elle n'avait pas
+   * atteint le serveur, ou ne modifiait rien).
+   */
+  reconnected?: boolean;
+}
+
+/** Prérequis du poste (`src-tauri/src/prerequisites.rs`). */
+export interface Prerequisites {
+  os: 'windows' | 'macos' | 'linux';
+  /** `x86_64`, `aarch64`. */
+  arch: string;
+  /** Linux : distribution (`ubuntu`…), parentes (`debian`…), version. */
+  distribution: { id: string; like: string[]; version: string | null; name: string | null } | null;
+  oracle: {
+    /** Version du client chargé ; `null` : introuvable (`error` dit pourquoi). */
+    version: string | null;
+    error: string | null;
+    /** Dossier choisi dans les réglages. */
+    directory: string | null;
+    /** Dossier changé après le chargement : pris en compte au prochain lancement. */
+    restartNeeded: boolean;
+  };
+  /** Linux : libaio (`t64Only` : seule libaio.so.1t64, lien à créer). */
+  libaio: { found: boolean; t64Only: string | null } | null;
+  /** Trousseau du système inutilisable : le message reçu. */
+  keyringError: string | null;
+  azureCli: boolean;
+}
+
+/** Session vérifiée : connexion rouverte (elle était coupée), transaction alors perdue. */
+export interface SessionHealth {
+  reopened: boolean;
+  transactionLost: boolean;
 }
 
 /** Type d'une variable de liaison (VARIABLE de SQL*Plus). */

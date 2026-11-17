@@ -1200,6 +1200,7 @@ impl Driver for PostgresDriver {
             .map(|r| {
                 let default: Option<String> = r.get(3);
                 ColumnInfo {
+                    on_update: None,
                     name: r.get(0),
                     data_type: r.get(1),
                     nullable: r.get(2),
@@ -1238,6 +1239,7 @@ impl Driver for PostgresDriver {
             (r.get(0), super::comment(r.get(8)), {
                 let default: Option<String> = r.get(4);
                 ColumnInfo {
+                    on_update: None,
                     name: r.get(1),
                     data_type: r.get(2),
                     nullable: r.get(3),

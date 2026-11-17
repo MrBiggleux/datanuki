@@ -1,6 +1,6 @@
 import { Package } from 'lucide-react';
 import { useT } from '../../i18n';
-import { EFCORE_PROVIDERS, type EfCoreOptions } from '../../lib/efcore/scaffold';
+import { EFCORE_PROVIDERS, type EfCoreOptions } from '@bestiaire/ef';
 import { Field } from '../ui';
 
 /** Options du code EF Core : espace de noms, contexte, conventions de nommage. */

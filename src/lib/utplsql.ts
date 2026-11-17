@@ -8,7 +8,58 @@ import type { ColumnMeta, Row } from './types';
 import { elements, find, parseXml, type XmlNode } from './xml';
 
 /** Version d'utPLSQL installée (erreur ORA-00904 / PLS-00201 si elle ne l'est pas). */
-export const UT_VERSION_SQL = 'SELECT ut.version() AS version FROM dual';
+/**
+ * Où utPLSQL est installé : ses objets visibles du compte (packages, types, synonymes), v3
+ * (UT_RUNNER) comme v2 (UTPLSQL). Une installation sans synonymes publics (schéma UT3 accordé
+ * à quelques comptes) n'est trouvée qu'ainsi.
+ */
+export const INSTALL_SQL = `SELECT owner, object_name, object_type FROM all_objects
+WHERE object_name IN ('UT', 'UT_RUNNER', 'UT_REALTIME_REPORTER', 'UTPLSQL', 'UTASSERT')
+  AND object_type IN ('PACKAGE', 'TYPE', 'SYNONYM')`;
+
+/** Installation trouvée : génération (v3 : annotations ; v2 : packages UT_…) et schéma. */
+export interface UtInstall {
+  flavor: 'v3' | 'v2';
+  /** Schéma propriétaire des objets d'utPLSQL (UT3, UTP…), toujours cité dans les appels. */
+  schema: string;
+  /** v3 : rapport en temps réel disponible (3.1 et suivantes). */
+  realtime: boolean;
+}
+
+/** Installation d'utPLSQL d'après les lignes d'`INSTALL_SQL` ; `null` : rien de visible. */
+export function detectInstall(rows: Row[]): UtInstall | null {
+  const found = rows.map((r) => ({
+    owner: String(r[0] ?? ''),
+    name: String(r[1] ?? '').toUpperCase(),
+    type: String(r[2] ?? '').toUpperCase(),
+  }));
+  const owner = (name: string, type: string) =>
+    found.find((o) => o.name === name && o.type === type && o.owner !== 'PUBLIC')?.owner;
+  const v3 = owner('UT_RUNNER', 'PACKAGE') ?? owner('UT', 'PACKAGE');
+  if (v3)
+    return {
+      flavor: 'v3',
+      schema: v3,
+      realtime: found.some((o) => o.name === 'UT_REALTIME_REPORTER' && o.type === 'TYPE'),
+    };
+  const v2 = owner('UTPLSQL', 'PACKAGE');
+  return v2 ? { flavor: 'v2', schema: v2, realtime: false } : null;
+}
+
+/** Nom qualifié d'un objet d'utPLSQL (`"UT3".ut`). */
+const qualified = (install: UtInstall | undefined, name: string) =>
+  install ? `${quoteName(install.schema)}.${name}` : name;
+
+const quoteName = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+/** Version d'utPLSQL (v3 : `ut.version()`, v2 : `utplsql.version`). */
+export function versionStatement(install?: UtInstall): string {
+  return install?.flavor === 'v2'
+    ? `SELECT ${qualified(install, 'utplsql.version')} AS version FROM dual`
+    : `SELECT ${qualified(install, 'ut.version()')} AS version FROM dual`;
+}
+
+export const UT_VERSION_SQL = versionStatement();
 
 export type UtKind = 'logical' | 'suite' | 'context' | 'test';
 
@@ -55,13 +106,17 @@ export const SUITE_LEVELS = ['tags', 'reason', 'base'] as const;
 export type SuiteLevel = (typeof SUITE_LEVELS)[number];
 
 /** Suites et tests d'un schéma, colonnes nommées selon le niveau. */
-export function suitesStatement(owner: string, level: SuiteLevel = 'tags'): string {
+export function suitesStatement(
+  owner: string,
+  level: SuiteLevel = 'tags',
+  install?: UtInstall,
+): string {
   const columns = [
     ...SUITE_COLUMNS,
     ...(level === 'base' ? [] : ['disabled_reason']),
     ...(level === 'tags' ? ['tags'] : []),
   ];
-  return `SELECT ${columns.join(', ')} FROM TABLE(ut_runner.get_suites_info(${literal(owner.toUpperCase())}, NULL))`;
+  return `SELECT ${columns.join(', ')} FROM TABLE(${qualified(install, 'ut_runner')}.get_suites_info(${literal(owner.toUpperCase())}, NULL))`;
 }
 
 /**
@@ -71,14 +126,20 @@ export function suitesStatement(owner: string, level: SuiteLevel = 'tags'): stri
  * de la feuille n'est pas touchée. `tags` : seuls les tests de ces tags (`--%tags`, expression
  * d'utPLSQL : `fast,smoke`, `-slow`…).
  */
-export function runStatement(owner: string, paths: string[], tags = ''): string {
+export function runStatement(
+  owner: string,
+  paths: string[],
+  tags = '',
+  install?: UtInstall,
+): string {
   // Sans chemin : tout le schéma, par son nom (un chemin sans test du tag demandé ferait
   // échouer l'exécution : ORA-20204).
   const list = paths.length
     ? paths.map((p) => literal(`${owner.toUpperCase()}:${p}`)).join(', ')
     : literal(owner.toUpperCase());
   const filter = tags.trim() ? `, a_tags => ${literal(tags.trim())}` : '';
-  return `SELECT * FROM TABLE(ut.run(ut_varchar2_list(${list}), ut_realtime_reporter()${filter}))`;
+  const q = (name: string) => qualified(install, name);
+  return `SELECT * FROM TABLE(${q('ut')}.run(${q('ut_varchar2_list')}(${list}), ${q('ut_realtime_reporter')}()${filter}))`;
 }
 
 const KINDS: Record<string, UtKind> = {
@@ -401,3 +462,152 @@ ${blocks.join('\n')}
 </testsuites>
 `;
 }
+
+/* ── utPLSQL v2 (packages UT_…, utplsql.run) ──────────────────────────────── */
+
+/**
+ * Packages de tests v2 d'un schéma et leurs procédures : un package de test a UT_SETUP et
+ * UT_TEARDOWN ; ses autres procédures sont les tests.
+ */
+export function v2SuitesStatement(owner: string): string {
+  const o = literal(owner.toUpperCase());
+  return `SELECT p.object_name, p.procedure_name, p.subprogram_id FROM all_procedures p
+WHERE p.owner = ${o} AND p.object_type = 'PACKAGE' AND p.procedure_name IS NOT NULL
+  AND p.object_name IN (SELECT object_name FROM all_procedures
+    WHERE owner = ${o} AND object_type = 'PACKAGE' AND procedure_name = 'UT_SETUP')
+ORDER BY p.object_name, p.subprogram_id`;
+}
+
+const V2_FIXTURES = new Set(['UT_SETUP', 'UT_TEARDOWN']);
+
+/** Arbre v2 : un élément « suite » par package de test, ses procédures comme tests. */
+export function v2Tree(owner: string, rows: Row[]): UtItem[] {
+  const suites = new Map<string, UtItem>();
+  const base = { description: null, owner, line: null, disabled: false, disabledReason: null };
+  for (const row of rows) {
+    const object = String(row[0] ?? '');
+    const procedure = String(row[1] ?? '');
+    if (!object) continue;
+    let suite = suites.get(object);
+    if (!suite) {
+      suite = {
+        ...base,
+        path: object.toLowerCase(),
+        kind: 'suite',
+        name: object,
+        object,
+        tags: [],
+        children: [],
+      };
+      suites.set(object, suite);
+    }
+    if (!procedure || V2_FIXTURES.has(procedure.toUpperCase())) continue;
+    // Surcharges : un seul test par nom.
+    const path = `${suite.path}.${procedure.toLowerCase()}`;
+    if (suite.children.some((c) => c.path === path)) continue;
+    suite.children.push({
+      ...base,
+      path,
+      kind: 'test',
+      name: procedure,
+      object,
+      tags: [],
+      children: [],
+    });
+  }
+  return [...suites.values()];
+}
+
+/**
+ * Exécution v2 d'un package de test (`utplsql.run`, sans recompiler), limitée à une procédure
+ * avec `subprogram`. Les résultats arrivent par DBMS_OUTPUT (`readV2Output`).
+ */
+export function v2RunStatement(
+  install: UtInstall,
+  owner: string,
+  object: string,
+  subprogram?: string,
+): string {
+  const only = subprogram ? `, subprogram_in => ${literal(subprogram.toUpperCase())}` : '';
+  return `BEGIN ${qualified(install, 'utplsql')}.run(testpackage_in => ${literal(object.toUpperCase())}, owner_in => ${literal(owner.toUpperCase())}${only}); END;`;
+}
+
+/**
+ * Résultats v2 lus dans la sortie DBMS_OUTPUT du rapport par défaut : une ligne par assertion
+ * (`SUCCESS - BETWNSTR.UT_BETWNSTR: EQ "normal" Expected "cde" and got "cde"`), le verdict du
+ * package (`FAILURE: "betwnstr"`) et le journal des erreurs (« Errors recorded … »).
+ */
+export function readV2Output(lines: string[], suite: UtItem): UtRun {
+  const run: UtRun = { results: {}, summary: null, total: suite.children.length };
+  const byName = new Map(suite.children.map((c) => [c.name.toUpperCase(), c]));
+  const outcome = new Map<string, { failures: UtExpectation[]; seen: boolean }>();
+  const errors: string[] = [];
+  let verdict: UtStatus | null = null;
+  let inErrors = false;
+  for (const raw of lines) {
+    const line = raw.replace(/^[>.\s]+/, '').trimEnd();
+    if (/^Errors recorded in utPLSQL Error Log/i.test(line)) {
+      inErrors = true;
+      continue;
+    }
+    const assertion = /^(SUCCESS|FAILURE)\s+-\s+(?:[\w$#]+\.)?([\w$#]+)\s*:\s*(.*)$/i.exec(line);
+    if (assertion) {
+      inErrors = false;
+      const name = assertion[2].toUpperCase();
+      const entry = outcome.get(name) ?? { failures: [], seen: false };
+      entry.seen = true;
+      if (assertion[1].toUpperCase() === 'FAILURE')
+        entry.failures.push({ description: null, message: assertion[3], caller: null });
+      outcome.set(name, entry);
+      continue;
+    }
+    const overall = /^(SUCCESS|FAILURE)\s*:/i.exec(line);
+    if (overall) {
+      verdict = overall[1].toUpperCase() === 'SUCCESS' ? 'success' : 'failure';
+      continue;
+    }
+    if (inErrors && line && !/^NONE FOUND$/i.test(line)) errors.push(line);
+  }
+  const counter: UtCounter = { ...ZERO };
+  for (const test of suite.children) {
+    const entry = outcome.get(test.name.toUpperCase());
+    // Test sans ligne d'assertion : réussi si le package a réussi, en erreur sinon.
+    const status: UtStatus = entry?.failures.length
+      ? 'failure'
+      : entry?.seen || verdict === 'success' || (!errors.length && verdict === null)
+        ? 'success'
+        : 'error';
+    counter[status === 'failure' ? 'failure' : status === 'error' ? 'error' : 'success']++;
+    run.results[test.path] = {
+      ...EMPTY_RESULT,
+      status,
+      counter: { ...ZERO, [status]: 1 },
+      expectations: entry?.failures ?? [],
+      errorStack: status === 'error' && errors.length ? errors.join('\n') : null,
+    };
+  }
+  // Assertions d'une procédure inconnue de l'arbre (nommée autrement) : comptées au package.
+  for (const [name, entry] of outcome)
+    if (!byName.has(name) && entry.failures.length) counter.failure++;
+  const status = errors.length && !counter.failure ? 'error' : statusOf(counter);
+  const result: UtResult = {
+    ...EMPTY_RESULT,
+    status: verdict === 'failure' && status === 'success' ? 'failure' : status,
+    counter,
+    errorStack: errors.length ? errors.join('\n') : null,
+    serverOutput: lines.join('\n') || null,
+  };
+  run.results[suite.path] = result;
+  run.summary = result;
+  return run;
+}
+
+const EMPTY_RESULT: UtResult = {
+  status: 'success',
+  seconds: 0,
+  counter: ZERO,
+  expectations: [],
+  errorStack: null,
+  serverOutput: null,
+  warnings: null,
+};

@@ -35,6 +35,7 @@ import {
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { openSource, showData } from '../../lib/actions';
+import { openTableDesign } from '../../lib/worksheetActions';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
 import { insertIntoSheet } from '../../lib/editors';
 import { COMMENTS } from '../../lib/ddl/comment';
@@ -798,10 +799,7 @@ function TreeRowView({
         object.kind === 'table' && {
           label: t('designer.menu.editTable'),
           icon: <PencilRuler size={15} />,
-          onClick: () =>
-            useUi
-              .getState()
-              .open({ kind: 'table', tabId, schema: object.schema, table: object.name }),
+          onClick: () => openTableDesign(tabId, object.schema, object.name),
         },
         object.kind === 'view' && {
           label: t('designer.menu.editView'),
@@ -956,7 +954,7 @@ const designItems = (
       kind: 'table' as const,
       label: t('designer.menu.newTable'),
       icon: <Table2 size={15} />,
-      onClick: () => useUi.getState().open({ kind: 'table', tabId, schema }),
+      onClick: () => openTableDesign(tabId, schema),
     },
     {
       kind: 'view' as const,

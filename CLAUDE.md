@@ -18,6 +18,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `Catalog` / `reader()`: every new catalog-reading method goes through it), normalized and
   analyzed execution plans (`plan.rs`), CSV / Excel export (`export.rs`). Tauri commands, saved
   connections and keyring: `src-tauri/src/`.
+- Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
+  `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef` and `@bestiaire/diagram` (TypeScript
+  alias `@bestiaire/*` in `vite.config.ts` and `tsconfig.app.json`; their dependency
+  `@xmldom/xmldom` is installed by Datanuki). Shared code is fixed in the `bestiaire`
+  repository, then the submodule is bumped (`build(kit): …`); never a change in `vendor/`.
+  ESLint and Prettier ignore `vendor/`; Cargo `exclude = ["vendor"]`. CI: `submodules: true`
+  with the `BESTIAIRE_TOKEN` secret (fine-grained token, Contents read-only on `bestiaire`) for
+  the UI job and the release. Docs: "Bestiaire kit" in docs/ARCHITECTURE.md.
 - UI: `src/` (zustand, CodeMirror 6, @tanstack/react-virtual, motion, lucide-react).
   Visual Studio-style dockable panels, tab groups per zone (left, right, below the editor,
   bottom `footer`; shares normalized by `groupShare`, taken from Makeneko and Loginu: fix them
@@ -51,16 +59,24 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   dialect; comments: `comment.ts`, read by `Driver::comment` and `ColumnInfo.comment`) and run
   by `lib/ddlActions.ts`. A table's design is read in parts (`Driver::table_design_part`,
   `DesignPart`: indexes, foreign keys, CHECK, each on its own reading connection; network
-  drivers: `design(parts)`), columns shown first; `TableDesigner` also in a worksheet
-  (`Sheet.design`, `openTableDesign` in `lib/worksheetActions.ts`, "Go to definition" on a
-  table, `isEditorSheet`). Diagrams: `components/diagram/`, saved by the engine
-  (`diagrams.json`, `src-tauri/src/store.rs`). EDMX (Entity Framework 6): `lib/edmx/` (tested);
-  an update only touches the differences of the conceptual model, to keep renames made in Visual
-  Studio (or approved from the AI: `refactor.ts`). After an EDMX change, have it validated by
-  EF 6 (.NET 8, see `tools/edmx-check/README.md`):
-  `DATANUKI_EDMX_SAMPLES=/tmp/edmx npx vitest run src/lib/edmx`, then
-  `dotnet run --project tools/edmx-check -- /tmp/edmx/*.edmx`. EF Core code: `lib/efcore/`;
-  compile and run it with `tools/efcore-check` (see its README).
+  drivers: `design(parts)`), columns shown first; `TableDesigner` always in a worksheet,
+  never a modal (`Sheet.design`, with the diagram's `foreignKey` / `tab`; `openTableDesign` in
+  `lib/worksheetActions.ts` for every entry point, `isEditorSheet`). Column defaults are SQL
+  expressions (Oracle `data_default` without virtual columns, `mysql_default`,
+  `unwrap_parens` for SQL Server in `drivers/mod.rs`); MySQL / MariaDB `ON UPDATE`:
+  `ColumnInfo.onUpdate` (`mysql_on_update`), `ColumnDraft.onUpdate`, `onUpdateFor`.
+  Diagrams: `components/diagram/`, saved by the engine
+  (`diagrams.json`, `src-tauri/src/store.rs`); layout, alignment, SVG export, validation, EDMX
+  sync and the undo stack come from `@bestiaire/diagram` (kit), `store/diagramHistory.ts` keeps
+  the per-diagram store. EDMX (Entity Framework 6) and EF Core code: `@bestiaire/ef` (kit,
+  tested there); an update only touches the differences of the conceptual model, to keep
+  renames made in Visual Studio (or approved from the AI: `applyModelChanges`). Datanuki's
+  types (`ColumnInfo`, `Relation`, `RoutineParameter`, `Provider`, `DiagramNode`) have the
+  shapes of the kit's neutral model (`DbColumn`, `DbRelation`… ; checked by
+  `lib/schemaModel.ts`): change both together. EDMX errors are coded (`EdmxError`,
+  `errors.edmx*`). A fix to these libraries goes to the `bestiaire` repository, validated there by
+  EF itself (`tools/edmx-check`, `tools/efcore-check`, .NET 8; `docs/KIT.md`, section
+  `@bestiaire/ef`), then the submodule is bumped.
 - Schema and data comparison: engine `compare.rs` (batched snapshot: `Driver::schema_design`,
   `schema_sources`; streamed data: `Driver::scan`, `Matcher`), UI `lib/compare/` (tested:
   differences, scripts), `lib/compareActions.ts`, `components/compare/`; new driver: replace
@@ -101,7 +117,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   definition (`lib/sql/definition.ts` tested, `lib/definition.ts`,
   `workspace/definitionLinks.ts`), upper case while typing (`lib/sql/keywordCase.ts`),
   formatting (`lib/sql/format.ts`, sql-formatter loaded on demand; `formatInEditor` in
-  `lib/editors.ts`), JOIN ON conditions (`joinConditions` in `lib/sql/complete.ts`), wrapped
+  `lib/editors.ts`), compound keywords (`lib/sql/phrases.ts`, tested), Oracle dictionary
+  views in completion (`TableColumns.system`, read once per connection), JOIN ON conditions (`joinConditions` in `lib/sql/complete.ts`), wrapped
   PL/SQL (`lib/sql/unwrap.ts`, tested on Oracle's samples). Functions, procedures, packages and
   their members: `Driver::routines` (Oracle: ALL_PROCEDURES + ALL_ARGUMENTS, `routine_rows`
   tested; elsewhere, the tree), command `routines`, `TabSession.routines`, `routineSources` in
@@ -149,7 +166,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   shows them in the grid in the local time (setting `localTimes`, stored value in a tooltip).
 - Editing data in the grid: `lib/gridEdit.ts` (tested: table of a simple query, literals per
   database, UPDATE / INSERT / DELETE by primary key), `lib/gridEditActions.ts`,
-  `store/gridEdits.ts`, `ResultGrid` (`edit`).
+  `store/gridEdits.ts`, `ResultGrid` (`edit`); editor by column type (`lib/cellEditors.ts`,
+  tested: checkbox, date, datetime, time, number).
 - Parameterized queries: `lib/sql/params.ts` (tested: markers, literals, values from logs),
   `withParams` in `lib/actions.ts`, `Sheet.params`, panel `ParametersView`, input
   `ParamFields` / `askParameters`; pick list of a foreign or primary key:
@@ -231,8 +249,20 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `ListenerPanel`; demo `demoListen.ts` (tests, CQN on changes, queues being filled).
 - utPLSQL unit tests (Oracle, dock panel `tests`): `lib/utplsql.ts` (tested on the real
   output in `lib/utplsqlSamples.ts`: `get_suites_info` tree, `ut.run` with
-  `ut_realtime_reporter`, one XML event per row), `lib/utplsqlActions.ts` (named run `utplsql`),
-  `store/unitTests.ts`, `UnitTestsPanel`; demo `demoUtplsql.ts`. Next steps in issue #37.
+  `ut_realtime_reporter`, one XML event per row; installation found in ALL_OBJECTS,
+  `INSTALL_SQL` / `detectInstall`, every call qualified with its schema; utPLSQL v2:
+  `v2Tree`, `v2RunStatement` through `utplsql.run`, `readV2Output` from DBMS_OUTPUT),
+  `lib/utplsqlActions.ts` (named run `utplsql`), `store/unitTests.ts`, `UnitTestsPanel`; demo
+  `demoUtplsql.ts`. Next steps in issue #37.
+- Computer prerequisites: engine `oracle_client.rs` (Instant Client folder of the settings,
+  `load` before every Oracle connection, `status`), `src-tauri/src/prerequisites.rs`
+  (libaio, keychain, Azure CLI, distribution; tested), Linux relaunch with the folder in
+  `LD_LIBRARY_PATH` (`oracle_env.rs`: libnnz.so has no SONAME), commands `prerequisites` and
+  `set_oracle_client_directory`; `lib/prerequisites.ts` (tested: steps per system,
+  processor, deb / rpm), `PrerequisitesDialog`; setting `oracleClientDirectory`.
+- Tab strip: groups (`lib/tabGroups.ts`, tested; `SessionTab.group`, `groups` of
+  `store/tabs.ts`), wheel navigation, open-tabs list when overflowing (`TabStrip`). Setting
+  `reconnectOnStart` (restored tabs left disconnected, `store/sessions.ts`).
 - Azure SQL firewall (refusal 40615): engine `src-tauri/src/azure.rs` (Azure CLI session, token
   kept in the engine, Resource Graph lookup, ARM firewall rule; formats tested), commands
   `azure_status`, `azure_login`, `azure_find_server`, `azure_add_firewall_rule`;
@@ -242,6 +272,12 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the
   bell, `TabStrip`); demo: simulated sessions in `demo.ts`.
+- Dropped connections: Oracle and SQL Server reopen a dropped connection before the next call
+  (idle check) and run a worksheet statement again on it when safe (`retrying` in
+  `drivers/oracle.rs`: not sent, DPI-1010 / DPI-1080, or read-only; SQL Server: read-only),
+  `ExecOutcome.reconnected`; idle sessions checked every 4 minutes and on window focus
+  (`Driver::check_alive`, `Sessions::check`, command `check_session`, `lib/sessionHealth.ts`),
+  tab dot orange while `TabSession.lost` is set.
 - Closing the application: `confirmQuit` (`lib/transactions.ts`) re-reads the transaction state
   with a bounded wait (`TRANSACTION_CHECK` in `session.rs`, Oracle call timeout): a dead
   connection must never block closing.

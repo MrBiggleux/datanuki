@@ -22,22 +22,20 @@ import { backend } from '../../lib/backend';
 import { edmxGroup, notifySync, readDiagramFile, syncEdmxGroup } from '../../lib/diagramActions';
 import {
   designerDiagrams,
+  EFCORE_PROVIDERS,
   edmxOptions,
   edmxRoutines,
   edmxSummary,
   edmxTables,
   generateEdmx,
+  scaffoldEfCore,
+  t4Templates,
   updateEdmx,
   type EdmxChange,
   type EdmxOptions,
-} from '../../lib/edmx/edmx';
-import { t4Templates } from '../../lib/edmx/templates';
-import {
-  EFCORE_PROVIDERS,
-  scaffoldEfCore,
   type EfCoreNote,
   type EfCoreOptions,
-} from '../../lib/efcore/scaffold';
+} from '@bestiaire/ef';
 import {
   defaultOptions,
   readRoutines,

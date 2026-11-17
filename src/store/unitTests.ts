@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { UtItem, UtResult } from '../lib/utplsql';
+import type { UtInstall, UtItem, UtResult } from '../lib/utplsql';
 
 /** Tests utPLSQL d'un onglet : arbre des suites du schéma, dernière exécution. */
 export interface UnitTestsTab {
@@ -8,6 +8,8 @@ export interface UnitTestsTab {
   owner: string;
   /** Version d'utPLSQL (« v.3.2.3.4508 »). */
   version?: string;
+  /** Installation trouvée : v3 ou v2, schéma de ses objets. */
+  install?: UtInstall;
   tree: UtItem[];
   error?: unknown;
   /** Chemins en cours d'exécution (vide : rien ne tourne). */

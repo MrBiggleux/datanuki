@@ -3,8 +3,13 @@
 // une connexion.
 
 import { backend } from './backend';
-import { EF_PROVIDERS, type EdmRoutine, type EdmTable, type EdmxOptions } from './edmx/edmx';
-import { identifier } from './edmx/model';
+import {
+  EF_PROVIDERS,
+  identifier,
+  type DbRoutine,
+  type DbTable,
+  type EdmxOptions,
+} from '@bestiaire/ef';
 import type { DbObject, Provider, Relation } from './types';
 import { useSessions } from '../store/sessions';
 
@@ -18,10 +23,10 @@ export interface TableRef {
 export async function readTables(
   tabId: string,
   refs: TableRef[],
-): Promise<{ tables: EdmTable[]; relations: Relation[] }> {
+): Promise<{ tables: DbTable[]; relations: Relation[] }> {
   const info = await useSessions.getState().ensure(tabId);
   if (!info) throw new Error('session');
-  const tables: EdmTable[] = [];
+  const tables: DbTable[] = [];
   for (const ref of refs) {
     const columns = await backend.columns(info.sessionId, ref.schema, ref.name).catch(() => []);
     if (columns.length) tables.push({ ...ref, columns });
@@ -45,10 +50,10 @@ export const ROUTINE_PROVIDERS: Provider[] = [
  * Paramètres et lignes renvoyées des fonctions et procédures (celles qui n'existent plus sont
  * omises). Les colonnes d'un RETURNS TABLE de PostgreSQL ne sont pas des paramètres.
  */
-export async function readRoutines(tabId: string, refs: DbObject[]): Promise<EdmRoutine[]> {
+export async function readRoutines(tabId: string, refs: DbObject[]): Promise<DbRoutine[]> {
   const info = await useSessions.getState().ensure(tabId);
   if (!info) throw new Error('session');
-  const routines: EdmRoutine[] = [];
+  const routines: DbRoutine[] = [];
   for (const ref of refs) {
     const params = await backend.parameters(info.sessionId, ref).catch(() => null);
     if (!params) continue;

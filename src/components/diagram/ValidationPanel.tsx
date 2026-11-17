@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp, Info, ListChecks, Table2, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useT } from '../../i18n';
-import type { ValidationIssue } from '../../lib/diagram/validation';
+import type { ValidationIssue } from '@bestiaire/diagram';
 
 /**
  * Panneau des écarts d'un diagramme créé depuis un EDMX : tables absentes de la base,

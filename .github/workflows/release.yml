@@ -114,6 +114,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.verifier.outputs.tag || github.ref }}
+          # Bestiaire kit (private submodule `vendor/bestiaire`, BESTIAIRE_TOKEN secret).
+          submodules: true
+          token: ${{ secrets.BESTIAIRE_TOKEN }}
 
       # Ubuntu 22.04: a glibc old enough for the AppImage and the .deb to run on the
       # distributions still supported (Debian 12, Ubuntu 22.04 and later, Fedora…).

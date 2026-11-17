@@ -4,7 +4,7 @@
  * de données : des noms et la structure seulement.
  */
 import type { SchemaParts } from './aiContext';
-import type { EdmxChange } from './edmx/edmx';
+import type { EdmxChange } from '@bestiaire/ef';
 import type { DbObject } from './types';
 
 /** Objet proposé à l'IA : clé de la case à cocher, schéma et nom. */

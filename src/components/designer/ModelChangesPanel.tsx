@@ -19,15 +19,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { proposeModelChanges } from '../../lib/aiActions';
 import { backend } from '../../lib/backend';
-import { edmxSummary, edmxTables } from '../../lib/edmx/edmx';
 import {
   applyModelChanges,
   checkModelChange,
+  edmxSummary,
+  edmxTables,
   type ModelChange,
   type ModelChangeError,
   type ModelChangeKind,
   type ProposedChange,
-} from '../../lib/edmx/refactor';
+} from '@bestiaire/ef';
 import { openAiSettings, useAiReady } from '../../store/assist';
 import { notify } from '../../store/toasts';
 import { Spinner } from '../ui';

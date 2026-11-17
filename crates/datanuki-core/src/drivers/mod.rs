@@ -31,10 +31,122 @@ pub(crate) fn group_columns(
                 table,
                 kind,
                 columns: vec![column],
+                system: false,
             }),
         }
     }
     tables
+}
+
+/// Expression sans les parenthèses qui l'entourent tout entière : SQL Server enregistre
+/// `((0))`, `('texte')`, `(getdate())` pour `0`, `'texte'`, `getdate()`. Les parenthèses dans
+/// une chaîne ne comptent pas ; `(a) + (b)` reste tel quel.
+pub(crate) fn unwrap_parens(text: &str) -> &str {
+    let mut text = text.trim();
+    while text.starts_with('(') && text.ends_with(')') {
+        let mut depth = 0usize;
+        let mut quoted = false;
+        let mut wraps = true;
+        for (i, ch) in text.char_indices() {
+            match ch {
+                '\'' => quoted = !quoted,
+                '(' if !quoted => depth += 1,
+                ')' if !quoted => {
+                    depth -= 1;
+                    // Parenthèse ouvrante fermée avant la fin : elle n'entoure pas tout.
+                    if depth == 0 && i + 1 < text.len() {
+                        wraps = false;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !wraps || depth != 0 {
+            break;
+        }
+        text = text[1..text.len() - 1].trim();
+    }
+    text
+}
+
+/// Valeur par défaut d'une colonne MySQL ou MariaDB (`COLUMN_DEFAULT`, `EXTRA`, type), en
+/// expression SQL comme pour les autres bases. MariaDB (10.2.7 et plus) l'écrit déjà ainsi,
+/// mais note `NULL` pour une colonne sans valeur par défaut. MySQL donne un littéral sans ses
+/// guillemets, et une expression (`DEFAULT_GENERATED`) sans les parenthèses qu'exige sa
+/// syntaxe, sauf pour CURRENT_TIMESTAMP et ses synonymes.
+pub(crate) fn mysql_default(
+    default: Option<&str>,
+    extra: &str,
+    data_type: &str,
+    mariadb: bool,
+) -> Option<String> {
+    let value = default?;
+    if mariadb {
+        let value = value.trim();
+        return (!value.is_empty() && !value.eq_ignore_ascii_case("NULL"))
+            .then(|| value.to_string());
+    }
+    let ty = data_type.trim_start().to_ascii_lowercase();
+    let generated = extra.to_ascii_lowercase().contains("default_generated");
+    let lower = value.trim().to_ascii_lowercase();
+    // MySQL 5.7 ne marque pas CURRENT_TIMESTAMP (DEFAULT_GENERATED) : reconnu sur un type date.
+    let temporal = ["timestamp", "datetime"].iter().any(|t| ty.starts_with(t));
+    let now = (generated || temporal)
+        && ["current_timestamp", "now", "localtime", "localtimestamp"]
+            .iter()
+            .any(|f| {
+                lower.strip_prefix(f).is_some_and(|rest| {
+                    rest.is_empty()
+                        || rest
+                            .strip_prefix('(')
+                            .and_then(|r| r.strip_suffix(')'))
+                            .is_some_and(|digits| digits.chars().all(|c| c.is_ascii_digit()))
+                })
+            });
+    if now {
+        return Some(value.trim().to_string());
+    }
+    if generated {
+        // Les chaînes d'une expression arrivent échappées (`_utf8mb4\'a\'`).
+        return Some(format!("({})", value.trim().replace("\\'", "'")));
+    }
+    let numeric = [
+        "tinyint",
+        "smallint",
+        "mediumint",
+        "int",
+        "bigint",
+        "decimal",
+        "numeric",
+        "float",
+        "double",
+        "real",
+        "year",
+    ]
+    .iter()
+    .any(|t| ty.starts_with(t));
+    // Nombre d'une colonne numérique ; b'1' d'une colonne BIT : déjà écrits en SQL.
+    if (numeric && value.trim().parse::<f64>().is_ok())
+        || (ty.starts_with("bit") && value.starts_with("b'"))
+    {
+        return Some(value.trim().to_string());
+    }
+    Some(format!(
+        "'{}'",
+        value.replace('\\', "\\\\").replace('\'', "''")
+    ))
+}
+
+/// Valeur reprise à chaque modification de la ligne, lue dans `EXTRA` de MySQL
+/// (`DEFAULT_GENERATED on update CURRENT_TIMESTAMP(3)`) ou de MariaDB
+/// (`on update current_timestamp()`).
+pub(crate) fn mysql_on_update(extra: &str) -> Option<String> {
+    let lower = extra.to_ascii_lowercase();
+    let start = lower.find("on update ")? + "on update ".len();
+    // Une seule expression (CURRENT_TIMESTAMP et ses synonymes, sans espace).
+    let value = extra[start..].split_whitespace().next()?;
+    Some(value.to_string())
 }
 
 /// Valeur par défaut tirée d'une séquence (`nextval('…')`) : colonne auto-incrémentée.
@@ -361,6 +473,91 @@ pub(crate) fn activity_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unwraps_parentheses() {
+        assert_eq!(unwrap_parens("((0))"), "0");
+        assert_eq!(unwrap_parens("('EN COURS')"), "'EN COURS'");
+        assert_eq!(unwrap_parens("(getdate())"), "getdate()");
+        assert_eq!(unwrap_parens("(newid())"), "newid()");
+        assert_eq!(unwrap_parens("((1)+(2))"), "(1)+(2)");
+        assert_eq!(unwrap_parens("(1)+(2)"), "(1)+(2)");
+        assert_eq!(unwrap_parens("(')(')"), "')('");
+        assert_eq!(unwrap_parens("'abc'"), "'abc'");
+    }
+
+    #[test]
+    fn mysql_on_updates() {
+        assert_eq!(mysql_on_update(""), None);
+        assert_eq!(mysql_on_update("auto_increment"), None);
+        assert_eq!(mysql_on_update("DEFAULT_GENERATED"), None);
+        assert_eq!(
+            mysql_on_update("DEFAULT_GENERATED on update CURRENT_TIMESTAMP").as_deref(),
+            Some("CURRENT_TIMESTAMP")
+        );
+        assert_eq!(
+            mysql_on_update("on update CURRENT_TIMESTAMP(3)").as_deref(),
+            Some("CURRENT_TIMESTAMP(3)")
+        );
+        assert_eq!(
+            mysql_on_update("on update current_timestamp()").as_deref(),
+            Some("current_timestamp()")
+        );
+    }
+
+    #[test]
+    fn mysql_defaults() {
+        let my = |d: Option<&str>, extra: &str, ty: &str| mysql_default(d, extra, ty, false);
+        assert_eq!(my(None, "", "varchar(20)"), None);
+        assert_eq!(my(Some("abc"), "", "varchar(20)").as_deref(), Some("'abc'"));
+        assert_eq!(my(Some(""), "", "varchar(20)").as_deref(), Some("''"));
+        assert_eq!(
+            my(Some("l'été"), "", "varchar(20)").as_deref(),
+            Some("'l''été'")
+        );
+        assert_eq!(my(Some("0"), "", "int").as_deref(), Some("0"));
+        assert_eq!(
+            my(Some("1.50"), "", "decimal(10,2)").as_deref(),
+            Some("1.50")
+        );
+        assert_eq!(my(Some("b'1'"), "", "bit(1)").as_deref(), Some("b'1'"));
+        // Chiffres dans une colonne texte : un littéral texte.
+        assert_eq!(my(Some("42"), "", "char(2)").as_deref(), Some("'42'"));
+        assert_eq!(
+            my(Some("CURRENT_TIMESTAMP"), "DEFAULT_GENERATED", "timestamp").as_deref(),
+            Some("CURRENT_TIMESTAMP")
+        );
+        assert_eq!(
+            my(
+                Some("CURRENT_TIMESTAMP(3)"),
+                "DEFAULT_GENERATED on update CURRENT_TIMESTAMP(3)",
+                "datetime(3)"
+            )
+            .as_deref(),
+            Some("CURRENT_TIMESTAMP(3)")
+        );
+        assert_eq!(
+            my(Some("uuid()"), "DEFAULT_GENERATED", "char(36)").as_deref(),
+            Some("(uuid())")
+        );
+        assert_eq!(
+            my(
+                Some("concat(_utf8mb4\\'a\\',_utf8mb4\\'b\\')"),
+                "DEFAULT_GENERATED",
+                "varchar(9)"
+            )
+            .as_deref(),
+            Some("(concat(_utf8mb4'a',_utf8mb4'b'))")
+        );
+        let maria = |d: Option<&str>| mysql_default(d, "", "varchar(20)", true);
+        assert_eq!(maria(Some("NULL")), None);
+        assert_eq!(maria(Some("'abc'")).as_deref(), Some("'abc'"));
+        assert_eq!(
+            maria(Some("current_timestamp()")).as_deref(),
+            Some("current_timestamp()")
+        );
+        assert_eq!(maria(Some("0")).as_deref(), Some("0"));
+    }
 
     #[test]
     fn hex() {

@@ -2,7 +2,7 @@ import { Eye, KeyRound, Link2, Table2, type LucideIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { ExportIcons, ExportPalette, Measure } from '../../lib/diagram/svg';
+import type { ExportIcons, ExportPalette, Measure } from '@bestiaire/diagram';
 
 /**
  * Couleur CSS (variable du thème, color-mix…) ramenée à `rgb()` / `rgba()` : une image

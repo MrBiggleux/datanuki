@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { ColumnMeta, Row } from './types';
 import {
   allTags,
+  detectInstall,
+  readV2Output,
+  v2RunStatement,
+  v2SuitesStatement,
+  v2Tree,
+  versionStatement,
   failedTests,
   itemLabel,
   junitReport,
@@ -214,5 +220,108 @@ describe('utPLSQL : choix des tests et rapport JUnit', () => {
     );
     // Suite jamais exécutée : absente du rapport.
     expect(xml).not.toContain('test_orders');
+  });
+});
+
+describe('utPLSQL : installation trouvée', () => {
+  it('v3 dans son schéma (sans synonyme public), appels qualifiés', () => {
+    const install = detectInstall([
+      ['UT3', 'UT_RUNNER', 'PACKAGE'],
+      ['UT3', 'UT', 'PACKAGE'],
+      ['UT3', 'UT_REALTIME_REPORTER', 'TYPE'],
+    ]);
+    expect(install).toEqual({ flavor: 'v3', schema: 'UT3', realtime: true });
+    expect(versionStatement(install!)).toBe('SELECT "UT3".ut.version() AS version FROM dual');
+    expect(suitesStatement('hr', 'base', install!)).toContain(
+      'FROM TABLE("UT3".ut_runner.get_suites_info(',
+    );
+    expect(runStatement('hr', ['a'], '', install!)).toBe(
+      `SELECT * FROM TABLE("UT3".ut.run("UT3".ut_varchar2_list('HR:a'), "UT3".ut_realtime_reporter()))`,
+    );
+    // Synonyme public seul : pas de propriétaire connu, rien.
+    expect(detectInstall([['PUBLIC', 'UT', 'SYNONYM']])).toBeNull();
+    // 3.0 : pas de rapport en temps réel.
+    expect(detectInstall([['UT3', 'UT_RUNNER', 'PACKAGE']])?.realtime).toBe(false);
+  });
+
+  it('v2 (package UTPLSQL)', () => {
+    const install = detectInstall([
+      ['UTP', 'UTPLSQL', 'PACKAGE'],
+      ['UTP', 'UTASSERT', 'PACKAGE'],
+      ['PUBLIC', 'UTPLSQL', 'SYNONYM'],
+    ]);
+    expect(install).toEqual({ flavor: 'v2', schema: 'UTP', realtime: false });
+    expect(versionStatement(install!)).toBe('SELECT "UTP".utplsql.version AS version FROM dual');
+    expect(detectInstall([])).toBeNull();
+  });
+});
+
+describe('utPLSQL v2', () => {
+  const install = { flavor: 'v2' as const, schema: 'UTP', realtime: false };
+  // ALL_PROCEDURES : packages de tests (UT_SETUP / UT_TEARDOWN) et leurs procédures.
+  const tree = v2Tree('HR', [
+    ['UT_BETWNSTR', 'UT_SETUP', 1],
+    ['UT_BETWNSTR', 'UT_TEARDOWN', 2],
+    ['UT_BETWNSTR', 'UT_BETWNSTR', 3],
+    ['UT_BETWNSTR', 'UT_BETWNSTR_EDGES', 4],
+    ['UT_SALARY', 'UT_SETUP', 1],
+    ['UT_SALARY', 'UT_TEARDOWN', 2],
+    ['UT_SALARY', 'UT_RAISE', 3],
+    ['UT_SALARY', 'UT_RAISE', 4],
+  ]);
+
+  it('lit les packages de tests et leurs procédures', () => {
+    expect(v2SuitesStatement('hr')).toContain("procedure_name = 'UT_SETUP'");
+    expect(tree.map((s) => [s.path, s.kind, s.children.map((c) => c.path)])).toEqual([
+      ['ut_betwnstr', 'suite', ['ut_betwnstr.ut_betwnstr', 'ut_betwnstr.ut_betwnstr_edges']],
+      ['ut_salary', 'suite', ['ut_salary.ut_raise']],
+    ]);
+    expect(v2RunStatement(install, 'hr', 'ut_salary', 'ut_raise')).toBe(
+      `BEGIN "UTP".utplsql.run(testpackage_in => 'UT_SALARY', owner_in => 'HR', subprogram_in => 'UT_RAISE'); END;`,
+    );
+  });
+
+  it('lit les résultats dans la sortie DBMS_OUTPUT', () => {
+    const output = [
+      '.',
+      '>    FFFFFFF   AA     III  L      U     U RRRRR   EEEEEEE',
+      '.',
+      ' FAILURE: "betwnstr"',
+      '.',
+      '> Individual Test Case Results:',
+      '>',
+      'SUCCESS - BETWNSTR.UT_BETWNSTR: EQ "normal" Expected "cde" and got "cde"',
+      'FAILURE - BETWNSTR.UT_BETWNSTR_EDGES: EQ "zero start" Expected "abc" and got "ab"',
+      '>',
+      '> Errors recorded in utPLSQL Error Log:',
+      '>',
+      '> NONE FOUND',
+    ];
+    const run = readV2Output(output, tree[0]);
+    expect(run.results['ut_betwnstr.ut_betwnstr'].status).toBe('success');
+    expect(run.results['ut_betwnstr.ut_betwnstr_edges']).toMatchObject({
+      status: 'failure',
+      expectations: [{ message: 'EQ "zero start" Expected "abc" and got "ab"' }],
+    });
+    expect(run.results['ut_betwnstr']).toMatchObject({
+      status: 'failure',
+      counter: { success: 1, failure: 1, error: 0 },
+    });
+  });
+
+  it('dit une erreur du package (setup en échec)', () => {
+    const run = readV2Output(
+      [
+        ' FAILURE: "salary"',
+        '> Errors recorded in utPLSQL Error Log:',
+        '> ORA-06502: PL/SQL: numeric or value error',
+      ],
+      tree[1],
+    );
+    expect(run.results['ut_salary.ut_raise']).toMatchObject({
+      status: 'error',
+      errorStack: 'ORA-06502: PL/SQL: numeric or value error',
+    });
+    expect(run.summary?.status).toBe('error');
   });
 });

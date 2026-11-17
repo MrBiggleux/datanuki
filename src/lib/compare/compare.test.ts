@@ -224,6 +224,27 @@ describe('script de synchronisation', () => {
     );
   });
 
+  it('MySQL : ON UPDATE CURRENT_TIMESTAMP comparé et repris avec la valeur par défaut', () => {
+    const table = (onUpdate?: string) => ({
+      name: 't',
+      kind: 'table' as const,
+      columns: [
+        col('id', 'int', { primaryKey: true, nullable: false }),
+        col('maj', 'datetime(3)', { default: 'CURRENT_TIMESTAMP(3)', onUpdate }),
+      ],
+      design: { indexes: [], foreignKeys: [], checks: [] },
+    });
+    const a = snapshot('shop', [table('CURRENT_TIMESTAMP(3)')], [], 'mysql');
+    const b = snapshot('shop', [table()], [], 'mysql');
+    const diff = diffSchemas(a, b);
+    expect(diff.objects[0].columns?.[0]).toMatchObject({ name: 'maj', fields: ['default'] });
+    const script = syncScript(diff, a, b, { drop: false })!;
+    expect(script.statements.map((s) => s.sql)).toEqual([
+      'ALTER TABLE shop.t MODIFY COLUMN maj datetime(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)',
+    ]);
+    expect(diffSchemas(a, a).objects.filter((o) => o.status !== 'same')).toEqual([]);
+  });
+
   it('SQL Server : CREATE OR ALTER et GO ; bases différentes : pas de script', () => {
     const proc = (text: string) => ({ name: 'p', kind: 'procedure' as const, source: text });
     const a = snapshot('dbo', [], [proc('CREATE PROCEDURE dbo.p AS SELECT 2\nGO\n')], 'sql-server');

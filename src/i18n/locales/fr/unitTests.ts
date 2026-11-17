@@ -1,10 +1,12 @@
 export const unitTests = {
   panel: 'Tests',
   oracleOnly: 'Les tests utPLSQL concernent Oracle',
-  oracleOnlyHint: 'Ouvrez une connexion Oracle où utPLSQL (v3) est installé.',
+  oracleOnlyHint: 'Ouvrez une connexion Oracle où utPLSQL (v3 ou v2) est installé.',
   missing: 'utPLSQL introuvable',
   missingHint:
-    'utPLSQL (v3) n’est pas installé dans cette base, ou ce compte n’y a pas accès (synonymes publics et droits donnés par l’installation).',
+    'Aucun objet d’utPLSQL visible de ce compte (v3 : package UT_RUNNER ; v2 : package UTPLSQL) : utPLSQL n’est pas installé dans cette base, ou ce compte n’a pas reçu le droit EXECUTE sur ses objets.',
+  tooOld:
+    'utPLSQL 3.0 : cette version n’a pas le rapport en temps réel (ut_realtime_reporter) dont Datanuki lit les résultats ; passez à utPLSQL 3.1 ou plus récent.',
   empty: 'Aucune suite de tests dans {schema}',
   emptyHint:
     'Une suite est un package annoté : --%suite dans sa spécification, --%test devant chaque procédure de test.',

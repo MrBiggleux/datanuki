@@ -250,6 +250,11 @@ pub trait Driver: Send {
     async fn set_auto_commit(&mut self, on: bool) -> Result<()>;
     /// Transaction ouverte : modifications à valider ou annuler.
     async fn in_transaction(&mut self) -> Result<bool>;
+    /// Connexion vérifiée (aller-retour borné) et rouverte si elle a été coupée ; par défaut
+    /// rien (pilotes sans réouverture : la prochaine instruction dira l'erreur).
+    async fn check_alive(&mut self) -> Result<SessionHealth> {
+        Ok(SessionHealth::default())
+    }
     /// Valide la transaction ouverte (sans effet s'il n'y en a pas).
     async fn commit(&mut self) -> Result<()>;
     /// Annule la transaction ouverte (sans effet s'il n'y en a pas).

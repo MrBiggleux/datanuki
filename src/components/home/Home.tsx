@@ -20,6 +20,7 @@ import {
   Search,
   Wrench,
   X,
+  ListChecks,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -89,6 +90,11 @@ const toolsMenu = (t: Translate): MenuItem[] => [
     title: t('check.menuHint'),
     icon: <Activity size={15} />,
     onClick: () => useUi.getState().open({ kind: 'check-connections' }),
+  },
+  {
+    label: t('prerequisites.menu'),
+    icon: <ListChecks size={15} />,
+    onClick: () => useUi.getState().open({ kind: 'prerequisites' }),
   },
 ];
 

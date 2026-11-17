@@ -299,6 +299,11 @@ export const workspace = {
     value: 'Valeur',
     rowNumber: 'N°',
   },
+  health: {
+    reopened: 'Connexion « {name} » coupée (inactivité, réseau) : rouverte',
+    transactionLost:
+      'Connexion « {name} » coupée puis rouverte : la transaction ouverte a été annulée par le serveur',
+  },
   console: {
     empty: 'Les messages d’exécution apparaîtront ici.',
     clear: 'Effacer la console',
@@ -315,6 +320,7 @@ export const workspace = {
     affected: { one: '{count} ligne modifiée', other: '{count} lignes modifiées' },
     done: 'Terminé',
     failed: 'Erreur',
+    reconnected: 'Connexion coupée (inactivité, réseau) : rouverte, instruction relancée',
     cancelled: 'Annulé',
     stopped: 'Script arrêté à l’instruction {n} après une erreur',
     sqlplusIgnored: 'Commande SQL*Plus ignorée : {command}',

@@ -13,6 +13,7 @@ mod error;
 pub mod export;
 pub mod import;
 pub mod notifications;
+pub mod oracle_client;
 pub mod plan;
 pub mod session;
 pub mod tns;

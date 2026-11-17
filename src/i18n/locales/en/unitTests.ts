@@ -3,10 +3,12 @@ import type { Messages } from '../../index';
 export const unitTests: Messages['unitTests'] = {
   panel: 'Tests',
   oracleOnly: 'utPLSQL tests are for Oracle',
-  oracleOnlyHint: 'Open an Oracle connection where utPLSQL (v3) is installed.',
+  oracleOnlyHint: 'Open an Oracle connection where utPLSQL (v3 or v2) is installed.',
   missing: 'utPLSQL not found',
   missingHint:
-    'utPLSQL (v3) is not installed in this database, or this account cannot reach it (public synonyms and grants made by the installation).',
+    'No utPLSQL object visible to this account (v3: package UT_RUNNER; v2: package UTPLSQL): utPLSQL is not installed in this database, or this account was not granted EXECUTE on its objects.',
+  tooOld:
+    'utPLSQL 3.0: this version lacks the realtime reporter (ut_realtime_reporter) Datanuki reads results from; upgrade to utPLSQL 3.1 or later.',
   empty: 'No test suite in {schema}',
   emptyHint:
     'A suite is an annotated package: --%suite in its specification, --%test before each test procedure.',

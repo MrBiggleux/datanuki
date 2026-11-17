@@ -5,8 +5,8 @@ import {
   CircleAlert,
   Clipboard,
   FileCode2,
+  History,
   KeyRound,
-  PanelTop,
   ListOrdered,
   Play,
   Plus,
@@ -29,6 +29,7 @@ import {
   invalidColumns,
   invalidConstraints,
   newKey,
+  onUpdateFor,
   renameReferences,
   TYPE_SUGGESTIONS,
   withAutoNames,
@@ -47,7 +48,7 @@ import { openSource } from '../../lib/actions';
 import { sessionOf } from '../../store/sessions';
 import type { NewForeignKey, TableDesignerTab } from '../../store/ui';
 import { errorText, notify } from '../../store/toasts';
-import { Modal, Segmented, Spinner } from '../ui';
+import { Segmented, Spinner } from '../ui';
 import { SqlPreview } from './SqlPreview';
 import { CheckList, ForeignKeyList, IndexList, type RefTable } from './TableConstraints';
 import { Combobox } from '../Select';
@@ -95,8 +96,6 @@ export function TableDesigner({
   table,
   foreignKey,
   initialTab = 'columns',
-  inSheet = false,
-  onMoveToSheet,
   onSaved,
   onClose,
 }: {
@@ -107,12 +106,8 @@ export function TableDesigner({
   /** Clé étrangère tracée sur un diagramme : ajoutée au brouillon, onglet des clés ouvert. */
   foreignKey?: NewForeignKey;
   initialTab?: Tab;
-  /** Affiché dans une feuille de l'onglet (pas de fenêtre modale). */
-  inSheet?: boolean;
-  /** Fenêtre : déplacée dans une feuille (bouton « Ouvrir dans un onglet »). */
-  onMoveToSheet?: () => void;
-  /** Feuille : modifications exécutées (nom de la table, renommée ou créée). */
-  onSaved?: (name: string) => void;
+  /** Modifications exécutées (nom de la table, renommée ou créée). */
+  onSaved: (name: string) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -310,9 +305,8 @@ export function TableDesigner({
       before ? t('designer.table.updated') : t('designer.table.created'),
       draft.name.trim(),
     );
-    // Feuille : elle reste ouverte, relue sur la table telle qu'elle est maintenant.
-    if (inSheet && onSaved) onSaved(draft.name.trim());
-    else onClose();
+    // La feuille reste ouverte, relue sur la table telle qu'elle est maintenant.
+    onSaved(draft.name.trim());
   };
   const pending = partsLoading.size > 0;
   const partSpinner = (part: DesignPart) => (partsLoading.has(part) ? <Spinner size={10} /> : null);
@@ -331,11 +325,6 @@ export function TableDesigner({
           <FileCode2 size={14} /> {t('designer.table.ddl')}
         </button>
       )}
-      {onMoveToSheet && (
-        <button type="button" className="btn ghost" onClick={onMoveToSheet}>
-          <PanelTop size={14} /> {t('designer.table.inSheet')}
-        </button>
-      )}
       <button
         type="button"
         className="btn ghost footer-start"
@@ -348,7 +337,7 @@ export function TableDesigner({
         <Clipboard size={14} /> {t('designer.toSheet')}
       </button>
       <button type="button" className="btn" onClick={onClose}>
-        {inSheet ? t('common.close') : t('common.cancel')}
+        {t('common.close')}
       </button>
       <button
         type="button"
@@ -561,11 +550,35 @@ export function TableDesigner({
                     >
                       <ListOrdered size={14} />
                     </button>
-                    <input
-                      className="input mono"
-                      value={c.defaultValue}
-                      onChange={(e) => update(c.key, { defaultValue: e.target.value })}
-                    />
+                    <div className="designer-default">
+                      <input
+                        className="input mono"
+                        value={c.defaultValue}
+                        onChange={(e) => update(c.key, { defaultValue: e.target.value })}
+                      />
+                      {/* MySQL / MariaDB : ON UPDATE CURRENT_TIMESTAMP d'une colonne date. */}
+                      {(c.onUpdate || onUpdateFor(provider, c.type)) && (
+                        <button
+                          type="button"
+                          className={`icon-btn small key-toggle auto-toggle${c.onUpdate ? ' on' : ''}`}
+                          aria-pressed={!!c.onUpdate}
+                          title={
+                            c.onUpdate
+                              ? t('designer.table.onUpdateSet', { value: c.onUpdate })
+                              : t('designer.table.onUpdate', {
+                                  value: onUpdateFor(provider, c.type),
+                                })
+                          }
+                          onClick={() =>
+                            update(c.key, {
+                              onUpdate: c.onUpdate ? '' : onUpdateFor(provider, c.type),
+                            })
+                          }
+                        >
+                          <History size={14} />
+                        </button>
+                      )}
+                    </div>
                     {comments.column && (
                       <input
                         className="input"
@@ -653,29 +666,15 @@ export function TableDesigner({
     </>
   );
   const title = table ? t('designer.table.edit', { name: table }) : t('designer.table.new');
-  // Astuce React : le même contenu, dans une feuille de l'onglet ou dans une fenêtre ; seul
-  // l'emballage change.
-  if (inSheet)
-    return (
-      <div className={`designer designer-sheet${comments.column ? ' wide' : ''}`}>
-        <div className="designer-sheet-title">
-          <Table2 size={16} /> {title}
-        </div>
-        <div className="designer-sheet-body">{body}</div>
-        <div className="designer-sheet-footer">{footer}</div>
-      </div>
-    );
+  // Toujours dans une feuille de l'onglet, comme une feuille de calcul : plus de fenêtre
+  // modale qui bloque le reste de l'application.
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={title}
-      icon={<Table2 size={18} />}
-      width={comments.column ? 1080 : 920}
-      className="designer"
-      footer={footer}
-    >
-      {body}
-    </Modal>
+    <div className={`designer designer-sheet${comments.column ? ' wide' : ''}`}>
+      <div className="designer-sheet-title">
+        <Table2 size={16} /> {title}
+      </div>
+      <div className="designer-sheet-body">{body}</div>
+      <div className="designer-sheet-footer">{footer}</div>
+    </div>
   );
 }

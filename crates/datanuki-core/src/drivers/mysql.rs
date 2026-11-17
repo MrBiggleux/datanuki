@@ -746,11 +746,17 @@ impl Driver for MySqlDriver {
         Ok(rows
             .into_iter()
             .map(|r| ColumnInfo {
+                on_update: super::mysql_on_update(&r[6]),
                 name: r[0].clone(),
                 data_type: r[1].clone(),
                 nullable: r[2] == "YES",
                 primary_key: r[3] == "PRI",
-                default: (r[5] != "1").then(|| r[4].clone()),
+                default: super::mysql_default(
+                    (r[5] != "1").then_some(r[4].as_str()),
+                    &r[6],
+                    &r[1],
+                    self.mariadb,
+                ),
                 auto_increment: r[6].to_ascii_lowercase().contains("auto_increment"),
                 comment: super::comment(Some(r[7].clone())),
             })
@@ -777,11 +783,17 @@ impl Driver for MySqlDriver {
                 r[0].clone(),
                 super::comment(Some(r[9].clone())),
                 ColumnInfo {
+                    on_update: super::mysql_on_update(&r[7]),
                     name: r[1].clone(),
                     data_type: r[2].clone(),
                     nullable: r[3] == "YES",
                     primary_key: r[4] == "PRI",
-                    default: (r[6] != "1").then(|| r[5].clone()),
+                    default: super::mysql_default(
+                        (r[6] != "1").then_some(r[5].as_str()),
+                        &r[7],
+                        &r[2],
+                        self.mariadb,
+                    ),
                     auto_increment: r[7].to_ascii_lowercase().contains("auto_increment"),
                     comment: super::comment(Some(r[8].clone())),
                 },

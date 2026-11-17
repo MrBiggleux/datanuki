@@ -174,6 +174,7 @@ function targetDraft(
       type: has('type') ? ca.type : cb.type,
       nullable: has('nullable') ? ca.nullable : cb.nullable,
       defaultValue: has('default') ? ca.defaultValue : cb.defaultValue,
+      onUpdate: has('default') ? ca.onUpdate : cb.onUpdate,
       primaryKey: has('primaryKey') ? ca.primaryKey : cb.primaryKey,
       autoIncrement: has('autoIncrement') ? ca.autoIncrement : cb.autoIncrement,
       comment: has('comment') ? ca.comment : cb.comment,

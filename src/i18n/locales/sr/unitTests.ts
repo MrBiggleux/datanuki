@@ -3,10 +3,12 @@ import type { Messages } from '../../index';
 export const unitTests: Messages['unitTests'] = {
   panel: 'Testovi',
   oracleOnly: 'utPLSQL testovi su za Oracle',
-  oracleOnlyHint: 'Otvorite Oracle vezu u kojoj je instaliran utPLSQL (v3).',
+  oracleOnlyHint: 'Otvorite Oracle vezu u kojoj je instaliran utPLSQL (v3 ili v2).',
   missing: 'utPLSQL nije pronađen',
   missingHint:
-    'utPLSQL (v3) nije instaliran u ovoj bazi, ili ovaj nalog nema pristup (javni sinonimi i prava koja daje instalacija).',
+    'Nijedan utPLSQL objekat nije vidljiv ovom nalogu (v3: paket UT_RUNNER; v2: paket UTPLSQL): utPLSQL nije instaliran u ovoj bazi, ili ovaj nalog nema pravo EXECUTE na njegovim objektima.',
+  tooOld:
+    'utPLSQL 3.0: ova verzija nema izveštaj u realnom vremenu (ut_realtime_reporter) iz kojeg Datanuki čita rezultate; pređite na utPLSQL 3.1 ili noviji.',
   empty: 'Nema skupova testova u {schema}',
   emptyHint:
     'Skup testova je anotirani paket: --%suite u specifikaciji, --%test ispred svake test procedure.',

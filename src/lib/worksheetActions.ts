@@ -7,7 +7,7 @@ import { shortcutText } from './shortcuts';
 import { sheetTitle } from '../store/sessions';
 import { tabById, useTabs, type Sheet } from '../store/tabs';
 import { notify } from '../store/toasts';
-import { askText, confirm } from '../store/ui';
+import { askText, confirm, type NewForeignKey, type TableDesignerTab } from '../store/ui';
 import { useWorksheets } from '../store/worksheets';
 import type { SavedWorksheet } from './types';
 import { backend } from './backend';
@@ -45,15 +45,36 @@ export function showInSheet(tabId: string, content: Partial<Sheet>) {
 }
 
 /**
- * Concepteur d'une table dans une feuille de l'onglet (« Aller à la définition », « Ouvrir
- * dans un onglet ») : la feuille de cette table si elle est déjà ouverte, sinon une nouvelle.
+ * Concepteur d'une table, toujours dans une feuille de l'onglet (menus de l'arbre, diagrammes,
+ * « Aller à la définition ») : la feuille de cette table si elle est déjà ouverte, sinon une
+ * nouvelle. Sans `table` : nouvelle table, une feuille à chaque fois.
  */
-export function openTableDesign(tabId: string, schema: string, table: string) {
+export function openTableDesign(
+  tabId: string,
+  schema: string,
+  table?: string,
+  options: { foreignKey?: NewForeignKey; tab?: TableDesignerTab } = {},
+) {
   const tab = tabById(tabId);
   if (!tab) return;
-  const open = tab.sheets.find((s) => s.design?.schema === schema && s.design.table === table);
-  if (open) useTabs.getState().activateSheet(tabId, open.id);
-  else showInSheet(tabId, { title: table, sql: '', design: { schema, table } });
+  const open =
+    table !== undefined &&
+    tab.sheets.find((s) => s.design?.schema === schema && s.design.table === table);
+  if (open) {
+    const tabs = useTabs.getState();
+    tabs.activateSheet(tabId, open.id);
+    // Nouvelle clé étrangère ou onglet demandé : la feuille est relue avec eux (`rev`).
+    if (options.foreignKey || options.tab)
+      tabs.updateSheet(tabId, open.id, {
+        design: { ...open.design!, ...options, rev: (open.design!.rev ?? 0) + 1 },
+      });
+    return;
+  }
+  showInSheet(tabId, {
+    title: table ?? t('designer.table.new'),
+    sql: '',
+    design: { schema, table, ...options },
+  });
 }
 
 /**

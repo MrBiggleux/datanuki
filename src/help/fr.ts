@@ -106,6 +106,24 @@ export const fr: HelpContent = {
           type: 'p',
           text: 'Menu « + » ou menu « Fichier » de l’accueil › **Importer des connexions** : SQL Developer (alias TNS, mots de passe, archives `.backup` de SQLcl), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench, Toad for Oracle… Les connexions sont passées en revue avant l’import, doublons décochés. **Mots de passe** : ceux de SQL Developer, DBeaver, des archives SQLcl, de SSMS et de MySQL Workbench (Windows, même compte) et du `.pgpass` (PostgreSQL) sont repris ; ceux qui manquent se saisissent **une fois par compte** (« APP_USER » pour tous ses alias, par exemple). Après coup, **Vérifier les connexions** donne aussi un mot de passe saisi aux autres connexions du même compte qui n’en ont pas.',
         },
+        { type: 'h', text: 'Prérequis du poste' },
+        {
+          type: 'p',
+          text: 'Menu **Outils › Prérequis du poste…** de l’accueil (ou Réglages, ou sous l’erreur « client Oracle introuvable ») : Datanuki charge réellement **Oracle Instant Client** et dit sa version, ou pourquoi il échoue (bibliothèque introuvable, libaio absente…) ; il vérifie aussi libaio et le trousseau sous Linux, et Azure CLI. Les instructions suivent le système, le processeur et la distribution (paquets deb ou rpm, dmg sous macOS, zip sous Windows), avec les liens et les commandes à copier. Le **dossier d’Instant Client** peut y être choisi : sous Linux, Datanuki se relance alors une fois au démarrage avec ce dossier.',
+        },
+        { type: 'h', text: 'Onglets' },
+        {
+          type: 'list',
+          items: [
+            '**Groupes d’onglets** : clic droit sur un onglet › « Nouveau groupe d’onglets… » ou « Ajouter au groupe » ; un onglet glissé entre deux onglets d’un groupe y entre. Un clic sur le nom du groupe le replie ou le déplie ; son menu le renomme, change sa couleur, le dissocie ou ferme ses onglets.',
+            '**Molette** sur la barre : onglet précédent ou suivant. Barre pleine : le bouton ⌄ liste les onglets ouverts, par groupe.',
+          ],
+        },
+        { type: 'h', text: 'Connexion coupée' },
+        {
+          type: 'p',
+          text: 'Un pare-feu, le délai d’inactivité d’un profil Oracle ou une coupure réseau peuvent fermer une connexion restée longtemps ouverte. Datanuki vérifie les sessions inactives toutes les 4 minutes et au retour sur la fenêtre, et les rouvre au besoin (ce qui les garde aussi ouvertes). Une instruction qui tombe sur une connexion coupée est relancée d’elle-même sur la connexion rouverte quand c’est sans risque : une lecture, ou une instruction qui n’avait pas atteint le serveur ; sinon, relancez-la. La pastille de l’onglet passe à l’**orange** tant que la connexion est coupée. Une transaction ouverte est perdue avec la connexion (annulée par le serveur) : c’est toujours dit. Réglage **Rouvrir les connexions des onglets au lancement** : désactivé, les onglets restaurés restent déconnectés jusqu’à « Se connecter » ou l’exécution d’une requête.',
+        },
         { type: 'h', text: 'Pare-feu Azure SQL' },
         {
           type: 'p',
@@ -180,6 +198,8 @@ export const fr: HelpContent = {
           type: 'list',
           items: [
             '**Auto-complétion selon la clause** : colonnes après `SELECT`, `WHERE`, `SET`, tables après `FROM` ou `JOIN`, et conditions `ON` proposées d’après les clés étrangères ({key:complete} pour l’ouvrir).',
+            '**Mots-clés composés** proposés d’un bloc : `ORD` propose `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (et ceux de chaque base : `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
+            'Oracle : **vues du dictionnaire** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) et leurs colonnes, après les tables du schéma.',
             '**Fonctions, procédures et packages** du schéma courant, insérés avec leurs paramètres à remplir (Tab).',
             '**Aller à la définition** : {key:mod} + clic sur le nom souligné d’un objet, ou {key:definition}. Une table s’ouvre dans son concepteur, dans une feuille de l’onglet (bouton « Script DDL » pour son CREATE TABLE) ; une vue ou une routine, dans son code.',
             '**Mise en forme** de la sélection ou de l’instruction selon la base : {key:format}.',
@@ -212,6 +232,7 @@ export const fr: HelpContent = {
           items: [
             '**Toutes les lignes** : le résultat est limité par les réglages ; « Toutes les lignes » relit la requête sans limite ({key:runAll}). Pour une requête longue, le bouton « 1 000 lignes » de la barre de la feuille passe à « Toutes les lignes » : chaque exécution de cette feuille lit alors tout d’emblée.',
             '**Modifier les données** d’une table qui contient sa clé primaire : double-clic dans une cellule, lignes ajoutées ou supprimées par le menu, script affiché avant « Appliquer ».',
+            '**Éditeur selon le type** : case à cocher pour un booléen (un clic la coche ou la décoche), calendrier pour une date (avec ou sans heure), heure, nombre vérifié (une saisie illisible est refusée) ; une date avec fuseau reste en texte.',
             '**Sections** : menu de l’en-tête d’une colonne › « Grouper par… » ; lignes rassemblées sous des bandeaux dépliables, sans toucher à la requête.',
             '**Formules en pied de grille** : clic sur le pied d’une colonne (nombre, somme, moyenne, minimum, maximum…).',
             '**Mise en forme conditionnelle** : menu de l’en-tête › couleurs selon la valeur, barres de données, échelles.',
@@ -508,7 +529,7 @@ export const fr: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Fenêtres de conception** des tables (colonnes, clé primaire, auto-incrément, index, clés étrangères, CHECK, commentaires) et des vues : le script SQL est affiché dans le dialecte de la base, exécuté ou copié dans la feuille. Les colonnes s’affichent tout de suite, index, clés étrangères et CHECK dès qu’ils arrivent ; « Ouvrir dans un onglet » déplace la fenêtre dans une feuille.',
+            '**Fenêtres de conception** des tables (colonnes, clé primaire, auto-incrément, valeurs par défaut — et leur mise à jour automatique `ON UPDATE CURRENT_TIMESTAMP` sous MySQL et MariaDB —, index, clés étrangères, CHECK, commentaires) et des vues : le script SQL est affiché dans le dialecte de la base, exécuté ou copié dans la feuille. Une table s’ouvre toujours dans une feuille de l’onglet, comme une feuille de calcul (une seule par table) ; les colonnes s’affichent tout de suite, index, clés étrangères et CHECK dès qu’ils arrivent.',
             '**Diagrammes** : tables glissées depuis l’arborescence, relations dessinées à la souris, alignement, annuler / rétablir, export PNG, SVG ou script SQL.',
             '**Entity Framework 6** : modèle EDMX généré depuis un diagramme ou un schéma, mis à jour depuis la base en gardant les renommages de Visual Studio.',
             '**EF Core** : classes et contexte comme `dotnet ef dbcontext scaffold`.',
@@ -601,7 +622,7 @@ export const fr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Le panneau **Tests** (menu des panneaux) liste les suites **utPLSQL** (v3) du schéma courant : packages annotés `--%suite`, leurs contextes et leurs tests (`--%test`), rangés selon `--%suitepath`. utPLSQL doit être installé dans la base et accessible à ce compte.',
+          text: 'Le panneau **Tests** (menu des panneaux) liste les suites **utPLSQL** (v3, ou les packages de tests de la v2) du schéma courant : packages annotés `--%suite`, leurs contextes et leurs tests (`--%test`), rangés selon `--%suitepath`. utPLSQL doit être installé dans la base (dans son propre schéma, comme UT3, s’il le faut) et accessible à ce compte. **utPLSQL v2** : packages `UT_…` avec `UT_SETUP` et `UT_TEARDOWN`, exécutés par `utplsql.run`, résultats lus dans la sortie DBMS_OUTPUT.',
         },
         {
           type: 'list',

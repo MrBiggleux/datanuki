@@ -38,6 +38,7 @@ import {
   LockOpen,
   TextAlignStart,
   Table2,
+  ListChecks,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { currentLocale, useT } from '../../i18n';
@@ -84,6 +85,7 @@ import {
 } from '../../store/tabs';
 import { errorText } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
+import { isEngineError } from '../../i18n/errors';
 import { useUi } from '../../store/ui';
 import { useWorksheets } from '../../store/worksheets';
 import { openMenu, openMenuBelow } from '../Menu';
@@ -221,11 +223,17 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                     provider={connection.provider}
                     schema={s.design.schema}
                     table={s.design.table}
-                    inSheet
+                    foreignKey={s.design.foreignKey}
+                    initialTab={s.design.tab}
                     onSaved={(name) =>
                       useTabs.getState().updateSheet(tab.id, s.id, {
                         title: name,
-                        design: { ...s.design!, table: name, rev: (s.design!.rev ?? 0) + 1 },
+                        // Exécutée : la clé étrangère tracée fait désormais partie de la table.
+                        design: {
+                          schema: s.design!.schema,
+                          table: name,
+                          rev: (s.design!.rev ?? 0) + 1,
+                        },
                       })
                     }
                     onClose={() => closeSheet(tab.id, s.id)}
@@ -1257,6 +1265,17 @@ function ConnectionOverlay({ tab, connection }: { tab: TabShape; connection: Sav
                 <strong>{t('workspace.status.failed', { name: connection.name })}</strong>
                 <pre>{errorText(session?.error)}</pre>
                 <div className="overlay-actions">
+                  {/* Client Oracle introuvable : instructions selon le poste. */}
+                  {isEngineError(session?.error) &&
+                    session.error.code === 'oracleClientMissing' && (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => useUi.getState().open({ kind: 'prerequisites' })}
+                      >
+                        <ListChecks size={14} /> {t('prerequisites.menu')}
+                      </button>
+                    )}
                   {/* Pare-feu d'Azure SQL : règle ajoutée sans quitter Datanuki. */}
                   {firewall && (
                     <button

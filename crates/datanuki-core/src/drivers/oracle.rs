@@ -22,10 +22,14 @@ pub struct OracleDriver {
     link: Arc<Link>,
     /// Colonnes d'identité (GENERATED … AS IDENTITY) : Oracle 12c et suivants.
     identity_columns: bool,
+    /// `all_tab_cols.virtual_column` (Oracle 11g et plus).
+    virtual_columns: bool,
     /// Validation manuelle. OCI reste toujours sans validation automatique (la connexion,
     /// partagée avec l'annulation, ne peut plus en changer) : en automatique, le pilote
     /// valide lui-même après chaque modification.
     manual: bool,
+    /// Vues du dictionnaire avec leurs colonnes, pour l'auto-complétion : lues une fois.
+    dictionary: Option<Vec<TableColumns>>,
 }
 
 /// Inactivité après laquelle la connexion est vérifiée avant l'appel suivant (un pare-feu ou
@@ -63,47 +67,54 @@ impl Link {
         lock(&self.conn).clone()
     }
 
+    /// Aller-retour borné (`PING_TIMEOUT`) : la connexion répond-elle encore ?
+    async fn alive(&self) -> Result<bool> {
+        let conn = self.current();
+        blocking(move || {
+            let limited = conn.set_call_timeout(Some(PING_TIMEOUT)).is_ok();
+            let alive = conn.ping().is_ok();
+            if limited {
+                let _ = conn.set_call_timeout(None);
+            }
+            Ok(alive)
+        })
+        .await
+    }
+
+    /// Rouvre la connexion (schéma courant reposé) ; une transaction ouverte est perdue.
+    async fn reopen(self: &Arc<Self>) -> Result<()> {
+        let link = self.clone();
+        // Tout dans le fil bloquant : l'ancienne connexion y est relâchée (sa fermeture
+        // peut attendre le réseau), et l'état reste juste si l'appel est abandonné.
+        blocking(move || {
+            let conn = open(&link.login)?;
+            let schema = lock(&link.schema).clone();
+            if let Some(name) = schema {
+                conn.execute(&format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"), &[])
+                    .map_err(sql_error)?;
+            }
+            let old = std::mem::replace(&mut *lock(&link.conn), Arc::new(conn));
+            drop(old);
+            if link.in_tx.swap(false, Ordering::Relaxed) {
+                link.lost.store(true, Ordering::Relaxed);
+            }
+            link.broken.store(false, Ordering::Relaxed);
+            log::warn!("connexion Oracle coupée, rouverte");
+            Ok(())
+        })
+        .await
+    }
+
     /// Avant un appel : connexion vérifiée après une inactivité, rouverte si elle a été
     /// coupée ; une transaction ouverte est alors perdue, ce qui est dit plutôt que
     /// d'exécuter la suite hors d'elle.
     async fn ready(self: &Arc<Self>) -> Result<Arc<Connection>> {
         let idle = lock(&self.last_used).elapsed() >= IDLE_CHECK;
-        if idle && !self.broken.load(Ordering::Relaxed) {
-            let conn = self.current();
-            let alive = blocking(move || {
-                let limited = conn.set_call_timeout(Some(PING_TIMEOUT)).is_ok();
-                let alive = conn.ping().is_ok();
-                if limited {
-                    let _ = conn.set_call_timeout(None);
-                }
-                Ok(alive)
-            })
-            .await?;
-            if !alive {
-                self.broken.store(true, Ordering::Relaxed);
-            }
+        if idle && !self.broken.load(Ordering::Relaxed) && !self.alive().await? {
+            self.broken.store(true, Ordering::Relaxed);
         }
         if self.broken.load(Ordering::Relaxed) {
-            let link = self.clone();
-            // Tout dans le fil bloquant : l'ancienne connexion y est relâchée (sa fermeture
-            // peut attendre le réseau), et l'état reste juste si l'appel est abandonné.
-            blocking(move || {
-                let conn = open(&link.login)?;
-                let schema = lock(&link.schema).clone();
-                if let Some(name) = schema {
-                    conn.execute(&format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"), &[])
-                        .map_err(sql_error)?;
-                }
-                let old = std::mem::replace(&mut *lock(&link.conn), Arc::new(conn));
-                drop(old);
-                if link.in_tx.swap(false, Ordering::Relaxed) {
-                    link.lost.store(true, Ordering::Relaxed);
-                }
-                link.broken.store(false, Ordering::Relaxed);
-                log::warn!("connexion Oracle coupée, rouverte");
-                Ok(())
-            })
-            .await?;
+            self.reopen().await?;
         }
         *lock(&self.last_used) = Instant::now();
         if self.lost.swap(false, Ordering::Relaxed) {
@@ -111,10 +122,29 @@ impl Link {
         }
         Ok(self.current())
     }
+
+    /// Vérification demandée (session inactive) : aller-retour même sans inactivité, et
+    /// réouverture si la connexion est coupée ; la transaction perdue est dite tout de suite.
+    async fn check(self: &Arc<Self>) -> Result<SessionHealth> {
+        if !self.broken.load(Ordering::Relaxed) && !self.alive().await? {
+            self.broken.store(true, Ordering::Relaxed);
+        }
+        let reopened = self.broken.load(Ordering::Relaxed);
+        if reopened {
+            self.reopen().await?;
+        }
+        *lock(&self.last_used) = Instant::now();
+        Ok(SessionHealth {
+            reopened,
+            transaction_lost: self.lost.swap(false, Ordering::Relaxed),
+        })
+    }
 }
 
 /// Ouvre une connexion (fil bloquant).
 fn open(login: &Login) -> Result<Connection> {
+    // Client Oracle chargé depuis le dossier des réglages, s'il y en a un.
+    crate::oracle_client::load()?;
     let mut connector = Connector::new(&login.user, &login.password, &login.connect_string);
     connector.external_auth(login.external);
     if let Some(privilege) = login.privilege {
@@ -440,10 +470,12 @@ impl OracleDriver {
         let login = Login::new(config, password)?;
         let opened = login.clone();
         let conn = blocking(move || open(&opened)).await?;
-        let identity_columns = conn
+        let major = conn
             .server_version()
-            .map(|(version, _)| version.major() >= 12)
-            .unwrap_or(false);
+            .map(|(version, _)| version.major())
+            .unwrap_or(0);
+        let identity_columns = major >= 12;
+        let virtual_columns = major >= 11;
         Ok(Self {
             link: Arc::new(Link {
                 conn: Mutex::new(Arc::new(conn)),
@@ -455,8 +487,42 @@ impl OracleDriver {
                 lost: AtomicBool::new(false),
             }),
             identity_columns,
+            virtual_columns,
             manual: false,
+            dictionary: None,
         })
+    }
+
+    /// Colonne virtuelle (YES / NO) : son expression est dans `data_default`, ce n'est pas une
+    /// valeur par défaut. `all_tab_columns` n'a pas `virtual_column` : lue dans
+    /// `all_tab_cols` (Oracle 11g et plus), seulement pour les colonnes virtuelles.
+    fn virtual_expr(&self) -> &'static str {
+        if self.virtual_columns {
+            "CASE WHEN v.column_name IS NULL THEN 'NO' ELSE 'YES' END"
+        } else {
+            "'NO'"
+        }
+    }
+
+    /// Jointure des colonnes virtuelles du propriétaire `owner` (paramètre), `filter` en plus.
+    fn virtual_join(&self, owner: &str, filter: &str) -> String {
+        if self.virtual_columns {
+            format!(
+                "LEFT JOIN (SELECT v.table_name, v.column_name FROM all_tab_cols v
+                   WHERE v.owner = {owner} {filter} AND v.virtual_column = 'YES') v
+                   ON v.table_name = c.table_name AND v.column_name = c.column_name"
+            )
+        } else {
+            String::new()
+        }
+    }
+
+    /// Paramètres d'une requête, et ceux de `virtual_join` s'il y en a une.
+    fn virtual_params(&self, mut params: Vec<String>, join: &[&str]) -> Vec<String> {
+        if self.virtual_columns {
+            params.extend(join.iter().map(|p| p.to_string()));
+        }
+        params
     }
 
     /// Colonne d'identité (YES / NO) : `identity_column` n'existe pas avant Oracle 12c.
@@ -490,6 +556,40 @@ impl OracleDriver {
     fn track(&self, sql: &str) {
         if self.manual && !crate::session::read_only(sql) {
             self.link.in_tx.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Instruction de la feuille : en cas de connexion trouvée coupée, relancée une fois sur
+    /// une connexion rouverte quand c'est sans risque (l'appel n'a pas atteint le serveur,
+    /// DPI-1010 / DPI-1080, ou l'instruction ne modifie rien) et qu'aucune transaction n'est
+    /// perdue avec elle (dit par `TransactionLost`).
+    async fn retrying<F>(&self, sql: &str, work: F) -> Result<StatementResult>
+    where
+        F: Fn(&Connection) -> Result<StatementResult> + Send + Sync + 'static,
+    {
+        let open_before = self.link.in_tx.load(Ordering::Relaxed);
+        self.track(sql);
+        let work = Arc::new(work);
+        let first = {
+            let work = work.clone();
+            self.with(move |conn| work(conn)).await
+        };
+        match first {
+            Err(e)
+                if e.code == ErrorCode::ConnectionLost
+                    && (not_sent(&e) || crate::session::read_only(sql)) =>
+            {
+                // Instruction qui ouvrait la transaction : rien de perdu avec elle.
+                if !open_before {
+                    self.link.in_tx.store(false, Ordering::Relaxed);
+                }
+                self.link.ready().await?;
+                self.track(sql);
+                let mut result = self.with(move |conn| work(conn)).await?;
+                result.reconnected = true;
+                Ok(result)
+            }
+            other => other,
         }
     }
 
@@ -550,6 +650,45 @@ impl OracleDriver {
     }
 
     /// Colonnes (table, colonne) des tables et vues d'un schéma, dans l'ordre des tables.
+    /// Vues du dictionnaire accessibles au compte (DICTIONARY) et leurs colonnes
+    /// (DICT_COLUMNS), lues une fois par connexion ; sans GV$ ni CDB_ (doublons de V$ et de
+    /// DBA_ pour un cluster ou un conteneur). Lentes ou refusées : rien.
+    async fn dictionary_views(&mut self) -> Vec<TableColumns> {
+        if let Some(views) = &self.dictionary {
+            return views.clone();
+        }
+        let rows = self
+            .rows_within(
+                "SELECT table_name, column_name FROM dict_columns
+                 WHERE table_name NOT LIKE 'GV$%' AND table_name NOT LIKE 'CDB\\_%' ESCAPE '\\'
+                 ORDER BY table_name",
+                Vec::new(),
+                Some(SYNONYMS_TIMEOUT),
+            )
+            .await;
+        // Échec (délai, droits) : rien cette fois, relu à la lecture suivante.
+        let Ok(rows) = rows else {
+            return Vec::new();
+        };
+        let views = super::group_columns(rows.into_iter().map(|r| {
+            let mut r = r.into_iter();
+            (
+                r.next().flatten().unwrap_or_default(),
+                ObjectKind::View,
+                r.next().flatten().unwrap_or_default(),
+            )
+        }));
+        let views: Vec<TableColumns> = views
+            .into_iter()
+            .map(|view| TableColumns {
+                system: true,
+                ..view
+            })
+            .collect();
+        self.dictionary = Some(views.clone());
+        views
+    }
+
     async fn completion_columns(&self, owner: &str) -> Result<Vec<(String, String)>> {
         Ok(self
             .rows(
@@ -612,6 +751,14 @@ fn lost_connection(e: &oracle::Error) -> bool {
         e.oci_code(),
         Some(3113 | 3114 | 3135 | 12537 | 12547 | 12570 | 2396 | 1012 | 28)
     ) || matches!(e.dpi_code(), Some(1010 | 1067 | 1080))
+}
+
+/// Appel refusé par le client sur une connexion déjà coupée (DPI-1010 : non connecté,
+/// DPI-1080 : fermée par une erreur précédente) : rien n'a atteint le serveur.
+fn not_sent(e: &Error) -> bool {
+    e.detail
+        .as_deref()
+        .is_some_and(|d| d.contains("DPI-1010") || d.contains("DPI-1080"))
 }
 
 pub(crate) fn sql_error(e: oracle::Error) -> Error {
@@ -816,6 +963,46 @@ pub(crate) fn invalid_rows(
             })
         })
         .collect()
+}
+
+/// Instruction exécutée sur la connexion (requête lue, sinon exécutée et validée en
+/// validation automatique), avec les messages DBMS_OUTPUT.
+fn run_statement(
+    conn: &Connection,
+    sql: &str,
+    max_rows: usize,
+    auto: bool,
+) -> Result<StatementResult> {
+    let mut stmt = conn
+        .statement(sql)
+        .fetch_array_size(500)
+        .build()
+        .map_err(sql_error)?;
+    let mut result = StatementResult::default();
+    // Validation automatique : après une modification, un bloc PL/SQL ou un SELECT …
+    // FOR UPDATE (verrous) ; une simple requête n'ouvre pas de transaction.
+    let commit = auto && (!stmt.is_query() || sql.to_ascii_lowercase().contains(" for update"));
+    if stmt.is_query() {
+        drop(stmt);
+        query(conn, sql, max_rows, &mut result)?;
+    } else {
+        stmt.execute(&[]).map_err(sql_error)?;
+        if stmt.is_dml() {
+            result.affected = Some(stmt.row_count().map_err(sql_error)?);
+        }
+        // Créé avec des erreurs de compilation (objet INVALID) : signalé comme une
+        // erreur, avec celles d'ALL_ERRORS.
+        if let Some(warning) = conn.last_warning() {
+            if warning.oci_code() == Some(24344) {
+                return Err(compilation_error(conn, sql, &warning));
+            }
+        }
+    }
+    if commit {
+        conn.commit().map_err(sql_error)?;
+    }
+    result.messages = output_lines(conn);
+    Ok(result)
 }
 
 /// Erreurs de compilation de l'objet créé par `sql` (ORA-24344), comme SHOW ERRORS de
@@ -1222,6 +1409,16 @@ const OBJECT_TYPES: &[(ObjectKind, &str)] = &[
     (ObjectKind::Index, "INDEX"),
 ];
 
+/// Valeur par défaut d'une colonne, `data_default` (un LONG, lu tel quel) : sans les blancs
+/// et retours à la ligne qu'Oracle garde après l'expression. `DEFAULT NULL` (ce qu'écrit
+/// Oracle quand la valeur par défaut est retirée) n'en est pas une ; une colonne virtuelle
+/// garde son expression dans `data_default`, ce n'est pas non plus une valeur par défaut.
+fn column_default(data_default: Option<&str>, virtual_column: bool) -> Option<String> {
+    let text = data_default?.trim();
+    (!virtual_column && !text.is_empty() && !text.eq_ignore_ascii_case("NULL"))
+        .then(|| text.to_string())
+}
+
 fn object_type(kind: ObjectKind) -> Option<&'static str> {
     OBJECT_TYPES
         .iter()
@@ -1265,40 +1462,9 @@ impl Driver for OracleDriver {
             Some(SqlPlus::Exec(block)) => block,
             None => normalize(sql),
         };
-        self.track(&sql);
         let auto = !self.manual;
-        self.with(move |conn| {
-            let mut stmt = conn
-                .statement(&sql)
-                .fetch_array_size(500)
-                .build()
-                .map_err(sql_error)?;
-            let mut result = StatementResult::default();
-            // Validation automatique : après une modification, un bloc PL/SQL ou un SELECT …
-            // FOR UPDATE (verrous) ; une simple requête n'ouvre pas de transaction.
-            let commit =
-                auto && (!stmt.is_query() || sql.to_ascii_lowercase().contains(" for update"));
-            if stmt.is_query() {
-                drop(stmt);
-                query(conn, &sql, max_rows, &mut result)?;
-            } else {
-                stmt.execute(&[]).map_err(sql_error)?;
-                if stmt.is_dml() {
-                    result.affected = Some(stmt.row_count().map_err(sql_error)?);
-                }
-                // Créé avec des erreurs de compilation (objet INVALID) : signalé comme une
-                // erreur, avec celles d'ALL_ERRORS.
-                if let Some(warning) = conn.last_warning() {
-                    if warning.oci_code() == Some(24344) {
-                        return Err(compilation_error(conn, &sql, &warning));
-                    }
-                }
-            }
-            if commit {
-                conn.commit().map_err(sql_error)?;
-            }
-            result.messages = output_lines(conn);
-            Ok(result)
+        self.retrying(&sql.clone(), move |conn| {
+            run_statement(conn, &sql, max_rows, auto)
         })
         .await
     }
@@ -1314,11 +1480,12 @@ impl Driver for OracleDriver {
             None if !binds.is_empty() => normalize(sql),
             _ => return self.execute(sql, max_rows).await,
         };
-        self.track(&sql);
         let binds = binds.to_vec();
         let auto = !self.manual;
-        self.with(move |conn| execute_bound(conn, &sql, max_rows, &binds, auto))
-            .await
+        self.retrying(&sql.clone(), move |conn| {
+            execute_bound(conn, &sql, max_rows, &binds, auto)
+        })
+        .await
     }
 
     async fn explain(&mut self, sql: &str, _analyze: bool) -> Result<Plan> {
@@ -1655,25 +1822,29 @@ impl Driver for OracleDriver {
                      WHERE k.owner = c.owner AND k.table_name = c.table_name AND k.constraint_type = 'P'
                        AND kc.column_name = c.column_name) THEN 'Y' ELSE 'N' END,
                    {},
-                   cc.comments
+                   cc.comments, c.data_default, {}
                  FROM all_tab_columns c
                  LEFT JOIN all_col_comments cc ON cc.owner = c.owner
                    AND cc.table_name = c.table_name AND cc.column_name = c.column_name
+                 {}
                  WHERE c.owner = :1 AND c.table_name = :2
                  ORDER BY c.column_id",
-                    self.identity_expr()
+                    self.identity_expr(),
+                    self.virtual_expr(),
+                    self.virtual_join(":3", "AND v.table_name = :4"),
                 ),
-                vec![schema.into(), table.into()],
+                self.virtual_params(vec![schema.into(), table.into()], &[schema, table]),
             )
             .await?;
         Ok(rows
             .into_iter()
             .map(|r| ColumnInfo {
+                on_update: None,
                 name: r[0].clone().unwrap_or_default(),
                 data_type: r[1].clone().unwrap_or_default(),
                 nullable: r[2].as_deref() == Some("Y"),
                 primary_key: r[3].as_deref() == Some("Y"),
-                default: None,
+                default: column_default(r[6].as_deref(), r[7].as_deref() == Some("YES")),
                 auto_increment: r[4].as_deref() == Some("YES"),
                 comment: super::comment(r[5].clone()),
             })
@@ -1695,7 +1866,7 @@ impl Driver for OracleDriver {
                    c.nullable,
                    CASE WHEN pk.column_name IS NULL THEN 'N' ELSE 'Y' END,
                    {},
-                   cc.comments, tc.comments
+                   cc.comments, tc.comments, c.data_default, {}
                  FROM all_tab_columns c
                  LEFT JOIN all_col_comments cc ON cc.owner = c.owner
                    AND cc.table_name = c.table_name AND cc.column_name = c.column_name
@@ -1704,11 +1875,14 @@ impl Driver for OracleDriver {
                    JOIN all_cons_columns kc ON kc.owner = k.owner AND kc.constraint_name = k.constraint_name
                    WHERE k.owner = :1 AND k.constraint_type = 'P') pk
                    ON pk.table_name = c.table_name AND pk.column_name = c.column_name
+                 {}
                  WHERE c.owner = :2 AND c.table_name NOT LIKE 'BIN$%'
                  ORDER BY c.table_name, c.column_id",
-                    self.identity_expr()
+                    self.identity_expr(),
+                    self.virtual_expr(),
+                    self.virtual_join(":3", ""),
                 ),
-                vec![schema.into(), schema.into()],
+                self.virtual_params(vec![schema.into(), schema.into()], &[schema]),
             )
             .await?;
         Ok(super::group_table_columns(rows.into_iter().map(|r| {
@@ -1716,11 +1890,12 @@ impl Driver for OracleDriver {
                 r[0].clone().unwrap_or_default(),
                 super::comment(r[7].clone()),
                 ColumnInfo {
+                    on_update: None,
                     name: r[1].clone().unwrap_or_default(),
                     data_type: r[2].clone().unwrap_or_default(),
                     nullable: r[3].as_deref() == Some("Y"),
                     primary_key: r[4].as_deref() == Some("Y"),
-                    default: None,
+                    default: column_default(r[8].as_deref(), r[9].as_deref() == Some("YES")),
                     auto_increment: r[5].as_deref() == Some("YES"),
                     comment: super::comment(r[6].clone()),
                 },
@@ -1846,6 +2021,9 @@ impl Driver for OracleDriver {
                 r.next().flatten().unwrap_or_default(),
             )
         })));
+        // Vues du dictionnaire (USER_TABLES, ALL_OBJECTS, DBA_USERS, V$SESSION…) : écrites
+        // sans schéma, proposées partout.
+        tables.extend(self.dictionary_views().await);
         tables.sort_by(|a, b| a.table.cmp(&b.table));
         Ok(tables)
     }
@@ -2221,6 +2399,10 @@ impl Driver for OracleDriver {
         self.with(transaction_open).await
     }
 
+    async fn check_alive(&mut self) -> Result<SessionHealth> {
+        self.link.check().await
+    }
+
     async fn commit(&mut self) -> Result<()> {
         self.with(|conn| conn.commit().map_err(sql_error)).await?;
         self.link.in_tx.store(false, Ordering::Relaxed);
@@ -2305,6 +2487,44 @@ fn routine_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn column_defaults() {
+        assert_eq!(column_default(Some("0 "), false).as_deref(), Some("0"));
+        assert_eq!(
+            column_default(Some("'EN COURS'\n"), false).as_deref(),
+            Some("'EN COURS'")
+        );
+        assert_eq!(
+            column_default(Some("SYSDATE\n  "), false).as_deref(),
+            Some("SYSDATE")
+        );
+        // Identité : la séquence est gardée, le script DDL la reconnaît.
+        assert_eq!(
+            column_default(Some("\"HR\".\"ISEQ$$_7342\".nextval"), false).as_deref(),
+            Some("\"HR\".\"ISEQ$$_7342\".nextval")
+        );
+        assert_eq!(column_default(Some("NULL "), false), None);
+        assert_eq!(column_default(Some("null"), false), None);
+        assert_eq!(column_default(Some("  "), false), None);
+        assert_eq!(column_default(None, false), None);
+        // Colonne virtuelle : son expression n'est pas une valeur par défaut.
+        assert_eq!(column_default(Some("\"PRIX\"*1.2"), true), None);
+    }
+
+    #[test]
+    fn calls_refused_before_reaching_the_server() {
+        let lost = |detail: &str| err!(ConnectionLost).detail(detail);
+        assert!(not_sent(&lost(
+            "DPI-1080: connection was closed by ORA-3113"
+        )));
+        assert!(not_sent(&lost("DPI-1010: not connected")));
+        // Coupée pendant l'appel : l'instruction a pu passer.
+        assert!(!not_sent(&lost(
+            "ORA-03113: end-of-file on communication channel"
+        )));
+        assert!(!not_sent(&err!(ConnectionLost)));
+    }
 
     #[test]
     fn address_by_service_or_sid() {

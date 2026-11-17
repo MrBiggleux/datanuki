@@ -1,7 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { memo } from 'react';
 import { useT } from '../../i18n';
-import { HEADER_HEIGHT, NODE_WIDTH } from '../../lib/diagram/layout';
+import { HEADER_HEIGHT, NODE_WIDTH } from '@bestiaire/diagram';
 import type { DiagramNode } from '../../lib/types';
 import { ObjectIcon } from '../objectIcons';
 import { NodeBody, type DiagramRow, type StartLink } from './NodeBody';

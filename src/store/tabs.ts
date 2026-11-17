@@ -6,7 +6,9 @@ import { backend } from '../lib/backend';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
 import type { FileEncoding } from '../lib/types';
+import { contiguous, liveGroups, type TabGroup } from '../lib/tabGroups';
 import { notify } from './toasts';
+import type { NewForeignKey, TableDesignerTab } from './ui';
 
 /** Fichier .sql lié à une feuille (Ctrl+S l'écrit sur le disque). */
 export interface SheetFile {
@@ -40,7 +42,15 @@ export interface Sheet {
    * Feuille qui affiche le concepteur d'une table (« Aller à la définition », « Ouvrir dans un
    * onglet ») ; `rev` change après une exécution pour la relire.
    */
-  design?: { schema: string; table?: string; rev?: number };
+  design?: {
+    schema: string;
+    table?: string;
+    rev?: number;
+    /** Clé étrangère tracée sur un diagramme, ajoutée au brouillon (jusqu'à l'exécution). */
+    foreignKey?: NewForeignKey;
+    /** Onglet ouvert d'abord (relation d'un diagramme : ses clés étrangères). */
+    tab?: TableDesignerTab;
+  };
   /** Valeurs des paramètres de ses requêtes (`:id`, `@p0`, `?1`…), par nom. */
   params?: Record<string, ParamValue>;
   /** Toutes les lignes des résultats à chaque exécution, sans la limite des réglages. */
@@ -104,10 +114,21 @@ export interface SessionTab {
   schema?: string;
   /** Onglet de comparaison de schémas : ses deux côtés et ses réglages. */
   compare?: CompareSetup;
+  /** Groupe d'onglets (`groups`) ; ses onglets se suivent dans la barre. */
+  group?: string;
 }
 
 interface TabsState {
   tabs: SessionTab[];
+  /** Groupes d'onglets (nom, couleur, repli), `lib/tabGroups.ts`. */
+  groups: TabGroup[];
+  /** Nouveau groupe avec ces onglets ; rend son identifiant. */
+  newGroup: (tabIds: string[], name: string, color: string) => string;
+  /** Range l'onglet dans un groupe (`null` : hors de tout groupe). */
+  setGroup: (tabId: string, groupId: string | null) => void;
+  updateGroup: (groupId: string, patch: Partial<Omit<TabGroup, 'id'>>) => void;
+  /** Défait le groupe, ses onglets restent ouverts. */
+  ungroup: (groupId: string) => void;
   /** Onglet affiché ; `null` : l'accueil (liste des connexions). */
   activeId: string | null;
   /** Ouvre une session sur la connexion (ou active l'onglet existant, sauf `fresh`). */
@@ -232,7 +253,32 @@ export const useTabs = create<TabsState>()(
   persist(
     (set, get) => ({
       tabs: [],
+      groups: [],
       activeId: null,
+
+      newGroup(tabIds, name, color) {
+        const id = uid('g');
+        set((s) => {
+          const tabs = s.tabs.map((t) => (tabIds.includes(t.id) ? { ...t, group: id } : t));
+          return {
+            groups: liveGroups([...s.groups, { id, name, color }], tabs),
+            tabs: contiguous(tabs),
+          };
+        });
+        return id;
+      },
+      setGroup: (tabId, groupId) =>
+        set((s) => {
+          const tabs = mapTab(s.tabs, tabId, (t) => ({ ...t, group: groupId ?? undefined }));
+          return { tabs: contiguous(tabs), groups: liveGroups(s.groups, tabs) };
+        }),
+      updateGroup: (groupId, patch) =>
+        set((s) => ({ groups: s.groups.map((g) => (g.id === groupId ? { ...g, ...patch } : g)) })),
+      ungroup: (groupId) =>
+        set((s) => ({
+          groups: s.groups.filter((g) => g.id !== groupId),
+          tabs: s.tabs.map((t) => (t.group === groupId ? { ...t, group: undefined } : t)),
+        })),
 
       open(connectionId, fresh = false) {
         const existing = !fresh && get().tabs.find((t) => t.connectionId === connectionId);
@@ -372,9 +418,19 @@ export const useTabs = create<TabsState>()(
           const tab = s.tabs.find((t) => t.id === id);
           if (!tab || id === beforeId) return s;
           const rest = s.tabs.filter((t) => t.id !== id);
-          const index = beforeId === null ? rest.length : rest.findIndex((t) => t.id === beforeId);
-          rest.splice(index < 0 ? rest.length : index, 0, tab);
-          return { tabs: rest };
+          const found = beforeId === null ? rest.length : rest.findIndex((t) => t.id === beforeId);
+          const index = found < 0 ? rest.length : found;
+          // Déposé entre deux onglets d'un groupe : il y entre ; hors de son groupe : il en sort.
+          const before = rest[index - 1]?.group;
+          const after = rest[index]?.group;
+          const group =
+            before && before === after
+              ? before
+              : tab.group && (before === tab.group || after === tab.group)
+                ? tab.group
+                : undefined;
+          rest.splice(index, 0, { ...tab, group });
+          return { tabs: contiguous(rest), groups: liveGroups(s.groups, rest) };
         }),
 
       addSheet(tabId, patch) {
@@ -448,6 +504,12 @@ export const useTabs = create<TabsState>()(
 
 export const tabById = (id: string) => useTabs.getState().tabs.find((t) => t.id === id);
 
+// Onglets fermés : les groupes restés vides disparaissent.
+useTabs.subscribe((state, previous) => {
+  if (state.tabs === previous.tabs) return;
+  const live = liveGroups(state.groups, state.tabs);
+  if (live.length !== state.groups.length) useTabs.setState({ groups: live });
+});
 /**
  * Feuille vue par la structure de l'onglet (onglets des feuilles, panneaux) : sans son texte ni
  * sa sélection, qui changent à chaque frappe, mais avec ce qui s'en déduit pour l'affichage.

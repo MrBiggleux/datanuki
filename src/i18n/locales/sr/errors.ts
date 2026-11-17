@@ -59,6 +59,10 @@ export const errors: Messages['errors'] = {
   task: 'Interna greška',
   wrongPassword: 'Pogrešna lozinka ili oštećena datoteka',
   shareExpired: 'Ovo deljenje je isteklo: zatražite novo',
+  // EDMX refusé par `@bestiaire/ef` (EdmxError).
+  edmxUnreadable: 'Nečitljiv EDMX',
+  edmxNotV3: 'Ova datoteka nije EDMX za Entity Framework 6 (EDMX v3).',
+  edmxIncomplete: 'Nepotpun EDMX: nedostaju model skladišta, konceptualni model ili mapiranja.',
   unsupported: 'Operacija nije podržana',
   unknown: 'Neočekivana greška',
   withDetail: '{message}: {detail}',

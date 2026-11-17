@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
 import { sessionIdOf } from '../../lib/diagramActions';
-import { autoLayout, bounds, nodeHeight } from '../../lib/diagram/layout';
+import { autoLayout, bounds, nodeHeight } from '@bestiaire/diagram';
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import type { DiagramNode, Provider, Relation, SchemaInfo, TableColumns } from '../../lib/types';
 import { useAiEnabled } from '../../store/assist';

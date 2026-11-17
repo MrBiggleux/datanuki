@@ -23,7 +23,6 @@ export const designer: Messages['designer'] = {
   table: {
     ddl: 'DDL script',
     ddlHint: 'Open the table’s CREATE TABLE in a sheet',
-    inSheet: 'Open in a tab',
     partsLoading: 'Indexes, foreign keys or CHECKs still loading',
     new: 'New table',
     edit: 'Edit table {name}',
@@ -37,6 +36,8 @@ export const designer: Messages['designer'] = {
     key: 'Key',
     auto: 'Auto',
     autoIncrement: 'Auto-increment (value assigned by the database on insert)',
+    onUpdate: 'Automatic update: ON UPDATE {value} (value set again whenever the row changes)',
+    onUpdateSet: 'Automatic update: ON UPDATE {value} (click to remove it)',
     autoIncrementHint:
       'Auto-increment: value assigned by the database on insert (IDENTITY, AUTO_INCREMENT, rowid)',
     autoIncrementDuckdb:

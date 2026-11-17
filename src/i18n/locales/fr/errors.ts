@@ -56,6 +56,10 @@ export const errors = {
   task: 'Erreur interne',
   wrongPassword: 'Mot de passe incorrect, ou fichier abîmé',
   shareExpired: 'Ce partage a expiré : demandez-en un nouveau',
+  // EDMX refusé par `@bestiaire/ef` (EdmxError).
+  edmxUnreadable: 'EDMX illisible',
+  edmxNotV3: 'Ce fichier n’est pas un EDMX d’Entity Framework 6 (EDMX v3).',
+  edmxIncomplete: 'EDMX incomplet : modèles de stockage, conceptuel ou correspondances absents.',
   unsupported: 'Opération non prise en charge',
   unknown: 'Erreur inattendue',
   withDetail: '{message} : {detail}',

@@ -566,6 +566,7 @@ impl Driver for DuckDbDriver {
         Ok(rows
             .into_iter()
             .map(|r| ColumnInfo {
+                on_update: None,
                 name: r[0].clone(),
                 data_type: r[1].clone(),
                 nullable: r[2] == "true",
@@ -602,6 +603,7 @@ impl Driver for DuckDbDriver {
                 r[0].clone(),
                 super::comment(Some(r[8].clone())),
                 ColumnInfo {
+                    on_update: None,
                     name: r[1].clone(),
                     data_type: r[2].clone(),
                     nullable: r[3] == "true",

@@ -23,7 +23,6 @@ export const designer: Messages['designer'] = {
   table: {
     ddl: 'DDL skripta',
     ddlHint: 'Otvori CREATE TABLE tabele u radnom listu',
-    inSheet: 'Otvori u kartici',
     partsLoading: 'Indeksi, strani ključevi ili CHECK se još čitaju',
     new: 'Nova tabela',
     edit: 'Izmena tabele {name}',
@@ -36,6 +35,9 @@ export const designer: Messages['designer'] = {
     key: 'Ključ',
     auto: 'Auto',
     autoIncrement: 'Auto-inkrement (vrednost koju baza dodeljuje pri unosu)',
+    onUpdate:
+      'Automatsko ažuriranje: ON UPDATE {value} (vrednost se ponovo postavlja pri svakoj izmeni reda)',
+    onUpdateSet: 'Automatsko ažuriranje: ON UPDATE {value} (kliknite da ga uklonite)',
     autoIncrementHint:
       'Auto-inkrement: vrednost koju baza dodeljuje pri unosu (IDENTITY, AUTO_INCREMENT, rowid)',
     autoIncrementDuckdb:

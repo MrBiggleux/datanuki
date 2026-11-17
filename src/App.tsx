@@ -25,6 +25,7 @@ import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
 import { confirmQuit, pendingTabs } from './lib/transactions';
 import { startAutoSave } from './lib/autoSave';
+import { startHealthChecks } from './lib/sessionHealth';
 import { useHelp } from './store/help';
 import { useOnboarding } from './store/onboarding';
 
@@ -41,6 +42,7 @@ export function App() {
   const loaded = useConnections((s) => s.loaded);
   const language = useSettings((s) => s.language);
   const tnsDirectory = useSettings((s) => s.tnsDirectory);
+  const oracleClientDirectory = useSettings((s) => s.oracleClientDirectory);
   // Source de la bibliothèque d'équipe (dossier, ou connexion et table) : relue à chaque changement.
   const teamLibrary = useSettings(
     (s) =>
@@ -55,6 +57,10 @@ export function App() {
   useEffect(() => {
     void backend.setTnsDirectory(tnsDirectory.trim() || null).catch(() => {});
   }, [tnsDirectory]);
+  // Dossier d'Instant Client : donné au moteur avant toute connexion Oracle.
+  useEffect(() => {
+    void backend.setOracleClientDirectory(oracleClientDirectory.trim() || null).catch(() => {});
+  }, [oracleClientDirectory]);
 
   // Bibliothèque d'équipe : relue quand son dossier change.
   useEffect(() => {
@@ -90,6 +96,8 @@ export function App() {
       () => pendingTabs().length > 0,
     );
     const stopAutoSave = startAutoSave();
+    // Sessions inactives vérifiées régulièrement (rouvertes si coupées, pastille juste).
+    const stopHealthChecks = startHealthChecks();
     // Retour sur la fenêtre : fichiers modifiés ailleurs, bibliothèque d'équipe mise à jour
     // (un `git pull` fait entre-temps).
     const onFocus = () => {
@@ -101,6 +109,7 @@ export function App() {
       stop();
       stopClose();
       stopAutoSave();
+      stopHealthChecks();
       window.removeEventListener('focus', onFocus);
     };
   }, []);

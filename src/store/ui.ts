@@ -66,17 +66,6 @@ export type Dialog =
       resolve: (value: string | null) => void;
     }
   | {
-      /** Concepteur de table : `table` absente pour une nouvelle table. */
-      kind: 'table';
-      tabId: string;
-      schema: string;
-      table?: string;
-      /** Clé étrangère à ajouter (tracée sur un diagramme) : ouvre l'onglet des clés. */
-      foreignKey?: NewForeignKey;
-      /** Onglet ouvert d'abord (relation d'un diagramme : ses clés étrangères). */
-      tab?: TableDesignerTab;
-    }
-  | {
       /** Concepteur de vue : `view` absente pour une nouvelle vue. */
       kind: 'view';
       tabId: string;
@@ -92,6 +81,8 @@ export type Dialog =
   | { kind: 'compare-results'; a: ComparedResult; b: ComparedResult }
   /** Règle de pare-feu Azure pour une connexion refusée (`tabId` : session à rouvrir). */
   | { kind: 'azure-firewall'; connectionId: string; tabId?: string; block: FirewallBlock }
+  /** Prérequis du poste (Oracle Instant Client, libaio, trousseau, Azure CLI). */
+  | { kind: 'prerequisites' }
   /** Versions successives d'une ligne (voyage dans le temps). */
   | { kind: 'row-history'; tabId: string; target: EditTarget; metas: ColumnMeta[]; row: Row }
   /** Requête d'un résultat relue à un instant passé, comparée au résultat actuel. */

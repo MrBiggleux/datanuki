@@ -39,6 +39,11 @@ export interface TabSession {
   autoCommit?: boolean;
   /** Transaction ouverte : modifications à valider ou annuler. */
   transaction?: boolean;
+  /**
+   * Connexion trouvée coupée (erreur gardée) : le moteur la rouvre à la prochaine instruction
+   * ou vérification (`lib/sessionHealth.ts`) ; pastille de l'onglet en orange d'ici là.
+   */
+  lost?: unknown;
 }
 
 interface SessionsState {
@@ -219,9 +224,34 @@ export const useSessions = create<SessionsState>()((set, get) => {
 
 export const sessionOf = (tabId: string) => useSessions.getState().byTab[tabId];
 
+/** Connexion de l'onglet trouvée coupée (`lost`), ou de nouveau en état (`null`). */
+export function setLost(tabId: string, error: unknown | null) {
+  const current = useSessions.getState().byTab[tabId];
+  // Rien à changer : le store n'est pas réécrit (pas de rendu pour rien).
+  if (!current || current.status !== 'connected' || (error === null && !('lost' in current)))
+    return;
+  useSessions.setState((s) => {
+    const { lost: _, ...rest } = s.byTab[tabId] ?? current;
+    return { byTab: { ...s.byTab, [tabId]: error === null ? rest : { ...rest, lost: error } } };
+  });
+}
+
 /** Titre d'une feuille : nom donné, sinon « Feuille n ». */
 export const sheetTitle = (title: string) =>
   title.startsWith('#') ? t('workspace.sheets.title', { n: title.slice(1) }) : title;
+
+// Réglage « Rouvrir les connexions au lancement » désactivé : les onglets restaurés restent
+// déconnectés (pas de connexion à l'affichage) jusqu'à une demande (bouton, exécution).
+function keepRestoredTabsClosed() {
+  const byTab: Record<string, TabSession> = {};
+  for (const tab of useTabs.getState().tabs)
+    if (tab.connectionId) byTab[tab.id] = { status: 'disconnected', completion: {} };
+  useSessions.setState((s) => ({ byTab: { ...byTab, ...s.byTab } }));
+}
+if (!useSettings.getState().reconnectOnStart) {
+  if (useTabs.persist.hasHydrated()) keepRestoredTabsClosed();
+  else useTabs.persist.onFinishHydration(keepRestoredTabsClosed);
+}
 
 // Fermer un onglet ferme sa session.
 useTabs.subscribe((state, previous) => {

@@ -305,6 +305,11 @@ export const workspace: Messages['workspace'] = {
     value: 'Vrednost',
     rowNumber: 'Br.',
   },
+  health: {
+    reopened: 'Veza „{name}” je bila prekinuta (neaktivnost, mreža): ponovo otvorena',
+    transactionLost:
+      'Veza „{name}” je prekinuta i ponovo otvorena: server je poništio otvorenu transakciju',
+  },
   console: {
     empty: 'Poruke o izvršavanju pojaviće se ovde.',
     clear: 'Obriši konzolu',
@@ -331,6 +336,8 @@ export const workspace: Messages['workspace'] = {
     },
     done: 'Gotovo',
     failed: 'Greška',
+    reconnected:
+      'Veza je bila prekinuta (neaktivnost, mreža): ponovo otvorena, naredba ponovo pokrenuta',
     cancelled: 'Otkazano',
     stopped: 'Skripta zaustavljena na naredbi {n} nakon greške',
     sqlplusIgnored: 'SQL*Plus komanda zanemarena: {command}',

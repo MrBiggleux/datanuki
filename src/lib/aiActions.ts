@@ -27,7 +27,7 @@ import { backend } from './backend';
 import { writeTarget } from './aiInsert';
 import { editorOf, statementsToRun } from './editors';
 import { PROVIDER_DIALECTS } from './sql/dialect';
-import { parseModelChanges, type ProposedChange } from './edmx/refactor';
+import { parseModelChanges, type ProposedChange } from '@bestiaire/ef';
 import { parseComments, type CommentProposal } from './aiComments';
 import type { DocumentedObject } from './ddl/documentation';
 import {

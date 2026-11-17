@@ -52,6 +52,17 @@ ${nodes}
  * instruction (ailleurs, SQLite la refuse : utPLSQL n'est « pas installé »).
  */
 export function demoUtplsql(sql: string): { columns: ColumnMeta[]; rows: Row[] } | null {
+  // Installation cherchée dans ALL_OBJECTS : v3 dans le schéma UT3, synonymes publics.
+  if (/\ball_objects\b/i.test(sql) && /'UT_RUNNER'/i.test(sql))
+    return {
+      columns: ['OWNER', 'OBJECT_NAME', 'OBJECT_TYPE'].map(column),
+      rows: [
+        ['UT3', 'UT', 'PACKAGE'],
+        ['UT3', 'UT_RUNNER', 'PACKAGE'],
+        ['UT3', 'UT_REALTIME_REPORTER', 'TYPE'],
+        ['PUBLIC', 'UT', 'SYNONYM'],
+      ],
+    };
   if (!/\but(_runner)?\.(version|get_suites_info|run)\s*\(/i.test(sql)) return null;
   if (/\but\.version\s*\(/i.test(sql))
     return { columns: [column('VERSION')], rows: [['v.3.2.3.4508']] };

@@ -289,6 +289,7 @@ impl Driver for SqliteDriver {
             let mut columns = stmt
                 .query_map([], |r| {
                     Ok(ColumnInfo {
+                        on_update: None,
                         name: r.get(1)?,
                         data_type: r.get(2)?,
                         nullable: r.get::<_, i64>(3)? == 0,
@@ -327,6 +328,7 @@ impl Driver for SqliteDriver {
                     Ok((
                         r.get::<_, String>(0)?,
                         ColumnInfo {
+                            on_update: None,
                             name: r.get(1)?,
                             data_type: r.get(2)?,
                             nullable: r.get::<_, i64>(3)? == 0,

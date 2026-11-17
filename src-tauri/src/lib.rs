@@ -19,6 +19,8 @@ mod imports;
 mod library;
 mod library_db;
 mod menu;
+mod oracle_env;
+mod prerequisites;
 mod secrets;
 mod share;
 mod snippets;
@@ -50,6 +52,12 @@ fn show_main(app: &tauri::AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+/// Linux : relance unique avec le dossier d'Oracle Instant Client des réglages dans
+/// `LD_LIBRARY_PATH` (sans effet ailleurs).
+pub fn relaunch_for_oracle_client() {
+    oracle_env::relaunch_if_needed();
 }
 
 pub fn run() {
@@ -135,6 +143,9 @@ pub fn run() {
             commands::cancel,
             commands::set_auto_commit,
             commands::in_transaction,
+            commands::check_session,
+            commands::set_oracle_client_directory,
+            commands::prerequisites,
             commands::commit,
             commands::rollback,
             commands::explain,

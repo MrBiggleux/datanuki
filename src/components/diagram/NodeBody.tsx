@@ -1,7 +1,7 @@
 import { KeyRound, Link2, Unplug } from 'lucide-react';
 import { memo } from 'react';
 import { useT } from '../../i18n';
-import { MAX_ROWS, ROW_HEIGHT } from '../../lib/diagram/layout';
+import { MAX_ROWS, ROW_HEIGHT } from '@bestiaire/diagram';
 import type { ColumnInfo } from '../../lib/types';
 import { Spinner } from '../ui';
 

@@ -21,6 +21,11 @@ export interface ColumnDraft {
   nullable: boolean;
   /** Expression SQL de la valeur par défaut, vide s'il n'y en a pas. */
   defaultValue: string;
+  /**
+   * MySQL et MariaDB : valeur reprise à chaque modification de la ligne
+   * (`ON UPDATE CURRENT_TIMESTAMP`), vide s'il n'y en a pas.
+   */
+  onUpdate?: string;
   primaryKey: boolean;
   /** Valeur attribuée par la base à l'insertion (colonne d'une table existante). */
   autoIncrement?: boolean;
@@ -92,6 +97,7 @@ export const draftColumns = (columns: ColumnInfo[]): ColumnDraft[] =>
     type: c.dataType,
     nullable: c.nullable,
     defaultValue: c.default ?? '',
+    onUpdate: c.onUpdate ?? '',
     primaryKey: c.primaryKey,
     autoIncrement: c.autoIncrement,
     comment: c.comment ?? '',
@@ -317,6 +323,8 @@ function definition(provider: Provider, c: ColumnDraft) {
   if (c.defaultValue.trim() && auto.keepDefault) parts.push(`DEFAULT ${c.defaultValue.trim()}`);
   // MySQL : AUTO_INCREMENT après NOT NULL ; les autres : identité avant.
   const mysqlLike = provider === 'mysql' || provider === 'mariadb';
+  // Gardé par MODIFY COLUMN, qui sinon le retirerait sans un mot.
+  if (mysqlLike && onUpdateOf(c)) parts.push(`ON UPDATE ${onUpdateOf(c)}`);
   if (auto.clause && !mysqlLike) parts.push(auto.clause);
   if (!c.nullable) parts.push('NOT NULL');
   if (auto.clause && mysqlLike) parts.push(auto.clause);
@@ -327,6 +335,19 @@ function definition(provider: Provider, c: ColumnDraft) {
 }
 
 const commentOf = (item: { comment?: string }) => item.comment?.trim() ?? '';
+const onUpdateOf = (c: ColumnDraft) => c.onUpdate?.trim() ?? '';
+
+/**
+ * MySQL et MariaDB : `ON UPDATE CURRENT_TIMESTAMP` proposé pour une colonne TIMESTAMP ou
+ * DATETIME, avec la précision de son type (DATETIME(3) exige CURRENT_TIMESTAMP(3)) ; vide
+ * pour les autres bases et les autres types.
+ */
+export function onUpdateFor(provider: Provider, type: string): string {
+  if (provider !== 'mysql' && provider !== 'mariadb') return '';
+  const match = /^\s*(?:timestamp|datetime)\s*(?:\(\s*(\d+)\s*\))?/i.exec(type);
+  if (!match) return '';
+  return match[1] && match[1] !== '0' ? `CURRENT_TIMESTAMP(${match[1]})` : 'CURRENT_TIMESTAMP';
+}
 
 /**
  * Commentaires d'une table et de ses colonnes (`columns` : celles à commenter), en
@@ -645,7 +666,9 @@ export function alterTable(
     }
     const typeChanged = c.type.trim() !== old.type;
     const nullChanged = c.nullable !== old.nullable;
-    const defaultChanged = c.defaultValue.trim() !== old.defaultValue.trim();
+    // ON UPDATE (MySQL) : avec la valeur par défaut, redonnée par MODIFY COLUMN.
+    const defaultChanged =
+      c.defaultValue.trim() !== old.defaultValue.trim() || onUpdateOf(c) !== onUpdateOf(old);
     const autoChanged = !!c.autoIncrement !== !!old.autoIncrement;
     const commentChanged = commentOf(c) !== commentOf(old);
     // Commentaire : instruction à part, après les modifications (sauf MySQL, dans MODIFY).

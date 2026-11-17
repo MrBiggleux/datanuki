@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ChevronDown,
   CircleHelp,
   CopyPlus,
   FileCode2,
@@ -7,6 +8,7 @@ import {
   FilePlus,
   FolderInput,
   GitCompareArrows,
+  Group,
   FileText,
   House,
   Pencil,
@@ -15,10 +17,11 @@ import {
   QrCode,
   RefreshCw,
   Settings,
+  Ungroup,
   Unplug,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t as translate, useT } from '../i18n';
 import { backend } from '../lib/backend';
 import { openRecentFile, openSqlFiles } from '../lib/fileActions';
@@ -30,15 +33,18 @@ import { useRecentFiles } from '../store/recentFiles';
 import { useConnections } from '../store/connections';
 import { useSessions } from '../store/sessions';
 import { useShallow } from 'zustand/react/shallow';
-import { useTabs } from '../store/tabs';
+import { useTabs, type SessionTab } from '../store/tabs';
 import { useUi } from '../store/ui';
 import { useHelp } from '../store/help';
 import { useWorksheets } from '../store/worksheets';
+import { errorText } from '../store/toasts';
 import { closeOtherTabs, closeTab, disconnectTab } from '../lib/transactions';
 import { openMenu, openMenuBelow, type MenuItem } from './Menu';
 import { NotificationCenter } from './NotificationCenter';
 import { ActivityCenter } from './ActivityCenter';
-import { connectionColor, ProviderBadge } from './objectIcons';
+import { CONNECTION_COLORS, connectionColor, ProviderBadge } from './objectIcons';
+import { neighbour, nextColor, stripItems, type TabGroup } from '../lib/tabGroups';
+import { askText } from '../store/ui';
 import { Spinner } from './ui';
 
 /**
@@ -47,14 +53,57 @@ import { Spinner } from './ui';
  */
 export function TabStrip() {
   const t = useT();
-  // Astuce React : la liste des identifiants seulement (comparée élément par élément) ; une
-  // frappe dans une feuille ne redessine pas la barre (motion y mesure chaque onglet).
+  // Astuce React : des listes de chaînes seulement (identifiants, groupe de chaque onglet),
+  // comparées élément par élément par `useShallow` ; une frappe dans une feuille ne redessine
+  // pas la barre (motion y mesure chaque onglet).
   const tabIds = useTabs(useShallow((s) => s.tabs.map((tab) => tab.id)));
+  const tabGroups = useTabs(useShallow((s) => s.tabs.map((tab) => tab.group ?? '')));
+  const groups = useTabs((s) => s.groups);
   const activeId = useTabs((s) => s.activeId);
   const { activate, move } = useTabs.getState();
+  const tabs = useMemo(
+    () => tabIds.map((id, i) => ({ id, group: tabGroups[i] || undefined })),
+    [tabIds, tabGroups],
+  );
   const [dragged, setDragged] = useState<string | null>(null);
   const [dropBefore, setDropBefore] = useState<string | 'end' | null>(null);
   const open = useUi((s) => s.open);
+  // Astuce React : `useMemo` ne recalcule la liste que quand les onglets, les groupes ou
+  // l'onglet affiché changent (pas à chaque rendu de la barre).
+  const items = useMemo(() => stripItems(tabs, groups, activeId), [tabs, groups, activeId]);
+  const scroll = useRef<HTMLDivElement>(null);
+  // Barre trop pleine : bouton de la liste des onglets ouverts.
+  const [overflow, setOverflow] = useState(false);
+  useLayoutEffect(() => {
+    const element = scroll.current;
+    if (!element) return;
+    const measure = () => setOverflow(element.scrollWidth > element.clientWidth + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [items.length]);
+  // Onglet affiché toujours visible dans la barre.
+  useEffect(() => {
+    const reveal = () =>
+      scroll.current
+        ?.querySelector('.session-tab.active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    // Onglet qui vient de s'ouvrir : sa largeur s'anime, révélé encore une fois après.
+    const timer = setTimeout(reveal, 220);
+    return () => clearTimeout(timer);
+  }, [activeId, items.length]);
+  // Molette sur la barre : onglet précédent ou suivant (un cran à la fois).
+  const wheelAt = useRef(0);
+  const onWheel = (e: React.WheelEvent) => {
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (!delta || e.timeStamp - wheelAt.current < 120) return;
+    wheelAt.current = e.timeStamp;
+    const visible = items.flatMap((i) => (i.kind === 'tab' ? [i.tab.id] : []));
+    const next = neighbour(visible, activeId, delta > 0 ? 1 : -1);
+    if (next && next !== activeId) activate(next);
+  };
 
   const endDrag = () => {
     setDragged(null);
@@ -73,28 +122,33 @@ export function TabStrip() {
         <House size={15} className="tab-home-icon" />
       </button>
 
-      <div className="tabs-scroll">
+      <div className="tabs-scroll" ref={scroll} onWheel={onWheel}>
         <AnimatePresence initial={false}>
-          {tabIds.map((id) => (
-            <SessionTabButton
-              key={id}
-              tabId={id}
-              active={id === activeId}
-              dropTarget={dropBefore === id}
-              onClick={() => activate(id)}
-              onClose={() => void closeTab(id)}
-              onDragStart={() => setDragged(id)}
-              onDragOver={(e) => {
-                if (!dragged) return;
-                e.preventDefault();
-                setDropBefore(id);
-              }}
-              onDrop={() => {
-                if (dragged) move(dragged, id);
-                endDrag();
-              }}
-            />
-          ))}
+          {items.map((item) =>
+            item.kind === 'group' ? (
+              <GroupChip key={`group-${item.group.id}`} group={item.group} count={item.count} />
+            ) : (
+              <SessionTabButton
+                key={item.tab.id}
+                tabId={item.tab.id}
+                group={item.group}
+                active={item.tab.id === activeId}
+                dropTarget={dropBefore === item.tab.id}
+                onClick={() => activate(item.tab.id)}
+                onClose={() => void closeTab(item.tab.id)}
+                onDragStart={() => setDragged(item.tab.id)}
+                onDragOver={(e) => {
+                  if (!dragged) return;
+                  e.preventDefault();
+                  setDropBefore(item.tab.id);
+                }}
+                onDrop={() => {
+                  if (dragged) move(dragged, item.tab.id);
+                  endDrag();
+                }}
+              />
+            ),
+          )}
         </AnimatePresence>
         <div
           className={`tab-drop-end${dropBefore === 'end' ? ' drop' : ''}`}
@@ -118,6 +172,17 @@ export function TabStrip() {
         </button>
       </div>
 
+      {overflow && (
+        <button
+          type="button"
+          className="icon-btn small tab-list"
+          title={t('app.tabs.list')}
+          aria-label={t('app.tabs.list')}
+          onClick={(e) => openMenuBelow(e.currentTarget, tabListMenu())}
+        >
+          <ChevronDown size={15} />
+        </button>
+      )}
       <div className="tabstrip-actions">
         <ActivityCenter />
         <NotificationCenter />
@@ -243,8 +308,160 @@ function newTabMenu(): MenuItem[] {
   ];
 }
 
+/** Nom d'un onglet : connexion, « Fichiers » ou les deux côtés d'une comparaison. */
+function tabLabel(tab: SessionTab): string {
+  const t = translate;
+  const name = (id: string | null | undefined) =>
+    useConnections.getState().list.find((c) => c.id === id)?.name;
+  if (tab.compare)
+    return tab.compare.a.connectionId && tab.compare.b.connectionId
+      ? `${name(tab.compare.a.connectionId) ?? '?'} ↔ ${name(tab.compare.b.connectionId) ?? '?'}`
+      : t('compare.tab');
+  if (tab.connectionId === null) return t('files.tab');
+  return name(tab.connectionId) ?? '…';
+}
+
+/** Liste des onglets ouverts (barre trop pleine), rangés par groupe. */
+function tabListMenu(): MenuItem[] {
+  const { tabs, groups, activeId } = useTabs.getState();
+  const items: MenuItem[] = [];
+  for (const item of stripItems(
+    tabs,
+    groups.map((g) => ({ ...g, collapsed: false })),
+    activeId,
+  )) {
+    if (item.kind === 'group') {
+      items.push(`#${item.group.name}`);
+      continue;
+    }
+    const connection = useConnections.getState().list.find((c) => c.id === item.tab.connectionId);
+    items.push({
+      label: tabLabel(item.tab),
+      icon: connection ? (
+        <ProviderBadge provider={connection.provider} size={16} />
+      ) : (
+        <FileText size={15} />
+      ),
+      shortcut: item.tab.id === activeId ? '●' : undefined,
+      onClick: () => useTabs.getState().activate(item.tab.id),
+    });
+  }
+  return items;
+}
+
+/** Nouveau groupe pour l'onglet : nom demandé, couleur libre. */
+async function newGroupFor(tab: { id: string }) {
+  const t = translate;
+  const { groups, newGroup } = useTabs.getState();
+  const name = await askText({
+    title: t('app.tabs.groups.newTitle'),
+    label: t('app.tabs.groups.name'),
+    value: t('app.tabs.groups.defaultName', { n: groups.length + 1 }),
+    confirm: t('app.tabs.groups.create'),
+  });
+  if (name?.trim()) newGroup([tab.id], name.trim(), nextColor(groups, CONNECTION_COLORS));
+}
+
+/** Entrées de groupe du menu d'un onglet. */
+function groupMenu(tab: { id: string; group?: string }): MenuItem[] {
+  const t = translate;
+  const { groups, setGroup } = useTabs.getState();
+  return [
+    '-',
+    {
+      label: t('app.tabs.groups.new'),
+      icon: <Group size={15} />,
+      onClick: () => void newGroupFor(tab),
+    },
+    ...groups
+      .filter((g) => g.id !== tab.group)
+      .map((g): MenuItem => ({
+        label: t('app.tabs.groups.addTo', { name: g.name }),
+        icon: <span className="menu-dot" style={{ background: connectionColor(g.color) ?? '' }} />,
+        onClick: () => setGroup(tab.id, g.id),
+      })),
+    tab.group
+      ? {
+          label: t('app.tabs.groups.remove'),
+          icon: <Ungroup size={15} />,
+          onClick: () => setGroup(tab.id, null),
+        }
+      : false,
+  ];
+}
+
+/** En-tête d'un groupe : un clic le replie ou le déplie ; menu : nom, couleur, fermeture. */
+function GroupChip({ group, count }: { group: TabGroup; count: number }) {
+  const t = useT();
+  const color = connectionColor(group.color) ?? 'var(--accent)';
+  const { updateGroup, ungroup } = useTabs.getState();
+  const menu = (e: React.MouseEvent) =>
+    openMenu(e, [
+      {
+        label: group.collapsed ? t('app.tabs.groups.expand') : t('app.tabs.groups.collapse'),
+        onClick: () => updateGroup(group.id, { collapsed: !group.collapsed }),
+      },
+      {
+        label: t('app.tabs.groups.rename'),
+        icon: <Pencil size={15} />,
+        onClick: () =>
+          void askText({
+            title: t('app.tabs.groups.rename'),
+            label: t('app.tabs.groups.name'),
+            value: group.name,
+            confirm: t('app.tabs.groups.renameConfirm'),
+          }).then((name) => name?.trim() && updateGroup(group.id, { name: name.trim() })),
+      },
+      {
+        colors: CONNECTION_COLORS,
+        value: group.color,
+        css: (c) => connectionColor(c) ?? '',
+        label: (c) => (c ? t(`common.colors.${c as (typeof CONNECTION_COLORS)[number]}`) : ''),
+        onPick: (c) => c && updateGroup(group.id, { color: c }),
+      },
+      '-',
+      {
+        label: t('app.tabs.groups.ungroup'),
+        icon: <Ungroup size={15} />,
+        onClick: () => ungroup(group.id),
+      },
+      {
+        label: t('app.tabs.groups.close'),
+        icon: <X size={15} />,
+        danger: true,
+        onClick: () => void closeGroup(group.id),
+      },
+    ]);
+  return (
+    <motion.button
+      layout="position"
+      type="button"
+      className={`tab-group${group.collapsed ? ' collapsed' : ''}`}
+      style={{ '--group': color } as React.CSSProperties}
+      title={group.collapsed ? t('app.tabs.groups.expand') : t('app.tabs.groups.collapse')}
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9 }}
+      transition={{ duration: 0.16 }}
+      onClick={() => updateGroup(group.id, { collapsed: !group.collapsed })}
+      onContextMenu={menu}
+    >
+      <span className="tab-group-name">{group.name}</span>
+      {group.collapsed && <span className="tab-group-count">{count}</span>}
+    </motion.button>
+  );
+}
+
+/** Ferme les onglets du groupe, un à un (transactions ouvertes demandées comme d'habitude). */
+async function closeGroup(groupId: string) {
+  for (const tab of useTabs.getState().tabs.filter((t) => t.group === groupId)) {
+    await closeTab(tab.id);
+  }
+}
+
 function SessionTabButton({
   tabId,
+  group,
   active,
   dropTarget,
   onClick,
@@ -254,6 +471,8 @@ function SessionTabButton({
   onDrop,
 }: {
   tabId: string;
+  /** Groupe de l'onglet : sa couleur en haut de l'onglet. */
+  group: TabGroup | null;
   active: boolean;
   dropTarget: boolean;
   onClick: () => void;
@@ -271,12 +490,15 @@ function SessionTabButton({
         id: tabId,
         connectionId: found?.connectionId ?? null,
         compare: found?.compare,
+        group: found?.group,
         sheetCount: found?.sheets.length ?? 0,
       };
     }),
   );
   const connection = useConnections((s) => s.list.find((c) => c.id === tab.connectionId));
   const status = useSessions((s) => s.byTab[tab.id]?.status ?? 'idle');
+  // Connexion trouvée coupée (rouverte à la prochaine instruction ou vérification).
+  const lost = useSessions((s) => s.byTab[tab.id]?.lost);
   const color = connectionColor(connection?.color);
   const files = tab.connectionId === null && !tab.compare;
   const compare = tab.compare;
@@ -297,6 +519,7 @@ function SessionTabButton({
               disabled: comparing || !compare.a.connectionId || !compare.b.connectionId,
               onClick: () => void runCompare(tab.id),
             },
+            ...groupMenu(tab),
             '-',
             { label: t('app.tabs.close'), icon: <X size={15} />, onClick: onClose },
           ]
@@ -309,6 +532,7 @@ function SessionTabButton({
                 shortcut: shortcutText('open', t),
                 onClick: () => void openSqlFiles(),
               },
+              ...groupMenu(tab),
               '-',
               { label: t('app.tabs.close'), icon: <X size={15} />, onClick: onClose },
             ]
@@ -334,6 +558,7 @@ function SessionTabButton({
                 icon: <Pencil size={15} />,
                 onClick: () => useUi.getState().open({ kind: 'connection', connection }),
               },
+              ...groupMenu(tab),
               '-',
               { label: t('app.tabs.close'), icon: <X size={15} />, onClick: onClose },
               {
@@ -355,8 +580,13 @@ function SessionTabButton({
       transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
     >
       <div
-        className={`tab session-tab${active ? ' active' : ''}${dropTarget ? ' drop' : ''}${color ? ' colored' : ''}`}
-        style={color ? ({ '--conn': color } as React.CSSProperties) : undefined}
+        className={`tab session-tab${active ? ' active' : ''}${dropTarget ? ' drop' : ''}${color ? ' colored' : ''}${group ? ' in-group' : ''}`}
+        style={
+          {
+            ...(color ? { '--conn': color } : {}),
+            ...(group ? { '--group': connectionColor(group.color) ?? 'var(--accent)' } : {}),
+          } as React.CSSProperties
+        }
         role="tab"
         aria-selected={active}
         draggable
@@ -402,7 +632,14 @@ function SessionTabButton({
         ) : status === 'connecting' ? (
           <Spinner size={11} />
         ) : (
-          <span className={`status-dot ${status}`} title={t(`app.status.${status}`)} />
+          <span
+            className={`status-dot ${status}${lost !== undefined && status === 'connected' ? ' lost' : ''}`}
+            title={
+              lost !== undefined && status === 'connected'
+                ? `${t('app.status.lost')}\n${errorText(lost)}`
+                : t(`app.status.${status}`)
+            }
+          />
         )}
         <button
           type="button"

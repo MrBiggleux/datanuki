@@ -48,6 +48,7 @@ import {
   joinConditions,
   packageAfterDot,
 } from '../../lib/sql/complete';
+import { phraseCompletion } from '../../lib/sql/phrases';
 import type { ConstantPackage } from '../../lib/sql/packages';
 import { uppercaseKeywordsOnType } from '../../lib/sql/keywordCase';
 import type { Relation, RoutineName, TableColumns } from '../../lib/types';
@@ -287,6 +288,8 @@ export function SqlEditor({
           autocomplete: unlessAfterDot(columnsForClause(tables, dialect, defaultSchema, others)),
         }),
         data.of({ autocomplete: unlessAfterDot(unlessTableClause(schemaSource)) }),
+        // Expressions en plusieurs mots (ORDER BY, INNER JOIN…), devant le mot-clé seul.
+        data.of({ autocomplete: unlessAfterDot(phraseCompletion(dialect, uppercaseKeywords)) }),
         data.of({ autocomplete: unlessAfterDot(keywords) }),
         data.of({ autocomplete: unlessAfterDot(snippetSource(snippets)) }),
         data.of({ autocomplete: routine.afterDot }),
@@ -628,6 +631,8 @@ function columnsForClause(
   defaultSchema: string | undefined,
   others: OtherSchemas,
 ): CompletionSource {
+  // Vues du dictionnaire (USER_TABLES, V$SESSION…) : après les tables du schéma.
+  const system = new Set(tables.filter((t) => t.system).map((t) => t.table));
   return async (context) => {
     const word = context.matchBefore(/[\p{L}\p{N}_$#]+$/u);
     if (!word && !context.explicit) return null;
@@ -651,7 +656,7 @@ function columnsForClause(
               label: name,
               type: 'type',
               apply: quoted(name, dialect),
-              boost: 30,
+              boost: system.has(name) ? 5 : 30,
             })),
       validFor: /^[\p{L}\p{N}_$#]*$/u,
     };

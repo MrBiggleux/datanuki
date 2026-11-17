@@ -822,6 +822,17 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
+/* Valeur par défaut et, sous MySQL, son bouton ON UPDATE à droite. */
+.designer-default {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.designer-default .input {
+  flex: 1;
+  min-width: 0;
+}
 .icon-btn.danger:hover:not(:disabled) {
   color: var(--error);
 }
@@ -3409,4 +3420,104 @@ button.dep-node:focus-visible {
   height: 20px;
   padding: 0 8px;
   font-size: 12px;
+}
+
+/* ── Prérequis du poste ──────────────────────────────────────────────────── */
+.prereq-system {
+  margin: 0 0 12px;
+}
+.prereq-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0;
+}
+.prereq-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.prereq-section.missing {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
+}
+.prereq-section header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.prereq-section header .faint {
+  font-size: 12px;
+}
+.prereq-icon {
+  flex: none;
+  align-self: center;
+}
+.prereq-icon.ok {
+  color: var(--ok);
+}
+.prereq-icon.missing {
+  color: var(--warn);
+}
+.prereq-icon.optional {
+  color: var(--text-faint);
+}
+.prereq-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.prereq-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--warn);
+  font-size: 12.5px;
+}
+.prereq-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+.prereq-steps li > .btn {
+  margin-left: 8px;
+}
+.prereq-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 6px 6px 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.prereq-command code {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.prereq-folder {
+  margin: 4px 0 0;
+}
+.prereq-folder .setting-path {
+  width: 100%;
+}
+.prereq-folder .setting-path .input {
+  flex: 1;
 }

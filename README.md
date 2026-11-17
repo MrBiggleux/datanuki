@@ -228,12 +228,13 @@
   each update (or when reopening the EDMX, or through "Update from the EDMX"), **all of them**
   are checked and follow their designer diagram (tables added or removed, new
   designer diagrams picked up).
-  The generated EDMX files are validated by Entity Framework 6 itself (`tools/edmx-check`).
+  The generated EDMX files are validated by Entity Framework 6 itself (`tools/edmx-check` of the
+  Bestiaire kit).
 - **EF Core**: C# code like `dotnet ef dbcontext scaffold` — one class per table or view
   (keyless views), the context in Fluent API (keys, columns, relationships), and functions and
   procedures as context methods (`Database.SqlQuery`, EF Core 8) with their result
   class. Code compiled and run on SQL Server, PostgreSQL and MySQL by
-  `tools/efcore-check`.
+  `tools/efcore-check` (Bestiaire kit).
 - **Schema comparison** (dedicated tab: "Compare schemas…" button on the home page, "+" menu, or
   a schema's menu): two connections and two schemas, even from different databases, read **in
   parallel and in a few queries** (indexes, keys and constraints of a whole schema at once).
@@ -546,5 +547,5 @@ and exports; passwords stay in the system keyring.
 
 ## License
 
-MIT. The Entity Framework T4 templates (`src/lib/edmx/templates/`) come from
+MIT. The Entity Framework T4 templates (in the Bestiaire kit, `vendor/bestiaire/packages/ef/src/edmx/templates/`) come from
 [dotnet/ef6tools](https://github.com/dotnet/ef6tools) (MIT, © .NET Foundation and Contributors).

@@ -59,8 +59,8 @@ function known(tabId: string, candidates: Candidate[]): DbObject | null {
   if (!context) return null;
   for (const candidate of candidates) {
     const schema = schemaOf(tabId, candidate, context.schema);
-    const table = context.session.completion[schema]?.find((o) =>
-      sameName(candidate.name, o.table),
+    const table = context.session.completion[schema]?.find(
+      (o) => !o.system && sameName(candidate.name, o.table),
     );
     if (table) return { schema, name: table.table, kind: table.kind };
     const other = others

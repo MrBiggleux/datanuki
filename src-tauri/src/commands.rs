@@ -103,6 +103,26 @@ pub fn set_tns_directory(dir: Option<String>) {
     datanuki_core::tns::set_directory(dir.map(std::path::PathBuf::from));
 }
 
+/// Dossier d'Oracle Instant Client choisi dans les réglages (vide : emplacements du système).
+#[tauri::command]
+pub fn set_oracle_client_directory(app: tauri::AppHandle, dir: Option<String>) {
+    // Retenu pour le prochain lancement (Linux : LD_LIBRARY_PATH, `oracle_env`).
+    if let Ok(config) = tauri::Manager::path(&app).app_config_dir() {
+        if let Err(e) = crate::oracle_env::remember(&config, dir.as_deref()) {
+            log::warn!("dossier d'Instant Client non retenu : {e}");
+        }
+    }
+    datanuki_core::oracle_client::set_directory(dir.map(std::path::PathBuf::from));
+}
+
+/// Prérequis du poste : système, client Oracle chargé, libaio, trousseau, Azure CLI.
+#[tauri::command]
+pub async fn prerequisites() -> CmdResult<crate::prerequisites::Prerequisites> {
+    tauri::async_runtime::spawn_blocking(crate::prerequisites::check)
+        .await
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))
+}
+
 /// Environnement d'affichage (session Bureau à distance…), pour l'affichage allégé.
 #[tauri::command]
 pub fn display_info() -> crate::display::DisplayInfo {
@@ -878,6 +898,15 @@ pub async fn set_auto_commit(
 #[tauri::command]
 pub async fn in_transaction(state: State<'_, AppState>, session_id: String) -> CmdResult<bool> {
     state.sessions.in_transaction(&session_id).await
+}
+
+/// Connexion d'une session inactive vérifiée, rouverte si elle a été coupée.
+#[tauri::command]
+pub async fn check_session(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> CmdResult<SessionHealth> {
+    state.sessions.check(&session_id).await
 }
 
 #[tauri::command]

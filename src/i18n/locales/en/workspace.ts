@@ -295,6 +295,11 @@ export const workspace: Messages['workspace'] = {
     value: 'Value',
     rowNumber: '#',
   },
+  health: {
+    reopened: 'Connection “{name}” dropped (idle time, network): reopened',
+    transactionLost:
+      'Connection “{name}” dropped and reopened: the open transaction was rolled back by the server',
+  },
   console: {
     empty: 'Execution messages will appear here.',
     clear: 'Clear console',
@@ -305,6 +310,7 @@ export const workspace: Messages['workspace'] = {
     affected: { one: '{count} row affected', other: '{count} rows affected' },
     done: 'Done',
     failed: 'Error',
+    reconnected: 'Connection dropped (idle time, network): reopened, statement run again',
     cancelled: 'Cancelled',
     stopped: 'Script stopped at statement {n} after an error',
     sqlplusIgnored: 'SQL*Plus command ignored: {command}',

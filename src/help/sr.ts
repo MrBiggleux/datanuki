@@ -106,6 +106,24 @@ export const sr: HelpContent = {
           type: 'p',
           text: 'Meni „+” ili meni „Fajl” na početnoj strani › **Uvezi veze**: SQL Developer (TNS aliasi, lozinke, SQLcl arhive `.backup`), DBeaver, DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench, Toad for Oracle… Veze se pregledaju pre uvoza, a duplikati su odčekirani. **Lozinke**: preuzimaju se lozinke iz SQL Developera, DBeavera, SQLcl arhiva, SSMS-a i MySQL Workbencha (Windows, isti nalog) i iz `.pgpass` (PostgreSQL); one koje nedostaju unose se **jednom po nalogu** („APP_USER” za sve njegove aliase, na primer). Kasnije, **Provera veza** daje unetu lozinku i ostalim vezama istog naloga koje je nemaju.',
         },
+        { type: 'h', text: 'Preduslovi računara' },
+        {
+          type: 'p',
+          text: 'Meni **Alati › Preduslovi računara…** na početnoj strani (ili Podešavanja, ili ispod greške „Oracle klijent nije pronađen”): Datanuki zaista učitava **Oracle Instant Client** i prikazuje njegovu verziju, ili zašto ne uspeva (biblioteka nije pronađena, nedostaje libaio…); proverava i libaio i privezak ključeva na Linuxu, kao i Azure CLI. Uputstva prate sistem, procesor i distribuciju (deb ili rpm paketi, dmg na macOS-u, zip na Windowsu), sa linkovima i komandama za kopiranje. Tu se može izabrati **fascikla Instant Clienta**: na Linuxu se Datanuki tada jednom ponovo pokreće pri startovanju sa tom fasciklom.',
+        },
+        { type: 'h', text: 'Kartice' },
+        {
+          type: 'list',
+          items: [
+            '**Grupe kartica**: desni klik na karticu › „Nova grupa kartica…” ili „Dodaj u grupu”; kartica prevučena između dve kartice grupe ulazi u nju. Klik na naziv grupe je skuplja ili raširuje; njen meni je preimenuje, menja boju, razgrupiše je ili zatvara njene kartice.',
+            '**Točkić miša** na traci: prethodna ili sledeća kartica. Kada je traka puna, dugme ⌄ prikazuje otvorene kartice, po grupama.',
+          ],
+        },
+        { type: 'h', text: 'Prekinuta veza' },
+        {
+          type: 'p',
+          text: 'Zaštitni zid, vremensko ograničenje neaktivnosti Oracle profila ili prekid mreže mogu zatvoriti vezu koja je dugo otvorena. Datanuki proverava neaktivne sesije na svaka 4 minuta i pri povratku na prozor, i ponovo ih otvara po potrebi (što ih i održava otvorenim). Naredba koja naiđe na prekinutu vezu sama se ponovo pokreće na ponovo otvorenoj vezi kada je to bezbedno: čitanje, ili naredba koja nije stigla do servera; u suprotnom, pokrenite je ponovo. Tačka kartice postaje **narandžasta** dok je veza prekinuta. Otvorena transakcija se gubi sa vezom (server je poništava): to se uvek prijavljuje. Podešavanje **Ponovo otvori veze kartica pri pokretanju**: isključeno, vraćene kartice ostaju bez veze do „Poveži se” ili pokretanja upita.',
+        },
         { type: 'h', text: 'Azure SQL zaštitni zid' },
         {
           type: 'p',
@@ -180,6 +198,8 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             '**Automatsko dovršavanje prema klauzuli**: kolone posle `SELECT`, `WHERE`, `SET`, tabele posle `FROM` ili `JOIN`, i uslovi `ON` predloženi na osnovu stranih ključeva ({key:complete} da ga otvorite).',
+            '**Složene ključne reči** nude se u celini: `ORD` nudi `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (i one svake baze: `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
+            'Oracle: **pogledi rečnika podataka** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) i njihove kolone, posle tabela šeme.',
             '**Funkcije, procedure i paketi** tekuće šeme, umetnuti sa parametrima koje treba popuniti (Tab).',
             '**Odlazak na definiciju**: {key:mod} + klik na podvučen naziv objekta, ili {key:definition}. Tabela se otvara u svom dizajneru, u radnom listu kartice (dugme „DDL skripta” za njen CREATE TABLE); pogled ili rutina, u svom kodu.',
             '**Formatiranje** izbora ili naredbe prema bazi: {key:format}.',
@@ -212,6 +232,7 @@ export const sr: HelpContent = {
           items: [
             '**Svi redovi**: rezultat je ograničen podešavanjima; „Svi redovi” ponovo izvršava upit bez ograničenja ({key:runAll}). Za dug upit, dugme „1.000 redova” na traci radnog lista prelazi na „Svi redovi”: svako izvršavanje tog radnog lista tada odmah čita sve.',
             '**Izmena podataka** tabele koja sadrži svoj primarni ključ: dvoklik u ćeliju, redovi se dodaju ili brišu iz menija, skripta se prikazuje pre „Primeni”.',
+            '**Uređivač prema tipu**: polje za potvrdu za logičku vrednost (jedan klik ga čekira ili odčekira), kalendar za datum (sa vremenom ili bez), vreme, provereni broj (nečitljiv unos se odbija); datum sa vremenskom zonom ostaje tekst.',
             '**Odeljci**: meni zaglavlja kolone › „Grupiši po…”; redovi su okupljeni pod trakama koje se rašire, bez diranja upita.',
             '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',
             '**Uslovno formatiranje**: meni zaglavlja › boje prema vrednosti, trake podataka, skale.',
@@ -510,7 +531,7 @@ export const sr: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Prozori za dizajn** tabela (kolone, primarni ključ, automatsko povećanje, indeksi, strani ključevi, CHECK, komentari) i pogleda: SQL skripta se prikazuje u dijalektu baze, izvršava ili kopira u radni list. Kolone se prikazuju odmah, indeksi, strani ključevi i CHECK čim stignu; „Otvori u kartici” premešta prozor u radni list.',
+            '**Prozori za dizajn** tabela (kolone, primarni ključ, automatsko povećanje, podrazumevane vrednosti — i njihovo automatsko ažuriranje `ON UPDATE CURRENT_TIMESTAMP` u MySQL-u i MariaDB-u —, indeksi, strani ključevi, CHECK, komentari) i pogleda: SQL skripta se prikazuje u dijalektu baze, izvršava ili kopira u radni list. Tabela se uvek otvara u radnom listu kartice, kao radni list (jedan po tabeli); kolone se prikazuju odmah, indeksi, strani ključevi i CHECK čim stignu.',
             '**Dijagrami**: tabele prevučene iz stabla, veze iscrtane mišem, poravnavanje, opoziv / ponavljanje, izvoz u PNG, SVG ili SQL skriptu.',
             '**Entity Framework 6**: EDMX model generisan iz dijagrama ili šeme, ažuriran iz baze uz čuvanje preimenovanja iz Visual Studija.',
             '**EF Core**: klase i kontekst kao `dotnet ef dbcontext scaffold`.',
@@ -604,7 +625,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Panel **Testovi** (meni panela) prikazuje **utPLSQL** (v3) skupove testova tekuće šeme: pakete anotirane sa `--%suite`, njihove kontekste i testove (`--%test`), raspoređene po `--%suitepath`. utPLSQL mora biti instaliran u bazi i dostupan ovom nalogu.',
+          text: 'Panel **Testovi** (meni panela) prikazuje **utPLSQL** skupove testova (v3, ili test pakete v2) tekuće šeme: pakete anotirane sa `--%suite`, njihove kontekste i testove (`--%test`), raspoređene po `--%suitepath`. utPLSQL mora biti instaliran u bazi (u sopstvenoj šemi, kao UT3, ako treba) i dostupan ovom nalogu. **utPLSQL v2**: paketi `UT_…` sa `UT_SETUP` i `UT_TEARDOWN`, pokreću se preko `utplsql.run`, rezultati se čitaju iz DBMS_OUTPUT izlaza.',
         },
         {
           type: 'list',
