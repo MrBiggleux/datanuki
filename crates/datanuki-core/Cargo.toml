@@ -17,7 +17,7 @@ log = "0.4"
 async-trait = "0.1"
 futures-util = "0.3"
 # SQLite compilé avec l'application : rien à installer.
-rusqlite = { version = "0.40", features = ["bundled", "column_decltype"] }
+rusqlite = { version = "0.41", features = ["bundled", "column_decltype"] }
 # PostgreSQL et SQL Server en Rust pur, TLS par rustls (pas d'OpenSSL à installer).
 tokio-postgres = "0.7"
 tokio-postgres-rustls = { version = "0.14", features = ["ring"] }
@@ -45,7 +45,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "for
 # Export des résultats et lecture des plans SQL Server (XML).
 csv = "1.4"
 # Import de données : classeurs Excel et OpenDocument (lecture), encodages des CSV.
-calamine = { version = "0.36", features = ["chrono"] }
+calamine = { version = "0.38", features = ["chrono"] }
 encoding_rs = "0.8"
 rust_xlsxwriter = "0.101"
 roxmltree = "0.21"

@@ -1,23 +1,25 @@
 name: CI
 
-# Saving GitHub Actions minutes (private repository: a Windows minute counts as two, a macOS
-# minute as ten; same rules as Makeneko):
-# - draft PR: nothing runs; "Ready for review" starts the CI;
-# - only the jobs concerned by the changed files run (`changes`): the Rust engine for
-#   `crates/`, `src-tauri/` and Cargo, the UI for the rest (Prettier also checks the
-#   documentation);
-# - Windows on PRs and on main; macOS only on main (after the merge) and on demand, never on
-#   every push to a PR;
-# - a new push cancels the running CI of the same PR; time limit per job;
-# - Rust caches saved by main only (PRs read them without rewriting them).
-# A skipped job counts as passed for a PR's required checks. Job names stay in French: they
-# may be required checks of main.
+# Manual runs only (Actions › CI › Run workflow): nothing runs on pushes or pull requests any
+# more, to save the minutes of this private repository; releases are built and checked by
+# release.yml (`v*` tag). Run the checks locally before pushing (CLAUDE.md, "Checks").
+#
+# Saving GitHub Actions minutes when it runs (a Windows minute counts as two, a macOS minute as
+# ten; same rules as Makeneko):
+# - a manual run checks everything (`changes` selects the jobs from the changed files when
+#   push or pull_request triggers are brought back below);
+# - Windows and macOS (engine tests only, a macOS minute counts as ten) on every run;
+# - a new run cancels the running one of the same branch; time limit per job;
+# - Rust caches saved by main only.
+# Job names stay in French: they may be required checks of main (remove them from the branch
+# protection while this workflow does not run on pull requests).
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  # Brought back if needed:
+  # push:
+  #   branches: [main]
+  # pull_request:
+  #   types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:

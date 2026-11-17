@@ -43,6 +43,8 @@ describe('archives ZIP', () => {
       size: 450,
     };
     expect(new TextDecoder().decode((await readEntry(bytes, entry))!)).toBe(text);
+    // « Bombe » : au-delà de la limite, la lecture s'arrête et ne rend rien.
+    expect(await readEntry(bytes, entry, 100)).toBeNull();
   });
 });
 

@@ -1,5 +1,11 @@
 import { t, currentLocale } from '../i18n';
-import { isFileProvider, type CellValue, type SavedConnection, type ValueKind } from './types';
+import {
+  isFileProvider,
+  type CellValue,
+  type Provider,
+  type SavedConnection,
+  type ValueKind,
+} from './types';
 import { isTnsAlias } from './tns';
 
 /** Durée lisible : « 12 ms », « 1,4 s ». */
@@ -74,14 +80,22 @@ export function sqlLiteral(value: CellValue): string {
  * et dates entre `quote` (apostrophes ou guillemets, doublés à l'intérieur), nombres et
  * booléens tels quels, NULL pour une valeur absente.
  */
-export function columnList(values: CellValue[], kind: ValueKind, quote: "'" | '"'): string {
+export function columnList(
+  values: CellValue[],
+  kind: ValueKind,
+  quote: "'" | '"',
+  provider?: Provider,
+): string {
   const number = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+  // MySQL et MariaDB lisent `\` comme un échappement : doublé, sinon `\'` fermerait la chaîne.
+  const backslash = provider === 'mysql' || provider === 'mariadb';
   return values
     .map((value) => {
       if (value === null) return 'NULL';
       if (typeof value === 'number' || typeof value === 'boolean') return String(value);
       if (kind === 'number' && number.test(value.trim())) return value.trim();
-      return `${quote}${value.split(quote).join(quote + quote)}${quote}`;
+      const text = backslash ? value.replace(/\\/g, '\\\\') : value;
+      return `${quote}${text.split(quote).join(quote + quote)}${quote}`;
     })
     .join(', ');
 }

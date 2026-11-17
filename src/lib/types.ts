@@ -1028,3 +1028,9 @@ export interface AzureServer {
   /** Compte Azure utilisé. */
   account: string | null;
 }
+
+/** Environnement d'affichage lu par le moteur (`display.rs`), pour l'affichage allégé. */
+export interface DisplayInfo {
+  /** Session Windows ouverte à distance (Bureau à distance, RDP). */
+  remoteSession: boolean;
+}

@@ -309,7 +309,8 @@ export const fr: HelpContent = {
     panels: {
       title: 'Panneaux et disposition',
       summary: 'Placer les panneaux où vous voulez, comme dans Visual Studio.',
-      keywords: 'dock ancrer zone groupe onglet disposition glisser',
+      keywords:
+        'dock ancrer zone groupe onglet disposition glisser affichage allégé lent saccades fluide bureau à distance rdp machine virtuelle serveur carte graphique',
       blocks: [
         {
           type: 'p',
@@ -324,6 +325,7 @@ export const fr: HelpContent = {
             '**Clic droit** sur un onglet : l’ancrer, l’ouvrir à côté, le fermer ou replier sa zone.',
             'Raccourcis : {key:toggleObjects} (objets), {key:toggleResults} (résultats), {key:toggleConsole} (console).',
             'Bouton « Panneaux » de la barre d’outils : rouvrir un panneau fermé, ou revenir à la disposition d’origine.',
+            '**Affichage allégé** (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide quand tout est dessiné par le processeur. **Automatique** l’active sans carte graphique (machine virtuelle, serveur) ou dans une session Bureau à distance ; **Activé** et **Désactivé** le forcent. La description du réglage dit ce qui a été détecté.',
           ],
         },
       ],

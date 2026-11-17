@@ -12,7 +12,7 @@ use datanuki_core::plan::Plan;
 use datanuki_core::types::*;
 use datanuki_core::{Error, Sessions};
 use tauri::ipc::Channel;
-use tauri::State;
+use tauri::{Manager, State};
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -101,6 +101,12 @@ pub async fn tns_file() -> Option<datanuki_core::tns::TnsFile> {
 #[tauri::command]
 pub fn set_tns_directory(dir: Option<String>) {
     datanuki_core::tns::set_directory(dir.map(std::path::PathBuf::from));
+}
+
+/// Environnement d'affichage (session Bureau à distance…), pour l'affichage allégé.
+#[tauri::command]
+pub fn display_info() -> crate::display::DisplayInfo {
+    crate::display::display_info()
 }
 
 /// Ouvre le dossier des journaux dans l'explorateur ; `false` s'il est introuvable.
@@ -763,7 +769,10 @@ const OPENABLE: &[&str] = &[
 ];
 
 /// Ouvre le contenu d'une cellule binaire avec l'application du système (lecteur PDF,
-/// traitement de texte…) : écrit dans un fichier temporaire du dossier de Datanuki.
+/// traitement de texte…) : écrit dans le cache de Datanuki, propre à l'utilisateur (jamais un
+/// dossier partagé de `/tmp`, où un autre compte pourrait lire ou remplacer les documents).
+/// Sous Windows, le fichier est marqué comme venant d'Internet : Office l'ouvre en mode
+/// protégé, sans macros, comme une pièce jointe (il vient d'une base, pas de l'utilisateur).
 #[tauri::command]
 pub fn open_cell_file(
     app: tauri::AppHandle,
@@ -778,11 +787,32 @@ pub fn open_cell_file(
         return Err(Error::new(datanuki_core::ErrorCode::Unsupported).subject(extension));
     }
     let bytes = state.sessions.cell_bytes(&result_id, row, column)?;
-    let dir = std::env::temp_dir().join("datanuki");
     let io = |e: std::io::Error| Error::new(datanuki_core::ErrorCode::Io).detail(e);
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?
+        .join("cells");
     std::fs::create_dir_all(&dir).map_err(io)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(io)?;
+    }
     let path = dir.join(format!("{}.{extension}", uuid::Uuid::new_v4()));
-    std::fs::write(&path, bytes).map_err(io)?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, &bytes))
+        .map_err(io)?;
+    #[cfg(windows)]
+    {
+        // « Mark of the Web » (flux NTFS Zone.Identifier, zone Internet) ; sans NTFS, rien.
+        let mut zone = path.as_os_str().to_owned();
+        zone.push(":Zone.Identifier");
+        let _ = std::fs::write(zone, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))

@@ -26,12 +26,12 @@ import type { Diagram } from '../../lib/types';
 import { useAnimations } from '../../hooks/useTheme';
 import { useDiagrams } from '../../store/diagrams';
 import { useSettings } from '../../store/settings';
-import type { SessionTab } from '../../store/tabs';
+import type { TabShape } from '../../store/tabs';
 import { openMenu } from '../Menu';
 import { Empty } from '../ui';
 
 /** Diagrammes de la connexion de l'onglet : ouvrir, renommer, supprimer, créer. */
-export function DiagramList({ tab }: { tab: SessionTab }) {
+export function DiagramList({ tab }: { tab: TabShape }) {
   const t = useT();
   const all = useDiagrams((s) => s.list);
   const [filter, setFilter] = useState('');

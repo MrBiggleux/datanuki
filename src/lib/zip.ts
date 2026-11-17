@@ -63,16 +63,48 @@ function rawEntry(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
   return bytes.subarray(start, start + entry.compressedSize);
 }
 
-/** Contenu d'un fichier de l'archive ; `null` pour une compression inconnue. */
-export async function readEntry(bytes: Uint8Array, entry: ZipEntry): Promise<Uint8Array | null> {
+/**
+ * Taille décompressée au plus d'un fichier de l'archive : un document Office pèse quelques
+ * mégaoctets ; une « bombe » de quelques centaines de kilo-octets en donnerait des centaines.
+ */
+export const MAX_ENTRY_SIZE = 64 * 1024 * 1024;
+
+/**
+ * Contenu d'un fichier de l'archive ; `null` pour une compression inconnue, ou au-delà de
+ * `limit` octets une fois décompressé (lu par morceaux, arrêté dès qu'il dépasse).
+ */
+export async function readEntry(
+  bytes: Uint8Array,
+  entry: ZipEntry,
+  limit = MAX_ENTRY_SIZE,
+): Promise<Uint8Array | null> {
   const raw = rawEntry(bytes, entry);
-  if (entry.method === 0) return raw;
+  if (entry.method === 0) return raw.length <= limit ? raw : null;
   if (entry.method !== 8) return null;
   // Copie : le flux ne doit pas garder une vue sur tout le contenu de la cellule.
-  const stream = new Blob([raw.slice()])
+  const reader = new Blob([raw.slice()])
     .stream()
-    .pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+    .pipeThrough(new DecompressionStream('deflate-raw'))
+    .getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
 }
 
 /** Texte (UTF-8) d'un fichier de l'archive par son nom ; `null` s'il n'y est pas. */

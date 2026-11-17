@@ -164,7 +164,6 @@ impl Driver for SqliteDriver {
             }
             let mut columns: Vec<ColumnMeta> = stmt
                 .columns()
-                .iter()
                 .map(|c| {
                     let decl = c.decl_type();
                     ColumnMeta::new(c.name(), decl.unwrap_or_default(), kind_of(decl))

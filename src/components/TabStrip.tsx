@@ -29,7 +29,8 @@ import { useCompare } from '../store/compare';
 import { useRecentFiles } from '../store/recentFiles';
 import { useConnections } from '../store/connections';
 import { useSessions } from '../store/sessions';
-import { useTabs, type SessionTab } from '../store/tabs';
+import { useShallow } from 'zustand/react/shallow';
+import { useTabs } from '../store/tabs';
 import { useUi } from '../store/ui';
 import { useHelp } from '../store/help';
 import { useWorksheets } from '../store/worksheets';
@@ -46,7 +47,11 @@ import { Spinner } from './ui';
  */
 export function TabStrip() {
   const t = useT();
-  const { tabs, activeId, activate, move } = useTabs();
+  // Astuce React : la liste des identifiants seulement (comparée élément par élément) ; une
+  // frappe dans une feuille ne redessine pas la barre (motion y mesure chaque onglet).
+  const tabIds = useTabs(useShallow((s) => s.tabs.map((tab) => tab.id)));
+  const activeId = useTabs((s) => s.activeId);
+  const { activate, move } = useTabs.getState();
   const [dragged, setDragged] = useState<string | null>(null);
   const [dropBefore, setDropBefore] = useState<string | 'end' | null>(null);
   const open = useUi((s) => s.open);
@@ -70,22 +75,22 @@ export function TabStrip() {
 
       <div className="tabs-scroll">
         <AnimatePresence initial={false}>
-          {tabs.map((tab) => (
+          {tabIds.map((id) => (
             <SessionTabButton
-              key={tab.id}
-              tab={tab}
-              active={tab.id === activeId}
-              dropTarget={dropBefore === tab.id}
-              onClick={() => activate(tab.id)}
-              onClose={() => void closeTab(tab.id)}
-              onDragStart={() => setDragged(tab.id)}
+              key={id}
+              tabId={id}
+              active={id === activeId}
+              dropTarget={dropBefore === id}
+              onClick={() => activate(id)}
+              onClose={() => void closeTab(id)}
+              onDragStart={() => setDragged(id)}
               onDragOver={(e) => {
                 if (!dragged) return;
                 e.preventDefault();
-                setDropBefore(tab.id);
+                setDropBefore(id);
               }}
               onDrop={() => {
-                if (dragged) move(dragged, tab.id);
+                if (dragged) move(dragged, id);
                 endDrag();
               }}
             />
@@ -239,7 +244,7 @@ function newTabMenu(): MenuItem[] {
 }
 
 function SessionTabButton({
-  tab,
+  tabId,
   active,
   dropTarget,
   onClick,
@@ -248,7 +253,7 @@ function SessionTabButton({
   onDragOver,
   onDrop,
 }: {
-  tab: SessionTab;
+  tabId: string;
   active: boolean;
   dropTarget: boolean;
   onClick: () => void;
@@ -258,6 +263,18 @@ function SessionTabButton({
   onDrop: () => void;
 }) {
   const t = useT();
+  // Seulement ce que l'onglet affiche : sa connexion, sa comparaison, son nombre de feuilles.
+  const tab = useTabs(
+    useShallow((s) => {
+      const found = s.tabs.find((x) => x.id === tabId);
+      return {
+        id: tabId,
+        connectionId: found?.connectionId ?? null,
+        compare: found?.compare,
+        sheetCount: found?.sheets.length ?? 0,
+      };
+    }),
+  );
   const connection = useConnections((s) => s.list.find((c) => c.id === tab.connectionId));
   const status = useSessions((s) => s.byTab[tab.id]?.status ?? 'idle');
   const color = connectionColor(connection?.color);
@@ -381,7 +398,7 @@ function SessionTabButton({
         {compare ? (
           comparing && <Spinner size={11} />
         ) : files ? (
-          <span className="tree-count">{tab.sheets.length}</span>
+          <span className="tree-count">{tab.sheetCount}</span>
         ) : status === 'connecting' ? (
           <Spinner size={11} />
         ) : (

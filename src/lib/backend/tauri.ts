@@ -124,6 +124,7 @@ export const tauriBackend: Backend = {
   },
   tnsFile: () => call<never>('tns_file')(),
   setTnsDirectory: (dir) => call<void>('set_tns_directory')({ dir }),
+  displayInfo: () => call<never>('display_info')(),
   findImportSources: () => call<never>('find_import_sources')(),
   readImportSource: (path, key) => call<never>('read_import_source')({ path, key }),
 

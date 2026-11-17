@@ -530,3 +530,13 @@
   --accent-strong: #002a80;
   --shadow: 0 0 0 1px #000000;
 }
+
+/*
+ * Affichage allégé (`data-lite`, sans carte graphique ou à distance, voir lib/renderMode.ts) :
+ * l'ombre des fenêtres et menus devient un simple filet, dessiné sans flou par le
+ * processeur. `:root` : plus précis que les palettes, qui définissent aussi `--shadow`.
+ */
+:root[data-lite='on'] {
+  --shadow: 0 0 0 1px var(--border-strong);
+  --shadow-lite: 0 0 0 1px var(--border);
+}

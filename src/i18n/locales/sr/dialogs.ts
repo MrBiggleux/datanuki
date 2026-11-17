@@ -40,6 +40,17 @@ export const dialogs: Messages['dialogs'] = {
     codeSizeValue: '{size} px',
     animations: 'Animacije',
     animationsDesc: 'Prelazi i pojavljivanja (isključeni i kada sistem to zahteva)',
+    liteMode: 'Lakši prikaz',
+    liteModeDesc:
+      'Bez zamućenja, velikih senki i animacija: glatkije bez grafičke kartice (virtuelna mašina, server) ili preko udaljene radne površine.',
+    liteAuto: 'Automatski',
+    liteOn: 'Uključen',
+    liteOff: 'Isključen',
+    liteSoftware: 'Otkriven je prikaz bez grafičke kartice.',
+    liteRemote: 'Otkrivena je sesija udaljene radne površine.',
+    liteGpu: 'Otkrivena je grafička kartica.',
+    liteActive: 'Lakši prikaz je trenutno uključen.',
+    liteInactive: 'Trenutno je pun prikaz.',
     accessibility: 'Pristupačnost',
     contrast: 'Visok kontrast',
     contrastDesc:

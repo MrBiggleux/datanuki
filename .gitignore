@@ -20,3 +20,6 @@ screenshots/tmp/
 
 # Journal du serveur de développement lancé en arrière-plan
 vite.log
+
+# Journaux locaux (serveur de développement…)
+*.log

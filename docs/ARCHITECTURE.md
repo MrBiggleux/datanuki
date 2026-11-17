@@ -98,6 +98,29 @@
 
 ## User interface
 
+- **Light display** (`lib/renderMode.ts`, setting `liteMode`: automatic, on, off; taken from
+  Gitsune): without a graphics card the webview (WebView2, WebKitGTK) draws everything on the
+  processor, and over Remote Desktop every frame also crosses the network. In automatic mode it
+  turns on when the WebGL renderer is a software one (SwiftShader, "Microsoft Basic Render
+  Driver", llvmpipe, or no WebGL at all) or when the Windows session is remote (command
+  `display_info`, `src-tauri/src/display.rs`, `GetSystemMetrics(SM_REMOTESESSION)`, read again
+  when the window gets the focus back). It sets `data-lite` on `<html>` (no `backdrop-filter`,
+  shadows reduced to a hairline through `--shadow` in `themes.css`), turns CSS animations off
+  (`data-motion="off"`, except the activity indicators) and motion's ones
+  (`MotionConfig reducedMotion="always"`).
+- **Render budget**: typing in a worksheet must only redraw its editor. The text and the
+  selection of the sheets change on every keystroke, so components never subscribe to the whole
+  `useTabs` store: `App` reads the tab ids (`useShallow`), each page subscribes to its tab's
+  shape (`useTabShape`: the tab without the sheets' text, `SheetShape.dirty` instead; the same
+  object as long as the structure is equal), values derived from the text go through
+  `useSheetValue` (a boolean, a line count), and only `SheetEditor` and `ParametersView` read
+  the text (`useSheet`). The dock content is memoized per tab shape and `DockZone` is a `memo`;
+  hidden tabs ignore their zero-size resize events. Grid cells (`Cell` in `ResultGrid`) are
+  memoized with stable handlers (`cellHandlers`, a ref refreshed after each render), so moving
+  the selection or scrolling only redraws the cells that change. The workspace is serialized to
+  JSON when it is written (`workspaceStorage`), not on every keystroke. Measure with Chromium
+  without GPU and a 4× CPU slowdown (Playwright, `Emulation.setCPUThrottlingRate`).
+
 - **Autocompletion** (`components/workspace/SqlEditor.tsx`, `lib/sql/complete.ts`, tested):
   after a dot, columns of the table or alias (`dotCompletion`); elsewhere, the clause under the
   cursor (`clauseCompletion`: tokens without strings or comments, parentheses tracked) suggests

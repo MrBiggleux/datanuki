@@ -38,6 +38,17 @@ export const dialogs = {
     codeSizeValue: '{size} px',
     animations: 'Animations',
     animationsDesc: 'Transitions et apparitions (désactivées aussi si le système le demande)',
+    liteMode: 'Affichage allégé',
+    liteModeDesc:
+      'Sans flou, grandes ombres ni animations : plus fluide sans carte graphique (machine virtuelle, serveur) ou en Bureau à distance.',
+    liteAuto: 'Automatique',
+    liteOn: 'Activé',
+    liteOff: 'Désactivé',
+    liteSoftware: 'Rendu sans carte graphique détecté.',
+    liteRemote: 'Session Bureau à distance détectée.',
+    liteGpu: 'Carte graphique détectée.',
+    liteActive: 'Affichage allégé en ce moment.',
+    liteInactive: 'Affichage complet en ce moment.',
     accessibility: 'Accessibilité',
     contrast: 'Contraste élevé',
     contrastDesc:

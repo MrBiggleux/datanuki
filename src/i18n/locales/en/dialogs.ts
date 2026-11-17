@@ -40,6 +40,17 @@ export const dialogs: Messages['dialogs'] = {
     codeSizeValue: '{size} px',
     animations: 'Animations',
     animationsDesc: 'Transitions and fade-ins (also disabled when the system requests it)',
+    liteMode: 'Light display',
+    liteModeDesc:
+      'No blur, large shadows or animations: smoother without a graphics card (virtual machine, server) or over Remote Desktop.',
+    liteAuto: 'Automatic',
+    liteOn: 'On',
+    liteOff: 'Off',
+    liteSoftware: 'Rendering without a graphics card detected.',
+    liteRemote: 'Remote Desktop session detected.',
+    liteGpu: 'Graphics card detected.',
+    liteActive: 'Light display is on right now.',
+    liteInactive: 'Full display right now.',
     accessibility: 'Accessibility',
     contrast: 'High contrast',
     contrastDesc:

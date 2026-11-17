@@ -166,6 +166,11 @@ pub fn open(text: &str, password: &str) -> Result<Environment, Error> {
         .try_into()
         .map_err(|_| err!(WrongPassword))?;
     let mut data = decode(&envelope.data)?;
+    // Garde-fou (comme `share.rs`) : un nombre d'itérations absurde, lu dans le fichier, ne
+    // doit pas occuper le processeur pendant des heures.
+    if envelope.iterations == 0 || envelope.iterations > 10 * ITERATIONS {
+        return Err(err!(Unsupported).subject(FORMAT));
+    }
     let plain = key(password, &salt, envelope.iterations)?
         .open_in_place(
             Nonce::assume_unique_for_key(nonce),

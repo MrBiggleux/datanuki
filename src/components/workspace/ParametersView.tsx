@@ -2,12 +2,14 @@ import { Eraser, Variable } from 'lucide-react';
 import { useDeferredValue, useMemo } from 'react';
 import { useT } from '../../i18n';
 import type { Dialect } from '../../lib/sql/dialect';
-import { findParams, paramNames } from '../../lib/sql/params';
+import { findParams, paramNames, type ParamValue } from '../../lib/sql/params';
 import { splitStatements } from '../../lib/sql/split';
-import { useTabs, type Sheet } from '../../store/tabs';
+import { useSheet, useTabs } from '../../store/tabs';
 import { Empty } from '../ui';
 import { ParamFields } from './ParamFields';
 import { useParamChoices } from '../../hooks/useParamChoices';
+
+const NO_VALUES: Record<string, ParamValue> = {};
 
 /**
  * Panneau « Paramètres » : marques de paramètres des requêtes de la feuille (`:id`, `@p0`,
@@ -16,16 +18,18 @@ import { useParamChoices } from '../../hooks/useParamChoices';
  */
 export function ParametersView({
   tabId,
-  sheet,
+  sheetId,
   dialect,
 }: {
   tabId: string;
-  sheet: Sheet;
+  sheetId: string;
   dialect: Dialect;
 }) {
   const t = useT();
+  // Le panneau suit lui-même le texte de sa feuille (le reste de l'espace de travail, non).
+  const sheet = useSheet(tabId, sheetId);
   // Astuce React : `useDeferredValue` laisse la frappe prioritaire ; la liste suit juste après.
-  const sql = useDeferredValue(sheet.sql);
+  const sql = useDeferredValue(sheet?.sql ?? '');
   const names = useMemo(
     () =>
       paramNames(
@@ -35,7 +39,7 @@ export function ParametersView({
       ),
     [sql, dialect],
   );
-  const values = sheet.params ?? {};
+  const values = sheet?.params ?? NO_VALUES;
   const choices = useParamChoices(tabId, sql, dialect);
   if (names.length === 0)
     return (
@@ -49,7 +53,7 @@ export function ParametersView({
       <ParamFields
         names={names}
         values={values}
-        onChange={(params) => useTabs.getState().updateSheet(tabId, sheet.id, { params })}
+        onChange={(params) => useTabs.getState().updateSheet(tabId, sheetId, { params })}
         tabId={tabId}
         choices={choices}
       />
@@ -57,7 +61,7 @@ export function ParametersView({
         <button
           type="button"
           className="btn small ghost"
-          onClick={() => useTabs.getState().updateSheet(tabId, sheet.id, { params: {} })}
+          onClick={() => useTabs.getState().updateSheet(tabId, sheetId, { params: {} })}
         >
           <Eraser size={14} /> {t('params.clear')}
         </button>

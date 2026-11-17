@@ -130,10 +130,7 @@ pub fn read(path: &Path) -> Result<SqlFile, Error> {
 }
 
 pub fn write(path: &Path, text: &str, encoding: FileEncoding) -> Result<FileInfo, Error> {
-    // Écriture atomique : fichier temporaire à côté, puis renommage.
-    let tmp = path.with_extension("sql.datanuki-tmp");
-    std::fs::write(&tmp, encode(text, encoding))?;
-    std::fs::rename(&tmp, path)?;
+    replace(path, &encode(text, encoding))?;
     Ok(FileInfo {
         path: path.display().to_string(),
         name: name_of(path),
@@ -141,17 +138,41 @@ pub fn write(path: &Path, text: &str, encoding: FileEncoding) -> Result<FileInfo
     })
 }
 
-/// Fichier binaire (image d'un diagramme…), écrit comme `write` : fichier temporaire puis
-/// renommage.
+/// Fichier binaire (image d'un diagramme…), écrit comme `write`.
 pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<FileInfo, Error> {
-    let tmp = path.with_extension("datanuki-tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)?;
+    replace(path, bytes)?;
     Ok(FileInfo {
         path: path.display().to_string(),
         name: name_of(path),
         modified: modified(path).unwrap_or_default(),
     })
+}
+
+/// Écriture atomique : fichier temporaire à côté, puis renommage. Le fichier temporaire a un
+/// nom imprévisible et il est créé en exclusivité (`create_new`, qui ne suit jamais un lien
+/// symbolique) : un lien déposé à l'avance dans le dossier (dépôt Git, bibliothèque d'équipe)
+/// ne peut pas détourner l'écriture vers un autre fichier.
+fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = dir.join(format!(
+        ".{name}.{}.datanuki-tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 /// « C%3A%5Cdiagrammes%5Cventes.png » → « C:\diagrammes\ventes.png » (chemin passé dans un
@@ -179,6 +200,29 @@ pub fn percent_decode(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn writing_never_follows_a_planted_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("victim.txt");
+        std::fs::write(&victim, "intact").unwrap();
+        let script = dir.path().join("deploy.sql");
+        std::fs::write(&script, "SELECT 1;").unwrap();
+        // Ancien nom du fichier temporaire, remplacé par un lien vers un autre fichier.
+        std::os::unix::fs::symlink(&victim, dir.path().join("deploy.sql.datanuki-tmp")).unwrap();
+        write(&script, "DROP TABLE x;", FileEncoding::Utf8).unwrap();
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "intact");
+        assert_eq!(std::fs::read_to_string(&script).unwrap(), "DROP TABLE x;");
+        // Aucun fichier temporaire laissé derrière.
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".datanuki-tmp"))
+            .filter(|e| !e.file_type().unwrap().is_symlink())
+            .collect();
+        assert!(left.is_empty());
+    }
 
     #[test]
     fn percent_decoding() {

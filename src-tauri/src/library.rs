@@ -35,12 +35,19 @@ pub fn list(dir: &Path) -> Result<Vec<Snippet>, Error> {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') {
+            // Liens symboliques ignorés : un lien vers `/` (parcours de tout le disque) ou
+            // vers `/dev/zero` (lecture sans fin) ne doit pas sortir de la bibliothèque.
+            // `file_type` ne suit pas les liens, contrairement à `is_dir` ou `metadata`.
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if name.starts_with('.') || kind.is_symlink() {
                 continue;
             }
-            if path.is_dir() {
+            if kind.is_dir() {
                 stack.push(path);
-            } else if is_sql(&path)
+            } else if kind.is_file()
+                && is_sql(&path)
                 && entry.metadata().is_ok_and(|m| m.len() <= MAX_SIZE)
                 && out.len() < MAX_FILES
             {
@@ -284,6 +291,26 @@ mod tests {
         assert_eq!(seg.sql, "-- Commentaire libre\nSELECT 1 FROM dual");
         let bare = list.iter().find(|s| s.name == "sans-entete").unwrap();
         assert_eq!((bare.folder.as_deref(), bare.provider), (None, None));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ignore_les_liens_symboliques() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.sql"), "SELECT 'dehors'\n").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("vrai.sql"), "SELECT 1\n").unwrap();
+        // Dossier et fichiers hors de la bibliothèque, et périphérique sans fin.
+        std::os::unix::fs::symlink(outside.path(), root.join("dehors")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret.sql"), root.join("lien.sql"))
+            .unwrap();
+        std::os::unix::fs::symlink("/dev/zero", root.join("zero.sql")).unwrap();
+        let list = list(root).unwrap();
+        assert_eq!(
+            list.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["team:vrai.sql"]
+        );
     }
 
     #[test]

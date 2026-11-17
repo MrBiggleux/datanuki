@@ -263,6 +263,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   add it to `Environment`.
 - Secrets: passwords only in the system keyring (crate `keyring`), never in `connections.json`
   nor sent to the UI.
+- Fluid without a GPU (virtual machines, servers, Remote Desktop): light display
+  (`lib/renderMode.ts`, `display.rs`, `data-lite`; taken from Gitsune: fix them together) and the
+  render budget of docs/ARCHITECTURE.md: never subscribe to the whole `useTabs` store (the text
+  of a sheet changes on every keystroke): `useTabShape`, `useSheetValue`, `useSheet`; grid cells
+  memoized with `cellHandlers`. Check with Chromium without GPU and a 4× CPU slowdown.
 - Modal windows: `Modal` in `components/ui.tsx`; maximize (button, double-click on the title)
   and resize (corner), size kept by `useModalSize` (`datanuki.modal.<key>`, key: `resizable` or
   the first class of a window at least 600 px wide; taken from Gitsune); content that follows the
@@ -285,9 +290,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
     "React tip" comments (« astuce React : … ») are welcome (the author is learning React).
 - PR titles / commits in Conventional Commits.
 - CI (`.github/workflows/ci.yml`, private repository: minutes are counted, Windows ×2,
-  macOS ×10; same rules as Makeneko): nothing on a draft PR, jobs chosen from the changed files
-  (`changes`), Windows on PRs, macOS only on main or on demand, Rust caches written by main only.
-  Keep these savings.
+  macOS ×10; same rules as Makeneko): manual runs only (no push or pull request trigger, at the
+  owner's request; releases are checked by release.yml), so run the checks below locally before
+  pushing; jobs chosen from the changed files (`changes`) if the triggers come back, Rust caches
+  written by main only. Keep these savings.
 - Release (`.github/workflows/release.yml`): tag `v*` (checked against the version in
   package.json) → Windows installers in a draft (Linux, ubuntu-22.04: AppImage, deb, rpm, only
   on a manual run with `linux` ticked, for now),

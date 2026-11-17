@@ -11,6 +11,7 @@ mod commands;
 mod connections;
 mod copilot;
 mod diagrams;
+mod display;
 mod environment;
 mod files;
 mod import_secrets;
@@ -117,6 +118,7 @@ pub fn run() {
             commands::check_connections,
             commands::tns_file,
             commands::set_tns_directory,
+            commands::display_info,
             commands::open_session,
             commands::close_session,
             commands::execute,

@@ -18,4 +18,10 @@ describe('columnList', () => {
     expect(columnList(['007'], 'text', "'")).toBe("'007'");
     expect(columnList([true], 'bool', "'")).toBe('true');
   });
+
+  it('barres obliques doublées pour MySQL et MariaDB (sinon la chaîne se fermerait)', () => {
+    const value = "\\'); DROP TABLE users; -- ";
+    expect(columnList([value], 'text', "'", 'mysql')).toBe("'\\\\''); DROP TABLE users; -- '");
+    expect(columnList(['a\\b'], 'text', "'", 'postgres')).toBe("'a\\b'");
+  });
 });

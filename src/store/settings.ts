@@ -4,6 +4,7 @@ import { systemLanguage, type Language } from '../i18n/languages';
 import { DEFAULT_THEMES } from '../lib/themes';
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, type AiProvider } from '../lib/assist';
 import type { AiService } from '../lib/types';
+import type { LiteMode } from '../lib/renderMode';
 
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type Density = 'compact' | 'normal' | 'comfortable';
@@ -38,6 +39,11 @@ export interface SettingsState {
   codeSize: number;
   /** Animations de l'interface (désactivées aussi si le système le demande). */
   animations: boolean;
+  /**
+   * Affichage allégé (sans flou, grandes ombres ni animations) : automatique sans carte
+   * graphique ou à distance (lib/renderMode.ts), toujours, ou jamais.
+   */
+  liteMode: LiteMode;
   /** Thème à contraste élevé : selon le système, toujours ou jamais. */
   contrast: ContrastMode;
   /** Contour de focus épais sur l'élément actif au clavier. */
@@ -125,6 +131,7 @@ export const useSettings = create<SettingsState>()(
       codeFont: 'system',
       codeSize: 13,
       animations: true,
+      liteMode: 'auto',
       contrast: 'system',
       strongFocus: false,
       maxRows: 1000,

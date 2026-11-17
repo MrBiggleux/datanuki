@@ -73,6 +73,35 @@ textarea {
   animation-duration: 0s !important;
 }
 
+/*
+ * Affichage allégé (`data-lite`, Réglages › Apparence ; repris de Gitsune) : sans carte
+ * graphique (machine virtuelle, serveur) ou à distance, chaque image est dessinée par le
+ * processeur et traverse le réseau. Pas de flou d'arrière-plan (le plus coûteux : tout ce qui
+ * est dessous est recalculé à chaque image), pas de grandes ombres floues (`--shadow`,
+ * styles/themes.css), et pas d'animation (`data-motion` est alors à « off ») sauf celles qui
+ * montrent qu'une opération est en cours.
+ */
+[data-lite='on'] *,
+[data-lite='on'] *::before,
+[data-lite='on'] *::after {
+  backdrop-filter: none !important;
+}
+/* Ombres propres (nœuds d'un diagramme, bulle du glisser) : un simple filet. */
+[data-lite='on'] .diagram-node,
+[data-lite='on'] .drag-ghost {
+  box-shadow: var(--shadow-lite) !important;
+}
+/* Indicateurs d'activité : ils continuent de tourner (petits, et utiles). */
+[data-lite='on'] .spinner {
+  animation-duration: 0.7s !important;
+}
+[data-lite='on'] .spinning {
+  animation-duration: 0.8s !important;
+}
+[data-lite='on'] .toast-bar .indeterminate {
+  animation-duration: 1.1s !important;
+}
+
 /* Contour de focus renforcé (réglage d'accessibilité, ou thème à contraste élevé). */
 [data-focus='strong'] :focus-visible {
   outline: 3px solid var(--accent) !important;

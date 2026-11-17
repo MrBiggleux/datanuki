@@ -64,7 +64,7 @@ import {
 import { DIALECTS, PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import { shortcutText, withShortcut } from '../../lib/shortcuts';
-import { applyRename, closeSheet, isDirty, saveSheet } from '../../lib/worksheetActions';
+import { applyRename, closeSheet, saveSheet } from '../../lib/worksheetActions';
 import { commitTransaction, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
 import type { Relation, SavedConnection } from '../../lib/types';
 import { connectionById, useConnections } from '../../store/connections';
@@ -73,7 +73,15 @@ import { PANELS } from '../../store/layout';
 import { useSettings } from '../../store/settings';
 import { EMPTY_RESULTS, useResults } from '../../store/results';
 import { sheetTitle, useSessions } from '../../store/sessions';
-import { tabById, useTabs, type SessionTab, type Sheet, isEditorSheet } from '../../store/tabs';
+import {
+  isEditorSheet,
+  sheetText,
+  tabById,
+  useSheetValue,
+  useTabs,
+  type SheetShape,
+  type TabShape,
+} from '../../store/tabs';
 import { errorText } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
 import { useUi } from '../../store/ui';
@@ -117,7 +125,7 @@ import { useDiagrams } from '../../store/diagrams';
 import { Select } from '../Select';
 
 /** Espace de travail d'un onglet : celui d'une connexion, ou l'onglet « Fichiers ». */
-export function Workspace({ tab, active }: { tab: SessionTab; active: boolean }) {
+export function Workspace({ tab, active }: { tab: TabShape; active: boolean }) {
   // Astuce React : deux composants plutôt qu'un `if` au milieu des hooks — un composant doit
   // appeler les mêmes hooks, dans le même ordre, à chaque rendu.
   return tab.connectionId === null ? (
@@ -132,7 +140,7 @@ export function Workspace({ tab, active }: { tab: SessionTab; active: boolean })
  * ancrables à gauche, à droite et sous l'éditeur, façon Visual Studio (base de données,
  * feuilles, diagrammes, résultats, console, plan, historique : voir `Dock.tsx`).
  */
-function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean }) {
+function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }) {
   const connection = useConnections((s) => s.list.find((c) => c.id === tab.connectionId));
   const session = useSessions((s) => s.byTab[tab.id]);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -158,6 +166,9 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
     if (!main || !workspace) return;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
+        // Onglet masqué (`hidden`) : hauteur nulle, sans intérêt ; l'ignorer évite de tout
+        // redessiner deux fois à chaque changement d'onglet.
+        if (entry.contentRect.height === 0) continue;
         if (entry.target === main) setMainHeight(entry.contentRect.height);
         else setWorkspaceHeight(entry.contentRect.height);
       }
@@ -167,103 +178,16 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
     return () => observer.disconnect();
   }, [connection?.id]);
 
-  if (!connection) return null;
+  const content = useMemo(
+    () => (connection ? dockContent(tab, connection, ai) : null),
+    [tab, connection, ai],
+  );
+
+  if (!connection || !content) return null;
   const maxBottom = Math.max(PANELS.bottom.min, mainHeight - 170);
   const maxFooter = Math.max(PANELS.footer.min, workspaceHeight - 240);
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   const color = connectionColor(connection.color);
-
-  // Panneaux ancrables : contenu, boutons et pastilles, quelle que soit leur zone.
-  const content: DockContent = {
-    // Diagramme : pas de résultats, toute la place pour le plan. Assistant IA : seulement
-    // avec les fonctions IA activées.
-    available: (panel) =>
-      (panel !== 'assistant' || ai) && (isEditorSheet(sheet) || !SQL_PANELS.includes(panel)),
-    body: (panel) => {
-      switch (panel) {
-        case 'objects':
-          return <ObjectsPanel tab={tab} connection={connection} />;
-        case 'worksheets':
-          return <WorksheetList tab={tab} />;
-        case 'snippets':
-          return <SnippetList tab={tab} connection={connection} />;
-        case 'diagrams':
-          return <DiagramList tab={tab} />;
-        case 'results':
-          return <ResultsView tabId={tab.id} sheetId={sheet.id} />;
-        case 'console':
-          return (
-            <div className="results-body">
-              <ConsoleView sheetId={sheet.id} />
-            </div>
-          );
-        case 'plan':
-          return (
-            <div className="results-body">
-              <SheetPlan sheetId={sheet.id} />
-            </div>
-          );
-        case 'history':
-          return (
-            <div className="results-body">
-              <HistoryView
-                connectionId={connection.id}
-                onRerun={(sql) => void runStatements(tab.id, sheet.id, [sql])}
-                onInsert={(sql) => insertIntoSheet(tab.id, sql)}
-              />
-            </div>
-          );
-        case 'parameters':
-          return (
-            <ParametersView
-              tabId={tab.id}
-              sheet={sheet}
-              dialect={PROVIDER_DIALECTS[connection.provider]}
-            />
-          );
-        case 'listener':
-          return (
-            <ListenerPanel
-              tabId={tab.id}
-              connectionId={connection.id}
-              provider={connection.provider}
-            />
-          );
-        case 'tests':
-          return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
-        case 'assistant':
-          return (
-            <AssistantView
-              tabId={tab.id}
-              sheetId={sheet.id}
-              dialect={PROVIDER_DIALECTS[connection.provider]}
-            />
-          );
-      }
-    },
-    actions: (panel) =>
-      panel === 'results' ? (
-        <ResultsActions tabId={tab.id} sheetId={sheet.id} sheetTitle={sheet.title} />
-      ) : panel === 'plan' ? (
-        <PlanAiActions tabId={tab.id} sheetId={sheet.id} />
-      ) : panel === 'assistant' ? (
-        <AssistantActions connectionId={connection.id} sheetId={sheet.id} />
-      ) : null,
-    badge: (panel) =>
-      panel === 'worksheets' ? (
-        <WorksheetCount connectionId={connection.id} />
-      ) : panel === 'diagrams' ? (
-        <DiagramCount connectionId={connection.id} />
-      ) : panel === 'console' ? (
-        <ConsoleBadge sheetId={sheet.id} />
-      ) : panel === 'plan' ? (
-        <PlanBadge sheetId={sheet.id} />
-      ) : panel === 'assistant' ? (
-        <AssistantBadge connectionId={connection.id} sheetId={sheet.id} />
-      ) : panel === 'listener' ? (
-        <ListenerBadge tabId={tab.id} />
-      ) : null,
-  };
 
   return (
     <div
@@ -340,8 +264,108 @@ function ConnectionWorkspace({ tab, active }: { tab: SessionTab; active: boolean
   );
 }
 
+/**
+ * Panneaux ancrables d'un onglet : contenu, boutons et pastilles, quelle que soit leur zone.
+ * Astuce React : construit dans un `useMemo` (forme de l'onglet, connexion, IA) ; tant que
+ * l'objet est le même, les zones (`DockZone`, mémorisées) ne sont pas redessinées, par exemple
+ * en revenant sur l'onglet.
+ */
+function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): DockContent {
+  const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
+  return {
+    // Diagramme : pas de résultats, toute la place pour le plan. Assistant IA : seulement
+    // avec les fonctions IA activées.
+    available: (panel) =>
+      (panel !== 'assistant' || ai) && (isEditorSheet(sheet) || !SQL_PANELS.includes(panel)),
+    body: (panel) => {
+      switch (panel) {
+        case 'objects':
+          return <ObjectsPanel tab={tab} connection={connection} />;
+        case 'worksheets':
+          return <WorksheetList tab={tab} />;
+        case 'snippets':
+          return <SnippetList tab={tab} connection={connection} />;
+        case 'diagrams':
+          return <DiagramList tab={tab} />;
+        case 'results':
+          return <ResultsView tabId={tab.id} sheetId={sheet.id} />;
+        case 'console':
+          return (
+            <div className="results-body">
+              <ConsoleView sheetId={sheet.id} />
+            </div>
+          );
+        case 'plan':
+          return (
+            <div className="results-body">
+              <SheetPlan sheetId={sheet.id} />
+            </div>
+          );
+        case 'history':
+          return (
+            <div className="results-body">
+              <HistoryView
+                connectionId={connection.id}
+                onRerun={(sql) => void runStatements(tab.id, sheet.id, [sql])}
+                onInsert={(sql) => insertIntoSheet(tab.id, sql)}
+              />
+            </div>
+          );
+        case 'parameters':
+          return (
+            <ParametersView
+              tabId={tab.id}
+              sheetId={sheet.id}
+              dialect={PROVIDER_DIALECTS[connection.provider]}
+            />
+          );
+        case 'listener':
+          return (
+            <ListenerPanel
+              tabId={tab.id}
+              connectionId={connection.id}
+              provider={connection.provider}
+            />
+          );
+        case 'tests':
+          return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
+        case 'assistant':
+          return (
+            <AssistantView
+              tabId={tab.id}
+              sheetId={sheet.id}
+              dialect={PROVIDER_DIALECTS[connection.provider]}
+            />
+          );
+      }
+    },
+    actions: (panel) =>
+      panel === 'results' ? (
+        <ResultsActions tabId={tab.id} sheetId={sheet.id} sheetTitle={sheet.title} />
+      ) : panel === 'plan' ? (
+        <PlanAiActions tabId={tab.id} sheetId={sheet.id} />
+      ) : panel === 'assistant' ? (
+        <AssistantActions connectionId={connection.id} sheetId={sheet.id} />
+      ) : null,
+    badge: (panel) =>
+      panel === 'worksheets' ? (
+        <WorksheetCount connectionId={connection.id} />
+      ) : panel === 'diagrams' ? (
+        <DiagramCount connectionId={connection.id} />
+      ) : panel === 'console' ? (
+        <ConsoleBadge sheetId={sheet.id} />
+      ) : panel === 'plan' ? (
+        <PlanBadge sheetId={sheet.id} />
+      ) : panel === 'assistant' ? (
+        <AssistantBadge connectionId={connection.id} sheetId={sheet.id} />
+      ) : panel === 'listener' ? (
+        <ListenerBadge tabId={tab.id} />
+      ) : null,
+  };
+}
+
 /** Panneau « Objets » : la connexion (serveur, version) et l'arborescence de la base. */
-function ObjectsPanel({ tab, connection }: { tab: SessionTab; connection: SavedConnection }) {
+function ObjectsPanel({ tab, connection }: { tab: TabShape; connection: SavedConnection }) {
   const t = useT();
   const session = useSessions((s) => s.byTab[tab.id]);
   return (
@@ -399,7 +423,7 @@ function DiagramCount({ connectionId }: { connectionId: string }) {
  * Onglets des feuilles (avec leurs menus) et boutons « nouvelle feuille » / « ouvrir un
  * fichier » : communs aux onglets de connexion et à l'onglet « Fichiers ».
  */
-function SheetTabs({ tab }: { tab: SessionTab }) {
+function SheetTabs({ tab }: { tab: TabShape }) {
   const t = useT();
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -469,7 +493,8 @@ function SheetTabs({ tab }: { tab: SessionTab }) {
                   isEditorSheet(s) && {
                     label: t('workspace.sheets.duplicate'),
                     icon: <Plus size={15} />,
-                    onClick: () => store.addSheet(tab.id, { sql: s.sql, dialect: s.dialect }),
+                    onClick: () =>
+                      store.addSheet(tab.id, { sql: sheetText(tab.id, s.id), dialect: s.dialect }),
                   },
                   s.file &&
                     backend.filesByPath && {
@@ -536,7 +561,7 @@ function SheetTabs({ tab }: { tab: SessionTab }) {
               ) : (
                 <span className="ellipsis">{title}</span>
               )}
-              {isDirty(s) && (
+              {s.dirty && (
                 <span className="sheet-dirty" title={t('worksheets.unsaved')} aria-hidden />
               )}
               <button
@@ -575,7 +600,7 @@ function SheetTabs({ tab }: { tab: SessionTab }) {
 }
 
 /** Onglets des feuilles et barre d'outils d'exécution. */
-function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConnection }) {
+function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnection }) {
   const t = useT();
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   const running = useResults((s) => (s.bySheet[sheet.id] ?? EMPTY_RESULTS).running);
@@ -589,11 +614,17 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
   const hasPlan = useResults((s) => s.bySheet[sheet.id]?.plan?.status === 'done');
 
   // Texte sélectionné : c'est lui qui part (bouton et raccourci), le bouton le dit.
-  const selected = !!sheet.selection && sheet.selection[0] !== sheet.selection[1];
+  // Astuce React : des valeurs déduites du texte (booléens) plutôt que le texte lui-même ; la
+  // barre n'est redessinée que quand elles changent, pas à chaque frappe.
+  const selected = !!useSheetValue(
+    tab.id,
+    sheet.id,
+    (x) => !!x.selection && x.selection[0] !== x.selection[1],
+  );
   const runLabel = selected ? 'workspace.toolbar.runSelection' : 'workspace.toolbar.run';
   const dialect = PROVIDER_DIALECTS[connection.provider];
   // Code PL/SQL wrappé (source d'un objet Oracle) : bouton pour le déchiffrer.
-  const wrapped = useMemo(() => isWrapped(sheet.sql), [sheet.sql]);
+  const wrapped = !!useSheetValue(tab.id, sheet.id, (x) => isWrapped(x.sql));
   /** `script` : toutes les instructions ; `allRows` : sans la limite de lignes. */
   const run = (script: boolean, allRows = false) => {
     const view = editorOf(sheet.id);
@@ -681,7 +712,7 @@ function SheetBar({ tab, connection }: { tab: SessionTab; connection: SavedConne
             </button>
             <button
               type="button"
-              className={`icon-btn${isDirty(sheet) ? ' dirty' : ''}`}
+              className={`icon-btn${sheet.dirty ? ' dirty' : ''}`}
               onClick={() => void saveSheet(tab.id, sheet.id)}
               title={withShortcut(t('worksheets.save'), 'save', t)}
             >
@@ -944,6 +975,14 @@ function TransactionControls({
   );
 }
 
+/** Nombre de lignes d'un texte (sans découper le texte en un tableau à chaque frappe). */
+function lineCount(text: string) {
+  if (!text) return 0;
+  let lines = 1;
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) lines++;
+  return lines;
+}
+
 /** Éditeur d'une feuille (monté tant que la feuille existe : historique d'annulation gardé). */
 function SheetEditor({
   tab,
@@ -951,11 +990,17 @@ function SheetEditor({
   dialect,
   visible,
 }: {
-  tab: SessionTab;
-  sheet: Sheet;
+  tab: TabShape;
+  sheet: SheetShape;
   dialect: Dialect;
   visible: boolean;
 }) {
+  // Seul l'éditeur suit le texte de la feuille (modifié aussi hors de l'éditeur : insertion
+  // d'un snippet, mise en forme, rédaction par l'IA) ; la sélection n'est lue qu'au montage.
+  const text = useSheetValue(tab.id, sheet.id, (x) => x.sql) ?? '';
+  const [initialSelection] = useState(
+    () => tabById(tab.id)?.sheets.find((x) => x.id === sheet.id)?.selection,
+  );
   const tables = useSessions((s) => s.byTab[tab.id]?.completion[tab.schema ?? ''] ?? NO_TABLES);
   // Autres schémas cités dans la feuille (`HR.`, `FROM hr.employees`) : lus à la demande.
   // Astuce React : `useCallback` garde des fonctions stables, l'éditeur n'est pas reconfiguré
@@ -1042,8 +1087,8 @@ function SheetEditor({
     <div className="sheet-editor" hidden={!visible}>
       <SqlEditor
         sheetId={sheet.id}
-        sql={sheet.sql}
-        initialSelection={sheet.selection}
+        sql={text}
+        initialSelection={initialSelection}
         dialect={dialect}
         tables={tables}
         relations={relations}
@@ -1069,11 +1114,11 @@ function SheetEditor({
  * Pas d'arborescence ni de résultats ; « Associer à une connexion… » les passe dans l'onglet
  * d'une connexion pour les exécuter.
  */
-function FilesWorkspace({ tab, active }: { tab: SessionTab; active: boolean }) {
+function FilesWorkspace({ tab, active }: { tab: TabShape; active: boolean }) {
   const t = useT();
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   const dialect = sheet.dialect ?? 'sql';
-  const lines = sheet.sql ? sheet.sql.split('\n').length : 0;
+  const lines = useSheetValue(tab.id, sheet.id, (x) => lineCount(x.sql)) ?? 0;
   return (
     <div className="workspace files-workspace">
       <section className="ws-main">
@@ -1096,7 +1141,7 @@ function FilesWorkspace({ tab, active }: { tab: SessionTab; active: boolean }) {
             />
             <button
               type="button"
-              className={`icon-btn${isDirty(sheet) ? ' dirty' : ''}`}
+              className={`icon-btn${sheet.dirty ? ' dirty' : ''}`}
               onClick={() => void saveSheet(tab.id, sheet.id)}
               title={withShortcut(t('common.save'), 'save', t)}
             >
@@ -1151,7 +1196,7 @@ const NO_RELATIONS: Relation[] = [];
 const NO_SCHEMAS: never[] = [];
 
 /** Session fermée : bandeau discret, les feuilles restent modifiables. */
-function DisconnectedBanner({ tab, connection }: { tab: SessionTab; connection: SavedConnection }) {
+function DisconnectedBanner({ tab, connection }: { tab: TabShape; connection: SavedConnection }) {
   const t = useT();
   const disconnected = useSessions((s) => s.byTab[tab.id]?.status === 'disconnected');
   return (
@@ -1182,7 +1227,7 @@ function DisconnectedBanner({ tab, connection }: { tab: SessionTab; connection: 
 }
 
 /** Connexion en cours ou en échec : par-dessus l'éditeur. */
-function ConnectionOverlay({ tab, connection }: { tab: SessionTab; connection: SavedConnection }) {
+function ConnectionOverlay({ tab, connection }: { tab: TabShape; connection: SavedConnection }) {
   const t = useT();
   const session = useSessions((s) => s.byTab[tab.id]);
   const status = session?.status ?? 'idle';

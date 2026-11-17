@@ -77,7 +77,15 @@ export async function openEnvironment<T>(text: string, password: string): Promis
   } catch {
     throw engineError('unsupported', undefined, FORMAT);
   }
-  if (envelope.format !== FORMAT || envelope.kdf !== 'pbkdf2-sha256')
+  // Garde-fou du moteur (`environment.rs`) : un nombre d'itérations absurde est refusé.
+  const iterations = envelope.iterations;
+  if (
+    envelope.format !== FORMAT ||
+    envelope.kdf !== 'pbkdf2-sha256' ||
+    !Number.isInteger(iterations) ||
+    iterations <= 0 ||
+    iterations > 10 * ITERATIONS
+  )
     throw engineError('unsupported', undefined, FORMAT);
   try {
     const plain = await crypto.subtle.decrypt(

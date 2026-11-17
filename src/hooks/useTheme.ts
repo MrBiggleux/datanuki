@@ -1,4 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { liteActive, useRenderEnv } from '../lib/renderMode';
 import { HIGH_CONTRAST_THEMES, themeFor, type ThemeKind } from '../lib/themes';
 import { CODE_FONTS, ROW_HEIGHTS, useSettings } from '../store/settings';
 
@@ -25,11 +26,28 @@ export function useThemeKind(): ThemeKind {
   return theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
 }
 
-/** Animations actives : réglage de l'application et préférence du système. */
+/**
+ * Affichage allégé actif (Réglages › Apparence) : choisi, ou automatique sans carte
+ * graphique ou dans une session à distance (voir lib/renderMode.ts).
+ */
+export function useLiteMode(): boolean {
+  const mode = useSettings((s) => s.liteMode);
+  // Astuce React : deux sélecteurs étroits (un booléen chacun) plutôt que tout l'objet ;
+  // le composant ne se re-rend que si l'un d'eux change.
+  const software = useRenderEnv((s) => s.software);
+  const remote = useRenderEnv((s) => s.remote);
+  return liteActive(mode, { software, remote });
+}
+
+/**
+ * Animations actives : réglage de l'application et préférence du système ; aucune en
+ * affichage allégé (chaque image y est dessinée par le processeur).
+ */
 export function useAnimations() {
   const enabled = useSettings((s) => s.animations);
   const reduced = useMedia(motionQuery);
-  return enabled && !reduced;
+  const lite = useLiteMode();
+  return enabled && !reduced && !lite;
 }
 
 /** Contraste élevé : réglage de l'application, ou préférence du système. */
@@ -42,11 +60,13 @@ export function useHighContrast() {
 
 /**
  * Applique les réglages d'apparence sur `<html>` : thème (`data-palette`, `data-kind`, voir
- * styles/themes.css), focus renforcé (`data-focus`) et variables CSS.
+ * styles/themes.css), animations (`data-motion`), affichage allégé (`data-lite`), focus
+ * renforcé (`data-focus`) et variables CSS.
  */
 export function useTheme(): ThemeKind {
   const { lightTheme, darkTheme, accent, density, codeFont, codeSize, strongFocus } = useSettings();
   const animations = useAnimations();
+  const lite = useLiteMode();
   const kind = useThemeKind();
   const highContrast = useHighContrast();
   const palette = highContrast
@@ -60,6 +80,9 @@ export function useTheme(): ThemeKind {
     root.dataset.kind = kind;
     root.dataset.palette = palette;
     root.dataset.motion = animations ? 'on' : 'off';
+    // Affichage allégé : sans flou ni grandes ombres (styles/app.css, styles/themes.css).
+    if (lite) root.dataset.lite = 'on';
+    else delete root.dataset.lite;
     root.dataset.focus = strongFocus || highContrast ? 'strong' : 'normal';
     // Accent personnalisé ignoré en contraste élevé : celui du thème est choisi pour être lisible.
     if (accent && !highContrast) root.style.setProperty('--accent', accent);
@@ -67,7 +90,18 @@ export function useTheme(): ThemeKind {
     root.style.setProperty('--font-code', CODE_FONTS[codeFont] ?? CODE_FONTS.system);
     root.style.setProperty('--code-size', `${codeSize}px`);
     root.style.setProperty('--row-height', `${ROW_HEIGHTS[density]}px`);
-  }, [kind, palette, accent, density, codeFont, codeSize, animations, strongFocus, highContrast]);
+  }, [
+    kind,
+    palette,
+    accent,
+    density,
+    codeFont,
+    codeSize,
+    animations,
+    lite,
+    strongFocus,
+    highContrast,
+  ]);
 
   return kind;
 }

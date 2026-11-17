@@ -20,7 +20,6 @@ import type { SavedWorksheet } from '../../lib/types';
 import {
   deleteWorksheet,
   exportWorksheets,
-  isDirty,
   moveWorksheet,
   openWorksheet,
   pinWorksheet,
@@ -29,7 +28,7 @@ import {
 } from '../../lib/worksheetActions';
 import { cleanFolder, groupWorksheets, hiddenBy } from '../../lib/worksheetGroups';
 import { useSettings } from '../../store/settings';
-import { useTabs, type Sheet, type SessionTab } from '../../store/tabs';
+import { useTabs, type SheetShape, type TabShape } from '../../store/tabs';
 import { useWorksheets } from '../../store/worksheets';
 import { useAnimations } from '../../hooks/useTheme';
 import { openMenu } from '../Menu';
@@ -39,7 +38,7 @@ import { Empty, Keys } from '../ui';
  * Feuilles enregistrées de la connexion de l'onglet : épinglées en tête, puis rangées par
  * dossier ; ouvrir, épingler, ranger, renommer, dupliquer, exporter en .sql, supprimer.
  */
-export function WorksheetList({ tab }: { tab: SessionTab }) {
+export function WorksheetList({ tab }: { tab: TabShape }) {
   const t = useT();
   const all = useWorksheets((s) => s.list);
   const [filter, setFilter] = useState('');
@@ -210,7 +209,7 @@ function WorksheetItem({
 }: {
   worksheet: SavedWorksheet;
   depth: number;
-  open: Sheet | undefined;
+  open: SheetShape | undefined;
   active: boolean;
   onMenu: (e: React.MouseEvent, worksheet: SavedWorksheet) => void;
 }) {
@@ -237,7 +236,7 @@ function WorksheetItem({
       <span className="worksheet-text">
         <span className="worksheet-name ellipsis">
           {worksheet.name}
-          {open && isDirty(open) && <span className="sheet-dirty" aria-hidden />}
+          {open?.dirty && <span className="sheet-dirty" aria-hidden />}
         </span>
         <span className="worksheet-preview mono ellipsis">
           {worksheet.sql.replace(/\s+/g, ' ').trim()}

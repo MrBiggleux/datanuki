@@ -55,7 +55,7 @@ import type { ColumnInfo, DiagramNode, Provider, Relation } from '../../lib/type
 import { useDiagramHistory } from '../../store/diagramHistory';
 import { useDiagrams } from '../../store/diagrams';
 import { useSessions } from '../../store/sessions';
-import type { SessionTab } from '../../store/tabs';
+import type { TabShape } from '../../store/tabs';
 import { registerDropTarget, useObjectDrag } from '../../store/objectDrag';
 import { notify } from '../../store/toasts';
 import { useUi } from '../../store/ui';
@@ -104,7 +104,7 @@ export function DiagramView({
   provider,
   visible,
 }: {
-  tab: SessionTab;
+  tab: TabShape;
   diagramId: string;
   provider: Provider;
   visible: boolean;

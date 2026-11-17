@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
+import { useRef } from 'react';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
 import type { Dialect } from '../lib/sql/dialect';
@@ -47,7 +48,8 @@ export interface Sheet {
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
-export const isEditorSheet = (sheet: Sheet) => !sheet.diagramId && !sheet.design;
+export const isEditorSheet = (sheet: Pick<Sheet, 'diagramId' | 'design'>) =>
+  !sheet.diagramId && !sheet.design;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {
@@ -166,24 +168,28 @@ export const saveWorkspaceNow = () => flushWorkspace();
  * Onglets et feuilles gardés par le moteur (`workspace.json`), pas dans le stockage local de
  * la WebView : limité à quelques Mo, il refusait en silence les gros scripts. Écriture
  * différée (le texte change à chaque frappe) : après une courte pause, en quittant la
- * fenêtre ou en la fermant (`saveWorkspaceNow`).
+ * fenêtre ou en la fermant (`saveWorkspaceNow`). L'état n'est converti en JSON qu'au moment
+ * d'écrire : une frappe ne sérialise plus tous les onglets (gros scripts ouverts compris).
  */
-function workspaceStorage(delay: number): StateStorage {
-  let pending: string | null = null;
+function workspaceStorage(delay: number): PersistStorage<unknown> {
+  let pending: StorageValue<unknown> | null = null;
+  // Texte d'une écriture échouée, réessayée à la modification suivante.
+  let failed: string | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writing = Promise.resolve();
   const flush = () => {
     clearTimeout(timer);
     timer = undefined;
-    const text = pending;
+    const text = pending ? JSON.stringify(pending) : failed;
     pending = null;
+    failed = null;
     if (text === null) return writing;
     writing = writing
       .then(() => backend.saveWorkspace(text))
       .then(() => localStorage.removeItem(LEGACY_KEY))
       .catch((error: unknown) => {
         // Échec d'écriture (disque plein, droits) : réessayé à la modification suivante.
-        if (pending === null) pending = text;
+        if (pending === null) failed = text;
         notifyFailure(error);
       });
     return writing;
@@ -196,13 +202,18 @@ function workspaceStorage(delay: number): StateStorage {
   return {
     // Lecture synchrone (onglets rouverts dès le premier rendu) : texte lu au chargement du
     // module, sinon celui de l'ancienne version (stockage local).
-    getItem: () => pending ?? savedWorkspace ?? localStorage.getItem(LEGACY_KEY),
+    getItem: () => {
+      if (pending) return pending;
+      const text = failed ?? savedWorkspace ?? localStorage.getItem(LEGACY_KEY);
+      return text ? (JSON.parse(text) as StorageValue<unknown>) : null;
+    },
     setItem: (_key, value) => {
       pending = value;
       if (!timer) timer = setTimeout(() => void flush(), delay);
     },
     removeItem: () => {
       pending = null;
+      failed = null;
       localStorage.removeItem(LEGACY_KEY);
     },
   };
@@ -430,9 +441,82 @@ export const useTabs = create<TabsState>()(
     {
       name: LEGACY_KEY,
       version: 1,
-      storage: createJSONStorage(() => workspaceStorage(400)),
+      storage: workspaceStorage(400) as PersistStorage<TabsState>,
     },
   ),
 );
 
 export const tabById = (id: string) => useTabs.getState().tabs.find((t) => t.id === id);
+
+/**
+ * Feuille vue par la structure de l'onglet (onglets des feuilles, panneaux) : sans son texte ni
+ * sa sélection, qui changent à chaque frappe, mais avec ce qui s'en déduit pour l'affichage.
+ */
+export type SheetShape = Omit<Sheet, 'sql' | 'selection'> & {
+  /** Modifiée depuis son enregistrement (liée à une feuille enregistrée ou à un fichier). */
+  dirty: boolean;
+};
+
+/** Onglet sans le texte de ses feuilles (voir `useTabShape`). */
+export type TabShape = Omit<SessionTab, 'sheets'> & { sheets: SheetShape[] };
+
+const shapeOfSheet = ({ sql, selection: _selection, ...rest }: Sheet): SheetShape => ({
+  ...rest,
+  dirty: (!!rest.savedId || !!rest.file) && sql !== rest.savedSql,
+});
+
+/** Mêmes valeurs, champ par champ (les objets imbriqués sont comparés par référence). */
+function sameFields(a: object, b: object) {
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
+}
+
+/** Deux formes d'onglet identiques (même structure, mêmes feuilles et états). */
+export function sameTabShape(a: TabShape | undefined, b: TabShape | undefined) {
+  if (!a || !b) return a === b;
+  const { sheets: sa, ...ra } = a;
+  const { sheets: sb, ...rb } = b;
+  return sameFields(ra, rb) && sa.length === sb.length && sa.every((s, i) => sameFields(s, sb[i]));
+}
+
+/** Forme d'un onglet (sans le texte des feuilles). */
+export function tabShape(tab: SessionTab | undefined): TabShape | undefined {
+  return tab && { ...tab, sheets: tab.sheets.map(shapeOfSheet) };
+}
+
+/**
+ * Onglet sans le texte de ses feuilles : le composant n'est pas redessiné à chaque frappe
+ * dans l'éditeur, seulement quand la structure change (feuille ajoutée, renommée, active,
+ * modifiée ou enregistrée, schéma…). Astuce React : le sélecteur rend le même objet tant que
+ * le résultat est égal (comme `useShallow`), et `useSyncExternalStore` (dans zustand) ne
+ * redessine alors rien.
+ */
+export function useTabShape(tabId: string): TabShape | undefined {
+  const last = useRef<TabShape | undefined>(undefined);
+  return useTabs((s) => {
+    const next = tabShape(s.tabs.find((t) => t.id === tabId));
+    if (sameTabShape(last.current, next)) return last.current;
+    last.current = next;
+    return next;
+  });
+}
+
+/** Une feuille d'un onglet, texte compris (son éditeur, le panneau des paramètres). */
+export const useSheet = (tabId: string, sheetId: string) =>
+  useTabs((s) => s.tabs.find((t) => t.id === tabId)?.sheets.find((x) => x.id === sheetId));
+
+/** Texte d'une feuille au moment de l'appel (menus, actions : jamais un texte périmé). */
+export const sheetText = (tabId: string, sheetId: string) =>
+  tabById(tabId)?.sheets.find((x) => x.id === sheetId)?.sql ?? '';
+
+/**
+ * Valeur déduite d'une feuille (une sélection non vide, un nombre de lignes…) : le composant
+ * n'est redessiné que quand cette valeur change, pas à chaque frappe.
+ */
+export function useSheetValue<T>(tabId: string, sheetId: string, read: (sheet: Sheet) => T) {
+  return useTabs((s) => {
+    const sheet = s.tabs.find((t) => t.id === tabId)?.sheets.find((x) => x.id === sheetId);
+    return sheet ? read(sheet) : undefined;
+  });
+}

@@ -88,8 +88,52 @@ export function looksLikeMarkdown(text: string): boolean {
   return MARKDOWN_SIGNS.filter((sign) => sign.test(sample)).length >= 2;
 }
 
-/** Morceaux d'un document XML : balises, commentaires, CDATA, texte. */
-const XML_TOKEN = /(<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]+>)/;
+/**
+ * Morceaux d'un document XML : balises, commentaires, CDATA, texte. Un seul passage (pas
+ * d'expression régulière : `<<<<…` ou un commentaire jamais fermé la rendaient quadratique,
+ * plusieurs secondes de blocage sur une valeur de quelques dizaines de kilo-octets).
+ */
+export function xmlTokens(text: string): string[] {
+  const out: string[] = [];
+  let textStart = 0;
+  // Prochain `>` connu (`Infinity` : il n'y en a plus), fins de commentaire et de CDATA
+  // introuvables : jamais recherchés deux fois.
+  let gt = -1;
+  let noCommentEnd = false;
+  let noCdataEnd = false;
+  let lt = text.indexOf('<');
+  while (lt !== -1) {
+    let end = -1;
+    if (!noCommentEnd && text.startsWith('<!--', lt)) {
+      const close = text.indexOf('-->', lt + 4);
+      if (close === -1) noCommentEnd = true;
+      else end = close + 3;
+    } else if (!noCdataEnd && text.startsWith('<![CDATA[', lt)) {
+      const close = text.indexOf(']]>', lt + 9);
+      if (close === -1) noCdataEnd = true;
+      else end = close + 3;
+    }
+    const next = text.indexOf('<', lt + 1);
+    if (end === -1) {
+      // Balise : jusqu'au `>` suivant, sans autre `<` entre les deux.
+      if (gt !== Infinity && gt <= lt) {
+        const found = text.indexOf('>', lt + 1);
+        gt = found === -1 ? Infinity : found;
+      }
+      if (gt !== Infinity && (next === -1 || next > gt)) end = gt + 1;
+    }
+    if (end === -1) {
+      lt = next;
+      continue;
+    }
+    if (lt > textStart) out.push(text.slice(textStart, lt));
+    out.push(text.slice(lt, end));
+    textStart = end;
+    lt = text.indexOf('<', end);
+  }
+  if (textStart < text.length) out.push(text.slice(textStart));
+  return out;
+}
 
 /**
  * XML (ou HTML bien formé) indenté de deux espaces : une balise par ligne, le texte court
@@ -97,8 +141,7 @@ const XML_TOKEN = /(<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]+>)/;
  * fermée sans ouverture) : `null`.
  */
 export function formatXml(text: string): string | null {
-  const tokens = text
-    .split(XML_TOKEN)
+  const tokens = xmlTokens(text)
     .map((token) => token.trim())
     .filter(Boolean);
   const lines: string[] = [];

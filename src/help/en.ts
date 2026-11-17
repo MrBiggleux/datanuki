@@ -308,7 +308,8 @@ export const en: HelpContent = {
     panels: {
       title: 'Panels and layout',
       summary: 'Put the panels wherever you like, as in Visual Studio.',
-      keywords: 'dock docking zone group tab layout drag',
+      keywords:
+        'dock docking zone group tab layout drag light display slow lag smooth remote desktop rdp virtual machine server graphics card gpu',
       blocks: [
         {
           type: 'p',
@@ -323,6 +324,7 @@ export const en: HelpContent = {
             '**Right-click** a tab: dock it, open it alongside, close it or collapse its zone.',
             'Shortcuts: {key:toggleObjects} (objects), {key:toggleResults} (results), {key:toggleConsole} (console).',
             '“Panels” button on the toolbar: reopen a closed panel, or go back to the original layout.',
+            '**Light display** (Settings › Appearance › Accessibility): no blur, large shadows or animations, to stay smooth when everything is drawn by the processor. **Automatic** turns it on without a graphics card (virtual machine, server) or in a Remote Desktop session; **On** and **Off** force it. The setting’s description says what was detected.',
           ],
         },
       ],

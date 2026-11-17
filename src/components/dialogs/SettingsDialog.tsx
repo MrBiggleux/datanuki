@@ -17,14 +17,15 @@ import {
   Sun,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useT } from '../../i18n';
+import { useT, type MessageKey } from '../../i18n';
+import { useRenderEnv, type LiteMode } from '../../lib/renderMode';
 import { openLogsFolder } from '../../lib/appLog';
 import { backend } from '../../lib/backend';
 import { invalidPatterns } from '../../lib/constantPatterns';
 import { shortcutText } from '../../lib/shortcuts';
 import { themeName } from '../../lib/themeName';
 import { THEMES, type ThemeInfo } from '../../lib/themes';
-import { useHighContrast, useThemeKind } from '../../hooks/useTheme';
+import { useHighContrast, useLiteMode, useThemeKind } from '../../hooks/useTheme';
 import {
   CODE_FONTS,
   MAX_ROWS_CHOICES,
@@ -340,7 +341,46 @@ function Appearance() {
       <Setting title={t('dialogs.settings.animations')} desc={t('dialogs.settings.animationsDesc')}>
         <Switch on={s.animations} onChange={(animations) => s.set({ animations })} />
       </Setting>
+      <LiteModeSetting />
     </div>
+  );
+}
+
+/**
+ * Affichage allégé (sans flou, grandes ombres ni animations) : automatique, activé ou
+ * désactivé ; la description dit ce qui a été détecté (rendu logiciel, session à
+ * distance, ou carte graphique) et si l'affichage est allégé en ce moment.
+ */
+function LiteModeSetting() {
+  const t = useT();
+  const mode = useSettings((s) => s.liteMode);
+  const set = useSettings((s) => s.set);
+  const software = useRenderEnv((s) => s.software);
+  const remote = useRenderEnv((s) => s.remote);
+  const active = useLiteMode();
+  const detected: MessageKey = remote
+    ? 'dialogs.settings.liteRemote'
+    : software
+      ? 'dialogs.settings.liteSoftware'
+      : 'dialogs.settings.liteGpu';
+  const state: MessageKey = active
+    ? 'dialogs.settings.liteActive'
+    : 'dialogs.settings.liteInactive';
+  return (
+    <Setting
+      title={t('dialogs.settings.liteMode')}
+      desc={`${t('dialogs.settings.liteModeDesc')} ${t(detected)} ${t(state)}`}
+    >
+      <Segmented<LiteMode>
+        value={mode}
+        onChange={(liteMode) => set({ liteMode })}
+        options={[
+          { value: 'auto', label: t('dialogs.settings.liteAuto') },
+          { value: 'on', label: t('dialogs.settings.liteOn') },
+          { value: 'off', label: t('dialogs.settings.liteOff') },
+        ]}
+      />
+    </Setting>
   );
 }
 

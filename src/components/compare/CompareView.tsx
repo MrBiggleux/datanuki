@@ -23,7 +23,7 @@ import type { SnapshotStep } from '../../lib/types';
 import { useAnimations } from '../../hooks/useTheme';
 import { EMPTY_COMPARE, useCompare, type SideState } from '../../store/compare';
 import { useConnections } from '../../store/connections';
-import type { CompareSettings, CompareSide, SessionTab } from '../../store/tabs';
+import type { CompareSettings, CompareSide, TabShape } from '../../store/tabs';
 import { connectionItems } from '../connectionItems';
 import { Select, type SelectItem } from '../Select';
 import { Spinner, Switch } from '../ui';
@@ -39,7 +39,7 @@ const STEPS: SnapshotStep[] = ['tables', 'columns', 'design', 'objects', 'source
  * Astuce React : les onglets restent montés (cachés) ; l'effet de nettoyage, appelé quand
  * l'onglet est fermé, ferme les deux sessions de la comparaison.
  */
-export function CompareView({ tab, active }: { tab: SessionTab; active: boolean }) {
+export function CompareView({ tab, active }: { tab: TabShape; active: boolean }) {
   const t = useT();
   const setup = tab.compare!;
   const state = useCompare((s) => s.byTab[tab.id]) ?? EMPTY_COMPARE;

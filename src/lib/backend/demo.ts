@@ -1406,6 +1406,10 @@ export const demoBackend: Backend = {
     return demoTnsFile();
   },
   async setTnsDirectory() {},
+  // Navigateur : pas de session à distance détectable, seul le moteur WebGL compte.
+  async displayInfo() {
+    return { remoteSession: false };
+  },
   async findImportSources() {
     await latency(200);
     return demoImportSources();

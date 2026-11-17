@@ -13,7 +13,7 @@ import {
   type CompareState,
   type TableDataState,
 } from '../../store/compare';
-import type { SessionTab } from '../../store/tabs';
+import type { TabShape } from '../../store/tabs';
 import { ObjectIcon } from '../objectIcons';
 import { Spinner } from '../ui';
 import { ObjectDetail } from './ObjectDetail';
@@ -46,7 +46,7 @@ type Line =
  * Résultats : bandeau (compteurs qui filtrent, recherche, durée, script), liste virtualisée
  * des objets regroupés par sorte, et détail de l'objet choisi.
  */
-export function CompareResults({ tab, state }: { tab: SessionTab; state: CompareState }) {
+export function CompareResults({ tab, state }: { tab: TabShape; state: CompareState }) {
   const t = useT();
   const diff = state.diff!;
   const [shown, setShown] = useState<Set<DiffStatus>>(

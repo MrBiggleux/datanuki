@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, SquareStack, X } from 'lucide-react';
-import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useAnimations } from '../../hooks/useTheme';
 import { useT } from '../../i18n';
 import {
@@ -286,7 +286,7 @@ function GroupGuide({
  * l'onglet affiché visible : arborescence dépliée et défilement gardés) ; poignée de
  * redimensionnement de la zone, animation d'ouverture.
  */
-export function DockZone({
+export const DockZone = memo(function DockZone({
   tabId,
   zone,
   maxHeight,
@@ -375,7 +375,7 @@ export function DockZone({
       )}
     </AnimatePresence>
   );
-}
+});
 
 /**
  * Guides de dépôt pendant le glisser d'un onglet, comme Visual Studio : une flèche au bord

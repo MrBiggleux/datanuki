@@ -1,6 +1,7 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { FileInput } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { DragGhost } from './components/DragGhost';
 import { ContextMenu } from './components/Menu';
 import { Dialogs } from './components/dialogs/Dialogs';
@@ -12,13 +13,13 @@ import { Toasts } from './components/Toasts';
 import { Workspace } from './components/workspace/Workspace';
 import { CompareView } from './components/compare/CompareView';
 import { useShortcuts } from './hooks/useShortcuts';
-import { useAnimations, useTheme } from './hooks/useTheme';
+import { useAnimations, useLiteMode, useTheme } from './hooks/useTheme';
 import { languageInfo, useT } from './i18n';
 import { backend } from './lib/backend';
 import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
-import { saveWorkspaceNow, useTabs } from './store/tabs';
+import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
 import { useSnippets } from './store/snippets';
 import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
@@ -31,7 +32,12 @@ export function App() {
   useTheme();
   useShortcuts();
   const animations = useAnimations();
-  const { tabs, activeId } = useTabs();
+  const lite = useLiteMode();
+  // Astuce React : des sélecteurs étroits (l'onglet actif, la liste des identifiants) ; la
+  // frappe dans une feuille change l'onglet, pas cette liste : l'application entière (barre
+  // d'onglets, dialogues, autres onglets) n'est plus redessinée à chaque touche.
+  const activeId = useTabs((s) => s.activeId);
+  const tabIds = useTabs(useShallow((s) => s.tabs.map((tab) => tab.id)));
   const loaded = useConnections((s) => s.loaded);
   const language = useSettings((s) => s.language);
   const tnsDirectory = useSettings((s) => s.tnsDirectory);
@@ -99,63 +105,77 @@ export function App() {
     };
   }, []);
 
+  // Affichage allégé : motion ne joue plus les déplacements, agrandissements ni les
+  // animations de mise en page (`layout`) ; seuls les fondus, brefs, restent.
   return (
-    <div className="app">
-      <TabStrip />
-      <main className="app-main">
-        <AnimatePresence initial={false}>
-          {activeId === null && (
+    <MotionConfig reducedMotion={lite ? 'always' : 'never'}>
+      <div className="app">
+        <TabStrip />
+        <main className="app-main">
+          <AnimatePresence initial={false}>
+            {activeId === null && (
+              <motion.div
+                key="home"
+                className="page"
+                initial={animations ? { opacity: 0, y: 6 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                exit={animations ? { opacity: 0 } : undefined}
+                transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+              >
+                <Home />
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {/* Les espaces de travail restent montés (éditeurs, résultats) : seul l'actif est visible. */}
+          {loaded && tabIds.map((id) => <TabPage key={id} tabId={id} active={id === activeId} />)}
+        </main>
+        <AnimatePresence>
+          {dropping && (
             <motion.div
-              key="home"
-              className="page"
-              initial={animations ? { opacity: 0, y: 6 } : false}
-              animate={{ opacity: 1, y: 0 }}
+              className="drop-overlay"
+              initial={animations ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
               exit={animations ? { opacity: 0 } : undefined}
-              transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+              transition={{ duration: 0.12 }}
             >
-              <Home />
+              <motion.div
+                className="drop-card"
+                initial={animations ? { scale: 0.94, y: 6 } : false}
+                animate={{ scale: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+              >
+                <FileInput size={30} />
+                <span>{t('files.dropHint')}</span>
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
-        {/* Les espaces de travail restent montés (éditeurs, résultats) : seul l'actif est visible. */}
-        {loaded &&
-          tabs.map((tab) => (
-            <div key={tab.id} className="page" hidden={tab.id !== activeId}>
-              {tab.compare ? (
-                <CompareView tab={tab} active={tab.id === activeId} />
-              ) : (
-                <Workspace tab={tab} active={tab.id === activeId} />
-              )}
-            </div>
-          ))}
-      </main>
-      <AnimatePresence>
-        {dropping && (
-          <motion.div
-            className="drop-overlay"
-            initial={animations ? { opacity: 0 } : false}
-            animate={{ opacity: 1 }}
-            exit={animations ? { opacity: 0 } : undefined}
-            transition={{ duration: 0.12 }}
-          >
-            <motion.div
-              className="drop-card"
-              initial={animations ? { scale: 0.94, y: 6 } : false}
-              animate={{ scale: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-            >
-              <FileInput size={30} />
-              <span>{t('files.dropHint')}</span>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <Dialogs />
-      {helpOpen && <HelpDialog />}
-      {tourOpen && <TourDialog />}
-      <ContextMenu />
-      <DragGhost />
-      <Toasts />
-    </div>
+        <Dialogs />
+        {helpOpen && <HelpDialog />}
+        {tourOpen && <TourDialog />}
+        <ContextMenu />
+        <DragGhost />
+        <Toasts />
+      </div>
+    </MotionConfig>
   );
 }
+
+/**
+ * Page d'un onglet : son espace de travail, ou sa comparaison de schémas. Abonnée à la seule
+ * forme de son onglet (`useTabShape`, sans le texte des feuilles) : une frappe ne la redessine
+ * pas, l'éditeur suit son texte lui-même.
+ */
+const TabPage = memo(function TabPage({ tabId, active }: { tabId: string; active: boolean }) {
+  const tab = useTabShape(tabId);
+  if (!tab) return null;
+  return (
+    <div className="page" hidden={!active}>
+      {tab.compare ? (
+        <CompareView tab={tab} active={active} />
+      ) : (
+        <Workspace tab={tab} active={active} />
+      )}
+    </div>
+  );
+});

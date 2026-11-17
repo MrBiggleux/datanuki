@@ -20,27 +20,70 @@ export const decodeEntities = (text: string) =>
     return ENTITIES[entity] ?? whole;
   });
 
-const TOKEN =
-  /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<[?!][^>]*>|<\/([^\s>]+)\s*>|<([^\s/>]+)([^>]*?)(\/?)>|([^<]+)/g;
-const ATTR = /([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
+// Attribut : son nom suit toujours une espace (une seule tentative par suite de caractères,
+// jamais une par position : linéaire même sur une balise géante sans `=`).
+const ATTR = /(?:^|\s)([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
 
-/** Arbre d'un document XML (racine fictive `#document`). */
+/**
+ * Arbre d'un document XML (racine fictive `#document`). Lecture en un seul passage, par
+ * recherche des `<` et `>` (pas d'expression régulière sur le document entier : un contenu
+ * malveillant, `<a<a<a…` ou un commentaire jamais fermé, ne la fait plus tourner pendant des
+ * minutes).
+ */
 export function parseXml(text: string): XmlNode {
   const root: XmlNode = { name: '#document', attrs: {}, children: [] };
   const stack = [root];
-  for (const m of text.matchAll(TOKEN)) {
-    const [, cdata, closing, name, attrText, selfClosing, chars] = m;
-    const parent = stack[stack.length - 1];
-    if (cdata !== undefined) parent.children.push(cdata);
-    else if (closing) {
+  const parent = () => stack[stack.length - 1];
+  let i = 0;
+  // Prochain `>` connu : une suite de `<` ne relance pas la recherche à chaque caractère.
+  let gt = -1;
+  while (i < text.length) {
+    const lt = text.indexOf('<', i);
+    if (lt === -1) {
+      parent().children.push(decodeEntities(text.slice(i)));
+      break;
+    }
+    if (lt > i) parent().children.push(decodeEntities(text.slice(i, lt)));
+    // Commentaire, CDATA : jusqu'à leur fin (jamais fermés : la suite est ignorée).
+    if (text.startsWith('<!--', lt)) {
+      const end = text.indexOf('-->', lt + 4);
+      if (end === -1) break;
+      i = end + 3;
+      continue;
+    }
+    if (text.startsWith('<![CDATA[', lt)) {
+      const end = text.indexOf(']]>', lt + 9);
+      if (end === -1) break;
+      parent().children.push(text.slice(lt + 9, end));
+      i = end + 3;
+      continue;
+    }
+    if (gt <= lt) gt = text.indexOf('>', lt + 1);
+    if (gt === -1) break;
+    // `<` dans une balise : document mal formé ; on reprend au `<` suivant.
+    const inner = text.indexOf('<', lt + 1);
+    if (inner !== -1 && inner < gt) {
+      i = inner;
+      continue;
+    }
+    const tag = text.slice(lt + 1, gt);
+    i = gt + 1;
+    // Déclaration, instruction de traitement, DOCTYPE : ignorés.
+    if (tag[0] === '?' || tag[0] === '!') continue;
+    if (tag[0] === '/') {
       if (stack.length > 1) stack.pop();
-    } else if (name) {
-      const attrs: Record<string, string> = {};
-      for (const a of attrText.matchAll(ATTR)) attrs[a[1]] = decodeEntities(a[3] ?? a[4]);
-      const node: XmlNode = { name, attrs, children: [] };
-      parent.children.push(node);
-      if (!selfClosing) stack.push(node);
-    } else if (chars !== undefined) parent.children.push(decodeEntities(chars));
+      continue;
+    }
+    const selfClosing = tag.endsWith('/');
+    const body = selfClosing ? tag.slice(0, -1) : tag;
+    const nameEnd = body.search(/[\s/]|$/);
+    const name = body.slice(0, nameEnd);
+    if (!name) continue;
+    const attrs: Record<string, string> = {};
+    for (const a of body.slice(nameEnd).matchAll(ATTR)) attrs[a[1]] = decodeEntities(a[3] ?? a[4]);
+    const node: XmlNode = { name, attrs, children: [] };
+    parent().children.push(node);
+    if (!selfClosing) stack.push(node);
   }
   return root;
 }

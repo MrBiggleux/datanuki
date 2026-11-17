@@ -9,7 +9,7 @@ import { PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import type { SnapshotTable } from '../../lib/types';
 import type { CompareState } from '../../store/compare';
 import { connectionById } from '../../store/connections';
-import type { SessionTab } from '../../store/tabs';
+import type { TabShape } from '../../store/tabs';
 import { notify } from '../../store/toasts';
 import { Modal, Segmented, Switch } from '../ui';
 import { readOnlySql } from '../workspace/sqlTheme';
@@ -42,7 +42,7 @@ export function ScriptDialog({
   onClose,
 }: {
   open: boolean;
-  tab: SessionTab;
+  tab: TabShape;
   state: CompareState;
   onClose: () => void;
 }) {

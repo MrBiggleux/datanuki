@@ -43,7 +43,7 @@ import { useSnippetDrag, useSnippetDropTarget, startSnippetDrag } from '../../st
 import { useConnections } from '../../store/connections';
 import { useSettings } from '../../store/settings';
 import { useSnippetFolders, useSnippets } from '../../store/snippets';
-import type { SessionTab } from '../../store/tabs';
+import type { TabShape } from '../../store/tabs';
 import { errorText, notify } from '../../store/toasts';
 import { confirm, useUi } from '../../store/ui';
 import { openMenu, openMenuBelow, type MenuItem } from '../Menu';
@@ -62,7 +62,7 @@ export function SnippetList({
   tab,
   connection,
 }: {
-  tab: SessionTab;
+  tab: TabShape;
   connection: SavedConnection | undefined;
 }) {
   const t = useT();

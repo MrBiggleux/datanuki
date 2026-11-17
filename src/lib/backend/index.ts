@@ -1,6 +1,7 @@
 import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
   Activity,
+  DisplayInfo,
   AzureServer,
   AzureStatus,
   DataPreview,
@@ -151,6 +152,11 @@ export interface Backend {
   tnsFile(): Promise<TnsFile | null>;
   /** Dossier du `tnsnames.ora` choisi dans les réglages (`null` : emplacements habituels). */
   setTnsDirectory(dir: string | null): Promise<void>;
+  /**
+   * Environnement d'affichage (session Bureau à distance…), lu par le moteur pour
+   * l'affichage allégé automatique (voir lib/renderMode.ts).
+   */
+  displayInfo(): Promise<DisplayInfo>;
   /** Fichiers de connexions d'autres outils (SQL Developer, DBeaver…) trouvés sur ce poste. */
   findImportSources(): Promise<ImportSource[]>;
   /**

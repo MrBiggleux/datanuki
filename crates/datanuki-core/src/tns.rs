@@ -13,6 +13,10 @@ static DIRECTORY: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// Fichiers inclus (`IFILE`) suivis au plus à cette profondeur (inclusions en boucle).
 const MAX_INCLUDES: usize = 8;
+/// Fichiers lus au plus pour un `tnsnames.ora` et ses inclusions.
+const MAX_FILES: usize = 64;
+/// Taille au plus d'un fichier lu (un `tnsnames.ora` fait quelques kilo-octets).
+const MAX_FILE_SIZE: u64 = 4 * 1024 * 1024;
 
 /// Alias d'un `tnsnames.ora` et son descripteur `(DESCRIPTION=…)`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -101,14 +105,26 @@ pub fn is_alias(text: &str) -> bool {
 }
 
 /// Alias d'un fichier et de ceux qu'il inclut (`IFILE`, chemin relatif à son dossier).
+/// Chaque fichier n'est lu qu'une fois : un fichier qui s'inclut plusieurs fois lui-même ne
+/// multiplie pas les lectures (sinon exponentielles avec la profondeur).
 pub fn load(path: &Path) -> Vec<TnsAlias> {
     let mut out = Vec::new();
-    load_into(path, 0, &mut out);
+    let mut seen = std::collections::HashSet::new();
+    load_into(path, 0, &mut seen, &mut out);
     out
 }
 
-fn load_into(path: &Path, depth: usize, out: &mut Vec<TnsAlias>) {
-    let Ok(bytes) = std::fs::read(path) else {
+fn load_into(
+    path: &Path,
+    depth: usize,
+    seen: &mut std::collections::HashSet<PathBuf>,
+    out: &mut Vec<TnsAlias>,
+) {
+    let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if seen.len() >= MAX_FILES || !seen.insert(key) {
+        return;
+    }
+    let Some(bytes) = read_limited(path) else {
         return;
     };
     let text = String::from_utf8_lossy(&bytes);
@@ -122,11 +138,24 @@ fn load_into(path: &Path, depth: usize, out: &mut Vec<TnsAlias>) {
                 } else {
                     file
                 };
-                load_into(&file, depth + 1, out);
+                load_into(&file, depth + 1, seen, out);
             }
             Entry::Include(_) => {}
         }
     }
+}
+
+/// Contenu d'un fichier ordinaire d'au plus `MAX_FILE_SIZE` octets (jamais un périphérique
+/// comme `/dev/zero`, lu sans fin).
+fn read_limited(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE_SIZE + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= MAX_FILE_SIZE).then_some(bytes)
 }
 
 /// Élément d'un `tnsnames.ora`.
@@ -284,6 +313,24 @@ ligne mal formée
         assert_eq!(locate(), Some(dir.path().join("tnsnames.ora")));
         assert!(resolve("outils").unwrap().contains("SERVICE_NAME=OUT"));
         set_directory(None);
+    }
+
+    #[test]
+    fn inclusions_lues_une_seule_fois() {
+        let dir = tempfile::tempdir().unwrap();
+        // Six inclusions de lui-même : 6^8 lectures sans garde-fou.
+        let text = format!(
+            "SEUL = (DESCRIPTION=(ADDRESS=(HOST=h)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=S)))\n{}",
+            "IFILE = tnsnames.ora\n".repeat(6)
+        );
+        std::fs::write(dir.path().join("tnsnames.ora"), text).unwrap();
+        let aliases = load(&dir.path().join("tnsnames.ora"));
+        assert_eq!(aliases.len(), 1);
+        #[cfg(unix)]
+        {
+            std::fs::write(dir.path().join("zero.ora"), "IFILE = /dev/zero\n").unwrap();
+            assert!(load(&dir.path().join("zero.ora")).is_empty());
+        }
     }
 
     #[test]

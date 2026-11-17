@@ -11,6 +11,7 @@ import {
   Unplug,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useT } from '../i18n';
 import { backend } from '../lib/backend';
 import { formatDuration } from '../lib/format';
@@ -60,10 +61,15 @@ export function ActivityCenter() {
 /** Onglets connectés à une base réseau : une entrée par connexion. */
 function useConnectedTabs() {
   const byTab = useSessions((s) => s.byTab);
-  const tabs = useTabs((s) => s.tabs);
+  // Astuce React : identifiants et connexions des onglets seulement (comparés un à un) ; la
+  // frappe dans une feuille ne redessine pas le bouton.
+  const pairs = useTabs(useShallow((s) => s.tabs.flatMap((tab) => [tab.id, tab.connectionId])));
   const connections = useConnections((s) => s.list);
   return useMemo(() => {
     const seen = new Set<string>();
+    const tabs: { id: string; connectionId: string | null }[] = [];
+    for (let i = 0; i < pairs.length; i += 2)
+      tabs.push({ id: pairs[i] as string, connectionId: pairs[i + 1] });
     return tabs.flatMap((tab) => {
       const session = byTab[tab.id];
       const connection = connections.find((c) => c.id === tab.connectionId);
@@ -72,7 +78,7 @@ function useConnectedTabs() {
       seen.add(connection.id);
       return [{ tabId: tab.id, sessionId: session.info.sessionId, connection }];
     });
-  }, [byTab, tabs, connections]);
+  }, [byTab, pairs, connections]);
 }
 
 function ActivityPanel({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {

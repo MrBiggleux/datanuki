@@ -32,7 +32,17 @@ import {
   Link2,
   Download,
 } from 'lucide-react';
-import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { currentLocale, useT } from '../../i18n';
 import {
   findRanges,
@@ -57,12 +67,14 @@ import {
   type AggregateValue,
 } from '../../lib/gridAggregates';
 import {
+  literal,
   toggleDeleted,
   withEdit,
   withInserted,
   type EditTarget,
   type GridChanges,
 } from '../../lib/gridEdit';
+import { quoteIdent } from '../../lib/sql/ident';
 import { ROW_HEIGHTS, useSettings } from '../../store/settings';
 import { notify } from '../../store/toasts';
 import { useGridSearch } from '../../store/gridSearch';
@@ -414,12 +426,15 @@ export const ResultGrid = memo(function ResultGrid({
   const copyColumn = (col: number) =>
     copy(order.map((i) => cellText(viewRows[i][col])).join('\n'), columns[col].name);
   /** Colonne sur une ligne, séparée par des virgules, textes entre `quote`. */
+  // Base du résultat : littéraux et noms écrits pour elle (barres obliques de MySQL…).
+  const provider = connectionId ? connectionById(connectionId)?.provider : undefined;
   const copyColumnList = (col: number, quote: "'" | '"') =>
     copy(
       columnList(
         order.map((i) => viewRows[i][col]),
         columns[col].kind,
         quote,
+        provider,
       ),
       columns[col].name,
     );
@@ -432,8 +447,12 @@ export const ResultGrid = memo(function ResultGrid({
       t('common.rows', { count: viewRows.length }),
     );
   const copyInsert = (visual: number) => {
-    const names = columns.map((c) => c.name).join(', ');
-    const values = rowAt(visual).map(sqlLiteral).join(', ');
+    // Noms délimités au besoin, valeurs échappées pour la base : une valeur ou un nom de
+    // colonne venus de la base ne peuvent pas fermer la chaîne et ajouter une instruction.
+    const names = columns.map((c) => (provider ? quoteIdent(provider, c.name) : c.name)).join(', ');
+    const values = rowAt(visual)
+      .map((v, col) => (provider ? literal(provider, v, columns[col]) : sqlLiteral(v)))
+      .join(', ');
     copy(`INSERT INTO ${tableName} (${names}) VALUES (${values});`, 'INSERT');
   };
 
@@ -452,6 +471,29 @@ export const ResultGrid = memo(function ResultGrid({
   /** Texte long (CLOB, TEXT, XML…) ou sur plusieurs lignes : visionneuse de texte. */
   const textAt = (row: number | undefined, col: number) =>
     row !== undefined && viewableText(viewRows[row]?.[col] ?? null, columns[col]);
+  // Gestionnaires des cellules : un objet stable (astuce React : `memo` sur `Cell` ne sert à
+  // rien si chaque rendu lui passe de nouvelles fonctions), relié après chaque rendu aux
+  // fonctions du rendu courant. Une flèche ou un défilement ne redessine que les cellules dont
+  // la valeur ou l'état change.
+  const cellHandlers = useRef<CellHandlers>(null);
+  useLayoutEffect(() => {
+    cellHandlers.current = {
+      select: (visual, col) => setSelected({ row: visual, col }),
+      // Texte long : modifié dans la visionneuse ; valeur binaire (jamais modifiable) : le
+      // double-clic l'ouvre.
+      edit: (visual, real, col) => {
+        if (textAt(real, col)) setTextView({ row: real, col });
+        else if (!startEdit(visual, col) && viewable(real, col)) onViewBytes?.(real, col);
+      },
+      menu: (e, visual, col) => cellMenu(e, visual, col),
+      link: (visual, col, anchor) => onOpenLink?.(links![col], rowAt(visual), anchor),
+      view: (real, col) => {
+        if (viewable(real, col)) onViewBytes?.(real, col);
+        else if (textAt(real, col)) setTextView({ row: real, col });
+      },
+      download: (real, col) => onDownloadBytes?.(real, col),
+    };
+  });
   const cellMenu = (e: React.MouseEvent, visual: number, col: number) => {
     setSelected({ row: visual, col });
     const row = order[visual];
@@ -1011,34 +1053,14 @@ export const ResultGrid = memo(function ResultGrid({
                       edited={!!cells && col in cells}
                       format={formats.cell(real, col)}
                       fallback={added && changes?.inserted[real - rows.length]?.[col] === undefined}
-                      onSelect={() => setSelected({ row: visual, col })}
-                      onEdit={() =>
-                        // Texte long : modifié dans la visionneuse ; valeur binaire (jamais
-                        // modifiable) : le double-clic l'ouvre.
-                        textAt(real, col)
-                          ? setTextView({ row: real, col })
-                          : startEdit(visual, col) ||
-                            (viewable(real, col) && onViewBytes?.(real, col))
-                      }
-                      onMenu={(e) => cellMenu(e, visual, col)}
-                      onLink={
-                        !added && linkAt(visual, col)
-                          ? (anchor) => onOpenLink?.(links![col], row, anchor)
-                          : undefined
-                      }
-                      onView={
-                        viewable(real, col)
-                          ? () => onViewBytes?.(real, col)
-                          : textAt(real, col)
-                            ? () => setTextView({ row: real, col })
-                            : undefined
-                      }
+                      visual={visual}
+                      real={real}
+                      col={col}
+                      handlers={cellHandlers}
+                      link={!added && !!linkAt(visual, col)}
+                      view={viewable(real, col) || !!textAt(real, col)}
                       viewKind={columns[col]?.kind === 'binary' ? 'binary' : 'text'}
-                      onDownload={
-                        onDownloadBytes && viewable(real, col)
-                          ? () => onDownloadBytes(real, col)
-                          : undefined
-                      }
+                      download={!!onDownloadBytes && viewable(real, col)}
                     />
                   ),
                 )}
@@ -1182,25 +1204,17 @@ function GroupRow({
   );
 }
 
-function Cell({
-  value,
-  kind,
-  width,
-  selected,
-  needle,
-  exact,
-  edited,
-  fallback,
-  format,
-  onSelect,
-  onEdit,
-  onMenu,
-  onLink,
-  onView,
-  viewKind = 'binary',
-  zoned,
-  onDownload,
-}: {
+/** Actions d'une cellule, lues au moment de l'événement (voir `cellHandlers`). */
+interface CellHandlers {
+  select: (visual: number, col: number) => void;
+  edit: (visual: number, real: number, col: number) => void;
+  menu: (e: React.MouseEvent, visual: number, col: number) => void;
+  link: (visual: number, col: number, anchor: HTMLElement) => void;
+  view: (real: number, col: number) => void;
+  download: (real: number, col: number) => void;
+}
+
+interface CellProps {
   value: CellValue;
   kind: ColumnMeta['kind'];
   /** Date avec fuseau : montrée dans celui du poste, la valeur stockée en infobulle. */
@@ -1216,17 +1230,60 @@ function Cell({
   fallback?: boolean;
   /** Mise en forme conditionnelle (`lib/gridFormat.ts`). */
   format?: CellFormat | null;
-  onSelect: () => void;
-  onEdit?: () => void;
-  onMenu: (e: React.MouseEvent) => void;
+  /** Position : ligne affichée, ligne réelle, colonne (passées aux gestionnaires). */
+  visual: number;
+  real: number;
+  col: number;
+  handlers: RefObject<CellHandlers | null>;
   /** Clé étrangère : ouvre l'enregistrement lié (bouton à gauche de la valeur). */
-  onLink?: (anchor: HTMLElement) => void;
+  link?: boolean;
   /** Valeur binaire ou texte long : ouvre la visionneuse (bouton à gauche de l'aperçu). */
-  onView?: () => void;
+  view?: boolean;
   viewKind?: 'binary' | 'text';
   /** Valeur binaire : enregistre le contenu dans un fichier (second bouton). */
-  onDownload?: () => void;
-}) {
+  download?: boolean;
+}
+
+/** Même mise en forme (objets recréés à chaque calcul : comparés champ par champ). */
+const sameFormat = (a: CellFormat | null | undefined, b: CellFormat | null | undefined) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.tone === b.tone &&
+    a.bold === b.bold &&
+    a.bar?.part === b.bar?.part &&
+    a.bar?.tone === b.bar?.tone &&
+    a.scale?.part === b.scale?.part &&
+    a.scale?.tone === b.scale?.tone);
+
+/** Cellule redessinée seulement si l'une de ses valeurs change. */
+const Cell = memo(CellView, (a, b) => {
+  for (const key of Object.keys(a) as (keyof CellProps)[]) {
+    if (key === 'format' ? !sameFormat(a.format, b.format) : a[key] !== b[key]) return false;
+  }
+  return Object.keys(a).length === Object.keys(b).length;
+});
+
+function CellView({
+  value,
+  kind,
+  width,
+  selected,
+  needle,
+  exact,
+  edited,
+  fallback,
+  format,
+  visual,
+  real,
+  col,
+  handlers,
+  link,
+  view,
+  viewKind = 'binary',
+  zoned,
+  download,
+}: CellProps) {
   const t = useT();
   const text = fallback
     ? t('workspace.edit.default')
@@ -1260,14 +1317,14 @@ function Cell({
   const content = ranges.length ? <Marked text={shown} ranges={ranges} /> : shown;
   return (
     <div
-      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${onLink || onView ? ' has-link' : ''}${formatClass(format)}`}
+      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${formatClass(format)}`}
       style={formatStyle(width, format)}
       title={zonedHint ?? (blob ? text : long ? text.slice(0, 2000) : undefined)}
-      onMouseDown={onSelect}
-      onDoubleClick={onEdit}
-      onContextMenu={onMenu}
+      onMouseDown={() => handlers.current?.select(visual, col)}
+      onDoubleClick={() => handlers.current?.edit(visual, real, col)}
+      onContextMenu={(e) => handlers.current?.menu(e, visual, col)}
     >
-      {onLink && (
+      {link && (
         <button
           type="button"
           className="cell-link"
@@ -1279,13 +1336,13 @@ function Cell({
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onLink(e.currentTarget.parentElement ?? e.currentTarget);
+            handlers.current?.link(visual, col, e.currentTarget.parentElement ?? e.currentTarget);
           }}
         >
           <ArrowUpRight size={12} />
         </button>
       )}
-      {!onLink && onView && (
+      {!link && view && (
         <button
           type="button"
           className="cell-link"
@@ -1295,7 +1352,7 @@ function Cell({
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onView();
+            handlers.current?.view(real, col);
           }}
         >
           {viewKind === 'text' ? (
@@ -1307,7 +1364,7 @@ function Cell({
           )}
         </button>
       )}
-      {onDownload && (
+      {download && (
         <button
           type="button"
           className="cell-link cell-download"
@@ -1317,14 +1374,14 @@ function Cell({
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onDownload();
+            handlers.current?.download(real, col);
           }}
         >
           <Download size={12} />
         </button>
       )}
       {/* Avec un bouton, la valeur a son propre élément pour garder ses points de suspension. */}
-      {onLink || onView ? <span className="cell-text">{content}</span> : content}
+      {link || view ? <span className="cell-text">{content}</span> : content}
     </div>
   );
 }
