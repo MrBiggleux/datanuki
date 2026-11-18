@@ -217,6 +217,7 @@ export const tauriBackend: Backend = {
   cancel: (sessionId, run) => call<void>('cancel')({ sessionId, run }),
   runState: (sessionId, run) => call<never>('run_state')({ sessionId, run }),
   setAutoCommit: (sessionId, on) => call<void>('set_auto_commit')({ sessionId, on }),
+  setSessionWritable: (sessionId, on) => call<void>('set_session_writable')({ sessionId, on }),
   inTransaction: (sessionId) => call<boolean>('in_transaction')({ sessionId }),
   checkSession: (sessionId) => call<SessionHealth>('check_session')({ sessionId }),
   commit: (sessionId) => call<void>('commit')({ sessionId }),

@@ -129,7 +129,25 @@ export interface ConnectionConfig {
    * obtenu à l'autorisation est rangé au trousseau, comme un mot de passe.
    */
   clientId?: string | null;
+  /**
+   * Environnement de la base : la production est signalée partout (onglet, feuille, barre
+   * d'état) et ses instructions risquées demandent confirmation (`lib/safeguards.ts`).
+   */
+  environment?: ConnectionEnvironment | null;
+  /**
+   * Lecture seule : modifications refusées par l'interface et, là où la base le permet, par la
+   * session (`Driver::set_read_only`) ; levée le temps d'une session (`setSessionWritable`).
+   */
+  readOnly?: boolean;
 }
+
+/** Environnement d'une connexion (moteur : `ConnectionEnvironment`). */
+export type ConnectionEnvironment = 'development' | 'test' | 'production';
+export const CONNECTION_ENVIRONMENTS: ConnectionEnvironment[] = [
+  'development',
+  'test',
+  'production',
+];
 
 /** Schémas retenus pour une connexion (souvent un seul sous Oracle : un compte, un schéma). */
 export interface SchemaFilter {

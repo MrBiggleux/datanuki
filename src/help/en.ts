@@ -374,6 +374,31 @@ export const en: HelpContent = {
         },
       ],
     },
+    safeguards: {
+      title: 'Production and read-only',
+      summary: 'Production connections flagged, risky statements confirmed, read-only.',
+      keywords:
+        'production prod read-only readonly safeguard update delete where truncate drop confirmation environment',
+      blocks: [
+        {
+          type: 'p',
+          text: 'In a connection’s window, **Environment** (development, test, production) and **Read-only** protect sensitive databases. A production connection shows the **PROD** badge on its tab and a red line under the worksheet toolbar.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Production**: before being sent, risky statements are shown and confirmed — `UPDATE` or `DELETE` without `WHERE` (a subquery’s `WHERE` does not count), `TRUNCATE`, `DROP`, `ALTER`, `GRANT` / `REVOKE`, and “Commit” ({key:commit}) of a manual transaction. A script run with {key:runScript} asks once for all its risky statements.',
+            '**Read-only**: every change is refused (data, structure, permissions, grid edits, designers, import, recompilation). SQLite, PostgreSQL, MySQL and MariaDB also enforce it in the database session; elsewhere, Datanuki enforces it.',
+            'To change something anyway, accept “Allow changes for 15 min”, or click the lock in the worksheet toolbar: the end time is shown, and another click restores read-only. Reconnecting restores it too.',
+            'Settings › Editor and results: **Confirm risky statements on every connection**, not only on production.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Choosing “Production” also makes a connection without a color red.',
+        },
+      ],
+    },
     shortcuts: {
       title: 'Keyboard shortcuts',
       summary: 'Every shortcut, with your system’s keys.',

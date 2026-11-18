@@ -1321,6 +1321,17 @@ impl Driver for MySqlDriver {
         Ok(format!("{};", text.trim_end().trim_end_matches(';')))
     }
 
+    async fn set_read_only(&mut self, on: bool) -> Result<()> {
+        // Caractéristique des transactions suivantes de la session, validation automatique
+        // comprise (MySQL 5.6.5 et plus, MariaDB 10.0 et plus).
+        let sql = if on {
+            "SET SESSION TRANSACTION READ ONLY"
+        } else {
+            "SET SESSION TRANSACTION READ WRITE"
+        };
+        self.conn.query_drop(sql).await.map_err(sql_error)
+    }
+
     async fn set_auto_commit(&mut self, on: bool) -> Result<()> {
         let sql = if on {
             "SET autocommit = 1"

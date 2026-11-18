@@ -1,6 +1,7 @@
 import { FileUp, FolderOpen, KeyRound, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
+import { allowStatements } from '../../lib/safeguards';
 import { backend } from '../../lib/backend';
 import { autoMapping, importKind } from '../../lib/dataImport';
 import { qualifiedName, quoteIdent } from '../../lib/sql/ident';
@@ -115,8 +116,12 @@ export function ImportDataDialog({
   );
 
   const run = async () => {
+    if (!read || !preview || chosen.length === 0) return;
+    // Connexion en lecture seule : modifications autorisées d'abord.
+    const target = qualifiedName(provider, { schema, name: table });
+    if (!(await allowStatements(tabId, [`INSERT INTO ${target}`], { confirmRisky: false }))) return;
     const info = useSessions.getState().byTab[tabId]?.info;
-    if (!info || !read || !preview || chosen.length === 0) return;
+    if (!info) return;
     const opId = crypto.randomUUID();
     setProgress({ opId, rows: 0 });
     setError(null);

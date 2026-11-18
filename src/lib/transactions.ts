@@ -11,6 +11,7 @@ import { tabById, useTabs } from '../store/tabs';
 import { errorText, notify } from '../store/toasts';
 import { askChoice } from '../store/ui';
 import { backend } from './backend';
+import { allowCommit } from './safeguards';
 
 /** Transaction perdue avec la connexion (rouverte par le moteur, le serveur l'a annulée). */
 const transactionLost = (error: unknown) =>
@@ -72,6 +73,11 @@ async function end(
 }
 
 export const commitTransaction = (tabId: string, sheetId?: string) => end(tabId, 'commit', sheetId);
+
+/** Bouton et raccourci « Valider » : confirmé d'abord en production. */
+export async function confirmCommit(tabId: string, sheetId?: string) {
+  if (await allowCommit(tabId)) await commitTransaction(tabId, sheetId);
+}
 export const rollbackTransaction = (tabId: string, sheetId?: string) =>
   end(tabId, 'rollback', sheetId);
 

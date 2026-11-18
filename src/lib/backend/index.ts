@@ -318,6 +318,8 @@ export interface Backend {
    * modifications attendent `commit` ou `rollback`.
    */
   setAutoCommit(sessionId: string, on: boolean): Promise<void>;
+  /** Lecture seule de la connexion levée (`on`) ou rétablie pour la session. */
+  setSessionWritable(sessionId: string, on: boolean): Promise<void>;
   /** Transaction ouverte : modifications à valider ou annuler. */
   inTransaction(sessionId: string): Promise<boolean>;
   /**

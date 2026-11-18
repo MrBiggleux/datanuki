@@ -12,6 +12,7 @@ import { tabById } from '../store/tabs';
 import { notify } from '../store/toasts';
 import { runStatements } from './actions';
 import { backend } from './backend';
+import { allowStatements } from './safeguards';
 import { changeStatements, editTarget, singleTable, type EditTarget } from './gridEdit';
 import { refreshTransaction } from './transactions';
 
@@ -88,6 +89,8 @@ export async function applyGridChanges(tabId: string, sheetId: string, run: Run)
     state.changes,
   );
   if (statements.length === 0) return;
+  // Garde-fous de la connexion (lecture seule, production) avant d'envoyer quoi que ce soit.
+  if (!(await allowStatements(tabId, statements))) return;
   const info = await useSessions.getState().ensure(tabId);
   if (!info) return;
   const session = useSessions.getState().byTab[tabId];

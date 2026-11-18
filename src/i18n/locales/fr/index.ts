@@ -35,6 +35,7 @@ import { timeTravel } from './timeTravel';
 import { unitTests } from './unitTests';
 import { azure } from './azure';
 import { prerequisites } from './prerequisites';
+import { safeguards } from './safeguards';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const fr = {
@@ -75,4 +76,5 @@ export const fr = {
   unitTests,
   azure,
   prerequisites,
+  safeguards,
 };

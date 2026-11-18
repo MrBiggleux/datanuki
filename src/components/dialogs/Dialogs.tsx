@@ -555,16 +555,20 @@ function ConfirmDialog() {
   const t = useT();
   const { confirmation, closeConfirmation } = useUi();
   const [busy, setBusy] = useState(false);
+  const cancel = () => {
+    confirmation?.onCancel?.();
+    closeConfirmation();
+  };
   return (
     <Modal
       open={!!confirmation}
-      onClose={closeConfirmation}
+      onClose={cancel}
       title={confirmation?.title ?? ''}
       icon={confirmation?.danger ? <TriangleAlert size={18} /> : undefined}
       width={confirmation?.script ? 600 : 440}
       footer={
         <>
-          <button type="button" className="btn" onClick={closeConfirmation}>
+          <button type="button" className="btn" onClick={cancel}>
             {t('common.cancel')}
           </button>
           <button
@@ -578,7 +582,8 @@ function ConfirmDialog() {
                 await confirmation.onConfirm();
               } finally {
                 setBusy(false);
-                closeConfirmation();
+                // Une autre confirmation a pu suivre aussitôt (garde-fous) : gardée ouverte.
+                if (useUi.getState().confirmation === confirmation) closeConfirmation();
               }
             }}
           >

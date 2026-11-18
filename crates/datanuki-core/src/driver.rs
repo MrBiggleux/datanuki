@@ -239,6 +239,13 @@ pub trait Driver: Send {
     async fn use_schema(&mut self, _schema: &str) -> Result<()> {
         Ok(())
     }
+
+    /// Session en lecture seule (`ConnectionConfig::read_only`) : toute modification refusée
+    /// par la base elle-même, en plus du contrôle de l'interface. Sans effet là où la base n'a
+    /// pas de réglage de session (SQL Server, Oracle, DuckDB) : l'interface seule protège.
+    async fn set_read_only(&mut self, _on: bool) -> Result<()> {
+        Ok(())
+    }
     /// Annule la requête en cours depuis un autre fil, si le pilote le permet.
     fn canceller(&self) -> Option<Arc<dyn Canceller>> {
         None
@@ -282,6 +289,9 @@ pub async fn connect(config: &ConnectionConfig, password: Option<&str>) -> Resul
     let mut driver = open(config, password.unwrap_or_default()).await?;
     if let Some(schema) = config.default_schema() {
         driver.use_schema(schema).await?;
+    }
+    if config.read_only {
+        driver.set_read_only(true).await?;
     }
     Ok(driver)
 }

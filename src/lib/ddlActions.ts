@@ -1,7 +1,9 @@
 // Scripts des fenêtres de conception (tables, vues) : exécutés sur la session de l'onglet,
 // une instruction après l'autre, puis arborescence et auto-complétion rechargées.
 
+import { t } from '../i18n';
 import { backend } from './backend';
+import { allowStatements } from './safeguards';
 import { emitSchemaChanged } from './schemaEvents';
 import type { ObjectKind } from './types';
 import { useHistory } from '../store/history';
@@ -21,6 +23,9 @@ export async function runScript(
   tabId: string,
   statements: string[],
 ): Promise<ScriptFailure | null> {
+  // Garde-fous de la connexion : refus dit dans la fenêtre comme une erreur, rien d'envoyé.
+  if (!(await allowStatements(tabId, statements)))
+    return { index: 0, error: new Error(t('safeguards.cancelled')) };
   const info = await useSessions.getState().ensure(tabId);
   const connectionId = tabById(tabId)?.connectionId;
   if (!info || !connectionId) return { index: 0, error: null };

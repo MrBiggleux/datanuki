@@ -44,6 +44,11 @@ export interface TabSession {
    * ou vérification (`lib/sessionHealth.ts`) ; pastille de l'onglet en orange d'ici là.
    */
   lost?: unknown;
+  /**
+   * Connexion en lecture seule dont les modifications sont autorisées pour la session
+   * jusqu'à cet instant (ms) ; rétablie ensuite (`lib/safeguards.ts`).
+   */
+  writableUntil?: number;
 }
 
 interface SessionsState {

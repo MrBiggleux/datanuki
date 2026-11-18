@@ -142,6 +142,7 @@ pub fn run() {
             commands::compare_results,
             commands::cancel,
             commands::set_auto_commit,
+            commands::set_session_writable,
             commands::in_transaction,
             commands::check_session,
             commands::set_oracle_client_directory,

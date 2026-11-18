@@ -482,6 +482,15 @@ function EditorSettings() {
       >
         <Switch on={s.stopOnError} onChange={(stopOnError) => s.set({ stopOnError })} />
       </Setting>
+      <Setting
+        title={t('safeguards.confirmEverywhere')}
+        desc={t('safeguards.confirmEverywhereDesc')}
+      >
+        <Switch
+          on={s.confirmRiskyEverywhere}
+          onChange={(confirmRiskyEverywhere) => s.set({ confirmRiskyEverywhere })}
+        />
+      </Setting>
       <Setting title={t('dialogs.settings.autoSave')} desc={t('dialogs.settings.autoSaveDesc')}>
         <Select<AutoSaveMode>
           className="settings-select"

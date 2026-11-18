@@ -81,6 +81,8 @@ interface DemoSession {
   manual: boolean;
   /** Transaction ouverte (BEGIN de la validation manuelle ou de l'utilisateur). */
   open: boolean;
+  /** Connexion en lecture seule, comme le moteur : `PRAGMA query_only` de SQLite. */
+  readOnly?: boolean;
 }
 
 /** BEGIN de gestion des transactions (pas un bloc BEGIN … END). */
@@ -1507,7 +1509,10 @@ export const demoBackend: Backend = {
     const db = await createDatabase(demo);
     if (demo.comments) seedComments(demo.connection.id, demo.comments);
     const sessionId = `s${++counter}`;
-    sessions.set(sessionId, { demo, db, manual: false, open: false });
+    const readOnly = !!demo.connection.readOnly;
+    // Lecture seule appliquée par la base, comme `Driver::set_read_only` du moteur.
+    if (readOnly) db.exec('PRAGMA query_only = ON');
+    sessions.set(sessionId, { demo, db, manual: false, open: false, readOnly });
     return {
       sessionId,
       provider: demo.connection.provider,
@@ -1793,6 +1798,10 @@ export const demoBackend: Backend = {
   },
   async setAutoCommit(sessionId, on) {
     session(sessionId).manual = !on;
+  },
+  async setSessionWritable(sessionId, on) {
+    const s = session(sessionId);
+    if (s.readOnly) s.db.exec(`PRAGMA query_only = ${on ? 'OFF' : 'ON'}`);
   },
   async inTransaction(sessionId) {
     return session(sessionId).open;

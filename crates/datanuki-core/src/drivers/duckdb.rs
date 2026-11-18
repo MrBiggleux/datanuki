@@ -935,6 +935,8 @@ mod tests {
             connection_string: None,
             client_id: None,
             sid: false,
+            environment: None,
+            read_only: false,
         }
     }
 

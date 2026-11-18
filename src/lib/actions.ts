@@ -51,6 +51,7 @@ import {
 import { newSubstitutions, substitute, type Substitutions } from './sql/substitution';
 import { applyParams, findParams, paramLiteral, paramNames } from './sql/params';
 import { PROVIDER_DIALECTS } from './sql/dialect';
+import { allowStatements } from './safeguards';
 import { refreshTransaction, setAutoCommit } from './transactions';
 import type { BindVariable, DbObject, ExecOutcome, ExportFormat, Provider } from './types';
 
@@ -306,6 +307,12 @@ export async function runStatements(
   // Exécution déjà en cours sur la feuille : dit plutôt qu'ignoré en silence.
   if (resultsOf(sheetId).running) {
     notify.flash(t('workspace.results.stillRunning', { keys: shortcutText('cancel', t) }));
+    return;
+  }
+  // Garde-fous de la connexion : lecture seule, instructions risquées en production.
+  if (!(await allowStatements(tabId, statements))) {
+    useResults.getState().log(sheetId, { level: 'info', text: t('safeguards.cancelled') });
+    useLayout.getState().show('console');
     return;
   }
   try {
@@ -774,6 +781,12 @@ async function executeStatements(
         if (stopAfterError()) break;
       }
       continue;
+    }
+    // Instruction d'un script appelé (@fichier) : garde-fous vérifiés à son tour (celles de
+    // la feuille l'ont été avant l'exécution).
+    if (pending.depth > 0 && !(await allowStatements(tabId, [sql]))) {
+      log({ level: 'info', text: t('safeguards.cancelled'), sql });
+      break;
     }
     // Paramètres (`:id`, `@p0`, `?`, `$1`… d'une requête reprise d'un journal) : valeurs de
     // la feuille, demandées si l'une manque. Les variables VARIABLE d'Oracle restent liées.

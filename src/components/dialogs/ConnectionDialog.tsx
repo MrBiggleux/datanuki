@@ -14,12 +14,14 @@ import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
 import { parseConnectionString, type ParsedConnection } from '../../lib/connectionString';
 import {
+  CONNECTION_ENVIRONMENTS,
   DEFAULT_PORTS,
   isFileProvider,
   ORACLE_PRIVILEGES,
   splitOracleAccount,
   type ConnectionCheck,
   type ConnectionConfig,
+  type ConnectionEnvironment,
   type OraclePrivilege,
   type Provider,
   type SavedConnection,
@@ -763,6 +765,40 @@ export function ConnectionDialog({
           ))}
         </div>
       </Field>
+
+      <div className="form-grid safeguards-fields">
+        <Field label={t('safeguards.environment')} help={t('safeguards.environmentDesc')}>
+          <Select<ConnectionEnvironment | ''>
+            value={config.environment ?? ''}
+            aria-label={t('safeguards.environment')}
+            options={[
+              { value: '', label: t('safeguards.environmentNone') },
+              ...CONNECTION_ENVIRONMENTS.map((value) => ({
+                value,
+                label: t(`safeguards.environments.${value}`),
+              })),
+            ]}
+            onChange={(environment) =>
+              set({
+                environment: environment || null,
+                // Production sans couleur : rouge, comme le reste de la suite.
+                ...(environment === 'production' && !config.color ? { color: 'red' } : {}),
+              })
+            }
+          />
+        </Field>
+      </div>
+      <label className="check read-only">
+        <input
+          type="checkbox"
+          checked={!!config.readOnly}
+          onChange={(e) => set({ readOnly: e.target.checked })}
+        />
+        <span>
+          {t('safeguards.readOnly')}
+          <span className="field-help"> — {t('safeguards.readOnlyDesc')}</span>
+        </span>
+      </label>
 
       <AnimatePresence>
         {test && (

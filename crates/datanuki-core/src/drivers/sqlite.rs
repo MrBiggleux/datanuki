@@ -643,6 +643,17 @@ impl Driver for SqliteDriver {
         .await
     }
 
+    async fn set_read_only(&mut self, on: bool) -> Result<()> {
+        // Toute écriture dans les fichiers de la base refusée (SQLITE_READONLY), DDL compris.
+        let sql = if on {
+            "PRAGMA query_only = ON"
+        } else {
+            "PRAGMA query_only = OFF"
+        };
+        self.with(move |conn| conn.execute_batch(sql).map_err(sql_error))
+            .await
+    }
+
     async fn set_auto_commit(&mut self, on: bool) -> Result<()> {
         self.manual = !on;
         Ok(())

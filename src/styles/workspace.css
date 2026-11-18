@@ -384,6 +384,41 @@
   padding-left: 6px;
   border-left: 1px solid var(--border);
 }
+/* Garde-fous de la connexion : production, lecture seule (lib/safeguards.ts). */
+.sheet-bar.production {
+  box-shadow: inset 0 -2px 0 var(--production);
+}
+.safeguard-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+}
+.safeguard-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.safeguard-lock:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.safeguard-lock.open {
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+  color: var(--warn);
+}
 .tx-mode {
   display: inline-flex;
   align-items: center;

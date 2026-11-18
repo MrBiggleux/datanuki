@@ -11,6 +11,8 @@ import {
   Group,
   FileText,
   House,
+  Lock,
+  LockOpen,
   Pencil,
   Plug,
   Plus,
@@ -43,6 +45,7 @@ import { openMenu, openMenuBelow, type MenuItem } from './Menu';
 import { NotificationCenter } from './NotificationCenter';
 import { ActivityCenter } from './ActivityCenter';
 import { CONNECTION_COLORS, connectionColor, ProviderBadge } from './objectIcons';
+import { untilText } from '../lib/safeguards';
 import { neighbour, nextColor, stripItems, type TabGroup } from '../lib/tabGroups';
 import { askText } from '../store/ui';
 import { Spinner } from './ui';
@@ -499,7 +502,10 @@ function SessionTabButton({
   const status = useSessions((s) => s.byTab[tab.id]?.status ?? 'idle');
   // Connexion trouvée coupée (rouverte à la prochaine instruction ou vérification).
   const lost = useSessions((s) => s.byTab[tab.id]?.lost);
+  // Lecture seule levée pour la session (garde-fous) : jusqu'à quand.
+  const writableUntil = useSessions((s) => s.byTab[tab.id]?.writableUntil);
   const color = connectionColor(connection?.color);
+  const production = connection?.environment === 'production';
   const files = tab.connectionId === null && !tab.compare;
   const compare = tab.compare;
   const compareName = (side: 'a' | 'b') =>
@@ -625,6 +631,27 @@ function SessionTabButton({
               ? t('files.tab')
               : (connection?.name ?? '…')}
         </span>
+        {!compare && !files && production && (
+          <span className="env-badge" title={t('safeguards.environments.production')}>
+            {t('safeguards.badge')}
+          </span>
+        )}
+        {!compare &&
+          !files &&
+          connection?.readOnly &&
+          (writableUntil ? (
+            <LockOpen
+              size={13}
+              className="tab-lock open"
+              aria-label={t('safeguards.unlocked', { time: untilText(writableUntil) })}
+            >
+              <title>{t('safeguards.unlocked', { time: untilText(writableUntil) })}</title>
+            </LockOpen>
+          ) : (
+            <Lock size={13} className="tab-lock" aria-label={t('safeguards.readOnlyBadge')}>
+              <title>{t('safeguards.readOnlyBadge')}</title>
+            </Lock>
+          ))}
         {compare ? (
           comparing && <Spinner size={11} />
         ) : files ? (

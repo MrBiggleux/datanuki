@@ -36,6 +36,7 @@ import {
   X,
   Zap,
   LockOpen,
+  Lock,
   TextAlignStart,
   Table2,
   ListChecks,
@@ -66,7 +67,8 @@ import { DIALECTS, PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import { shortcutText, withShortcut } from '../../lib/shortcuts';
 import { applyRename, closeSheet, saveSheet } from '../../lib/worksheetActions';
-import { commitTransaction, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
+import { confirmCommit, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
+import { allowChanges, restoreReadOnly, untilText } from '../../lib/safeguards';
 import type { Relation, SavedConnection } from '../../lib/types';
 import { connectionById, useConnections } from '../../store/connections';
 import { SQL_PANELS } from '../../lib/docking';
@@ -653,7 +655,7 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
   };
 
   return (
-    <div className="sheet-bar">
+    <div className={`sheet-bar${connection.environment === 'production' ? ' production' : ''}`}>
       <SheetTabs tab={tab} />
       <div className="sheet-toolbar">
         {/* Diagramme : ses propres outils, pas d’exécution. */}
@@ -833,6 +835,7 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
                 <Sparkles size={16} />
               </button>
             )}
+            <SafeguardControls tabId={tab.id} connection={connection} />
             <TransactionControls tabId={tab.id} sheetId={sheet.id} running={running} />
             <AnimatePresence>
               {running && (
@@ -955,7 +958,7 @@ function TransactionControls({
         type="button"
         className={`icon-btn tx-commit${open ? ' pending' : ''}`}
         disabled={!connected || running}
-        onClick={() => void commitTransaction(tabId, sheetId)}
+        onClick={() => void confirmCommit(tabId, sheetId)}
         title={`${withShortcut(t('workspace.transaction.commit'), 'commit', t)}${open ? ` — ${t('workspace.transaction.open')}` : ''}`}
       >
         <CheckCheck size={16} />
@@ -979,6 +982,48 @@ function TransactionControls({
       >
         <Undo2 size={16} />
       </button>
+    </div>
+  );
+}
+
+/**
+ * Garde-fous de la connexion dans la barre de la feuille : production signalée, lecture seule
+ * levée un moment (jusqu'à l'heure affichée) ou rétablie d'un clic.
+ */
+function SafeguardControls({ tabId, connection }: { tabId: string; connection: SavedConnection }) {
+  const t = useT();
+  const writableUntil = useSessions((s) => s.byTab[tabId]?.writableUntil);
+  const production = connection.environment === 'production';
+  if (!production && !connection.readOnly) return null;
+  return (
+    <div className="safeguard-controls">
+      {production && (
+        <span className="env-badge" title={t('safeguards.environmentDesc')}>
+          {t('safeguards.badge')}
+        </span>
+      )}
+      {connection.readOnly &&
+        (writableUntil ? (
+          <button
+            type="button"
+            className="safeguard-lock open"
+            title={t('safeguards.relock')}
+            onClick={() => void restoreReadOnly(tabId)}
+          >
+            <LockOpen size={13} />
+            <span>{t('safeguards.unlocked', { time: untilText(writableUntil) })}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="safeguard-lock"
+            title={t('safeguards.readOnlyDesc')}
+            onClick={() => void allowChanges(tabId)}
+          >
+            <Lock size={13} />
+            <span>{t('safeguards.readOnlyBadge')}</span>
+          </button>
+        ))}
     </div>
   );
 }
@@ -1072,7 +1117,7 @@ function SheetEditor({
           ),
         explain: (sql, analyze) => void explain(tab.id, sheet.id, sql, analyze),
         cancel: () => void cancelRun(tab.id, sheet.id),
-        commit: () => void commitTransaction(tab.id, sheet.id),
+        commit: () => void confirmCommit(tab.id, sheet.id),
         rollback: () => void rollbackTransaction(tab.id, sheet.id),
         aiWrite: ai ? () => setAiWritePanel(sheet.id, true) : undefined,
         definition: {

@@ -149,6 +149,8 @@ export interface Confirmation {
   /** Script exécuté à la confirmation, affiché sous le message. */
   script?: { dialect: Dialect; statements: string[]; warnings?: string[] };
   onConfirm: () => void | Promise<void>;
+  /** Renoncement (Annuler, Échap, fermeture). */
+  onCancel?: () => void;
 }
 
 interface UiState {

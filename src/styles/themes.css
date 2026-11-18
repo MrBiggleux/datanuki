@@ -495,6 +495,9 @@
      sombre ; plus léger quand l'éditeur n'a pas le focus. */
   --selection: color-mix(in srgb, var(--accent) 48%, transparent);
   --selection-inactive: color-mix(in srgb, var(--accent) 26%, transparent);
+  /* Connexion de production (garde-fous) : badge de l'onglet, cadre de la feuille. */
+  --production: var(--error);
+  --production-soft: color-mix(in srgb, var(--error) 14%, transparent);
   /* Différences : lignes ajoutées / supprimées, dérivées de --ok et --error. */
   --diff-add: color-mix(in srgb, var(--ok) 15%, transparent);
   --diff-add-strong: color-mix(in srgb, var(--ok) 32%, transparent);

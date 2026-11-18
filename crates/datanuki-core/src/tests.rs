@@ -25,6 +25,8 @@ fn sqlite_config(file: &str) -> ConnectionConfig {
         connection_string: None,
         client_id: None,
         sid: false,
+        environment: None,
+        read_only: false,
     }
 }
 
@@ -130,6 +132,71 @@ async fn duckdb_transactions() {
         "CREATE TABLE tx_test (id INTEGER)",
     )
     .await;
+}
+
+/// Connexion en lecture seule : modification refusée par la base elle-même (le contrôle de
+/// l'interface mis à part), acceptée une fois la lecture seule levée pour la session, refusée
+/// de nouveau quand elle est rétablie. `ddl` : DDL refusé aussi (SQLite, PostgreSQL).
+async fn check_read_only(config: &ConnectionConfig, password: Option<&str>, ddl: bool) {
+    let sessions = Sessions::new();
+    let writer = sessions.open(config, password).await.unwrap();
+    let run = |id: String, sql: String| {
+        let sessions = &sessions;
+        async move { sessions.execute(&id, &sql, 10).await }
+    };
+    let w = writer.session_id.clone();
+    run(w.clone(), "DROP TABLE IF EXISTS ro_test".into())
+        .await
+        .unwrap();
+    run(w.clone(), "CREATE TABLE ro_test (id INTEGER)".into())
+        .await
+        .unwrap();
+    let read_only = ConnectionConfig {
+        read_only: true,
+        ..config.clone()
+    };
+    let info = sessions.open(&read_only, password).await.unwrap();
+    let id = info.session_id.clone();
+    let insert = "INSERT INTO ro_test (id) VALUES (1)".to_string();
+    assert!(run(id.clone(), insert.clone()).await.is_err());
+    run(id.clone(), "SELECT COUNT(*) FROM ro_test".into())
+        .await
+        .unwrap();
+    sessions.set_writable(&id, true).await.unwrap();
+    run(id.clone(), insert.clone()).await.unwrap();
+    sessions.set_writable(&id, false).await.unwrap();
+    assert!(run(id.clone(), insert).await.is_err());
+    if ddl {
+        assert!(run(id.clone(), "DROP TABLE ro_test".into()).await.is_err());
+    }
+    run(w, "DROP TABLE ro_test".into()).await.unwrap();
+}
+
+#[tokio::test]
+async fn sqlite_read_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("ro.db");
+    rusqlite::Connection::open(&file).unwrap();
+    check_read_only(&sqlite_config(file.to_str().unwrap()), None, true).await;
+}
+
+#[tokio::test]
+async fn postgres_read_only() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    check_read_only(&config, Some(&password), true).await;
+}
+
+#[tokio::test]
+async fn mysql_read_only() {
+    let Some((config, password)) = mysql_config() else {
+        eprintln!("DATANUKI_TEST_MYSQL absent : test MySQL / MariaDB ignoré");
+        return;
+    };
+    // Données seulement : le DDL n'est pas vérifié ici (l'interface le refuse dans tous les cas).
+    check_read_only(&config, Some(&password), false).await;
 }
 
 /// PostgreSQL réel par une chaîne de connexion gardée telle quelle (URL sans mot de passe,

@@ -179,6 +179,24 @@ pub struct ConnectionConfig {
     /// d'actualisation est au trousseau, comme un mot de passe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
+    /// Environnement de la base (développement, test, production) : la production est
+    /// signalée partout (onglet, feuille) et ses instructions risquées demandent confirmation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<ConnectionEnvironment>,
+    /// Lecture seule : les modifications sont refusées par l'interface et, là où la base le
+    /// permet, par la session elle-même (`Driver::set_read_only`) ; levée le temps d'une
+    /// session au choix de l'utilisateur (`Sessions::set_writable`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
+}
+
+/// Environnement d'une connexion enregistrée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConnectionEnvironment {
+    Development,
+    Test,
+    Production,
 }
 
 impl ConnectionConfig {

@@ -633,6 +633,25 @@ textarea {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Garde-fous : connexion de production, lecture seule (levée ou non). */
+.env-badge {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 16px;
+  color: var(--production);
+  background: var(--production-soft);
+}
+.tab-lock {
+  flex: none;
+  color: var(--text-muted);
+}
+.tab-lock.open {
+  color: var(--warn);
+}
 .tab-branch {
   display: inline-flex;
   align-items: center;

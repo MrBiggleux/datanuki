@@ -1080,6 +1080,15 @@ impl Driver for PostgresDriver {
         Ok(())
     }
 
+    async fn set_read_only(&mut self, on: bool) -> Result<()> {
+        // Vaut pour les transactions suivantes, validation automatique comprise (DDL aussi).
+        let value = if on { "on" } else { "off" };
+        self.client
+            .batch_execute(&format!("SET default_transaction_read_only = {value}"))
+            .await
+            .map_err(sql_error)
+    }
+
     async fn use_schema(&mut self, schema: &str) -> Result<()> {
         // Le schéma choisi d'abord, `public` ensuite (extensions, fonctions communes).
         let quoted = format!("\"{}\"", schema.replace('"', "\"\""));

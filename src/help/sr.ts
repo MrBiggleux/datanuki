@@ -377,6 +377,31 @@ export const sr: HelpContent = {
         },
       ],
     },
+    safeguards: {
+      title: 'Produkcija i samo za čitanje',
+      summary: 'Produkcione veze označene, rizične naredbe potvrđene, samo za čitanje.',
+      keywords:
+        'produkcija prod samo za čitanje zaštita update delete where truncate drop potvrda okruženje',
+      blocks: [
+        {
+          type: 'p',
+          text: 'U prozoru veze, **Okruženje** (razvoj, test, produkcija) i **Samo za čitanje** štite osetljive baze. Produkciona veza ima oznaku **PROD** na kartici i crvenu liniju ispod trake radnog lista.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Produkcija**: pre slanja, rizične naredbe se prikazuju i potvrđuju — `UPDATE` ili `DELETE` bez `WHERE` (`WHERE` podupita se ne računa), `TRUNCATE`, `DROP`, `ALTER`, `GRANT` / `REVOKE`, i „Potvrdi” ({key:commit}) ručne transakcije. Skripta pokrenuta sa {key:runScript} traži jednu potvrdu za sve svoje rizične naredbe.',
+            '**Samo za čitanje**: svaka izmena je odbijena (podaci, struktura, prava, izmene u mreži, dizajneri, uvoz, ponovno prevođenje). SQLite, PostgreSQL, MySQL i MariaDB to sprovode i u sesiji baze; drugde to sprovodi Datanuki.',
+            'Da biste ipak nešto izmenili, prihvatite „Dozvoli izmene na 15 min” ili kliknite na katanac u traci radnog lista: prikazuje se vreme isteka, a novi klik vraća režim samo za čitanje. I ponovno povezivanje ga vraća.',
+            'Podešavanja › Editor i rezultati: **Potvrđuj rizične naredbe na svim vezama**, ne samo na produkciji.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Izbor „Produkcija” daje i crvenu boju vezi koja je nema.',
+        },
+      ],
+    },
     shortcuts: {
       title: 'Prečice na tastaturi',
       summary: 'Sve prečice, sa tasterima vašeg sistema.',

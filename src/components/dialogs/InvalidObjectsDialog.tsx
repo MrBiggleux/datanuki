@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '../../i18n';
+import { allowStatements } from '../../lib/safeguards';
 import { openSource } from '../../lib/actions';
 import { backend } from '../../lib/backend';
 import { refreshSchema } from '../../lib/ddlActions';
@@ -74,8 +75,13 @@ export function InvalidObjectsDialog({
   };
 
   const compile = useCallback(
-    (o: InvalidObject) =>
-      backend.recompile(sessionId() ?? '', o.object.schema, o.object.name, o.objectType),
+    async (o: InvalidObject) => {
+      // Connexion en lecture seule : modifications autorisées d'abord (une fois pour toutes).
+      const sql = `ALTER ${o.objectType} ${o.object.schema}.${o.object.name} COMPILE`;
+      if (!(await allowStatements(tabId, [sql], { confirmRisky: false })))
+        throw new Error(t('safeguards.cancelled'));
+      return backend.recompile(sessionId() ?? '', o.object.schema, o.object.name, o.objectType);
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tabId],
   );

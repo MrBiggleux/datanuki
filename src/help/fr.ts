@@ -375,6 +375,32 @@ export const fr: HelpContent = {
         },
       ],
     },
+    safeguards: {
+      title: 'Production et lecture seule',
+      summary:
+        'Connexions de production signalées, instructions risquées confirmées, lecture seule.',
+      keywords:
+        'production prod lecture seule garde-fou update delete where truncate drop confirmation environnement',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Dans la fenêtre d’une connexion, **Environnement** (développement, test, production) et **Lecture seule** protègent les bases sensibles. Une connexion de production porte le badge **PROD** sur son onglet et un trait rouge sous la barre de la feuille.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Production** : avant d’être envoyées, les instructions risquées sont montrées et confirmées — `UPDATE` ou `DELETE` sans `WHERE` (un `WHERE` de sous-requête ne compte pas), `TRUNCATE`, `DROP`, `ALTER`, `GRANT` / `REVOKE`, et « Valider » ({key:commit}) d’une transaction manuelle. Un script exécuté avec {key:runScript} demande une seule confirmation pour toutes ses instructions risquées.',
+            '**Lecture seule** : toute modification est refusée (données, structure, droits, modifications de la grille, concepteurs, import, recompilation). SQLite, PostgreSQL, MySQL et MariaDB la font aussi appliquer par la session de la base ; ailleurs, c’est Datanuki qui l’applique.',
+            'Pour modifier quand même, acceptez « Autoriser les modifications pendant 15 min », ou cliquez sur le cadenas de la barre de la feuille : l’heure de fin s’affiche, un nouveau clic rétablit la lecture seule. Se reconnecter la rétablit aussi.',
+            'Réglages › Éditeur et résultats : **Confirmer les instructions risquées sur toutes les connexions**, pas seulement en production.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Choisir « Production » donne aussi la couleur rouge à une connexion qui n’en a pas.',
+        },
+      ],
+    },
     shortcuts: {
       title: 'Raccourcis clavier',
       summary: 'Tous les raccourcis, avec les touches de votre système.',

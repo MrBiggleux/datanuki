@@ -953,6 +953,7 @@ export const DEMO_DATABASES: DemoDatabase[] = [
   {
     connection: connection('demo-sqlserver', 'Ventes — production', 'sql-server', {
       tags: ['ventes', 'critique'],
+      environment: 'production',
       host: 'sql-prod-01',
       database: 'Ventes',
       username: 'app_ventes',
@@ -989,6 +990,7 @@ export const DEMO_DATABASES: DemoDatabase[] = [
   {
     connection: connection('demo-postgres', 'Boutique — recette', 'postgres', {
       tags: ['boutique'],
+      environment: 'test',
       host: 'pg-recette.local',
       database: 'boutique',
       username: 'datanuki',
@@ -1008,6 +1010,8 @@ export const DEMO_DATABASES: DemoDatabase[] = [
   {
     connection: connection('demo-postgres-prod', 'Boutique — production', 'postgres', {
       tags: ['boutique', 'lecture seule'],
+      environment: 'production',
+      readOnly: true,
       host: 'pg-prod.local',
       database: 'boutique',
       username: 'lecture',

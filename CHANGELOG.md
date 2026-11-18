@@ -5,6 +5,12 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.4.0
+
+### ✨ Nouveautés
+
+* Garde-fous des connexions sensibles (fenêtre d'une connexion) : **environnement** (développement, test, production) et **lecture seule**. Une base de production porte le badge PROD sur son onglet et un trait rouge sous la barre de la feuille, et ses instructions risquées sont montrées et confirmées avant d'être envoyées (UPDATE ou DELETE sans WHERE, TRUNCATE, DROP, ALTER, GRANT / REVOKE, validation d'une transaction manuelle ; une seule confirmation pour un script). En lecture seule, toute modification est refusée (feuilles, grille, concepteurs, import, recompilation), aussi par la session de la base sous SQLite, PostgreSQL, MySQL et MariaDB ; elle peut être levée 15 minutes depuis la feuille, d'un clic sur le cadenas. Réglage pour confirmer les instructions risquées sur toutes les connexions
+
 ## 0.3.0 (2026-11-18)
 
 ### ✨ Nouveautés

@@ -98,6 +98,11 @@ export interface SettingsState {
   /** Un script s'arrête à la première erreur. */
   stopOnError: boolean;
   /**
+   * Instructions risquées (UPDATE / DELETE sans WHERE, TRUNCATE, DROP…) confirmées sur toutes
+   * les connexions ; sinon seulement en production (`lib/safeguards.ts`).
+   */
+  confirmRiskyEverywhere: boolean;
+  /**
    * Feuilles liées réécrites après une pause dans la frappe (lib/autoSave.ts). Les feuilles
    * non enregistrées sont gardées dans tous les cas avec l'espace de travail.
    */
@@ -160,6 +165,7 @@ export const useSettings = create<SettingsState>()(
       lineNumbers: true,
       csvDelimiter: systemLanguage() === 'en' ? ',' : ';',
       stopOnError: true,
+      confirmRiskyEverywhere: false,
       autoSave: 'worksheets',
       autoCommit: true,
       reconnectOnStart: true,

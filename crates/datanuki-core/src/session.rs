@@ -95,6 +95,11 @@ struct Session {
     /// instruction autre qu'une lecture depuis le dernier COMMIT / ROLLBACK). Sans elles, une
     /// lecture lancée pendant qu'une autre feuille occupe la connexion part sur une de plus.
     pending_changes: AtomicBool,
+    /// Connexion en lecture seule (`ConnectionConfig::read_only`).
+    read_only: bool,
+    /// Lecture seule levée pour cette session (`Sessions::set_writable`) : la connexion de la
+    /// feuille et les connexions de plus ouvertes ensuite acceptent les modifications.
+    writable: AtomicBool,
 }
 
 /// L'instruction ne fait-elle que lire ? (SELECT sans FOR UPDATE, WITH sans modification,
@@ -145,8 +150,9 @@ struct Catalog {
     extra_slots: tokio::sync::Semaphore,
 }
 
-/// Connexion de plus libre : dernier usage, schéma choisi depuis la feuille, connexion.
-type IdleExtra = (Instant, Option<String>, Box<dyn Driver>);
+/// Connexion de plus libre : dernier usage, schéma choisi depuis la feuille, lecture seule
+/// levée quand elle a été ouverte, connexion.
+type IdleExtra = (Instant, Option<String>, bool, Box<dyn Driver>);
 
 /// Connexion prêtée pour une instruction : celle de la feuille, ou une de plus quand elle
 /// est occupée (rendue à la fin, sauf si elle a échoué).
@@ -155,6 +161,7 @@ enum Worker<'s> {
     Extra {
         driver: Option<Box<dyn Driver>>,
         schema: Option<String>,
+        writable: bool,
         catalog: &'s Catalog,
         _slot: tokio::sync::SemaphorePermit<'s>,
         broken: bool,
@@ -175,13 +182,14 @@ impl Drop for Worker<'_> {
         if let Worker::Extra {
             driver,
             schema,
+            writable,
             catalog,
             broken: false,
             ..
         } = self
         {
             if let Some(driver) = driver.take() {
-                lock(&catalog.extra).push((Instant::now(), schema.take(), driver));
+                lock(&catalog.extra).push((Instant::now(), schema.take(), *writable, driver));
             }
         }
     }
@@ -279,18 +287,25 @@ impl Session {
             return None;
         };
         let schema = lock(&self.switched).clone();
+        let writable = self.writable.load(Ordering::Relaxed);
         let reused = {
             let mut idle = lock(&catalog.extra);
-            idle.retain(|(at, kept, _)| at.elapsed() < EXTRA_IDLE && *kept == schema);
+            idle.retain(|(at, kept, open, _)| {
+                at.elapsed() < EXTRA_IDLE && *kept == schema && *open == writable
+            });
             idle.pop()
         };
         let driver = match reused {
-            Some((_, _, driver)) => driver,
+            Some((_, _, _, driver)) => driver,
             None => {
                 let opened = async {
                     let mut driver = catalog.connect().await?;
                     if let Some(schema) = &schema {
                         driver.use_schema(schema).await?;
+                    }
+                    // Lecture seule de la connexion levée pour la session : comme la feuille.
+                    if self.read_only && writable {
+                        driver.set_read_only(false).await?;
                     }
                     Ok::<_, crate::Error>(driver)
                 };
@@ -312,6 +327,7 @@ impl Session {
         Some(Worker::Extra {
             driver: Some(driver),
             schema,
+            writable,
             catalog,
             _slot: slot,
             broken: false,
@@ -499,6 +515,8 @@ impl Sessions {
             switched: Mutex::new(None),
             running: Mutex::new(HashMap::new()),
             pending_changes: AtomicBool::new(false),
+            read_only: config.read_only,
+            writable: AtomicBool::new(false),
         });
         lock(&self.sessions).insert(session_id.clone(), session.clone());
         // Première connexion de lecture ouverte tout de suite, en arrière-plan : l'arborescence
@@ -762,6 +780,24 @@ impl Sessions {
         driver.set_auto_commit(on).await?;
         session.manual.store(!on, Ordering::Relaxed);
         session.pending_changes.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Lecture seule de la connexion levée (`on`) ou rétablie pour la session : connexion de la
+    /// feuille changée tout de suite (après l'instruction en cours), connexions de plus libres
+    /// fermées (les suivantes suivent le nouvel état). Sans effet sur une connexion qui n'est
+    /// pas en lecture seule.
+    pub async fn set_writable(&self, session_id: &str, on: bool) -> Result<()> {
+        let session = self.session(session_id)?;
+        if !session.read_only {
+            return Ok(());
+        }
+        let mut driver = session.driver.lock().await;
+        driver.set_read_only(!on).await?;
+        session.writable.store(on, Ordering::Relaxed);
+        if let Some(catalog) = &session.catalog {
+            lock(&catalog.extra).clear();
+        }
         Ok(())
     }
 

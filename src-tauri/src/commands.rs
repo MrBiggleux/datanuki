@@ -886,6 +886,16 @@ pub async fn cancel(
     }
 }
 
+/// Lecture seule de la connexion levée (`on`) ou rétablie pour la session de l'onglet.
+#[tauri::command]
+pub async fn set_session_writable(
+    state: State<'_, AppState>,
+    session_id: String,
+    on: bool,
+) -> CmdResult<()> {
+    state.sessions.set_writable(&session_id, on).await
+}
+
 #[tauri::command]
 pub async fn set_auto_commit(
     state: State<'_, AppState>,
