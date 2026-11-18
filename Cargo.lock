@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "datanuki"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes 0.9.4",
  "base64 0.23.1",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "datanuki-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "calamine",

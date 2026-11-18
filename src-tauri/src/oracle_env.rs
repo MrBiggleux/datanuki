@@ -4,11 +4,14 @@
 //! variable qu'au lancement : le dossier est retenu dans un fichier de la configuration, et
 //! l'application se relance une fois au démarrage avec lui (`relaunch_if_needed`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
 
 /// Fichier de la configuration qui retient le dossier.
 const FILE: &str = "oracle-client-dir";
 /// Marque d'un processus déjà relancé (jamais deux fois).
+#[cfg(target_os = "linux")]
 const RELAUNCHED: &str = "DATANUKI_ORACLE_RELAUNCHED";
 
 /// Retient le dossier choisi (aucun : fichier retiré).
@@ -27,7 +30,9 @@ pub fn remember(config_dir: &Path, dir: Option<&str>) -> std::io::Result<()> {
 }
 
 /// Nouveau `LD_LIBRARY_PATH` quand le dossier existe et n'y est pas encore (et que le
-/// processus n'a pas déjà été relancé) ; `None` : rien à faire.
+/// processus n'a pas déjà été relancé) ; `None` : rien à faire. Linux seulement : ailleurs,
+/// le séparateur des chemins n'est pas celui de `LD_LIBRARY_PATH`.
+#[cfg(target_os = "linux")]
 pub(crate) fn library_path(dir: &Path, current: Option<&str>, relaunched: bool) -> Option<String> {
     if relaunched || !dir.is_dir() {
         return None;
@@ -88,6 +93,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn library_path_puts_the_folder_first_once() {
         let dir = std::env::temp_dir();
         let shown = dir.to_string_lossy().into_owned();
