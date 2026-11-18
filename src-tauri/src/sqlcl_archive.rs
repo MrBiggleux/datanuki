@@ -289,7 +289,7 @@ const SSO_IV: [u8; 16] = [
 /// puis 33 octets (6, clé AES de 16 octets, mot de passe du PKCS#12 chiffré sur 16 octets) et
 /// le PKCS#12 lui-même.
 fn sso_password(sso: &[u8]) -> Option<String> {
-    use aes::cipher::{block_padding::NoPadding, BlockDecryptMut, KeyIvInit};
+    use aes::cipher::{block_padding::NoPadding, BlockModeDecrypt, KeyIvInit};
     if !sso.starts_with(&[0xa1, 0xf8, 0x4e]) || sso.len() < 12 {
         return None;
     }
@@ -301,7 +301,7 @@ fn sso_password(sso: &[u8]) -> Option<String> {
     let mut hidden = block[17..33].to_vec();
     let secret = cbc::Decryptor::<aes::Aes128>::new_from_slices(&block[1..17], &SSO_IV)
         .ok()?
-        .decrypt_padded_mut::<NoPadding>(&mut hidden)
+        .decrypt_padded::<NoPadding>(&mut hidden)
         .ok()?
         .to_vec();
     // Octets lus comme des caractères Java (`(char) octet`, signe étendu).
@@ -418,7 +418,7 @@ fn pkcs12_secrets(pfx: &[u8], password: &[u8]) -> Option<Vec<(String, String)>> 
 
 /// `EncryptedData` chiffré en PBES2 (PBKDF2, AES-CBC) : contenu déchiffré, bourrage vérifié.
 fn decrypt(encrypted_data: &[u8], password: &[u8]) -> Option<Vec<u8>> {
-    use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
+    use aes::cipher::{block_padding::Pkcs7, BlockModeDecrypt, KeyIvInit};
     let data = children(encrypted_data)?;
     let content = children(data.get(1)?.1)?; // version, EncryptedContentInfo
     let algorithm = children(content.get(1)?.1)?;
@@ -480,7 +480,7 @@ fn decrypt(encrypted_data: &[u8], password: &[u8]) -> Option<Vec<u8>> {
         ($aes:ty) => {
             cbc::Decryptor::<$aes>::new_from_slices(&key, iv)
                 .ok()?
-                .decrypt_padded_mut::<Pkcs7>(&mut buffer)
+                .decrypt_padded::<Pkcs7>(&mut buffer)
                 .ok()?
                 .to_vec()
         };

@@ -406,7 +406,7 @@ mod cqn {
     }
 
     fn check(ok: i32, context: *const dpiContext, connecting: bool) -> Result<()> {
-        if ok == DPI_SUCCESS as i32 {
+        if ok == DPI_SUCCESS {
             Ok(())
         } else {
             Err(error(context, connecting))
@@ -554,7 +554,7 @@ mod cqn {
                 ptr::null_mut(),
                 &mut handles.context,
                 &mut info,
-            ) != DPI_SUCCESS as i32
+            ) != DPI_SUCCESS
             {
                 let message = text(info.message, info.messageLength);
                 let code = if message.contains("DPI-1047") {
@@ -618,7 +618,7 @@ mod cqn {
                 params.callbackContext = handles.sink.cast();
                 params.clientInitiated = client_initiated;
                 let ok = dpiConn_subscribe(handles.conn, &mut params, &mut handles.subscr);
-                if ok == DPI_SUCCESS as i32 {
+                if ok == DPI_SUCCESS {
                     break;
                 }
                 handles.subscr = ptr::null_mut();

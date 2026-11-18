@@ -481,14 +481,14 @@ const SQLDEV_ROUNDS: usize = 42;
 
 /// DES-CBC puis bourrage PKCS#5 vérifié : `None` si la clé n'est pas la bonne.
 fn des_cbc(key: &[u8], iv: &[u8], data: &[u8]) -> Option<String> {
-    use cbc::cipher::{block_padding::NoPadding, BlockDecryptMut, KeyIvInit};
+    use cbc::cipher::{block_padding::NoPadding, BlockModeDecrypt, KeyIvInit};
     if data.is_empty() || !data.len().is_multiple_of(8) {
         return None;
     }
     let mut buffer = data.to_vec();
     let plain = cbc::Decryptor::<des::Des>::new_from_slices(key, iv)
         .ok()?
-        .decrypt_padded_mut::<NoPadding>(&mut buffer)
+        .decrypt_padded::<NoPadding>(&mut buffer)
         .ok()?;
     let pad = *plain.last()? as usize;
     if pad == 0
