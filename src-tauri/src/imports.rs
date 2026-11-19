@@ -654,6 +654,7 @@ async fn pgadmin_servers(path: &Path) -> Result<String, Error> {
         sid: false,
         environment: None,
         read_only: false,
+        ssh: None,
     };
     let mut driver = datanuki_core::driver::connect(&config, None).await?;
     const QUERY: &str = "SELECT s.id, s.name, s.host, s.port, s.maintenance_db, s.username, \
@@ -954,6 +955,7 @@ mod tests {
             sid: false,
             environment: None,
             read_only: false,
+            ssh: None,
         };
         std::fs::write(&db, b"").unwrap();
         let mut driver = datanuki_core::driver::connect(&config, None).await.unwrap();

@@ -15,6 +15,17 @@ export const errors: Messages['errors'] = {
     'Veza sa serverom je prekinuta i ponovo otvorena: server je poništio otvorenu transakciju, ponovo izvršite njene naredbe',
   missingParameter: 'Nedostaje parametar: {subject}',
   invalidConnectionString: 'Nečitljiv niz za povezivanje',
+  sshUnreachable: 'SSH server {subject} nije dostupan',
+  sshAuthFailed: 'SSH nalog odbijen od strane {subject} (korisničko ime, lozinka ili ključ)',
+  sshKeyFile: 'Nečitljiv privatni SSH ključ: {subject} (datoteka, format ili lozinka ključa)',
+  sshUnknownHost: 'Nepoznat ključ SSH servera {subject}: odobrite ga pre povezivanja',
+  sshHostKeyChanged:
+    'Ključ SSH servera {subject} više nije odobreni (server zamenjen ili veza presretnuta): veza odbijena',
+  sshForwardRefused:
+    'SSH server ne može da dosegne bazu {subject}: host i port kako ih vidi SSH server, ili prosleđivanje nije dozvoljeno',
+  sshConnectionString: 'SSH tunel nije moguć sa nizom za povezivanje: popunite polja veze',
+  sshVerifyFull:
+    'Provereni sertifikat nije moguć kroz SSH tunel (ime servera se više ne poklapa): izaberite šifrovanje „Obavezno”',
   sql: 'SQL greška',
   cancelled: 'Upit otkazan',
   cancelUnsupported: 'Ova baza ne podržava otkazivanje upita koji je u toku',

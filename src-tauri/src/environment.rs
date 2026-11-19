@@ -42,6 +42,10 @@ pub struct Environment {
     /// Mots de passe des connexions (identifiant → mot de passe), si demandés.
     #[serde(default)]
     pub passwords: BTreeMap<String, String>,
+    /// Secrets des tunnels SSH (identifiant → mot de passe ou phrase de passe), avec les mots de
+    /// passe. Absent des environnements exportés avant (et de la démonstration).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ssh_secrets: BTreeMap<String, String>,
     /// Clés des services IA (nom au trousseau → clé), si demandées.
     #[serde(default)]
     pub ai_keys: BTreeMap<String, String>,

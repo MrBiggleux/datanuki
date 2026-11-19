@@ -8,7 +8,7 @@ use datanuki_core::types::ConnectionConfig;
 use datanuki_core::{err, Error};
 use serde::{Deserialize, Serialize};
 
-use crate::secrets::{password_key, SecretStore};
+use crate::secrets::{password_key, ssh_key, SecretStore};
 
 /// Connexion telle que l'interface la voit : paramètres, et présence d'un mot de passe
 /// enregistré (jamais le mot de passe lui-même).
@@ -19,6 +19,9 @@ pub struct SavedConnection {
     pub config: ConnectionConfig,
     #[serde(default)]
     pub has_password: bool,
+    /// Secret du tunnel SSH enregistré (mot de passe ou phrase de passe de la clé).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_ssh_secret: bool,
 }
 
 pub struct ConnectionStore {
@@ -60,12 +63,58 @@ impl ConnectionStore {
         self.lock().clone()
     }
 
+    /// Connexion enregistrée, avec le secret de son tunnel SSH lu du trousseau (gardé en
+    /// mémoire par le moteur, jamais sérialisé : `SshTunnel::secret`).
     pub fn get(&self, id: &str) -> Result<SavedConnection, Error> {
-        self.lock()
+        let mut saved = self
+            .lock()
             .iter()
             .find(|c| c.config.id == id)
             .cloned()
-            .ok_or_else(|| err!(SessionNotFound).subject(id))
+            .ok_or_else(|| err!(SessionNotFound).subject(id))?;
+        if let Some(ssh) = saved.config.ssh.as_mut() {
+            // Trousseau illisible : comme sans secret (le serveur SSH le dira).
+            ssh.secret = self.ssh_secret(id).ok().flatten();
+        }
+        Ok(saved)
+    }
+
+    /// Secret SSH enregistré d'une connexion.
+    pub fn ssh_secret(&self, id: &str) -> Result<Option<String>, Error> {
+        self.secrets.get(&ssh_key(id))
+    }
+
+    /// Secret SSH d'une connexion : `None` inchangé, vide : supprimé (aussi quand la connexion
+    /// n'a plus de tunnel).
+    pub fn set_ssh_secret(
+        &self,
+        id: &str,
+        secret: Option<String>,
+    ) -> Result<SavedConnection, Error> {
+        let mut list = self.lock();
+        let saved = list
+            .iter_mut()
+            .find(|c| c.config.id == id)
+            .ok_or_else(|| err!(SessionNotFound).subject(id))?;
+        let secret = if saved.config.ssh.is_none() {
+            Some(String::new())
+        } else {
+            secret
+        };
+        match secret.as_deref() {
+            Some("") => {
+                self.secrets.delete(&ssh_key(id))?;
+                saved.has_ssh_secret = false;
+            }
+            Some(value) => {
+                self.secrets.set(&ssh_key(id), value)?;
+                saved.has_ssh_secret = true;
+            }
+            None => {}
+        }
+        let result = saved.clone();
+        self.persist(&list)?;
+        Ok(result)
     }
 
     /// Ajoute ou remplace une connexion. `password` : `None` inchangé, vide : supprimé.
@@ -91,9 +140,19 @@ impl ConnectionStore {
                 .find(|c| c.config.id == config.id)
                 .is_some_and(|c| c.has_password),
         };
+        let has_ssh_secret = config.ssh.is_some()
+            && list
+                .iter()
+                .find(|c| c.config.id == config.id)
+                .is_some_and(|c| c.has_ssh_secret);
+        // Le secret n'est jamais écrit dans connections.json (`#[serde(skip)]`).
+        if let Some(ssh) = config.ssh.as_mut() {
+            ssh.secret = None;
+        }
         let saved = SavedConnection {
             config,
             has_password,
+            has_ssh_secret,
         };
         match list.iter_mut().find(|c| c.config.id == saved.config.id) {
             Some(existing) => *existing = saved.clone(),
@@ -105,6 +164,7 @@ impl ConnectionStore {
 
     pub fn delete(&self, id: &str) -> Result<(), Error> {
         self.secrets.delete(&password_key(id))?;
+        self.secrets.delete(&ssh_key(id))?;
         let mut list = self.lock();
         list.retain(|c| c.config.id != id);
         self.persist(&list)
@@ -145,6 +205,7 @@ mod tests {
             sid: false,
             environment: None,
             read_only: false,
+            ssh: None,
         }
     }
 
@@ -183,6 +244,47 @@ mod tests {
         assert_eq!(reloaded.list()[0].config.name, "Production");
         reloaded.delete(&id).unwrap();
         assert!(reloaded.list().is_empty());
+    }
+
+    #[test]
+    fn ssh_secret_in_the_keyring_only() {
+        use datanuki_core::ssh::{SshAuth, SshTunnel};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("connections.json");
+        let secrets = Arc::new(MemoryStore::default());
+        let store = ConnectionStore::load(path.clone(), secrets.clone());
+        let mut with_ssh = config("");
+        with_ssh.ssh = Some(SshTunnel {
+            host: "bastion".into(),
+            port: None,
+            username: "me".into(),
+            auth: SshAuth::Password,
+            key_file: None,
+            // Jamais écrit, même si l'interface le passait avec la connexion.
+            secret: Some("fuite".into()),
+        });
+        let id = store.save(with_ssh, None).unwrap().config.id;
+        let saved = store.set_ssh_secret(&id, Some("p4ss".into())).unwrap();
+        assert!(saved.has_ssh_secret);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("p4ss") && !text.contains("fuite"));
+        // Lu avec la connexion pour le moteur, jamais dans la liste de l'interface.
+        let got = store.get(&id).unwrap();
+        assert_eq!(got.config.ssh.unwrap().secret.as_deref(), Some("p4ss"));
+        assert!(store.list()[0]
+            .config
+            .ssh
+            .as_ref()
+            .unwrap()
+            .secret
+            .is_none());
+        // Enregistrée de nouveau sans secret : gardé ; tunnel retiré : supprimé.
+        let mut again = store.list()[0].config.clone();
+        assert!(store.save(again.clone(), None).unwrap().has_ssh_secret);
+        again.ssh = None;
+        store.save(again, None).unwrap();
+        assert!(!store.set_ssh_secret(&id, None).unwrap().has_ssh_secret);
+        assert_eq!(store.ssh_secret(&id).unwrap(), None);
     }
 
     #[test]

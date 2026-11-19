@@ -188,6 +188,9 @@ pub struct ConnectionConfig {
     /// session au choix de l'utilisateur (`Sessions::set_writable`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,
+    /// Tunnel SSH vers la base (serveur de rebond) ; absent : connexion directe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh: Option<crate::ssh::SshTunnel>,
 }
 
 /// Environnement d'une connexion enregistrée.

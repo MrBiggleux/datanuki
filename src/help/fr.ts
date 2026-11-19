@@ -85,7 +85,7 @@ export const fr: HelpContent = {
       title: 'Connexions',
       summary: 'Créer, ranger, importer et vérifier ses connexions.',
       keywords:
-        'base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue',
+        'base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion',
       blocks: [
         {
           type: 'p',
@@ -100,6 +100,11 @@ export const fr: HelpContent = {
             '**Couleur** : repère des onglets (la production en rouge, par exemple).',
             'Accueil en **tuiles** ou en **liste** triable, avec des statistiques d’utilisation ; dans la liste, colonnes élargies en glissant le bord de leur titre (double-clic : largeur d’origine) et masquées par le bouton en bout d’en-tête ou un clic droit. Le bouton « <> » de la barre étend l’accueil à toute la largeur de la fenêtre, « >< » le recentre.',
           ],
+        },
+        { type: 'h', text: 'Tunnel SSH' },
+        {
+          type: 'p',
+          text: 'Pour une base joignable seulement depuis un **serveur de rebond** : cochez « Passer par un tunnel SSH » dans la fenêtre de la connexion, puis le serveur SSH, son compte et un **mot de passe** ou une **clé privée** (OpenSSH ou PEM, phrase de passe éventuelle). L’hôte et le port de la base sont alors ceux que le serveur SSH voit (« localhost » : le serveur SSH lui-même). Le secret SSH va au trousseau, comme le mot de passe de la base. À la première connexion, l’**empreinte** de la clé du serveur SSH est montrée : approuvez-la après l’avoir vérifiée ; une clé qui change ensuite est refusée. Le tunnel demande la saisie par champs (pas de chaîne de connexion) et, pour une instance nommée SQL Server, son port.',
         },
         { type: 'h', text: 'Importer depuis d’autres outils' },
         {

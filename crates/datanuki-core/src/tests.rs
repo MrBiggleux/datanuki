@@ -27,6 +27,7 @@ fn sqlite_config(file: &str) -> ConnectionConfig {
         sid: false,
         environment: None,
         read_only: false,
+        ssh: None,
     }
 }
 
@@ -197,6 +198,126 @@ async fn mysql_read_only() {
     };
     // Données seulement : le DDL n'est pas vérifié ici (l'interface le refuse dans tous les cas).
     check_read_only(&config, Some(&password), false).await;
+}
+
+/// Tunnel SSH réel : `DATANUKI_TEST_SSH=hôte:port:utilisateur:mot de passe` (serveur SSH),
+/// la base de `DATANUKI_TEST_PG` étant donnée telle que le serveur SSH la voit ;
+/// `DATANUKI_TEST_SSH_KEY=fichier:phrase de passe` essaie aussi une clé privée.
+fn ssh_config() -> Option<crate::ssh::SshTunnel> {
+    let spec = std::env::var("DATANUKI_TEST_SSH").ok()?;
+    let parts: Vec<&str> = spec.splitn(4, ':').collect();
+    let [host, port, user, password] = parts[..] else {
+        return None;
+    };
+    Some(crate::ssh::SshTunnel {
+        host: host.into(),
+        port: port.parse().ok(),
+        username: user.into(),
+        auth: crate::ssh::SshAuth::Password,
+        key_file: None,
+        secret: Some(password.into()),
+    })
+}
+
+#[tokio::test]
+async fn postgres_through_ssh() {
+    let (Some((config, password)), Some(ssh)) = (postgres_config(), ssh_config()) else {
+        eprintln!("DATANUKI_TEST_SSH ou DATANUKI_TEST_PG absent : test du tunnel SSH ignoré");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    crate::ssh::set_known_hosts(dir.path().join("known_hosts"));
+    let config = ConnectionConfig {
+        ssh: Some(ssh.clone()),
+        ..config
+    };
+    // Clé du serveur inconnue (sauf si `~/.ssh/known_hosts` la connaît) : approuvée par son
+    // empreinte, puis la connexion passe.
+    let sessions = Sessions::new();
+    let info = match sessions.open(&config, Some(&password)).await {
+        Ok(info) => info,
+        Err(error) => {
+            assert_eq!(error.code, ErrorCode::SshUnknownHost, "{error:?}");
+            let label = error.subject.clone().unwrap();
+            assert_eq!(label, ssh.label());
+            let shown = error.detail.clone().unwrap();
+            assert!(shown.starts_with("SHA256:"));
+            assert_eq!(
+                crate::ssh::trust_host(&label, "SHA256:autre")
+                    .unwrap_err()
+                    .code,
+                ErrorCode::SshHostKeyChanged
+            );
+            crate::ssh::trust_host(&label, &shown).unwrap();
+            sessions.open(&config, Some(&password)).await.unwrap()
+        }
+    };
+    let outcome = sessions
+        .execute(&info.session_id, "SELECT 40 + 2", 10)
+        .await
+        .unwrap();
+    assert_eq!(outcome.first_rows[0][0], Value::Int(42));
+    // Catalogue lu sur ses propres connexions, par le même tunnel.
+    assert!(!sessions.schemas(&info.session_id).await.unwrap().is_empty());
+
+    // Mauvais mot de passe SSH (autre compte : autre tunnel) : refus du serveur SSH.
+    let wrong = ConnectionConfig {
+        ssh: Some(crate::ssh::SshTunnel {
+            username: "personne".into(),
+            secret: Some("faux".into()),
+            ..ssh.clone()
+        }),
+        ..config.clone()
+    };
+    let error = Sessions::new()
+        .open(&wrong, Some(&password))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::SshAuthFailed);
+    assert_eq!(error.subject.as_deref(), Some(ssh.label().as_str()));
+
+    // Base injoignable depuis le serveur SSH : redirection refusée, dite comme telle.
+    let nowhere = ConnectionConfig {
+        port: Some(1),
+        ..config.clone()
+    };
+    let error = Sessions::new()
+        .open(&nowhere, Some(&password))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::SshForwardRefused);
+
+    // Clé privée chiffrée : sans phrase de passe, puis avec.
+    if let Some((file, phrase)) = std::env::var("DATANUKI_TEST_SSH_KEY").ok().and_then(|v| {
+        v.split_once(':')
+            .map(|(f, p)| (f.to_string(), p.to_string()))
+    }) {
+        let mut by_key = crate::ssh::SshTunnel {
+            auth: crate::ssh::SshAuth::Key,
+            key_file: Some(file),
+            secret: None,
+            ..ssh.clone()
+        };
+        let keyed = |ssh: crate::ssh::SshTunnel| ConnectionConfig {
+            ssh: Some(ssh),
+            ..config.clone()
+        };
+        let error = Sessions::new()
+            .open(&keyed(by_key.clone()), Some(&password))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::SshKeyFile);
+        by_key.secret = Some(phrase);
+        let sessions = Sessions::new();
+        let info = sessions
+            .open(&keyed(by_key), Some(&password))
+            .await
+            .unwrap();
+        sessions
+            .execute(&info.session_id, "SELECT 1", 10)
+            .await
+            .unwrap();
+    }
 }
 
 /// PostgreSQL réel par une chaîne de connexion gardée telle quelle (URL sans mot de passe,

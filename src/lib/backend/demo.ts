@@ -154,6 +154,18 @@ function demoInvalid(connectionId: string): InvalidObject[] {
 const comparing = new Set<string>();
 let counter = 0;
 
+/** Clés de serveurs SSH approuvées (tunnel simulé : approuver une fois par page suffit). */
+const trustedSshHosts = new Set<string>();
+const DEMO_SSH_FINGERPRINT = 'SHA256:q2nA1Xe0bKc3U7mJ8zR4vL6tWd9sYf5hPgN0oIaEk1M';
+
+/** Tunnel SSH simulé : clé du serveur à approuver la première fois, comme le moteur. */
+function demoTunnel(connection: ConnectionConfig) {
+  const ssh = connection.ssh;
+  if (!ssh || !connection.provider || connection.provider === 'sqlite') return;
+  const label = `${ssh.host.trim()}:${ssh.port ?? 22}`;
+  if (!trustedSshHosts.has(label)) throw engineError('sshUnknownHost', DEMO_SSH_FINGERPRINT, label);
+}
+
 const engineError = (code: string, detail?: string, subject?: string): EngineError => ({
   code,
   detail,
@@ -1075,11 +1087,12 @@ export const demoBackend: Backend = {
     for (const demo of DEMO_DATABASES) Object.assign(demo.connection, edited[demo.connection.id]);
     return [...DEMO_DATABASES.map((d) => ({ ...d.connection })), ...userConnections()];
   },
-  async saveConnection(config, password) {
+  async saveConnection(config, password, sshSecret) {
     const demo = DEMO_DATABASES.find((d) => d.connection.id === config.id);
     if (demo) {
       Object.assign(demo.connection, config);
       if (password !== undefined) demo.connection.hasPassword = !!password;
+      if (sshSecret !== undefined) demo.connection.hasSshSecret = !!sshSecret && !!config.ssh;
       saveEditedDemoConnection({ ...config, hasPassword: demo.connection.hasPassword });
       // Nouvel objet : les composants qui lisent la connexion voient le changement.
       return { ...demo.connection };
@@ -1090,6 +1103,11 @@ export const demoBackend: Backend = {
       id: config.id || `user-${Date.now().toString(36)}`,
       hasPassword:
         password === undefined ? !!list.find((c) => c.id === config.id)?.hasPassword : !!password,
+      hasSshSecret:
+        !!config.ssh &&
+        (sshSecret === undefined
+          ? !!list.find((c) => c.id === config.id)?.hasSshSecret
+          : !!sshSecret),
     };
     const index = list.findIndex((c) => c.id === saved.id);
     if (index >= 0) list[index] = saved;
@@ -1247,6 +1265,8 @@ export const demoBackend: Backend = {
     const config = { ...shared.config, id: '', name: name?.trim() || shared.config.name };
     return this.saveConnection(config, shared.password ?? undefined);
   },
+  // Démonstration : pas de fichiers du poste, le chemin habituel est proposé.
+  pickKeyFile: async () => '~/.ssh/id_ed25519',
   pickEnvironmentFile: (title) =>
     new Promise((resolve) => {
       const input = document.createElement('input');
@@ -1406,10 +1426,12 @@ export const demoBackend: Backend = {
     await latency(200);
     const demo = DEMO_DATABASES.find((d) => d.connection.id === config.id);
     if (!demo) throw engineError('unreachable', 'Démonstration : connexion non joignable.');
+    demoTunnel(config);
     return demoSchemas(demo);
   },
   async testConnection(config: ConnectionConfig) {
     await latency(300);
+    demoTunnel(config);
     const demo = DEMO_DATABASES.find((d) => d.connection.id === config.id);
     if (!demo)
       throw engineError(
@@ -1506,6 +1528,7 @@ export const demoBackend: Backend = {
           `Cannot open server '${server}' requested by the login. Client with IP address '${DEMO_IP}' is not allowed to access the server.  To enable access, use the Azure Management Portal or run sp_set_firewall_rule on the master database to create a firewall rule for this IP address or address range.  It may take up to five minutes for this change to take effect.`,
         );
     }
+    demoTunnel(demo.connection);
     const db = await createDatabase(demo);
     if (demo.comments) seedComments(demo.connection.id, demo.comments);
     const sessionId = `s${++counter}`;
@@ -1798,6 +1821,11 @@ export const demoBackend: Backend = {
   },
   async setAutoCommit(sessionId, on) {
     session(sessionId).manual = !on;
+  },
+  async trustSshHost(host, fingerprint) {
+    if (fingerprint !== DEMO_SSH_FINGERPRINT)
+      throw engineError('sshHostKeyChanged', fingerprint, host);
+    trustedSshHosts.add(host);
   },
   async setSessionWritable(sessionId, on) {
     const s = session(sessionId);

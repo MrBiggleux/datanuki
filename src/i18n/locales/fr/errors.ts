@@ -13,6 +13,18 @@ export const errors = {
     'Connexion au serveur coupée puis rouverte : la transaction ouverte a été annulée par le serveur, relancez ses instructions',
   missingParameter: 'Paramètre manquant : {subject}',
   invalidConnectionString: 'Chaîne de connexion illisible',
+  sshUnreachable: 'Serveur SSH {subject} injoignable',
+  sshAuthFailed: 'Compte SSH refusé par {subject} (identifiant, mot de passe ou clé)',
+  sshKeyFile: 'Clé privée SSH illisible : {subject} (fichier, format ou phrase de passe)',
+  sshUnknownHost: 'Clé du serveur SSH {subject} inconnue : à approuver avant de s’y connecter',
+  sshHostKeyChanged:
+    'La clé du serveur SSH {subject} n’est plus celle approuvée (serveur remplacé, ou connexion interceptée) : connexion refusée',
+  sshForwardRefused:
+    'Le serveur SSH ne joint pas la base {subject} : hôte et port vus depuis le serveur SSH, ou redirection interdite',
+  sshConnectionString:
+    'Tunnel SSH impossible avec une chaîne de connexion : renseignez les champs de la connexion',
+  sshVerifyFull:
+    'Certificat vérifié impossible à travers un tunnel SSH (le nom du serveur ne correspond plus) : choisissez le chiffrement « Exigé »',
   sql: 'Erreur SQL',
   cancelled: 'Requête annulée',
   cancelUnsupported: 'Cette base ne permet pas d’annuler la requête en cours',

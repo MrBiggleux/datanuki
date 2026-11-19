@@ -15,6 +15,17 @@ export const errors: Messages['errors'] = {
     'The connection to the server was cut and reopened: the server rolled back the open transaction, run its statements again',
   missingParameter: 'Missing parameter: {subject}',
   invalidConnectionString: 'Unreadable connection string',
+  sshUnreachable: 'SSH server {subject} unreachable',
+  sshAuthFailed: 'SSH account refused by {subject} (user name, password or key)',
+  sshKeyFile: 'Unreadable SSH private key: {subject} (file, format or passphrase)',
+  sshUnknownHost: 'Unknown key for SSH server {subject}: approve it before connecting',
+  sshHostKeyChanged:
+    'The key of SSH server {subject} is no longer the approved one (server replaced, or connection intercepted): connection refused',
+  sshForwardRefused:
+    'The SSH server cannot reach the database {subject}: host and port as seen from the SSH server, or forwarding not allowed',
+  sshConnectionString: 'No SSH tunnel with a connection string: fill in the connection fields',
+  sshVerifyFull:
+    'No verified certificate through an SSH tunnel (the server name no longer matches): choose the “Required” encryption',
   sql: 'SQL error',
   cancelled: 'Query cancelled',
   cancelUnsupported: 'This database does not support cancelling the running query',

@@ -114,10 +114,14 @@ export const tauriBackend: Backend = {
     }),
 
   listConnections: () => call<never>('list_connections')(),
-  saveConnection: (config, password) => call<never>('save_connection')({ config, password }),
+  saveConnection: (config, password, sshSecret) =>
+    call<never>('save_connection')({ config, password, sshSecret }),
   deleteConnection: (id) => call<void>('delete_connection')({ id }),
-  testConnection: (config, password) => call<never>('test_connection')({ config, password }),
-  connectionSchemas: (config, password) => call<never>('connection_schemas')({ config, password }),
+  testConnection: (config, password, sshSecret) =>
+    call<never>('test_connection')({ config, password, sshSecret }),
+  connectionSchemas: (config, password, sshSecret) =>
+    call<never>('connection_schemas')({ config, password, sshSecret }),
+  trustSshHost: (host, fingerprint) => call<void>('ssh_trust_host')({ host, fingerprint }),
   checkConnections(ids, onResult) {
     // Canal Tauri : les résultats arrivent pendant que la commande attend les autres.
     const channel = new Channel<ConnectionCheck>();
@@ -163,6 +167,10 @@ export const tauriBackend: Backend = {
   inspectShare: (text, passphrase) => call<never>('inspect_share')({ text, passphrase }),
   importShare: (text, passphrase, name) =>
     call<never>('import_share')({ text, passphrase, name: name ?? null }),
+  pickKeyFile: async (title) => {
+    const result = await open({ title, multiple: false, directory: false });
+    return typeof result === 'string' ? result : null;
+  },
   pickEnvironmentFile: async (title) => {
     const result = await open({
       title,

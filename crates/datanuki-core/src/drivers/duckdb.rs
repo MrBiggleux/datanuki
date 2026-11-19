@@ -937,6 +937,7 @@ mod tests {
             sid: false,
             environment: None,
             read_only: false,
+            ssh: None,
         }
     }
 

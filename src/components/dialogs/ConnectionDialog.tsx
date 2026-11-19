@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
+import { withHostTrust } from '../../lib/ssh';
 import { backend } from '../../lib/backend';
 import { parseConnectionString, type ParsedConnection } from '../../lib/connectionString';
 import {
@@ -25,6 +26,8 @@ import {
   type OraclePrivilege,
   type Provider,
   type SavedConnection,
+  type SshAuth,
+  type SshTunnel,
   type SslMode,
   type TnsFile,
 } from '../../lib/types';
@@ -107,10 +110,12 @@ export function ConnectionDialog({
   const tags = useMemo(() => tagCounts(all).map((x) => x.tag), [all]);
   const [config, setConfig] = useState<ConnectionConfig>(() => {
     if (!connection) return { ...EMPTY, folder: folder || null };
-    const { hasPassword: _hasPassword, ...rest } = connection;
+    const { hasPassword: _hasPassword, hasSshSecret: _hasSshSecret, ...rest } = connection;
     return rest;
   });
   const [password, setPassword] = useState('');
+  // Secret du tunnel SSH saisi (mot de passe ou phrase de passe de la clé) ; vide : inchangé.
+  const [sshSecret, setSshSecret] = useState('');
   const [mode, setMode] = useState<Mode>(() => {
     if (!connection?.connectionString) return 'fields';
     return connection.provider === 'oracle' && isTnsAlias(connection.connectionString)
@@ -170,7 +175,13 @@ export function ConnectionDialog({
     if (schemaChoices.status !== 'idle' || missing.host || missing.string) return;
     setSchemaChoices({ status: 'loading', names: [] });
     try {
-      const list = await backend.connectionSchemas(effective(), effectivePassword || undefined);
+      const list = await withHostTrust(() =>
+        backend.connectionSchemas(
+          effective(),
+          effectivePassword || undefined,
+          sshSecret || undefined,
+        ),
+      );
       setSchemaChoices({
         status: 'done',
         names: list.filter((s) => !s.isSystem).map((s) => s.name),
@@ -187,7 +198,12 @@ export function ConnectionDialog({
     if (!('schema' in patch)) setSchemaChoices(NO_CHOICES);
   };
 
+  // Tunnel SSH : bases réseau saisies par champs (le moteur refuse une chaîne de connexion).
+  const tunnelable = !isFile && !isSalesforce;
+  const ssh = tunnelable && !stringMode ? (config.ssh ?? null) : null;
   const missing = {
+    sshHost: !!ssh && !ssh.host.trim(),
+    sshKey: !!ssh && ssh.auth === 'key' && !ssh.keyFile?.trim(),
     name: !config.name.trim(),
     host: !isFile && !stringMode && !isSalesforce && !config.host.trim(),
     clientId: isSalesforce && !config.clientId?.trim(),
@@ -209,13 +225,14 @@ export function ConnectionDialog({
     // SID : Oracle saisi par champs seulement (une chaîne de connexion dit elle-même sa cible).
     const sid = isOracle && !!config.sid;
     if (!stringMode || !parsed)
-      return { ...config, sid, privilege, schema, clientId, connectionString: null };
+      return { ...config, sid, privilege, schema, clientId, ssh, connectionString: null };
     const f = parsed.fields;
     const oracle = parsed.provider === 'oracle';
     // Alias TNS : hôte et service du descripteur affichés (accueil, doublons), l'alias gardé.
     if (tnsMode)
       return {
         ...config,
+        ssh: null,
         ...aliasFields(text, descriptor),
         sid: false,
         privilege: config.privilege ?? null,
@@ -234,8 +251,15 @@ export function ConnectionDialog({
       privilege: oracle ? (config.privilege ?? null) : null,
       schema,
       ...(f.ssl ? { ssl: f.ssl } : {}),
+      ssh: null,
       connectionString: parsed.raw,
     };
+  };
+
+  /** Secret SSH à transmettre : saisi, effacé (plus de tunnel), ou inchangé (`undefined`). */
+  const sshSecretToSave = () => {
+    if (!ssh) return connection?.hasSshSecret ? '' : undefined;
+    return sshSecret || undefined;
   };
 
   /** Nouvelle chaîne : base reconnue choisie, nom proposé. */
@@ -326,7 +350,10 @@ export function ConnectionDialog({
     const started = performance.now();
     const ms = () => Math.round(performance.now() - started);
     try {
-      const info = await backend.testConnection(effective(), effectivePassword || undefined);
+      // Clé du serveur SSH inconnue : approuvée par l'utilisateur, puis le test est relancé.
+      const info = await withHostTrust(() =>
+        backend.testConnection(effective(), effectivePassword || undefined, sshSecret || undefined),
+      );
       setTest({ status: 'ok', ms: ms(), version: info.version, error: null });
     } catch (error) {
       setTest({ status: 'failed', ms: ms(), version: null, error });
@@ -346,6 +373,7 @@ export function ConnectionDialog({
           tags: normalizeTags(config.tags),
         },
         passwordToSave(),
+        sshSecretToSave(),
       );
       // Vérifiée telle qu'enregistrée (le résultat est effacé à chaque modification) : le
       // résultat devient celui de la connexion, comme après l'outil « Vérifier » ; sinon
@@ -719,6 +747,23 @@ export function ConnectionDialog({
         </>
       )}
 
+      {tunnelable && (
+        <SshFields
+          ssh={config.ssh ?? null}
+          stringMode={stringMode}
+          verifyFull={config.ssl === 'verify-full'}
+          secret={sshSecret}
+          hasSecret={!!connection?.hasSshSecret}
+          touched={touched}
+          onChange={(next) => set({ ssh: next })}
+          onSecret={(value) => {
+            setSshSecret(value);
+            setTest(null);
+            setSchemaChoices(NO_CHOICES);
+          }}
+        />
+      )}
+
       {withSchema && (
         <Field
           label={t('connection.schema.label')}
@@ -1016,6 +1061,164 @@ function StringSummary({ parsed, onFill }: { parsed: ParsedConnection; onFill: (
           <KeyRound size={13} /> {t('connection.string.passwordFound')}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Tunnel SSH d'une connexion (issue #16) : serveur de rebond, compte, mot de passe ou clé
+ * privée. Le secret saisi part au trousseau à l'enregistrement, jamais dans la connexion.
+ */
+function SshFields({
+  ssh,
+  stringMode,
+  verifyFull,
+  secret,
+  hasSecret,
+  touched,
+  onChange,
+  onSecret,
+}: {
+  ssh: SshTunnel | null;
+  stringMode: boolean;
+  verifyFull: boolean;
+  secret: string;
+  hasSecret: boolean;
+  touched: boolean;
+  onChange: (ssh: SshTunnel | null) => void;
+  onSecret: (value: string) => void;
+}) {
+  const t = useT();
+  // Astuce React : `patch` repart de la valeur reçue en props, pas d'un état local recopié ;
+  // le parent reste la seule source de vérité (un seul `set` côté fenêtre).
+  const patch = (value: Partial<SshTunnel>) => ssh && onChange({ ...ssh, ...value });
+  const chooseKey = async () => {
+    const file = await backend.pickKeyFile(t('ssh.browse'));
+    if (file) patch({ keyFile: file });
+  };
+  return (
+    <div className="ssh-fields">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!ssh}
+          disabled={stringMode}
+          onChange={(e) =>
+            onChange(
+              e.target.checked
+                ? { host: '', port: null, username: '', auth: 'password', keyFile: null }
+                : null,
+            )
+          }
+        />
+        <span>
+          {t('ssh.enable')}
+          <span className="field-help"> — {t('ssh.enableHelp')}</span>
+        </span>
+      </label>
+      {stringMode && <span className="field-help">{t('ssh.stringMode')}</span>}
+      <AnimatePresence initial={false}>
+        {ssh && !stringMode && (
+          <motion.div
+            className="ssh-body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+          >
+            <div className="form-grid">
+              <Field label={t('ssh.host')}>
+                <input
+                  className={`input mono${touched && !ssh.host.trim() ? ' invalid' : ''}`}
+                  value={ssh.host}
+                  autoComplete="off"
+                  placeholder="bastion.example.com"
+                  onChange={(e) => patch({ host: e.target.value })}
+                />
+                {touched && !ssh.host.trim() && (
+                  <span className="field-error">{t('connection.required')}</span>
+                )}
+              </Field>
+              <Field label={t('ssh.port')}>
+                <input
+                  className="input mono"
+                  inputMode="numeric"
+                  value={ssh.port ?? ''}
+                  placeholder="22"
+                  onChange={(e) => {
+                    const port = Number.parseInt(e.target.value, 10);
+                    patch({ port: Number.isFinite(port) && port > 0 ? port : null });
+                  }}
+                />
+              </Field>
+              <Field label={t('ssh.username')}>
+                <input
+                  className="input mono"
+                  value={ssh.username}
+                  autoComplete="off"
+                  onChange={(e) => patch({ username: e.target.value })}
+                />
+              </Field>
+              <Field label={t('ssh.auth')}>
+                <Select<SshAuth>
+                  value={ssh.auth}
+                  aria-label={t('ssh.auth')}
+                  options={(['password', 'key'] as const).map((value) => ({
+                    value,
+                    label: t(`ssh.auths.${value}`),
+                  }))}
+                  onChange={(auth) => patch({ auth })}
+                />
+              </Field>
+              {ssh.auth === 'key' && (
+                <Field label={t('ssh.keyFile')}>
+                  <div className="input-row">
+                    <input
+                      className={`input mono${touched && !ssh.keyFile?.trim() ? ' invalid' : ''}`}
+                      value={ssh.keyFile ?? ''}
+                      placeholder="~/.ssh/id_ed25519"
+                      onChange={(e) => patch({ keyFile: e.target.value || null })}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title={t('ssh.browse')}
+                      aria-label={t('ssh.browse')}
+                      onClick={() => void chooseKey()}
+                    >
+                      <FolderOpen size={15} />
+                    </button>
+                  </div>
+                  {touched && !ssh.keyFile?.trim() && (
+                    <span className="field-error">{t('connection.required')}</span>
+                  )}
+                </Field>
+              )}
+              <Field
+                label={t(ssh.auth === 'key' ? 'ssh.passphrase' : 'ssh.password')}
+                help={
+                  hasSecret
+                    ? t('ssh.keepSecret')
+                    : ssh.auth === 'key'
+                      ? t('ssh.passphraseHelp')
+                      : undefined
+                }
+              >
+                <input
+                  className="input"
+                  type="password"
+                  value={secret}
+                  autoComplete="new-password"
+                  placeholder={hasSecret ? '••••••••' : ''}
+                  onChange={(e) => onSecret(e.target.value)}
+                />
+              </Field>
+            </div>
+            <span className="field-help">{t('ssh.targetHelp')}</span>
+            {verifyFull && <span className="field-error">{t('ssh.verifyFull')}</span>}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

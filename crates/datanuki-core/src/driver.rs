@@ -286,6 +286,9 @@ pub trait Canceller: Send + Sync {
 
 /// Ouvre une connexion. `password` vient du trousseau (ou de la saisie) : jamais stocké ici.
 pub async fn connect(config: &ConnectionConfig, password: Option<&str>) -> Result<Box<dyn Driver>> {
+    // Tunnel SSH : même connexion, vers le port local du tunnel (ouvert ou repris).
+    let tunneled = crate::ssh::tunneled(config).await?;
+    let config = tunneled.as_ref().unwrap_or(config);
     let mut driver = open(config, password.unwrap_or_default()).await?;
     if let Some(schema) = config.default_schema() {
         driver.use_schema(schema).await?;

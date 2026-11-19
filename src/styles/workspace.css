@@ -1431,6 +1431,22 @@
 .check.integrated {
   margin: -4px 0 14px;
 }
+/* Tunnel SSH d'une connexion (ConnectionDialog, SshFields). */
+.ssh-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ssh-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elev);
+}
 .password-options {
   display: flex;
   flex-direction: column;

@@ -16,6 +16,7 @@ pub mod notifications;
 pub mod oracle_client;
 pub mod plan;
 pub mod session;
+pub mod ssh;
 pub mod tns;
 pub mod types;
 

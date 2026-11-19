@@ -1012,6 +1012,14 @@ export const DEMO_DATABASES: DemoDatabase[] = [
       tags: ['boutique', 'lecture seule'],
       environment: 'production',
       readOnly: true,
+      // Base joignable seulement depuis le serveur de rebond (tunnel SSH simulé).
+      ssh: {
+        host: 'bastion.boutique.local',
+        port: 22,
+        username: 'deploy',
+        auth: 'key',
+        keyFile: '~/.ssh/id_ed25519',
+      },
       host: 'pg-prod.local',
       database: 'boutique',
       username: 'lecture',

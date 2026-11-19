@@ -42,6 +42,9 @@ mysql_async = { version = "0.37", default-features = false, features = ["default
 duckdb = { version = "1.4", features = ["bundled"] }
 # Salesforce : API REST (HTTPS par rustls et ring, proxy du système).
 reqwest = { version = "0.13", default-features = false, features = ["json", "form", "http2", "system-proxy", "rustls-no-provider"] }
+# Tunnel SSH vers une base derrière un serveur de rebond (redirection de port locale) ; ring
+# comme le reste (rustls), RSA pour les clés et serveurs anciens.
+russh = { version = "0.63", default-features = false, features = ["ring", "rsa", "flate2"] }
 # Export des résultats et lecture des plans SQL Server (XML).
 csv = "1.4"
 # Import de données : classeurs Excel et OpenDocument (lecture), encodages des CSV.

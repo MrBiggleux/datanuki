@@ -19,7 +19,12 @@ interface ConnectionsState {
   folders: string[];
   setFolders: (folders: string[]) => void;
   load: () => Promise<void>;
-  save: (config: ConnectionConfig, password?: string) => Promise<SavedConnection>;
+  /** `sshSecret` : secret du tunnel SSH (absent inchangé, vide supprimé). */
+  save: (
+    config: ConnectionConfig,
+    password?: string,
+    sshSecret?: string,
+  ) => Promise<SavedConnection>;
   remove: (id: string) => Promise<void>;
   touch: (id: string) => void;
 }
@@ -37,8 +42,8 @@ export const useConnections = create<ConnectionsState>()(
         const list = await backend.listConnections();
         set({ list, loaded: true });
       },
-      async save(config, password) {
-        const saved = await backend.saveConnection(config, password);
+      async save(config, password, sshSecret) {
+        const saved = await backend.saveConnection(config, password, sshSecret);
         set((s) => {
           const exists = s.list.some((c) => c.id === saved.id);
           return {

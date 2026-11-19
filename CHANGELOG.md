@@ -10,6 +10,7 @@ visible.
 ### ✨ Nouveautés
 
 * Garde-fous des connexions sensibles (fenêtre d'une connexion) : **environnement** (développement, test, production) et **lecture seule**. Une base de production porte le badge PROD sur son onglet et un trait rouge sous la barre de la feuille, et ses instructions risquées sont montrées et confirmées avant d'être envoyées (UPDATE ou DELETE sans WHERE, TRUNCATE, DROP, ALTER, GRANT / REVOKE, validation d'une transaction manuelle ; une seule confirmation pour un script). En lecture seule, toute modification est refusée (feuilles, grille, concepteurs, import, recompilation), aussi par la session de la base sous SQLite, PostgreSQL, MySQL et MariaDB ; elle peut être levée 15 minutes depuis la feuille, d'un clic sur le cadenas. Réglage pour confirmer les instructions risquées sur toutes les connexions
+* Tunnel SSH (fenêtre d'une connexion) : base joignable seulement depuis un serveur de rebond, atteinte par une redirection de port ouverte par Datanuki, avec un mot de passe ou une clé privée (OpenSSH ou PEM, phrase de passe au trousseau) ; empreinte de la clé du serveur SSH montrée et approuvée à la première connexion, connexion refusée si elle change ensuite ; un seul tunnel partagé par la feuille, l'arborescence et l'auto-complétion, rouvert de lui-même s'il est coupé ; PostgreSQL, SQL Server, Oracle, MySQL et MariaDB
 
 ## 0.3.0 (2026-11-18)
 

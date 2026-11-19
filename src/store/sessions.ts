@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
+import { withHostTrust } from '../lib/ssh';
 import { forgetSchemaIndex, scheduleIndex } from '../lib/schemaIndex';
 import {
   isFileProvider,
@@ -99,7 +100,8 @@ export const useSessions = create<SessionsState>()((set, get) => {
     }
     patch(tabId, { status: 'connecting', error: undefined });
     try {
-      const info = await backend.openSession(connection.id, password);
+      // Clé de serveur SSH inconnue (tunnel) : approuvée par l'utilisateur, puis relancée.
+      const info = await withHostTrust(() => backend.openSession(connection.id, password));
       // Validation manuelle (réglage, ou choix gardé de l'onglet) : dès l'ouverture.
       const autoCommit = get().byTab[tabId]?.autoCommit ?? useSettings.getState().autoCommit;
       if (!autoCommit) await backend.setAutoCommit(info.sessionId, false);

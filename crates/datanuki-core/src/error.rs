@@ -34,6 +34,25 @@ pub enum ErrorCode {
     MissingParameter,
     /// Chaîne de connexion illisible par le pilote (détail : son message).
     InvalidConnectionString,
+    /* Tunnel SSH (`ssh.rs`) ; sujet : `hôte:port` du serveur SSH */
+    /// Serveur SSH injoignable (nom, port, pare-feu) ou connexion SSH coupée.
+    SshUnreachable,
+    /// Compte SSH refusé (identifiant, mot de passe ou clé).
+    SshAuthFailed,
+    /// Clé privée illisible (fichier absent, format inconnu, phrase de passe absente ou
+    /// fausse) ; sujet : le chemin du fichier.
+    SshKeyFile,
+    /// Clé du serveur SSH inconnue : à approuver (détail : son empreinte SHA256).
+    SshUnknownHost,
+    /// Clé du serveur SSH différente de celle connue : connexion refusée (détail : empreinte).
+    SshHostKeyChanged,
+    /// Le serveur SSH refuse d'ouvrir la redirection vers la base (sujet : `hôte:port` de la
+    /// base, injoignable depuis le serveur SSH ou redirection interdite).
+    SshForwardRefused,
+    /// Tunnel SSH impossible avec une chaîne de connexion gardée telle quelle.
+    SshConnectionString,
+    /// Certificat vérifié par son nom impossible à travers un tunnel SSH (`verify-full`).
+    SshVerifyFull,
     /* Exécution */
     /// Erreur renvoyée par le serveur pour la requête (syntaxe, contrainte, droits…).
     Sql,

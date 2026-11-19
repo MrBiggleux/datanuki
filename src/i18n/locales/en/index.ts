@@ -37,6 +37,7 @@ import { unitTests } from './unitTests';
 import { azure } from './azure';
 import { prerequisites } from './prerequisites';
 import { safeguards } from './safeguards';
+import { ssh } from './ssh';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const en: Messages = {
@@ -78,4 +79,5 @@ export const en: Messages = {
   azure,
   prerequisites,
   safeguards,
+  ssh,
 };

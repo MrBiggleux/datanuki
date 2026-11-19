@@ -85,7 +85,7 @@ export const sr: HelpContent = {
       title: 'Veze',
       summary: 'Pravljenje, raspoređivanje, uvoz i provera veza.',
       keywords:
-        'baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega',
+        'baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion',
       blocks: [
         {
           type: 'p',
@@ -100,6 +100,11 @@ export const sr: HelpContent = {
             '**Boja**: vizuelna oznaka kartica (na primer, crvena za produkciju).',
             'Početna strana u obliku **pločica** ili **liste** koja se sortira, sa statistikom korišćenja; u listi se kolona širi prevlačenjem ivice njenog naslova (dvoklik: prvobitna širina), a skriva dugmetom na kraju zaglavlja ili desnim klikom. Dugme „<>” na traci širi početnu stranu na celu širinu prozora, „><” je ponovo centrira.',
           ],
+        },
+        { type: 'h', text: 'SSH tunel' },
+        {
+          type: 'p',
+          text: 'Za bazu dostupnu samo sa **posredničkog servera**: u prozoru veze označite „Poveži se kroz SSH tunel”, zatim SSH server, njegov nalog i **lozinku** ili **privatni ključ** (OpenSSH ili PEM, sa lozinkom ključa ako je ima). Host i port baze su tada oni koje vidi SSH server („localhost”: sam SSH server). SSH tajna ide u privezak ključeva, kao i lozinka baze. Pri prvom povezivanju prikazuje se **otisak** ključa SSH servera: odobrite ga kada ga proverite; ključ koji se kasnije promeni biva odbijen. Tunel zahteva polja veze (bez niza za povezivanje) i, za imenovanu SQL Server instancu, njen port.',
         },
         { type: 'h', text: 'Uvoz iz drugih alata' },
         {

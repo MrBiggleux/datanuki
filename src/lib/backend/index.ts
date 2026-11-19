@@ -89,6 +89,8 @@ export interface Backend {
   pickDatabaseFile(title: string, provider: Provider): Promise<string | null>;
   /** Choisit un dossier (code généré) ; `null` si l'utilisateur renonce. */
   pickDirectory(title: string): Promise<string | null>;
+  /** Clé privée SSH (fichier sans extension en général : aucun filtre). */
+  pickKeyFile(title: string): Promise<string | null>;
   /** Choisit où enregistrer un export. */
   pickSavePath(title: string, defaultName: string, extension: string): Promise<string | null>;
 
@@ -135,12 +137,27 @@ export interface Backend {
   /* Connexions enregistrées */
   listConnections(): Promise<SavedConnection[]>;
   /** `password` : `undefined` inchangé, chaîne vide : supprimé du trousseau. */
-  saveConnection(config: ConnectionConfig, password?: string): Promise<SavedConnection>;
+  /** `sshSecret` : secret du tunnel SSH (absent inchangé, vide supprimé). */
+  saveConnection(
+    config: ConnectionConfig,
+    password?: string,
+    sshSecret?: string,
+  ): Promise<SavedConnection>;
   deleteConnection(id: string): Promise<void>;
   /** Mot de passe saisi, sinon celui du trousseau (connexion déjà enregistrée). */
-  testConnection(config: ConnectionConfig, password?: string): Promise<ServerInfo>;
+  testConnection(
+    config: ConnectionConfig,
+    password?: string,
+    sshSecret?: string,
+  ): Promise<ServerInfo>;
   /** Schémas où le compte a accès (fenêtre de connexion : choix du schéma courant). */
-  connectionSchemas(config: ConnectionConfig, password?: string): Promise<SchemaInfo[]>;
+  connectionSchemas(
+    config: ConnectionConfig,
+    password?: string,
+    sshSecret?: string,
+  ): Promise<SchemaInfo[]>;
+  /** Clé du serveur SSH `host` (`hôte:port`) approuvée par son empreinte (`sshUnknownHost`). */
+  trustSshHost(host: string, fingerprint: string): Promise<void>;
   /**
    * Vérifie des connexions enregistrées (quelques-unes à la fois) : chaque résultat arrive
    * par `onResult` dès qu'il est connu ; celles sans mot de passe enregistré ne sont pas

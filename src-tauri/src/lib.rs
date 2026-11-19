@@ -90,6 +90,8 @@ pub fn run() {
             app.manage(applog::FrontLimiter::default());
             app.manage(assist::AiState::new());
             let config = app.path().app_config_dir()?;
+            // Clés des serveurs SSH approuvées dans Datanuki (tunnels).
+            datanuki_core::ssh::set_known_hosts(config.join("known_hosts"));
             let connections = ConnectionStore::load(
                 config.join("connections.json"),
                 Arc::new(KeyringStore::new()),
@@ -143,6 +145,7 @@ pub fn run() {
             commands::cancel,
             commands::set_auto_commit,
             commands::set_session_writable,
+            commands::ssh_trust_host,
             commands::in_transaction,
             commands::check_session,
             commands::set_oracle_client_directory,

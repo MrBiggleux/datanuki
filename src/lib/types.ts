@@ -139,7 +139,25 @@ export interface ConnectionConfig {
    * session (`Driver::set_read_only`) ; levée le temps d'une session (`setSessionWritable`).
    */
   readOnly?: boolean;
+  /**
+   * Tunnel SSH vers la base (serveur de rebond) ; absent : connexion directe. Son secret (mot
+   * de passe ou phrase de passe de la clé) est au trousseau, jamais ici.
+   */
+  ssh?: SshTunnel | null;
 }
+
+/** Tunnel SSH d'une connexion (moteur : `ssh::SshTunnel`, `crates/datanuki-core/src/ssh.rs`). */
+export interface SshTunnel {
+  host: string;
+  /** Absent : 22. */
+  port?: number | null;
+  username: string;
+  auth: SshAuth;
+  /** Clé privée (OpenSSH ou PEM), `~` compris. */
+  keyFile?: string | null;
+}
+
+export type SshAuth = 'password' | 'key';
 
 /** Environnement d'une connexion (moteur : `ConnectionEnvironment`). */
 export type ConnectionEnvironment = 'development' | 'test' | 'production';
@@ -185,6 +203,8 @@ export interface ConnectionCheck {
 /** Connexion enregistrée : le mot de passe reste dans le trousseau du système. */
 export interface SavedConnection extends ConnectionConfig {
   hasPassword: boolean;
+  /** Secret du tunnel SSH enregistré au trousseau. */
+  hasSshSecret?: boolean;
 }
 
 /** Encodage d'un fichier .sql, conservé à l'enregistrement. */

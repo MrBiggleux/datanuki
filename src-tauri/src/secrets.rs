@@ -105,3 +105,8 @@ impl SecretStore for MemoryStore {
 pub fn password_key(connection: &str) -> String {
     format!("connection:{connection}:password")
 }
+
+/// Clé du secret SSH d'une connexion (mot de passe SSH ou phrase de passe de sa clé privée).
+pub fn ssh_key(connection: &str) -> String {
+    format!("connection:{connection}:ssh")
+}

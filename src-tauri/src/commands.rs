@@ -164,9 +164,38 @@ pub fn save_connection(
     state: State<'_, AppState>,
     config: ConnectionConfig,
     password: Option<String>,
+    ssh_secret: Option<String>,
 ) -> CmdResult<SavedConnection> {
     let password = password.map(|p| resolve_secret(&state, p)).transpose()?;
-    state.connections.save(config, password)
+    let saved = state.connections.save(config, password)?;
+    state
+        .connections
+        .set_ssh_secret(&saved.config.id, ssh_secret)
+}
+
+/// Secret du tunnel SSH d'une connexion en cours de saisie : celui saisi, sinon celui du
+/// trousseau (connexion déjà enregistrée).
+fn with_ssh_secret(
+    state: &AppState,
+    mut config: ConnectionConfig,
+    typed: Option<String>,
+) -> CmdResult<ConnectionConfig> {
+    let id = config.id.clone();
+    if let Some(ssh) = config.ssh.as_mut() {
+        ssh.secret = match typed {
+            Some(secret) => Some(secret),
+            None if id.is_empty() => None,
+            None => state.connections.ssh_secret(&id)?,
+        };
+    }
+    Ok(config)
+}
+
+/// Clé du serveur SSH approuvée par l'utilisateur (empreinte montrée après le refus
+/// `sshUnknownHost`), écrite dans le `known_hosts` de Datanuki.
+#[tauri::command]
+pub fn ssh_trust_host(host: String, fingerprint: String) -> CmdResult<()> {
+    datanuki_core::ssh::trust_host(&host, &fingerprint)
 }
 
 /* ── Salesforce : autorisation OAuth (flux « device ») ───────────────────── */
@@ -490,6 +519,11 @@ pub async fn export_environment(
                 env.passwords.insert(c.config.id.clone(), pw);
             }
         }
+        for c in connections.iter().filter(|c| c.has_ssh_secret) {
+            if let Some(secret) = state.connections.ssh_secret(&c.config.id)? {
+                env.ssh_secrets.insert(c.config.id.clone(), secret);
+            }
+        }
     }
     if ai_keys {
         let keys = ai.keys();
@@ -616,10 +650,13 @@ pub async fn import_environment(
     let env = read_environment(path, password).await?;
     let summary = env.summary();
     for connection in env.connections {
-        let pw = passwords
-            .then(|| env.passwords.get(&connection.config.id).cloned())
-            .flatten();
+        let id = connection.config.id.clone();
+        let pw = passwords.then(|| env.passwords.get(&id).cloned()).flatten();
         state.connections.save(connection.config, pw)?;
+        let ssh = passwords
+            .then(|| env.ssh_secrets.get(&id).cloned())
+            .flatten();
+        state.connections.set_ssh_secret(&id, ssh)?;
     }
     state.worksheets.import(env.worksheets)?;
     state.snippets.import(env.snippets)?;
@@ -673,8 +710,10 @@ pub async fn test_connection(
     state: State<'_, AppState>,
     config: ConnectionConfig,
     password: Option<String>,
+    ssh_secret: Option<String>,
 ) -> CmdResult<ServerInfo> {
     let password = password_for(&state, &config.id, password)?;
+    let config = with_ssh_secret(&state, config, ssh_secret)?;
     datanuki_core::test_connection(&config, password.as_deref()).await
 }
 
@@ -684,8 +723,10 @@ pub async fn connection_schemas(
     state: State<'_, AppState>,
     config: ConnectionConfig,
     password: Option<String>,
+    ssh_secret: Option<String>,
 ) -> CmdResult<Vec<SchemaInfo>> {
     let password = password_for(&state, &config.id, password)?;
+    let config = with_ssh_secret(&state, config, ssh_secret)?;
     datanuki_core::connection_schemas(&config, password.as_deref()).await
 }
 
