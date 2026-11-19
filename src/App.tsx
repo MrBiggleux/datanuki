@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { DragGhost } from './components/DragGhost';
 import { ContextMenu } from './components/Menu';
 import { Dialogs } from './components/dialogs/Dialogs';
+import { CommandPalette } from './components/CommandPalette';
 import { HelpDialog } from './components/help/HelpDialog';
 import { TourDialog } from './components/help/TourDialog';
 import { Home } from './components/home/Home';
@@ -160,6 +161,7 @@ export function App() {
           )}
         </AnimatePresence>
         <Dialogs />
+        <CommandPalette />
         {helpOpen && <HelpDialog />}
         {tourOpen && <TourDialog />}
         <ContextMenu />

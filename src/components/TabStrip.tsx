@@ -18,6 +18,7 @@ import {
   Plus,
   QrCode,
   RefreshCw,
+  Search,
   Settings,
   Ungroup,
   Unplug,
@@ -43,6 +44,7 @@ import { errorText } from '../store/toasts';
 import { closeOtherTabs, closeTab, disconnectTab } from '../lib/transactions';
 import { openMenu, openMenuBelow, type MenuItem } from './Menu';
 import { NotificationCenter } from './NotificationCenter';
+import { usePalette } from '../store/palette';
 import { ActivityCenter } from './ActivityCenter';
 import { CONNECTION_COLORS, connectionColor, ProviderBadge } from './objectIcons';
 import { untilText } from '../lib/safeguards';
@@ -187,6 +189,15 @@ export function TabStrip() {
         </button>
       )}
       <div className="tabstrip-actions">
+        <button
+          type="button"
+          className="icon-btn"
+          title={withShortcut(t('palette.title'), 'palette', t)}
+          aria-label={t('palette.title')}
+          onClick={() => usePalette.getState().show('commands')}
+        >
+          <Search size={16} />
+        </button>
         <ActivityCenter />
         <NotificationCenter />
         <button

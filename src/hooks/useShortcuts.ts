@@ -6,6 +6,7 @@ import { openSqlFiles } from '../lib/fileActions';
 import { closeSheet, saveSheet } from '../lib/worksheetActions';
 import { useUi } from '../store/ui';
 import { useHelp } from '../store/help';
+import { usePalette } from '../store/palette';
 
 /**
  * Raccourcis globaux (voir lib/shortcuts.ts ; « mod » = ⌘ sur macOS, Ctrl ailleurs) :
@@ -13,7 +14,8 @@ import { useHelp } from '../store/help';
  * mod+1…9 (onglet n), mod+T (nouvelle feuille), mod+W (fermer la feuille), mod+S / mod+Maj+S
  * (enregistrer la feuille / sous un autre nom), mod+O (ouvrir un fichier .sql), mod+, (réglages),
  * panneaux ancrables (Ctrl+Alt+L, R, O ; ⌘⌃ sur macOS). Les raccourcis d'exécution
- * (mod+Entrée, F5, F10…) sont ceux de l'éditeur. F1 (⌘⇧? sur macOS) : l'aide.
+ * (mod+Entrée, F5, F10…) sont ceux de l'éditeur. F1 (⌘⇧? sur macOS) : l'aide. mod+Maj+P :
+ * palette de commandes ; mod+P : « Aller à… » (components/CommandPalette.tsx).
  */
 export function useShortcuts() {
   useEffect(() => {
@@ -24,6 +26,20 @@ export function useShortcuts() {
         return;
       }
       if (useUi.getState().dialog || useUi.getState().confirmation) return;
+      // Palette (mod+Maj+P) et « Aller à… » (mod+P) ; ouverte, l'autre raccourci change de mode.
+      const palette = matchesShortcut(e, 'palette')
+        ? 'commands'
+        : matchesShortcut(e, 'goTo')
+          ? 'goto'
+          : null;
+      if (palette) {
+        const current = usePalette.getState();
+        if (current.mode === palette) current.close();
+        else current.show(palette);
+        e.preventDefault();
+        return;
+      }
+      if (usePalette.getState().mode) return;
       const tabs = useTabs.getState();
       if (e.key === 'Tab' && e.ctrlKey && !e.metaKey && !e.altKey) {
         tabs.cycle(e.shiftKey ? -1 : 1);

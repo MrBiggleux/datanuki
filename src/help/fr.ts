@@ -40,6 +40,8 @@ export const fr: HelpContent = {
     closeSheet: 'Fermer la feuille',
     nextTab: 'Onglet suivant',
     settings: 'Réglages',
+    palette: 'Palette de commandes',
+    goTo: 'Aller à un objet, une feuille ou une connexion',
     help: 'Aide',
     copy: 'Copier (grille de résultats)',
     find: 'Rechercher (feuille ou résultats)',
@@ -336,7 +338,7 @@ export const fr: HelpContent = {
       title: 'Panneaux et disposition',
       summary: 'Placer les panneaux où vous voulez, comme dans Visual Studio.',
       keywords:
-        'dock ancrer zone groupe onglet disposition glisser affichage allégé lent saccades fluide bureau à distance rdp machine virtuelle serveur carte graphique',
+        'dock ancrer zone groupe onglet disposition glisser affichage allégé lent saccades fluide bureau à distance rdp machine virtuelle serveur carte graphique palette commande aller à recherche',
       blocks: [
         {
           type: 'p',
@@ -353,6 +355,11 @@ export const fr: HelpContent = {
             'Bouton « Panneaux » de la barre d’outils : rouvrir un panneau fermé, ou revenir à la disposition d’origine.',
             '**Affichage allégé** (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide quand tout est dessiné par le processeur. **Automatique** l’active sans carte graphique (machine virtuelle, serveur) ou dans une session Bureau à distance ; **Activé** et **Désactivé** le forcent. La description du réglage dit ce qui a été détecté.',
           ],
+        },
+        { type: 'h', text: 'Palette de commandes et « Aller à… »' },
+        {
+          type: 'p',
+          text: '{key:palette} (ou la loupe en haut à droite) ouvre la **palette de commandes** : actions de l’onglet actif (enregistrer, valider, se déconnecter…) puis générales, panneaux, connexions, feuilles ouvertes ou enregistrées, objets. {key:goTo} ouvre **Aller à…**, sans les commandes : tables, vues, routines et packages déjà lus des onglets connectés, feuilles et connexions. La recherche est approchée (« oi » trouve `order_items`, sans tenir compte des accents) ; « > » en tête ne garde que les commandes. **Entrée** ouvre (concepteur d’une table, code d’une vue ou d’une routine), **Maj+Entrée** lit les données d’une table ou d’une vue ; les entrées choisies récemment viennent en premier.',
         },
       ],
     },

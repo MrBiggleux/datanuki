@@ -58,6 +58,9 @@ export const SHORTCUTS = {
   closeSheet: { mod: true, key: 'W' },
   nextTab: { ctrl: true, key: 'Tab' },
   settings: { mod: true, key: ',' },
+  // Palette de commandes et « Aller à… » (objets, feuilles, connexions), comme VS Code.
+  palette: { mod: true, shift: true, key: 'P' },
+  goTo: { mod: true, key: 'P' },
   // Aide intégrée ; F1 est réservée par macOS : ⌘⇧? comme le menu Aide des applications Mac.
   help: { key: 'F1', mac: { mod: true, shift: true, key: '?' } },
   copy: { mod: true, key: 'C' },

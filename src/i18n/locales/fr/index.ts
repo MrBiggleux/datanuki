@@ -37,6 +37,7 @@ import { azure } from './azure';
 import { prerequisites } from './prerequisites';
 import { safeguards } from './safeguards';
 import { ssh } from './ssh';
+import { palette } from './palette';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const fr = {
@@ -79,4 +80,5 @@ export const fr = {
   prerequisites,
   safeguards,
   ssh,
+  palette,
 };
