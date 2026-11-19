@@ -328,8 +328,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - CI (`.github/workflows/ci.yml`, private repository: minutes are counted, Windows ×2,
   macOS ×10; same rules as Makeneko): manual runs only (no push or pull request trigger, at the
   owner's request; releases are checked by release.yml), so run the checks below locally before
-  pushing; jobs chosen from the changed files (`changes`) if the triggers come back, Rust caches
-  written by main only. Keep these savings.
+  pushing; only Dependabot's pull requests are checked automatically, on Linux
+  (`.github/workflows/dependabot.yml`: npm or Cargo job from the branch name; the
+  `BESTIAIRE_TOKEN` secret is also needed among the Dependabot secrets); jobs chosen from the
+  changed files (`changes`) if the triggers come back, Rust caches written by main only. Keep
+  these savings.
 - Release (`.github/workflows/release.yml`): tag `v*` (checked against the version in
   package.json) → Windows installers in a draft (Linux, ubuntu-22.04: AppImage, deb, rpm, only
   on a manual run with `linux` ticked, for now),

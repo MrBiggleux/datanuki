@@ -3,6 +3,7 @@ name: CI
 # Manual runs only (Actions › CI › Run workflow): nothing runs on pushes or pull requests any
 # more, to save the minutes of this private repository; releases are built and checked by
 # release.yml (`v*` tag). Run the checks locally before pushing (CLAUDE.md, "Checks").
+# Exception: Dependabot's pull requests are checked on Linux by dependabot.yml.
 #
 # Saving GitHub Actions minutes when it runs (a Windows minute counts as two, a macOS minute as
 # ten; same rules as Makeneko):
