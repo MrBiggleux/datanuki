@@ -135,6 +135,104 @@ async fn duckdb_transactions() {
     .await;
 }
 
+/// Export complet relu en flux (`Sessions::export_query`) dans chaque format : toutes les
+/// lignes, progression, puis annulation (fichier commencé supprimé).
+async fn check_export_query(sessions: &Sessions, id: &str, sql: &str, expected: usize) {
+    use std::sync::atomic::AtomicBool;
+    let dir = tempfile::tempdir().unwrap();
+    let options = |format| ExportOptions {
+        format,
+        delimiter: ';',
+        header: true,
+        sheet_name: None,
+        null_text: None,
+        table: Some("copie".into()),
+        provider: Some(sessions.provider(id).unwrap()),
+    };
+    for format in [
+        ExportFormat::Json,
+        ExportFormat::Sql,
+        ExportFormat::Csv,
+        ExportFormat::Markdown,
+        ExportFormat::Xlsx,
+    ] {
+        let path = dir.path().join(format!("all-{format:?}"));
+        let mut last = 0;
+        let summary = sessions
+            .export_query(
+                id,
+                sql,
+                &path,
+                &options(format),
+                &AtomicBool::new(false),
+                &mut |n| last = n,
+            )
+            .await
+            .unwrap();
+        assert_eq!((summary.rows, summary.truncated), (expected, false));
+        assert_eq!(last, expected, "{format:?}");
+        let bytes = std::fs::read(&path).unwrap();
+        match format {
+            ExportFormat::Json => {
+                let rows: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(rows.len(), expected);
+            }
+            ExportFormat::Sql => {
+                let text = String::from_utf8(bytes).unwrap();
+                assert_eq!(text.lines().count(), expected);
+                assert!(text.starts_with("INSERT INTO copie ("));
+            }
+            ExportFormat::Csv => {
+                assert_eq!(
+                    String::from_utf8(bytes).unwrap().lines().count(),
+                    expected + 1
+                );
+            }
+            ExportFormat::Markdown => {
+                assert_eq!(
+                    String::from_utf8(bytes).unwrap().lines().count(),
+                    expected + 2
+                );
+            }
+            ExportFormat::Xlsx => assert_eq!(&bytes[..2], b"PK"),
+        }
+    }
+    // Annulé : erreur dite, fichier commencé supprimé.
+    let path = dir.path().join("cancelled.csv");
+    let error = sessions
+        .export_query(
+            id,
+            sql,
+            &path,
+            &options(ExportFormat::Csv),
+            &AtomicBool::new(true),
+            &mut |_| {},
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+    assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn postgres_export_query() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    // Plus de lignes qu'un lot de lecture (`SCAN_BATCH`) : lues et écrites en flux.
+    check_export_query(
+        &sessions,
+        &info.session_id,
+        "SELECT g AS id, 'ligne ' || g AS nom, g * 1.5 AS prix, NULL::text AS vide \
+         FROM generate_series(1, 5000) AS g",
+        5000,
+    )
+    .await;
+}
+
 /// Connexion en lecture seule : modification refusée par la base elle-même (le contrôle de
 /// l'interface mis à part), acceptée une fois la lecture seule levée pour la session, refusée
 /// de nouveau quand elle est rétablie. `ddl` : DDL refusé aussi (SQLite, PostgreSQL).
@@ -558,6 +656,9 @@ async fn sqlite_end_to_end() {
         delimiter: ',',
         header: true,
         sheet_name: None,
+        null_text: None,
+        table: None,
+        provider: None,
     };
     assert_eq!(sessions.export(&result_id, &csv, &options).unwrap(), 300);
     let text = std::fs::read_to_string(&csv).unwrap();
@@ -569,6 +670,15 @@ async fn sqlite_end_to_end() {
     };
     sessions.export(&result_id, &xlsx, &options).unwrap();
     assert!(xlsx.exists());
+
+    // Export complet relu en flux : les 500 lignes, sans la limite de la grille.
+    check_export_query(
+        &sessions,
+        &id,
+        "SELECT id, name, born FROM customers ORDER BY id",
+        500,
+    )
+    .await;
 
     sessions.release(&result_id);
     assert_eq!(

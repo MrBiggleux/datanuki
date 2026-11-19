@@ -1210,6 +1210,34 @@ pub async fn import_data(
     result
 }
 
+/// Exporte tout le résultat d'une requête, relue en flux dans la session de l'onglet ; la
+/// progression (lignes écrites) arrive par `on_progress`, `export_cancel` l'interrompt.
+#[tauri::command]
+pub async fn export_query(
+    state: State<'_, AppState>,
+    session_id: String,
+    sql: String,
+    path: PathBuf,
+    options: ExportOptions,
+    op_id: String,
+    on_progress: Channel<usize>,
+) -> CmdResult<datanuki_core::types::ExportSummary> {
+    let cancel = state.compare_jobs.start(&op_id);
+    let result = state
+        .sessions
+        .export_query(&session_id, &sql, &path, &options, &cancel, &mut |rows| {
+            let _ = on_progress.send(rows);
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+#[tauri::command]
+pub fn export_cancel(state: State<'_, AppState>, op_id: String) {
+    state.compare_jobs.cancel(&op_id);
+}
+
 #[tauri::command]
 pub fn import_cancel(state: State<'_, AppState>, op_id: String) {
     state.compare_jobs.cancel(&op_id);

@@ -882,6 +882,12 @@ pub struct ExecOutcome {
 pub enum ExportFormat {
     Csv,
     Xlsx,
+    /// Tableau d'objets (une clé par colonne).
+    Json,
+    /// Une instruction `INSERT` par ligne, prête à rejouer (`ExportOptions::table`).
+    Sql,
+    /// Tableau Markdown (documentation, tickets).
+    Markdown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -897,6 +903,23 @@ pub struct ExportOptions {
     /// Nom de la feuille Excel.
     #[serde(default)]
     pub sheet_name: Option<String>,
+    /// Texte d'une valeur NULL (CSV, Markdown) ; absent : vide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub null_text: Option<String>,
+    /// Table des `INSERT` (SQL), écrite telle quelle (déjà citée et qualifiée par l'interface).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<String>,
+    /// Base dont les `INSERT` suivent l'écriture (littéraux, noms de colonnes cités).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
+}
+
+/// Bilan d'un export : lignes écrites, et coupé à la limite d'Excel.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSummary {
+    pub rows: usize,
+    pub truncated: bool,
 }
 
 fn default_delimiter() -> char {

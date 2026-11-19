@@ -15,6 +15,7 @@ import type {
   ConnectionConfig,
   DbObject,
   ExecOutcome,
+  ExportOptions,
   ObjectKind,
   Provider,
   Row,
@@ -42,6 +43,7 @@ import {
   saveDemoLibrary,
 } from './demoSnippets';
 import { DEMO_DATABASES, type DemoDatabase } from './demoData';
+import { exportText } from '../exportText';
 import { COMMENTS } from '../ddl/comment';
 import { demoComment, interceptComment, seedComments } from './demoComments';
 import { demoPlan, type QueryPlanRow } from './demoPlan';
@@ -153,6 +155,37 @@ function demoInvalid(connectionId: string): InvalidObject[] {
 /** Comparaisons en cours (une comparaison retirée d'ici est annulée). */
 const comparing = new Set<string>();
 let counter = 0;
+
+/** Exports complets en cours (annulés en retirant leur identifiant). */
+const exporting = new Set<string>();
+
+/** Fichier d'export téléchargé par le navigateur (Excel : CSV, qu'il ouvre). */
+function downloadExport(
+  path: string,
+  columns: ColumnMeta[],
+  rows: CellValue[][],
+  options: ExportOptions,
+) {
+  const csv = options.format === 'xlsx' || options.format === 'csv';
+  const type = {
+    csv: 'text/csv',
+    xlsx: 'text/csv',
+    json: 'application/json',
+    sql: 'application/sql',
+    markdown: 'text/markdown',
+  }[options.format];
+  const blob = new Blob(
+    [exportText(columns, rows, csv ? { ...options, format: 'csv' } : options)],
+    {
+      type: `${type};charset=utf-8`,
+    },
+  );
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = path.replace(/\.xlsx$/, '.csv');
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
 /** Clés de serveurs SSH approuvées (tunnel simulé : approuver une fois par page suffit). */
 const trustedSshHosts = new Set<string>();
@@ -1877,26 +1910,35 @@ export const demoBackend: Backend = {
   async exportResult(resultId, path, options) {
     const result = results.get(resultId);
     if (!result) throw engineError('resultNotFound', undefined, resultId);
-    // Démonstration : le fichier est téléchargé par le navigateur (CSV ; Excel lit ce format).
-    const delimiter = options.delimiter || ';';
-    const escape = (value: CellValue) => {
-      if (value === null) return '';
-      const text = String(value);
-      return /["\n\r]/.test(text) || text.includes(delimiter)
-        ? `"${text.replace(/"/g, '""')}"`
-        : text;
-    };
-    const lines = [
-      ...(options.header ? [result.columns.map((c) => escape(c.name)).join(delimiter)] : []),
-      ...result.rows.map((row) => row.map(escape).join(delimiter)),
-    ];
-    const blob = new Blob(['﻿', lines.join('\n'), '\n'], { type: 'text/csv;charset=utf-8' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = path.replace(/\.xlsx$/, '.csv');
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    // Démonstration : le fichier est téléchargé par le navigateur (Excel : un CSV, qu'il ouvre).
+    downloadExport(path, result.columns, result.rows, options);
     return result.rows.length;
+  },
+
+  async exportQuery(sessionId, sql, path, options, opId, onProgress) {
+    exporting.add(opId);
+    try {
+      const outcome = await this.execute(sessionId, sql, Number.MAX_SAFE_INTEGER);
+      const result = outcome.resultId ? results.get(outcome.resultId) : undefined;
+      if (!result) throw engineError('export', 'no result set');
+      // Progression simulée, par lots, annulable comme dans le moteur.
+      const total = result.rows.length;
+      for (let done = 0; done < total; done += 2000) {
+        if (!exporting.has(opId)) throw engineError('cancelled');
+        onProgress(Math.min(total, done + 2000));
+        await latency(60);
+      }
+      if (!exporting.has(opId)) throw engineError('cancelled');
+      onProgress(total);
+      downloadExport(path, result.columns, result.rows, options);
+      if (outcome.resultId) results.delete(outcome.resultId);
+      return { rows: total, truncated: false };
+    } finally {
+      exporting.delete(opId);
+    }
+  },
+  async exportCancel(opId) {
+    exporting.delete(opId);
   },
 
   async schemas(sessionId) {

@@ -228,11 +228,11 @@ export const sr: HelpContent = {
       title: 'Rezultati',
       summary: 'Mreža, izvoz, izmena podataka, odeljci, formule i grafikoni.',
       keywords:
-        'mreža izvoz excel csv izmena odeljci grupisanje formule zbir grafikon mapa poređenje boja grid export chart',
+        'mreža izvoz excel csv json sql markdown insert izmena odeljci grupisanje formule zbir grafikon mapa poređenje boja grid export chart',
       blocks: [
         {
           type: 'p',
-          text: 'Svako izvršavanje otvara **karticu rezultata** (prethodne ostaju otvorene). Mreža se sortira, menja joj se veličina, kopira se (vrednost, red, kolona, kao INSERT) i izvozi u **Excel** ili **CSV**.',
+          text: 'Svako izvršavanje otvara **karticu rezultata** (prethodne ostaju otvorene). Mreža se sortira, menja joj se veličina, kopira se (vrednost, red, kolona, kao INSERT) i izvozi (dugme **Izvoz**) u **Excel**, **CSV**, **JSON**, **SQL** (jedna INSERT naredba po redu, za tabelu po izboru) ili **Markdown**. Kada mreža nije pročitala sve, **Svi redovi** ponovo čita upit i upisuje ga kako stiže, bez ograničenja i bez prolaska kroz mrežu (prikazan napredak, dugme Zaustavi; Excel staje na 1.048.575 redova). Cela tabela ili pogled se izvozi iz menija stabla (**Izvezi…**).',
         },
         {
           type: 'list',

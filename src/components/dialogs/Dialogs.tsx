@@ -33,6 +33,7 @@ import { BlobViewer } from '../workspace/BlobViewer';
 import { ShareConnectionDialog } from './ShareConnectionDialog';
 import { GridFormatDialog } from './GridFormatDialog';
 import { ImportDataDialog } from './ImportDataDialog';
+import { ExportDialog } from './ExportDialog';
 import { SchemaFilterDialog } from './SchemaFilterDialog';
 import { SettingsDialog } from './SettingsDialog';
 
@@ -104,6 +105,7 @@ export function Dialogs() {
       {dialog?.kind === 'invalid-objects' && (
         <InvalidObjectsDialog tabId={dialog.tabId} schema={dialog.schema} onClose={close} />
       )}
+      {dialog?.kind === 'export' && <ExportDialog source={dialog.source} onClose={close} />}
       {dialog?.kind === 'import-data' && provider && (
         <ImportDataDialog
           tabId={dialog.tabId}

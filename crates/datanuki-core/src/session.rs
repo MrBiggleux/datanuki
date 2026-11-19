@@ -729,8 +729,7 @@ impl Sessions {
 
     pub fn export(&self, result_id: &str, path: &Path, options: &ExportOptions) -> Result<usize> {
         let result = self.result(result_id)?;
-        export::write(path, &result.columns, &result.rows, options)?;
-        Ok(result.rows.len())
+        export::write(path, &result.columns, &result.rows, options)
     }
 
     /// Annule l'exécution `run` : arrêtée par la base si elle est commencée, abandonnée si elle
@@ -1226,6 +1225,30 @@ impl Sessions {
             session.provider,
             manual,
             request,
+            cancel,
+            progress,
+        ))
+        .await
+    }
+
+    /// Exporte le résultat complet d'une requête, relue en flux sur la connexion de la feuille
+    /// (mêmes réglages de session, transaction comprise) ; `export::export_query`.
+    pub async fn export_query(
+        &self,
+        session_id: &str,
+        sql: &str,
+        path: &Path,
+        options: &ExportOptions,
+        cancel: &AtomicBool,
+        progress: &mut (dyn FnMut(usize) + Send),
+    ) -> Result<ExportSummary> {
+        let session = self.session(session_id)?;
+        let mut driver = session.driver.lock().await;
+        guarded(export::export_query(
+            driver.as_mut(),
+            sql,
+            path,
+            options,
             cancel,
             progress,
         ))

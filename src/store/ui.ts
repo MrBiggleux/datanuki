@@ -4,6 +4,7 @@ import type { ComparedResult } from './resultCompare';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
 import type { EditTarget } from '../lib/gridEdit';
+import type { ExportSource } from '../lib/exportActions';
 import type {
   ColumnMeta,
   DbObject,
@@ -75,6 +76,8 @@ export type Dialog =
   | { kind: 'routine'; tabId: string; routine: DbObject }
   /** Import d'un fichier (CSV, classeur) dans une table. */
   | { kind: 'import-data'; tabId: string; schema: string; table: string; path: string }
+  /** Export d'un résultat ou d'une table : format, lignes lues ou toutes, options. */
+  | { kind: 'export'; source: ExportSource }
   /** Snippet créé ou modifié ; `connectionId` : connexion de l'onglet (portée possible). */
   | { kind: 'snippet'; snippet: Snippet; connectionId: string | null; tabId?: string }
   /** Deux résultats de requête comparés (A retenu, B celui de l'onglet). */

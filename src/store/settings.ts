@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import { systemLanguage, type Language } from '../i18n/languages';
 import { DEFAULT_THEMES } from '../lib/themes';
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, type AiProvider } from '../lib/assist';
-import type { AiService } from '../lib/types';
+import type { AiService, ExportFormat } from '../lib/types';
 import type { LiteMode } from '../lib/renderMode';
 
 export type ThemeMode = 'system' | 'dark' | 'light';
@@ -95,6 +95,10 @@ export interface SettingsState {
   lineNumbers: boolean;
   /** Séparateur des exports CSV. */
   csvDelimiter: ';' | ',' | '\t';
+  /** Dernier format d'export choisi (proposé à l'export suivant). */
+  exportFormat: ExportFormat;
+  /** Valeur NULL écrite dans un export CSV ou Markdown (vide, ou « NULL »). */
+  exportNullText: '' | 'NULL';
   /** Un script s'arrête à la première erreur. */
   stopOnError: boolean;
   /**
@@ -164,6 +168,8 @@ export const useSettings = create<SettingsState>()(
       statementGuides: false,
       lineNumbers: true,
       csvDelimiter: systemLanguage() === 'en' ? ',' : ';',
+      exportFormat: 'xlsx',
+      exportNullText: '',
       stopOnError: true,
       confirmRiskyEverywhere: false,
       autoSave: 'worksheets',

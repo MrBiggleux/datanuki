@@ -41,6 +41,7 @@ import type {
   ResultDiff,
   ExecOutcome,
   ExportOptions,
+  ExportSummary,
   ObjectKind,
   Plan,
   Row,
@@ -437,6 +438,19 @@ export interface Backend {
     opId: string,
     onProgress: (rows: number) => void,
   ): Promise<{ rows: number }>;
+  /**
+   * Exporte tout le résultat d'une requête, relue en flux dans la session (jamais gardée en
+   * mémoire) ; `onProgress` reçoit les lignes écrites, `exportCancel` l'interrompt.
+   */
+  exportQuery(
+    sessionId: string,
+    sql: string,
+    path: string,
+    options: ExportOptions,
+    opId: string,
+    onProgress: (rows: number) => void,
+  ): Promise<ExportSummary>;
+  exportCancel(opId: string): Promise<void>;
   importCancel(opId: string): Promise<void>;
   /**
    * Écoute des notifications de la base (LISTEN, DBMS_ALERT, DBMS_PIPE, files AQ ou Service

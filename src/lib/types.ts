@@ -758,13 +758,26 @@ export interface BindOutcome {
   cursor?: ExecOutcome;
 }
 
-export type ExportFormat = 'csv' | 'xlsx';
+export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'sql' | 'markdown';
+export const EXPORT_FORMATS: ExportFormat[] = ['xlsx', 'csv', 'json', 'sql', 'markdown'];
 
 export interface ExportOptions {
   format: ExportFormat;
   delimiter: string;
   header: boolean;
   sheetName?: string;
+  /** Texte d'une valeur NULL (CSV, Markdown) ; absent : vide. */
+  nullText?: string | null;
+  /** Table des INSERT (SQL), déjà citée et qualifiée. */
+  table?: string | null;
+  /** Base dont les INSERT suivent l'écriture (littéraux, noms de colonnes). */
+  provider?: Provider | null;
+}
+
+/** Bilan d'un export complet : lignes écrites, coupé à la limite d'Excel. */
+export interface ExportSummary {
+  rows: number;
+  truncated: boolean;
 }
 
 /* Plans d'exécution */

@@ -50,7 +50,8 @@ csv = "1.4"
 # Import de données : classeurs Excel et OpenDocument (lecture), encodages des CSV.
 calamine = { version = "0.38", features = ["chrono"] }
 encoding_rs = "0.8"
-rust_xlsxwriter = "0.102"
+# Excel en « mémoire constante » : export en flux de millions de lignes.
+rust_xlsxwriter = { version = "0.102", features = ["constant_memory"] }
 roxmltree = "0.21"
 
 # Authentification Windows (compte de la session) pour SQL Server.

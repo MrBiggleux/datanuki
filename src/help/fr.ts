@@ -228,11 +228,11 @@ export const fr: HelpContent = {
       title: 'Résultats',
       summary: 'Grille, export, modification des données, sections, formules et graphiques.',
       keywords:
-        'grille export excel csv modifier sections grouper formules somme graphique carte comparer couleur',
+        'grille export excel csv json sql markdown insert modifier sections grouper formules somme graphique carte comparer couleur',
       blocks: [
         {
           type: 'p',
-          text: 'Chaque exécution ouvre un **onglet de résultat** (les précédents restent ouverts). La grille se trie, se redimensionne, se copie (valeur, ligne, colonne, en INSERT) et s’exporte en **Excel** ou **CSV**.',
+          text: 'Chaque exécution ouvre un **onglet de résultat** (les précédents restent ouverts). La grille se trie, se redimensionne, se copie (valeur, ligne, colonne, en INSERT) et s’exporte (bouton **Exporter**) en **Excel**, **CSV**, **JSON**, **SQL** (une instruction INSERT par ligne, pour une table au choix) ou **Markdown**. Quand la grille n’a pas tout lu, **Toutes les lignes** relit la requête et l’écrit au fil de l’eau, sans limite ni passage par la grille (progression affichée, bouton Arrêter ; Excel s’arrête à 1 048 575 lignes). Une table ou une vue s’exporte entière depuis le menu de l’arborescence (**Exporter…**).',
         },
         {
           type: 'list',

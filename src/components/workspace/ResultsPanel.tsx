@@ -5,8 +5,6 @@ import {
   CircleStop,
   Copy,
   Download,
-  FileSpreadsheet,
-  FileText,
   History as HistoryIcon,
   Play,
   Rows3,
@@ -31,7 +29,7 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useT, type Translate } from '../../i18n';
-import { cancelRun, closeRuns, currentRun, exportRun, fetchAllRows } from '../../lib/actions';
+import { cancelRun, closeRuns, currentRun, fetchAllRows } from '../../lib/actions';
 import { explainError } from '../../lib/aiActions';
 import { blobFileName } from '../../lib/blob';
 import { downloadCell } from '../../lib/blobActions';
@@ -297,36 +295,19 @@ function RunInfo({
         <button
           type="button"
           className="btn small ghost"
-          onClick={(e) =>
-            openMenuBelow(e.currentTarget, [
-              partial && `#${t('workspace.results.exportShown', { count: outcome.rowCount })}`,
-              {
-                label: t('workspace.results.exportXlsx'),
-                icon: <FileSpreadsheet size={15} />,
-                onClick: () => void exportRun(run, 'xlsx', name),
+          onClick={() =>
+            useUi.getState().open({
+              kind: 'export',
+              source: {
+                tabId,
+                name,
+                resultId: outcome.resultId ?? undefined,
+                rowCount: outcome.rowCount,
+                partial,
+                // Un seul jeu de résultats : la requête peut être relue en flux.
+                query: run.set && run.set > 1 ? undefined : run.query,
               },
-              {
-                label: t('workspace.results.exportCsv'),
-                icon: <FileText size={15} />,
-                onClick: () => void exportRun(run, 'csv', name),
-              },
-              ...(partial
-                ? [
-                    '-' as const,
-                    `#${t('workspace.results.exportAll')}` as const,
-                    {
-                      label: t('workspace.results.exportXlsx'),
-                      icon: <FileSpreadsheet size={15} />,
-                      onClick: () => void exportRun(run, 'xlsx', name, { tabId }),
-                    },
-                    {
-                      label: t('workspace.results.exportCsv'),
-                      icon: <FileText size={15} />,
-                      onClick: () => void exportRun(run, 'csv', name, { tabId }),
-                    },
-                  ]
-                : []),
-            ])
+            })
           }
         >
           <Download size={14} /> {t('workspace.results.export')}

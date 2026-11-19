@@ -20,7 +20,7 @@ import { useSettings } from '../store/settings';
 import { tabById, useTabs } from '../store/tabs';
 import { treeOf, useTree } from '../store/tree';
 import { askParameters, askText } from '../store/ui';
-import { errorText, notify, record, useToasts } from '../store/toasts';
+import { errorText, notify, record } from '../store/toasts';
 import { backend } from './backend';
 import { withConstants } from './constantActions';
 import { useConstants } from '../store/constants';
@@ -53,7 +53,7 @@ import { applyParams, findParams, paramLiteral, paramNames } from './sql/params'
 import { PROVIDER_DIALECTS } from './sql/dialect';
 import { allowStatements } from './safeguards';
 import { refreshTransaction, setAutoCommit } from './transactions';
-import type { BindVariable, DbObject, ExecOutcome, ExportFormat, Provider } from './types';
+import type { BindVariable, DbObject, ExecOutcome, Provider } from './types';
 
 /** Lignes lues par appel quand la suite d'un résultat est chargée en arrière-plan. */
 const PAGE = 2000;
@@ -1061,57 +1061,6 @@ export function closeRuns(sheetId: string, close: (run: Run) => boolean) {
       .getState()
       .removeRuns(sheetId, (r) => r.status !== 'running' && !r.fetching && close(r)),
   );
-}
-
-/**
- * Exporte un résultat. `all` : toutes les lignes, la requête étant exécutée de nouveau sans
- * limite pour l'export seulement (les lignes ne passent pas par la grille).
- */
-export async function exportRun(
-  run: Run,
-  format: ExportFormat,
-  name: string,
-  all?: { tabId: string },
-) {
-  if (!run.outcome?.resultId) return;
-  const query = all && run.query;
-  const session = query ? await useSessions.getState().ensure(all.tabId) : null;
-  if (query && !session) return;
-  const safe = name.replace(/[\\/:*?"<>|#]+/g, '_').trim() || 'resultats';
-  const path = await backend.pickSavePath(
-    t('workspace.results.exportTitle'),
-    `${safe}.${format}`,
-    format,
-  );
-  if (!path) return;
-  const toast = useToasts
-    .getState()
-    .push({ kind: 'progress', title: t('workspace.results.export'), progress: null });
-  let resultId = run.outcome.resultId;
-  let temporary: string | undefined;
-  try {
-    if (query && session) {
-      temporary =
-        (await executeAll(session.sessionId, undefined, query, run.set)).resultId ?? undefined;
-      resultId = temporary ?? resultId;
-    }
-    const { csvDelimiter } = useSettings.getState();
-    const count = await backend.exportResult(resultId, path, {
-      format,
-      delimiter: csvDelimiter,
-      header: true,
-      sheetName: name.slice(0, 31),
-    });
-    const title = t('workspace.results.exported', { count });
-    useToasts.getState().update(toast, { kind: 'success', title, detail: path }, 4000);
-    record('success', title, path);
-  } catch (error) {
-    const detail = errorText(error);
-    useToasts.getState().update(toast, { kind: 'error', title: t('errors.export'), detail }, 8000);
-    record('error', t('errors.export'), detail, error);
-  } finally {
-    if (temporary) void backend.releaseResult(temporary).catch(() => undefined);
-  }
 }
 
 /**

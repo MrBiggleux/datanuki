@@ -227,11 +227,12 @@ export const en: HelpContent = {
     results: {
       title: 'Results',
       summary: 'Grid, export, data editing, sections, formulas and charts.',
-      keywords: 'grid export excel csv edit sections group formulas sum chart map compare colour',
+      keywords:
+        'grid export excel csv json sql markdown insert edit sections group formulas sum chart map compare colour',
       blocks: [
         {
           type: 'p',
-          text: 'Each run opens a **result tab** (earlier ones stay open). The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported to **Excel** or **CSV**.',
+          text: 'Each run opens a **result tab** (earlier ones stay open). The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported (**Export** button) to **Excel**, **CSV**, **JSON**, **SQL** (one INSERT statement per row, for a table of your choice) or **Markdown**. When the grid has not read everything, **All rows** reads the query again and writes it as it comes, with no limit and without going through the grid (progress shown, Stop button; Excel stops at 1,048,575 rows). A whole table or view is exported from the tree menu (**Export…**).',
         },
         {
           type: 'list',

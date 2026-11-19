@@ -39,6 +39,7 @@ import { prerequisites } from './prerequisites';
 import { safeguards } from './safeguards';
 import { ssh } from './ssh';
 import { palette } from './palette';
+import { exports } from './exports';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const en: Messages = {
@@ -82,4 +83,5 @@ export const en: Messages = {
   safeguards,
   ssh,
   palette,
+  exports,
 };

@@ -5,6 +5,7 @@ import {
   ChevronsDownUp,
   CircleAlert,
   Code,
+  Download,
   Copy,
   Database,
   Eye,
@@ -767,6 +768,21 @@ function TreeRowView({
           label: t('workspace.tree.menu.select'),
           icon: <Code size={15} />,
           onClick: () => insertIntoSheet(tabId, `${selectTop(provider, qualified, 100)};\n`),
+        },
+        // Toute la table, relue en flux par le moteur (jamais gardée en mémoire).
+        isData && {
+          label: t('exports.menu'),
+          icon: <Download size={15} />,
+          onClick: () =>
+            useUi.getState().open({
+              kind: 'export',
+              source: {
+                tabId,
+                name: object.name,
+                query: `SELECT * FROM ${qualified}`,
+                table: qualified,
+              },
+            }),
         },
         hasSource && {
           label: isData ? t('workspace.tree.menu.ddl') : t('workspace.tree.menu.source'),
