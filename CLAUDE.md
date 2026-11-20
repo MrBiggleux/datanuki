@@ -183,7 +183,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (`Driver::dependencies_part`, `DependencyDirection`; Oracle: the driver's `dependency_rows`,
   command `dependencies_part`, both directions read in parallel and shown as they arrive);
   `lib/dependencies.ts` (tested: mirror of the text-based scan for the demo, mini-diagram
-  layout, drop script), `DependenciesDialog` ("Dependencies…" and "Drop…" menus of the tree),
+  layout, drop script), `hooks/useDependencies.ts` (reading), `components/dependencies/`
+  (graph and lists); "Dependencies…" of the tree opens a worksheet (`Sheet.dependencies`,
+  `openDependencies` in `lib/worksheetActions.ts`, `workspace/DependenciesSheet.tsx`), never a
+  modal; "Drop…" stays a confirmation window (`DependenciesDialog`),
   warnings of `dropTablesFromDiagram`. `dropObject` in `lib/ddl/drop.ts` (DROP of non-table
   objects) is also used by the comparison.
 - Tree bookmarks: `store/bookmarks.ts` (per connection, local storage), "Bookmarks" folder of

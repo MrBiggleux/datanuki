@@ -2055,7 +2055,8 @@
 
 /* ── Dépendances d'un objet ───────────────────────────────────────────── */
 
-.dependencies-dialog {
+.dependencies-dialog,
+.dependencies-sheet {
   --dep-foreign-key: var(--ft-blue);
   --dep-code: var(--ft-purple);
   --dep-trigger: var(--ft-orange);
@@ -3539,4 +3540,10 @@ button.dep-node:focus-visible {
   margin-right: auto;
   color: var(--text-muted);
   font-size: 12.5px;
+}
+
+/* Dépendances dans une feuille (`DependenciesSheet`) : mêmes parties que la fenêtre de
+   suppression, sur toute la hauteur de l'éditeur. */
+.dependencies-sheet .dependencies-head {
+  margin-bottom: 0;
 }

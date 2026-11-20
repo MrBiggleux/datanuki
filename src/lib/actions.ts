@@ -27,6 +27,7 @@ import { useConstants } from '../store/constants';
 import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
 import { EditorView } from '@codemirror/view';
+import { normalizeLineEndings } from './lineEndings';
 import { editorOf } from './editors';
 import { qualifiedName, quoteIdent, selectTop } from './sql/ident';
 import { splitStatements } from './sql/split';
@@ -1075,7 +1076,9 @@ export async function openSource(
   const info = await useSessions.getState().ensure(tabId);
   if (!info) return;
   try {
-    const sql = await backend.objectSource(info.sessionId, object);
+    // Fins de ligne Windows (OBJECT_DEFINITION de SQL Server…) ramenées à `\n`, comme dans
+    // l'éditeur : positions (`at`) et texte enregistré s'accordent avec son document.
+    const sql = normalizeLineEndings(await backend.objectSource(info.sessionId, object));
     const offset = at?.(sql) ?? null;
     const selection: [number, number] | undefined = offset === null ? undefined : [offset, offset];
     const tab = tabById(tabId);

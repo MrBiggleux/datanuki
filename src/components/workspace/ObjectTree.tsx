@@ -36,7 +36,7 @@ import {
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { openSource, showData } from '../../lib/actions';
-import { openTableDesign } from '../../lib/worksheetActions';
+import { openDependencies, openTableDesign } from '../../lib/worksheetActions';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
 import { insertIntoSheet } from '../../lib/editors';
 import { COMMENTS } from '../../lib/ddl/comment';
@@ -868,7 +868,7 @@ function TreeRowView({
         DROPPABLE.includes(object.kind) && {
           label: t('dependencies.menu'),
           icon: <Network size={15} />,
-          onClick: () => useUi.getState().open({ kind: 'dependencies', tabId, object }),
+          onClick: () => openDependencies(tabId, object),
         },
         '-',
         insertItem(t, tabId, qualified),

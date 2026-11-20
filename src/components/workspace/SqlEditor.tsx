@@ -36,6 +36,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useT } from '../../i18n';
 import { shortcutText } from '../../lib/shortcuts';
 import { formatInEditor, registerEditor, statementsToRun } from '../../lib/editors';
+import { clampSelection, normalizeLineEndings } from '../../lib/lineEndings';
 import { definitionAtCursor, definitionLinks, type DefinitionHandlers } from './definitionLinks';
 import { splitStatements, statementAt, type Statement } from '../../lib/sql/split';
 import type { Dialect } from '../../lib/sql/dialect';
@@ -318,11 +319,12 @@ export function SqlEditor({
       if (statement) latest.current.actions.explain(statement.text, analyze);
       return true;
     };
-    const length = text.length;
-    const [anchor, head] = initialSelection ?? [length, length];
+    // Positions sur le document de CodeMirror (fins de ligne ramenées à `\n`), jamais sur le
+    // texte brut : une source SQL Server en `\r\n` est plus longue que son document.
+    const doc = normalizeLineEndings(text);
     const state = EditorState.create({
-      doc: text,
-      selection: { anchor: Math.min(anchor, length), head: Math.min(head, length) },
+      doc,
+      selection: clampSelection(initialSelection, doc.length),
       extensions: [
         keymap.of([
           { key: 'Mod-Enter', run: run(false), preventDefault: true },
@@ -462,8 +464,10 @@ export function SqlEditor({
   // Texte remplacé hors de l'éditeur (code source rechargé, « Afficher les données »).
   useEffect(() => {
     const v = view.current;
-    if (v && v.state.doc.toString() !== text) {
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
+    // Comparé au texte normalisé : un `\r\n` ne fait pas remplacer tout le document.
+    const doc = normalizeLineEndings(text);
+    if (v && v.state.doc.toString() !== doc) {
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: doc } });
     }
   }, [text]);
 

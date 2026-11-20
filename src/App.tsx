@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { FileInput } from 'lucide-react';
+import { FileInput, TriangleAlert, X } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DragGhost } from './components/DragGhost';
@@ -24,7 +24,9 @@ import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
 import { useSnippets } from './store/snippets';
 import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
-import { confirmQuit, pendingTabs } from './lib/transactions';
+import { closeTab, confirmQuit, pendingTabs } from './lib/transactions';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { Empty } from './components/ui';
 import { startAutoSave } from './lib/autoSave';
 import { startHealthChecks } from './lib/sessionHealth';
 import { useHelp } from './store/help';
@@ -182,11 +184,31 @@ const TabPage = memo(function TabPage({ tabId, active }: { tabId: string; active
   if (!tab) return null;
   return (
     <div className="page" hidden={!active}>
-      {tab.compare ? (
-        <CompareView tab={tab} active={active} />
-      ) : (
-        <Workspace tab={tab} active={active} />
-      )}
+      {/* Dernier recours : un onglet qui ne peut pas s'afficher ne vide pas la fenêtre. */}
+      <ErrorBoundary where="onglet" fallback={() => <TabError tabId={tabId} />}>
+        {tab.compare ? (
+          <CompareView tab={tab} active={active} />
+        ) : (
+          <Workspace tab={tab} active={active} />
+        )}
+      </ErrorBoundary>
     </div>
   );
 });
+
+/** Onglet qui n'a pas pu s'afficher : le fermer, le reste de l'application continue. */
+function TabError({ tabId }: { tabId: string }) {
+  const t = useT();
+  return (
+    <div className="sheet-error tab-error">
+      <Empty icon={<TriangleAlert size={26} />} title={t('workspace.tabError.title')}>
+        <span className="faint">{t('workspace.sheetError.hint')}</span>
+        <div className="sheet-error-actions">
+          <button type="button" className="btn small" onClick={() => void closeTab(tabId)}>
+            <X size={14} /> {t('workspace.tabError.close')}
+          </button>
+        </div>
+      </Empty>
+    </div>
+  );
+}

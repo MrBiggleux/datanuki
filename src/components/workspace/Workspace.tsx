@@ -29,6 +29,7 @@ import {
   Sparkles,
   TextSearch,
   Timer,
+  RotateCcw,
   TriangleAlert,
   Undo2,
   Unlink,
@@ -40,6 +41,7 @@ import {
   TextAlignStart,
   Table2,
   ListChecks,
+  Waypoints,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { currentLocale, useT } from '../../i18n';
@@ -92,7 +94,8 @@ import { useUi } from '../../store/ui';
 import { useWorksheets } from '../../store/worksheets';
 import { openMenu, openMenuBelow } from '../Menu';
 import { connectionColor, ObjectIcon, ProviderBadge } from '../objectIcons';
-import { Spinner } from '../ui';
+import { Empty, Spinner } from '../ui';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { ObjectTree } from './ObjectTree';
 import {
   ConsoleBadge,
@@ -123,6 +126,7 @@ import { useConstants } from '../../store/constants';
 import { useConstantKeys } from '../../hooks/useConstantPackages';
 import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
+import { DependenciesSheet } from './DependenciesSheet';
 import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
@@ -215,53 +219,69 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
             )}
           </AnimatePresence>
           <div className="ws-editors">
-            {tab.sheets.map((s) =>
-              s.design ? (
-                <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
-                  <TableDesigner
-                    // Clé : une exécution (`rev`) ou un renommage relit la table.
-                    key={`${s.design.table ?? ''}:${s.design.rev ?? 0}`}
-                    tabId={tab.id}
-                    provider={connection.provider}
-                    schema={s.design.schema}
-                    table={s.design.table}
-                    foreignKey={s.design.foreignKey}
-                    initialTab={s.design.tab}
-                    onSaved={(name) =>
-                      useTabs.getState().updateSheet(tab.id, s.id, {
-                        title: name,
-                        // Exécutée : la clé étrangère tracée fait désormais partie de la table.
-                        design: {
-                          schema: s.design!.schema,
-                          table: name,
-                          rev: (s.design!.rev ?? 0) + 1,
-                        },
-                      })
-                    }
-                    onClose={() => closeSheet(tab.id, s.id)}
-                  />
-                </div>
-              ) : s.diagramId ? (
-                // Astuce React : les diagrammes restent montés comme les éditeurs (structure
-                // chargée, position du plan gardée) ; seul l'affichage bascule.
-                <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
-                  <DiagramView
+            {tab.sheets.map((s) => (
+              // Une feuille qui ne peut pas s'afficher ne fait pas tomber le reste.
+              <SheetBoundary
+                key={s.id}
+                tabId={tab.id}
+                sheetId={s.id}
+                visible={s.id === sheet.id && active}
+              >
+                {s.design ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <TableDesigner
+                      // Clé : une exécution (`rev`) ou un renommage relit la table.
+                      key={`${s.design.table ?? ''}:${s.design.rev ?? 0}`}
+                      tabId={tab.id}
+                      provider={connection.provider}
+                      schema={s.design.schema}
+                      table={s.design.table}
+                      foreignKey={s.design.foreignKey}
+                      initialTab={s.design.tab}
+                      onSaved={(name) =>
+                        useTabs.getState().updateSheet(tab.id, s.id, {
+                          title: name,
+                          // Exécutée : la clé étrangère tracée fait désormais partie de la table.
+                          design: {
+                            schema: s.design!.schema,
+                            table: name,
+                            rev: (s.design!.rev ?? 0) + 1,
+                          },
+                        })
+                      }
+                      onClose={() => closeSheet(tab.id, s.id)}
+                    />
+                  </div>
+                ) : s.dependencies ? (
+                  <div className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <DependenciesSheet
+                      tabId={tab.id}
+                      provider={connection.provider}
+                      object={s.dependencies.object}
+                    />
+                  </div>
+                ) : s.diagramId ? (
+                  // Astuce React : les diagrammes restent montés comme les éditeurs (structure
+                  // chargée, position du plan gardée) ; seul l'affichage bascule.
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <DiagramView
+                      tab={tab}
+                      diagramId={s.diagramId}
+                      provider={connection.provider}
+                      visible={s.id === sheet.id && active}
+                    />
+                  </div>
+                ) : (
+                  <SheetEditor
+                    key={s.id}
                     tab={tab}
-                    diagramId={s.diagramId}
-                    provider={connection.provider}
+                    sheet={s}
+                    dialect={PROVIDER_DIALECTS[connection.provider]}
                     visible={s.id === sheet.id && active}
                   />
-                </div>
-              ) : (
-                <SheetEditor
-                  key={s.id}
-                  tab={tab}
-                  sheet={s}
-                  dialect={PROVIDER_DIALECTS[connection.provider]}
-                  visible={s.id === sheet.id && active}
-                />
-              ),
-            )}
+                )}
+              </SheetBoundary>
+            ))}
             <ConnectionOverlay tab={tab} connection={connection} />
           </div>
           <DockZone tabId={tab.id} zone="bottom" maxHeight={maxBottom} content={content} />
@@ -539,6 +559,8 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                 <Network size={13} className="sheet-icon diagram" />
               ) : s.design ? (
                 <Table2 size={13} className="sheet-icon design" />
+              ) : s.dependencies ? (
+                <Waypoints size={13} className="sheet-icon dependencies" />
               ) : s.file ? (
                 <FileText size={13} className="sheet-icon file" />
               ) : (
@@ -1028,6 +1050,52 @@ function SafeguardControls({ tabId, connection }: { tabId: string; connection: S
   );
 }
 
+/**
+ * Limite d'erreur d'une feuille : une erreur dans son éditeur, son concepteur ou son diagramme
+ * ne vide plus la fenêtre (l'espace de travail, rouvert tel quel au démarrage, rendait alors
+ * l'application inutilisable) ; la feuille propose de réessayer ou de se fermer.
+ */
+function SheetBoundary({
+  tabId,
+  sheetId,
+  visible,
+  children,
+}: {
+  tabId: string;
+  sheetId: string;
+  visible: boolean;
+  children: React.ReactNode;
+}) {
+  const t = useT();
+  return (
+    <ErrorBoundary
+      where="feuille"
+      fallback={(error, retry) => (
+        <div className="sheet-editor sheet-error" hidden={!visible}>
+          <Empty icon={<TriangleAlert size={26} />} title={t('workspace.sheetError.title')}>
+            <span className="faint">{t('workspace.sheetError.hint')}</span>
+            <code className="sheet-error-detail">{error.message}</code>
+            <div className="sheet-error-actions">
+              <button type="button" className="btn small" onClick={retry}>
+                <RotateCcw size={14} /> {t('workspace.sheetError.retry')}
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => closeSheet(tabId, sheetId)}
+              >
+                <X size={14} /> {t('workspace.sheets.close')}
+              </button>
+            </div>
+          </Empty>
+        </div>
+      )}
+    >
+      {children}
+    </ErrorBoundary>
+  );
+}
+
 /** Nombre de lignes d'un texte (sans découper le texte en un tableau à chaque frappe). */
 function lineCount(text: string) {
   if (!text) return 0;
@@ -1212,13 +1280,19 @@ function FilesWorkspace({ tab, active }: { tab: TabShape; active: boolean }) {
         </div>
         <div className="ws-editors">
           {tab.sheets.map((s) => (
-            <SheetEditor
+            <SheetBoundary
               key={s.id}
-              tab={tab}
-              sheet={s}
-              dialect={s.dialect ?? 'sql'}
+              tabId={tab.id}
+              sheetId={s.id}
               visible={s.id === sheet.id && active}
-            />
+            >
+              <SheetEditor
+                tab={tab}
+                sheet={s}
+                dialect={s.dialect ?? 'sql'}
+                visible={s.id === sheet.id && active}
+              />
+            </SheetBoundary>
           ))}
         </div>
         <footer className="files-status">

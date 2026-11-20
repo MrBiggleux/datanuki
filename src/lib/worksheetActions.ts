@@ -5,11 +5,11 @@ import { t } from '../i18n';
 import { saveSheetToFile } from './fileActions';
 import { shortcutText } from './shortcuts';
 import { sheetTitle } from '../store/sessions';
-import { tabById, useTabs, type Sheet } from '../store/tabs';
+import { isEditorSheet, tabById, useTabs, type Sheet } from '../store/tabs';
 import { notify } from '../store/toasts';
 import { askText, confirm, type NewForeignKey, type TableDesignerTab } from '../store/ui';
 import { useWorksheets } from '../store/worksheets';
-import type { SavedWorksheet } from './types';
+import type { DbObject, SavedWorksheet } from './types';
 import { backend } from './backend';
 import { cleanFolder, sqlFileName, worksheetFolders } from './worksheetGroups';
 
@@ -35,8 +35,7 @@ export function showInSheet(tabId: string, content: Partial<Sheet>) {
     !active.source &&
     !active.savedId &&
     !active.file &&
-    !active.diagramId &&
-    !active.design
+    isEditorSheet(active)
   ) {
     tabs.updateSheet(tabId, active.id, content);
   } else {
@@ -77,6 +76,28 @@ export function openTableDesign(
   });
 }
 
+/** Même objet de la base (sorte, schéma, nom, table d'un déclencheur ou d'un index). */
+const sameObject = (a: DbObject, b: DbObject) =>
+  a.kind === b.kind &&
+  a.schema === b.schema &&
+  a.name === b.name &&
+  (a.parent ?? '') === (b.parent ?? '');
+
+/**
+ * Dépendances d'un objet dans une feuille de l'onglet (comme le concepteur d'une table) : la
+ * feuille déjà ouverte pour cet objet est réutilisée.
+ */
+export function openDependencies(tabId: string, object: DbObject) {
+  const tab = tabById(tabId);
+  if (!tab) return;
+  const open = tab.sheets.find((s) => s.dependencies && sameObject(s.dependencies.object, object));
+  if (open) {
+    useTabs.getState().activateSheet(tabId, open.id);
+    return;
+  }
+  showInSheet(tabId, { title: object.name, sql: '', dependencies: { object } });
+}
+
 /**
  * Enregistre la feuille (Ctrl+S). Feuille liée à un fichier .sql : le fichier est écrit.
  * Sinon, première fois ou `as` (Ctrl+Maj+S) : le nom est demandé (ou un fichier choisi) et une
@@ -87,7 +108,7 @@ export async function saveSheet(tabId: string, sheetId: string, as = false) {
   const sheet = tab?.sheets.find((s) => s.id === sheetId);
   if (!tab || !sheet) return;
   // Diagramme : enregistré automatiquement.
-  if (sheet.diagramId || sheet.design) return;
+  if (!isEditorSheet(sheet)) return;
   if (sheet.file) return saveSheetToFile(tabId, sheetId, as);
   // Onglet « Fichiers » : pas de connexion à laquelle rattacher une feuille enregistrée.
   const connectionId = tab.connectionId;

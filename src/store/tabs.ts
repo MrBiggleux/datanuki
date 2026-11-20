@@ -5,7 +5,7 @@ import { t } from '../i18n';
 import { backend } from '../lib/backend';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
-import type { FileEncoding } from '../lib/types';
+import type { DbObject, FileEncoding } from '../lib/types';
 import { contiguous, liveGroups, type TabGroup } from '../lib/tabGroups';
 import { notify } from './toasts';
 import type { NewForeignKey, TableDesignerTab } from './ui';
@@ -39,6 +39,11 @@ export interface Sheet {
   /** Feuille qui affiche un diagramme (à la place de l'éditeur SQL). */
   diagramId?: string;
   /**
+   * Feuille qui affiche les dépendances d'un objet (menu « Dépendances… » de l'arborescence), à
+   * la place de l'éditeur SQL ; rouverte avec l'espace de travail, relue à l'affichage.
+   */
+  dependencies?: { object: DbObject };
+  /**
    * Feuille qui affiche le concepteur d'une table (« Aller à la définition », « Ouvrir dans un
    * onglet ») ; `rev` change après une exécution pour la relire.
    */
@@ -58,8 +63,8 @@ export interface Sheet {
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
-export const isEditorSheet = (sheet: Pick<Sheet, 'diagramId' | 'design'>) =>
-  !sheet.diagramId && !sheet.design;
+export const isEditorSheet = (sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies'>) =>
+  !sheet.diagramId && !sheet.design && !sheet.dependencies;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

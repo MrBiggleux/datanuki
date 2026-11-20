@@ -597,7 +597,7 @@ export const en: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Dependencies…** (an object’s menu): what it uses and what uses it, as a mini-diagram; “**Drop…**” shows what dropping it affects.',
+            '**Dependencies…** (an object’s menu): a worksheet of the tab, like the table designer, with what it uses and what uses it as a mini-diagram (a click recentres on another object, “Back” returns to the previous one; reopened at the next launch); “**Drop…**” shows what dropping it affects, before you confirm.',
             '**Database activity** (button next to the bell): sessions, running queries, blocked and blocking sessions; cancel a query or end a session with one click.',
             '**Import data…** (a table’s menu): CSV file or Excel workbook, preview, columns matched by name, all or nothing.',
             '**Bookmarks** (an object’s menu): objects kept at the top of the object tree.',

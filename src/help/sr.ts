@@ -602,7 +602,7 @@ export const sr: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Zavisnosti…** (meni objekta): šta objekat koristi i šta njega koristi, u mini-dijagramu; „**Obriši…**” pokazuje na šta brisanje utiče.',
+            '**Zavisnosti…** (meni objekta): radni list kartice, kao dizajner tabele, sa onim što objekat koristi i što njega koristi u mini-dijagramu (klik centrira na drugi objekat, „Nazad” vraća na prethodni; ponovo otvoren pri sledećem pokretanju); „**Obriši…**” pokazuje na šta brisanje utiče, pre potvrde.',
             '**Aktivnost baza** (dugme pored zvonceta): sesije, upiti u toku, blokirane i blokirajuće sesije; upit se otkazuje ili sesija zatvara jednim klikom.',
             '**Uvezi podatke…** (meni tabele): CSV fajl ili Excel radna sveska, pregled, kolone uparene po nazivu, sve ili ništa.',
             '**Obeleživači** (meni objekta): objekti zadržani na vrhu stabla.',

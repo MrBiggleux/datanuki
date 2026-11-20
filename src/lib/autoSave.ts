@@ -5,7 +5,7 @@
 
 import { t } from '../i18n';
 import { useSettings } from '../store/settings';
-import { tabById, useTabs, type Sheet } from '../store/tabs';
+import { isEditorSheet, tabById, useTabs, type Sheet } from '../store/tabs';
 import { notify } from '../store/toasts';
 import { useWorksheets } from '../store/worksheets';
 import { autoSaveFile } from './fileActions';
@@ -18,7 +18,7 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** La feuille est-elle enregistrée automatiquement avec ce réglage ? */
 export function autoSaved(sheet: Sheet, mode = useSettings.getState().autoSave) {
-  if (mode === 'off' || sheet.diagramId || sheet.design) return false;
+  if (mode === 'off' || !isEditorSheet(sheet)) return false;
   return sheet.file ? mode === 'all' : !!sheet.savedId;
 }
 

@@ -30,6 +30,15 @@ export const workspace = {
     duplicate: 'Dupliquer',
     copyPath: 'Copier le chemin du fichier',
   },
+  sheetError: {
+    title: 'Cette feuille n’a pas pu s’afficher',
+    hint: 'Les autres feuilles et onglets restent utilisables ; l’erreur est notée dans le journal.',
+    retry: 'Réessayer',
+  },
+  tabError: {
+    title: 'Cet onglet n’a pas pu s’afficher',
+    close: 'Fermer l’onglet',
+  },
   toolbar: {
     run: 'Exécuter l’instruction',
     format: 'Mettre en forme (sélection ou instruction)',

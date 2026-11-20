@@ -4256,3 +4256,38 @@
   font-size: 10.5px;
   line-height: 16px;
 }
+
+/* Feuille ou onglet qui n'a pas pu s'afficher (`ErrorBoundary`) : message et actions. */
+.sheet-error {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+.sheet-error[hidden] {
+  display: none;
+}
+.tab-error {
+  height: 100%;
+}
+.sheet-error-detail {
+  display: block;
+  max-width: 60ch;
+  margin: 8px auto 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sheet-error-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 4px;
+}

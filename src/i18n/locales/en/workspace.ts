@@ -32,6 +32,15 @@ export const workspace: Messages['workspace'] = {
     duplicate: 'Duplicate',
     copyPath: 'Copy file path',
   },
+  sheetError: {
+    title: 'This worksheet could not be displayed',
+    hint: 'The other worksheets and tabs remain usable; the error is recorded in the log.',
+    retry: 'Try again',
+  },
+  tabError: {
+    title: 'This tab could not be displayed',
+    close: 'Close tab',
+  },
   toolbar: {
     run: 'Run statement',
     format: 'Format (selection or statement)',

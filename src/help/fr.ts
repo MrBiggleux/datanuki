@@ -600,7 +600,7 @@ export const fr: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Dépendances…** (menu d’un objet) : ce qu’il emploie et ce qui l’emploie, en mini-diagramme ; « **Supprimer…** » montre ce que la suppression touche.',
+            '**Dépendances…** (menu d’un objet) : une feuille de l’onglet, comme le concepteur d’une table, avec ce qu’il emploie et ce qui l’emploie en mini-diagramme (un clic recentre sur un autre objet, « Revenir » reprend le précédent ; rouverte au prochain lancement) ; « **Supprimer…** » montre ce que la suppression touche, avant de confirmer.',
             '**Activité des bases** (bouton à côté de la cloche) : sessions, requêtes en cours, sessions bloquées et bloquantes ; requête annulée ou session fermée d’un clic.',
             '**Importer des données…** (menu d’une table) : fichier CSV ou classeur Excel, aperçu, colonnes rapprochées par leur nom, tout ou rien.',
             '**Signets** (menu d’un objet) : objets gardés en tête de l’arborescence.',

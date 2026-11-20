@@ -203,7 +203,13 @@ function sheets(): PaletteItem[] {
       kind: 'sheet' as const,
       label: sheetTitle(sheet.title),
       detail: where,
-      icon: sheet.diagramId ? 'diagram' : sheet.design ? 'table' : 'sheet',
+      icon: sheet.diagramId
+        ? 'diagram'
+        : sheet.design
+          ? 'table'
+          : sheet.dependencies
+            ? 'dependencies'
+            : 'sheet',
       run: () => {
         const store = useTabs.getState();
         store.activate(tab.id);

@@ -32,6 +32,15 @@ export const workspace: Messages['workspace'] = {
     duplicate: 'Dupliraj',
     copyPath: 'Kopiraj putanju fajla',
   },
+  sheetError: {
+    title: 'Ovaj radni list nije mogao da se prikaže',
+    hint: 'Ostali radni listovi i kartice ostaju upotrebljivi; greška je zabeležena u dnevniku.',
+    retry: 'Pokušaj ponovo',
+  },
+  tabError: {
+    title: 'Ova kartica nije mogla da se prikaže',
+    close: 'Zatvori karticu',
+  },
   toolbar: {
     run: 'Izvrši naredbu',
     format: 'Formatiraj (izbor ili naredbu)',
