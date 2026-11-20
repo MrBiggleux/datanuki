@@ -18,6 +18,7 @@ visible.
 ### 🐛 Corrections
 
 * SQL Server (Azure notamment) : ouvrir le code d’une procédure, d’une fonction ou d’une vue (double-clic dans l’arborescence) ne fait plus planter l’interface quand sa source a des fins de ligne Windows (la fenêtre restait ensuite vide à chaque lancement, la feuille étant rouverte telle quelle). Plus largement, une feuille ou un onglet qui ne peut pas s’afficher le dit, avec « Réessayer » et « Fermer », sans vider toute la fenêtre
+* Grille : une valeur binaire courte (64 octets au plus : RAW d’Oracle, varbinary, bytea… comme une empreinte ou un GUID en RAW(16)) s’affiche en hexadécimal, comme dans SQL Developer ou SSMS (sans `0x` sous Oracle), au lieu de « Binaire · 16 o » ; nature et taille restent en infobulle, et les contenus plus longs gardent leur nature et leur taille. « Copier la valeur » (menu de la cellule, raccourci de copie) donne l’hexadécimal affiché, et « Copier en INSERT » ou en liste un littéral binaire accepté par la base (`HEXTORAW('…')` sous Oracle, `0x…`, `X'…'`, `decode('…', 'hex')`) au lieu d’une chaîne « '0x…' » refusée
 
 ## 0.3.0 (2026-11-18)
 

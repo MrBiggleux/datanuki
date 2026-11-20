@@ -6,6 +6,7 @@ import {
   type SavedConnection,
   type ValueKind,
 } from './types';
+import { binaryLiteral } from './binaryText';
 import { isTnsAlias } from './tns';
 
 /** Durée lisible : « 12 ms », « 1,4 s ». */
@@ -94,6 +95,9 @@ export function columnList(
       if (value === null) return 'NULL';
       if (typeof value === 'number' || typeof value === 'boolean') return String(value);
       if (kind === 'number' && number.test(value.trim())) return value.trim();
+      // Valeur binaire courte : littéral binaire de la base (HEXTORAW('…'), 0x…, X'…').
+      const binary = kind === 'binary' && provider ? binaryLiteral(provider, value) : null;
+      if (binary !== null) return binary;
       const text = backslash ? value.replace(/\\/g, '\\\\') : value;
       return `${quote}${text.split(quote).join(quote + quote)}${quote}`;
     })

@@ -61,6 +61,10 @@ describe('modifier les données de la grille', () => {
     expect(literal('oracle', '2026-10-28 14:05:00', date)).toBe("TIMESTAMP '2026-10-28 14:05:00'");
     expect(literal('postgres', '2026-10-28 14:05:00', date)).toBe("'2026-10-28 14:05:00'");
     expect(literal('oracle', null, text)).toBe('NULL');
+    // Valeur binaire courte (RAW, varbinary…) : littéral binaire, pas une chaîne « '0x…' ».
+    const raw = meta('p', 'binary');
+    expect(literal('oracle', '0x5F4DCC3B', raw)).toBe("HEXTORAW('5F4DCC3B')");
+    expect(literal('sql-server', '0x5F4DCC3B', raw)).toBe('0x5F4DCC3B');
   });
 
   it('suppressions, modifications puis ajouts, désignés par la clé primaire', () => {

@@ -3,6 +3,7 @@
 // supprimées) et instructions qui les appliquent (UPDATE, INSERT, DELETE), avec des valeurs
 // écrites selon la base. Module sans état, testé (gridEdit.test.ts).
 
+import { binaryLiteral } from './binaryText';
 import { statementTables } from './sql/complete';
 import { quoteIdent } from './sql/ident';
 import type { CellValue, ColumnInfo, ColumnMeta, Provider, Row } from './types';
@@ -105,10 +106,15 @@ const TIMESTAMP =
  * Valeur écrite dans une instruction, selon la base et le type de la colonne : nombres tels
  * quels, booléens, dates d'Oracle en littéraux ANSI (pas de dépendance au format de la
  * session), texte entre apostrophes (N'…' pour SQL Server, barres obliques doublées pour
- * MySQL et MariaDB).
+ * MySQL et MariaDB), valeur binaire courte en littéral binaire de la base (`HEXTORAW('…')`,
+ * `0x…`, `X'…'` : `binaryLiteral`).
  */
 export function literal(provider: Provider, value: CellValue, meta: ColumnMeta): string {
   if (value === null) return 'NULL';
+  if (meta.kind === 'binary' && typeof value === 'string') {
+    const binary = binaryLiteral(provider, value);
+    if (binary !== null) return binary;
+  }
   if (typeof value === 'boolean') {
     if (provider === 'postgres' || provider === 'duckdb') return value ? 'TRUE' : 'FALSE';
     return value ? '1' : '0';

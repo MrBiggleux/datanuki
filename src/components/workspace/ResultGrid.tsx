@@ -89,6 +89,7 @@ import { useGridSearch } from '../../store/gridSearch';
 import { linkValues, type ResultLink } from '../../lib/foreignKeys';
 import { viewableText } from '../../lib/longText';
 import { blobFamily, byteSize, previewInfo } from '../../lib/blob';
+import { bareHexFor, shortBinaryText } from '../../lib/binaryText';
 import { BlobIcon } from '../blobIcons';
 import { inTimeZone, isZonedType, localTimeZone } from '../../lib/timeZones';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
@@ -465,13 +466,21 @@ export const ResultGrid = memo(function ResultGrid({
     void navigator.clipboard.writeText(text);
     notify.flash(t('common.copied', { what }));
   };
-  const copyRow = (visual: number) =>
-    copy(toTsv(null, [rowAt(visual)]), t('workspace.results.copyRow'));
-  const copyColumn = (col: number) =>
-    copy(order.map((i) => cellText(viewRows[i][col])).join('\n'), columns[col].name);
-  /** Colonne sur une ligne, séparée par des virgules, textes entre `quote`. */
   // Base du résultat : littéraux et noms écrits pour elle (barres obliques de MySQL…).
   const provider = connectionId ? connectionById(connectionId)?.provider : undefined;
+  // Texte copié d'une cellule : celui qu'elle affiche. Valeur binaire courte : son hexadécimal
+  // tel qu'à l'écran (sans `0x` sous Oracle) ; plus longue, son aperçu (le contenu entier se
+  // copie depuis la visionneuse).
+  const copyValue = (value: CellValue, col: number) =>
+    columns[col]?.kind === 'binary' && typeof value === 'string'
+      ? (shortBinaryText(value, bareHexFor(provider)) ?? cellText(value))
+      : cellText(value);
+  const copyRows = (rows: readonly Row[]) => rows.map((row) => row.map(copyValue));
+  const copyRow = (visual: number) =>
+    copy(toTsv(null, copyRows([rowAt(visual)])), t('workspace.results.copyRow'));
+  const copyColumn = (col: number) =>
+    copy(order.map((i) => copyValue(viewRows[i][col], col)).join('\n'), columns[col].name);
+  /** Colonne sur une ligne, séparée par des virgules, textes entre `quote`. */
   const copyColumnList = (col: number, quote: "'" | '"') =>
     copy(
       columnList(
@@ -486,7 +495,7 @@ export const ResultGrid = memo(function ResultGrid({
     copy(
       toTsv(
         columns.map((c) => c.name),
-        order.map((i) => viewRows[i]),
+        copyRows(order.map((i) => viewRows[i])),
       ),
       t('common.rows', { count: viewRows.length }),
     );
@@ -626,7 +635,7 @@ export const ResultGrid = memo(function ResultGrid({
         label: t('workspace.results.copyCell'),
         icon: <Copy size={15} />,
         shortcut: shortcutText('copy', t),
-        onClick: () => copy(cellText(rowAt(visual)[col]), t('workspace.results.value')),
+        onClick: () => copy(copyValue(rowAt(visual)[col], col), t('workspace.results.value')),
       },
       {
         label: t('workspace.results.copyRow'),
@@ -753,7 +762,10 @@ export const ResultGrid = memo(function ResultGrid({
     }
     if (hasMod(e) && e.key === 'c') {
       e.preventDefault();
-      copy(cellText(rowAt(selected.row)[selected.col]), t('workspace.results.value'));
+      copy(
+        copyValue(rowAt(selected.row)[selected.col], selected.col),
+        t('workspace.results.value'),
+      );
     }
     if (hasMod(e) && e.key === 'a') {
       e.preventDefault();
@@ -1112,6 +1124,7 @@ export const ResultGrid = memo(function ResultGrid({
                       toggle={typeof value === 'boolean' && editable(real, col)}
                       viewKind={columns[col]?.kind === 'binary' ? 'binary' : 'text'}
                       download={!!onDownloadBytes && viewable(real, col)}
+                      bareHex={bareHexFor(provider)}
                     />
                   ),
                 )}
@@ -1295,6 +1308,8 @@ interface CellProps {
   viewKind?: 'binary' | 'text';
   /** Valeur binaire : enregistre le contenu dans un fichier (second bouton). */
   download?: boolean;
+  /** Valeur binaire courte en hexadécimal sans `0x` (Oracle, comme SQL Developer). */
+  bareHex?: boolean;
   /** Booléen modifiable : la case se coche ou se décoche d'un clic. */
   toggle?: boolean;
 }
@@ -1339,6 +1354,7 @@ function CellView({
   zoned,
   download,
   toggle,
+  bareHex = false,
 }: CellProps) {
   const t = useT();
   const text = fallback
@@ -1353,10 +1369,12 @@ function CellView({
           ? inTimeZone(value)
           : String(value);
   const long = text.length * 7 > width;
-  // Valeur binaire : sa nature et sa taille plutôt que l'hexadécimal (gardé en infobulle).
+  // Valeur binaire : courte (64 octets au plus), son hexadécimal comme dans SQL Developer
+  // (empreinte, GUID en RAW(16)…) ; plus longue, sa nature et sa taille (hexadécimal en
+  // infobulle). La nature et la taille restent dans l'infobulle d'une valeur courte.
   const blob = kind === 'binary' && typeof value === 'string' ? previewInfo(value) : null;
   const family = blob ? blobFamily(blob.kind) : null;
-  const blobLabel = blob
+  const blobSummary = blob
     ? `${t(`workspace.blob.kinds.${blob.kind}`)} · ${byteSize(blob.size, currentLocale(), [
         t('workspace.blob.units.b'),
         t('workspace.blob.units.kb'),
@@ -1364,6 +1382,8 @@ function CellView({
         t('workspace.blob.units.gb'),
       ])}`
     : null;
+  const shortHex = blob && typeof value === 'string' ? shortBinaryText(value, bareHex) : null;
+  const blobLabel = shortHex ?? blobSummary;
   const zonedHint =
     zoned && typeof value === 'string' && text !== value
       ? t('workspace.results.zonedHint', { zone: localTimeZone(), value: String(value) })
@@ -1375,7 +1395,10 @@ function CellView({
     <div
       className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${formatClass(format)}`}
       style={formatStyle(width, format)}
-      title={zonedHint ?? (blob ? text : long ? text.slice(0, 2000) : undefined)}
+      title={
+        zonedHint ??
+        (blob ? (shortHex !== null ? blobSummary! : text) : long ? text.slice(0, 2000) : undefined)
+      }
       onMouseDown={() => handlers.current?.select(visual, col)}
       onDoubleClick={() => handlers.current?.edit(visual, real, col)}
       onContextMenu={(e) => handlers.current?.menu(e, visual, col)}

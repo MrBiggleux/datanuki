@@ -24,4 +24,11 @@ describe('columnList', () => {
     expect(columnList([value], 'text', "'", 'mysql')).toBe("'\\\\''); DROP TABLE users; -- '");
     expect(columnList(['a\\b'], 'text', "'", 'postgres')).toBe("'a\\b'");
   });
+
+  it('valeurs binaires courtes en littéral binaire de la base', () => {
+    expect(columnList(['0x5F4D', null, '0xAB'], 'binary', "'", 'oracle')).toBe(
+      "HEXTORAW('5F4D'), NULL, HEXTORAW('AB')",
+    );
+    expect(columnList(['0x5F4D'], 'binary', "'", 'mysql')).toBe("X'5F4D'");
+  });
 });
