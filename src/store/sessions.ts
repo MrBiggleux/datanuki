@@ -55,7 +55,11 @@ export interface TabSession {
 interface SessionsState {
   byTab: Record<string, TabSession>;
   /** Ouvre la session de l'onglet si besoin ; `null` si l'utilisateur renonce ou en cas d'échec. */
-  ensure: (tabId: string) => Promise<SessionInfo | null>;
+  /**
+   * Session de l'onglet, ouverte au besoin ; `password` : mot de passe déjà saisi (assistant),
+   * sans le demander dans une fenêtre.
+   */
+  ensure: (tabId: string, password?: string) => Promise<SessionInfo | null>;
   /** Ferme la session ; l'onglet passe à « déconnecté » (ou est oublié avec `forget`). */
   disconnect: (tabId: string, forget?: boolean) => Promise<void>;
   /** Tables et colonnes d'un schéma (auto-complétion) ; `force` : relues après une modification. */
@@ -82,14 +86,14 @@ export const useSessions = create<SessionsState>()((set, get) => {
   const patch = (tabId: string, value: Partial<TabSession>) =>
     set((s) => ({ byTab: { ...s.byTab, [tabId]: { ...(s.byTab[tabId] ?? EMPTY), ...value } } }));
 
-  const open = async (tabId: string): Promise<SessionInfo | null> => {
+  const open = async (tabId: string, given?: string): Promise<SessionInfo | null> => {
     const tab = tabById(tabId);
     const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
     if (!tab || !connection) return null;
-    let password: string | undefined;
+    let password = given;
     const needsPassword =
       !isFileProvider(connection.provider) && !connection.integrated && !connection.hasPassword;
-    if (needsPassword) {
+    if (needsPassword && given === undefined) {
       const answer = await askPassword(connection);
       if (!answer) {
         patch(tabId, { status: 'idle' });
@@ -175,12 +179,12 @@ export const useSessions = create<SessionsState>()((set, get) => {
 
   return {
     byTab: {},
-    ensure(tabId) {
+    ensure(tabId, password) {
       const current = get().byTab[tabId];
       if (current?.status === 'connected' && current.info) return Promise.resolve(current.info);
       let promise = pending.get(tabId);
       if (!promise) {
-        promise = open(tabId).finally(() => pending.delete(tabId));
+        promise = open(tabId, password).finally(() => pending.delete(tabId));
         pending.set(tabId, promise);
       }
       return promise;

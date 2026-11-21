@@ -490,6 +490,21 @@
   `junitReport` (JUnit XML export) are tested. Live progress would need row-by-row streaming
   from the engine: `get_lines` deletes what it reads, so polling another session is fragile.
   Demo: `demoUtplsql.ts` (HR schema of the Oracle connection, package `TEST_SALARY`).
+  **Setup assistant** ("Prepare tests…", `UtplsqlSetupDialog`, `lib/utplsqlSetupActions.ts`,
+  scripts in `lib/utplsqlSetup.ts`, tested): utPLSQL in its own schema, test packages in a
+  dedicated schema (`APP_TESTS`) so the application schema never holds test objects (a
+  pipeline rejecting invalid objects fails when tests reach a database without utPLSQL).
+  Sources from the engine (`src-tauri/src/utplsql_kit.rs`, tested: `utplsql_download` fetches
+  the latest `utPLSQL.zip` and checks it against `utPLSQL.zip.sha256` with ring; `utplsql_open`
+  copies a folder or unpacks a chosen .zip, zip-slip safe and size-bounded, into the app cache,
+  where `install_headless.sql` can write its temporary spool). The official script runs
+  unchanged through the SQL*Plus emulation of `runStatements` in a tab of the administrator
+  connection: its arguments come from `RunOptions.defines`, the password ones listed in
+  `secrets` are masked in the console, history, notifications, stored runs and first result
+  rows, and forgotten afterwards. `testSchemaScript` creates (or re-passwords) the test user,
+  grants per object type (`GRANTS`, one failure per object reported through DBMS_OUTPUT) and
+  synonyms, then locks the utPLSQL owner when the assistant installed it. Checked end to end
+  on Oracle 23ai (install, grants, synonyms, tests run as the test user after the lock).
 - **Azure SQL firewall** (`src-tauri/src/azure.rs`, tested on the formats; `lib/azureFirewall.ts`,
   tested; `AzureFirewallDialog`): the refusal (error 40615) is recognized from the message
   (`firewallBlock`: server and IP seen by Azure). The engine finds Azure CLI (`az.cmd` on

@@ -2,9 +2,15 @@ export const unitTests = {
   panel: 'Tests',
   oracleOnly: 'Les tests utPLSQL concernent Oracle',
   oracleOnlyHint: 'Ouvrez une connexion Oracle où utPLSQL (v3 ou v2) est installé.',
-  missing: 'utPLSQL introuvable',
-  missingHint:
-    'Aucun objet d’utPLSQL visible de ce compte (v3 : package UT_RUNNER ; v2 : package UTPLSQL) : utPLSQL n’est pas installé dans cette base, ou ce compte n’a pas reçu le droit EXECUTE sur ses objets.',
+  notInstalled: 'utPLSQL n’est pas installé dans cette base',
+  notInstalledHint:
+    'Aucun objet d’utPLSQL n’est visible du compte {account}{where} (v3 : packages UT et UT_RUNNER ; v2 : package UTPLSQL). Il s’installe une fois par base, en SYSDBA dans le conteneur de ce schéma (install_headless.sql) ; lancer et lister les tests ne demande ensuite aucun droit particulier.',
+  noAccess: 'utPLSQL est installé, mais ce compte n’y a pas accès',
+  noAccessHint:
+    'Un synonyme vers utPLSQL est visible, mais pas ses packages : il manque au compte {account}{where} le droit EXECUTE sur eux (accordé à PUBLIC par install_headless.sql). Une connexion en SYS n’est pas nécessaire.',
+  inContainer: ' dans le conteneur {container}',
+  sqlDeveloper:
+    'Les tables UT_TEST, UT_TEST_IMPL… de {schema} sont le référentiel des tests unitaires de SQL Developer, un autre outil : Datanuki exécute les tests utPLSQL (packages annotés --%suite).',
   tooOld:
     'utPLSQL 3.0 : cette version n’a pas le rapport en temps réel (ut_realtime_reporter) dont Datanuki lit les résultats ; passez à utPLSQL 3.1 ou plus récent.',
   empty: 'Aucune suite de tests dans {schema}',

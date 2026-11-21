@@ -662,7 +662,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Panel **Testovi** (meni panela) prikazuje **utPLSQL** skupove testova (v3, ili test pakete v2) tekuće šeme: pakete anotirane sa `--%suite`, njihove kontekste i testove (`--%test`), raspoređene po `--%suitepath`. utPLSQL mora biti instaliran u bazi (u sopstvenoj šemi, kao UT3, ako treba) i dostupan ovom nalogu. **utPLSQL v2**: paketi `UT_…` sa `UT_SETUP` i `UT_TEARDOWN`, pokreću se preko `utplsql.run`, rezultati se čitaju iz DBMS_OUTPUT izlaza.',
+          text: 'Panel **Testovi** (meni panela) prikazuje **utPLSQL** skupove testova (v3, ili test pakete v2) tekuće šeme: pakete anotirane sa `--%suite`, njihove kontekste i testove (`--%test`), raspoređene po `--%suitepath`. utPLSQL mora biti instaliran u bazi (u sopstvenoj šemi, kao UT3, ako treba) i dostupan ovom nalogu; ako nije, panel kaže zašto: nije instaliran u ovoj bazi (uz proveren nalog i kontejner: na Oracle 12c i novijim instalira se u pluggable bazu, ne u koren), ili je instaliran bez prava EXECUTE za ovaj nalog. Za pokretanje testova veza kao SYS nije potrebna. Tabele `UT_TEST`, `UT_TEST_IMPL`… pripadaju jediničnim testovima SQL Developera, drugom alatu. **utPLSQL v2**: paketi `UT_…` sa `UT_SETUP` i `UT_TEARDOWN`, pokreću se preko `utplsql.run`, rezultati se čitaju iz DBMS_OUTPUT izlaza.',
         },
         {
           type: 'list',
@@ -674,6 +674,10 @@ export const sr: HelpContent = {
             '**Iz paketa**: meni stabla › „Izvrši njegove testove (utPLSQL)”, ili dugme na traci radnog lista koji prikazuje njegov kôd: paket ako je skup, inače njegovi test paketi (`TEST_NAZIV`, `UT_NAZIV`…).',
             '**Ponovo pokreni neuspešne** izvršava samo neuspešne testove ili one sa greškom; lista **oznaka** (`--%tags`) sužava stablo i izvršavanja na testove jedne oznake; dugme za izvoz čuva poslednje izvršavanje kao **JUnit XML**.',
           ],
+        },
+        {
+          type: 'p',
+          text: '**Pripremi testove…** (panel Testovi, kada utPLSQL nedostaje ili šema nema nijedan paket testova, i dugme ✨ njegove trake) priprema razvojnu bazu odjednom, administratorskim nalogom (SYS AS SYSDBA, ili nova SYS veza proverena pre nego što se sačuva): utPLSQL se **preuzima** (poslednja objavljena verzija, SHA-256 suma proverena) ili uzima iz **.zip arhive ili fascikle na ovom računaru** (zatvoreno okruženje), instalira zvaničnom skriptom `install_headless.sql` u svoju šemu (UT3, bez DDL okidača, nasumična lozinka pa zaključan nalog); zatim **posebna šema testova** (`APP_TESTS`) dobija prava nad tabelama, pogledima, sekvencama, paketima, procedurama, funkcijama i tipovima aplikacije, sa njihovim sinonimima, a njena veza se čuva (lozinka u privesku ključeva). Paketi testova tako žive van šeme aplikacije: baza bez utPLSQL-a nikad ne dobija nevažeći objekat testova pri isporuci. Skripte se izvršavaju u kartici administratorskog naloga i prate u njenoj konzoli, bez ijedne prikazane lozinke; ponovno pokretanje pomoćnika daje prava nad objektima dodatim u međuvremenu.',
         },
         {
           type: 'tip',

@@ -791,7 +791,8 @@ enum SqlPlus {
 
 fn sqlplus(sql: &str) -> Option<SqlPlus> {
     let line = sql.trim();
-    if line.starts_with('@') {
+    // @script, et `$ commande` / `! commande` (HOST abrégé) : sans effet ici.
+    if line.starts_with('@') || line.starts_with('$') || line.starts_with('!') {
         return Some(SqlPlus::Ignored);
     }
     let (word, rest) = line
@@ -2746,6 +2747,8 @@ mod tests {
             "@install.sql",
             "@@sous/script",
             "START install",
+            "$ del params.sql.tmp",
+            "! rm params.sql.tmp",
             "EXIT",
         ] {
             assert_eq!(sqlplus(command), Some(SqlPlus::Ignored), "{command}");

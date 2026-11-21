@@ -93,6 +93,8 @@ export type Dialog =
   | { kind: 'grid-format'; column: string; columnKind: ValueKind; connectionId: string | null }
   /** Dépendances d'un objet ; `drop` : ouverte pour le supprimer. */
   | { kind: 'dependencies'; tabId: string; object: DbObject; drop?: boolean }
+  /** Assistant « Préparer les tests » (Oracle) : utPLSQL et schéma de tests de l'onglet. */
+  | { kind: 'utplsql-setup'; tabId: string }
   /** Objets invalides d'un schéma (Oracle), à recompiler. */
   | { kind: 'invalid-objects'; tabId: string; schema: string }
   | {

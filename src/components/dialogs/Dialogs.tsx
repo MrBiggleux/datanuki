@@ -19,6 +19,7 @@ import { PastCompareDialog, RowHistoryDialog } from './TimeTravelDialogs';
 import { SnippetDialog } from './SnippetDialog';
 import { DependenciesDialog } from './DependenciesDialog';
 import { InvalidObjectsDialog } from './InvalidObjectsDialog';
+import { UtplsqlSetupDialog } from './UtplsqlSetupDialog';
 import { ParamFields } from '../workspace/ParamFields';
 import { useParamChoices } from '../../hooks/useParamChoices';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
@@ -101,6 +102,9 @@ export function Dialogs() {
           drop={dialog.drop}
           onClose={close}
         />
+      )}
+      {dialog?.kind === 'utplsql-setup' && (
+        <UtplsqlSetupDialog tabId={dialog.tabId} onClose={close} />
       )}
       {dialog?.kind === 'invalid-objects' && (
         <InvalidObjectsDialog tabId={dialog.tabId} schema={dialog.schema} onClose={close} />

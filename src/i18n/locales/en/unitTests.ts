@@ -4,9 +4,15 @@ export const unitTests: Messages['unitTests'] = {
   panel: 'Tests',
   oracleOnly: 'utPLSQL tests are for Oracle',
   oracleOnlyHint: 'Open an Oracle connection where utPLSQL (v3 or v2) is installed.',
-  missing: 'utPLSQL not found',
-  missingHint:
-    'No utPLSQL object visible to this account (v3: package UT_RUNNER; v2: package UTPLSQL): utPLSQL is not installed in this database, or this account was not granted EXECUTE on its objects.',
+  notInstalled: 'utPLSQL is not installed in this database',
+  notInstalledHint:
+    'No utPLSQL object is visible to the account {account}{where} (v3: UT and UT_RUNNER packages; v2: UTPLSQL package). It is installed once per database, as SYSDBA in this schema’s container (install_headless.sql); running and listing tests then needs no special privilege.',
+  noAccess: 'utPLSQL is installed, but this account cannot use it',
+  noAccessHint:
+    'A synonym to utPLSQL is visible, but not its packages: the account {account}{where} lacks EXECUTE on them (granted to PUBLIC by install_headless.sql). A SYS connection is not needed.',
+  inContainer: ' in the container {container}',
+  sqlDeveloper:
+    'The UT_TEST, UT_TEST_IMPL… tables of {schema} are SQL Developer’s unit testing repository, a different tool: Datanuki runs utPLSQL tests (packages annotated --%suite).',
   tooOld:
     'utPLSQL 3.0: this version lacks the realtime reporter (ut_realtime_reporter) Datanuki reads results from; upgrade to utPLSQL 3.1 or later.',
   empty: 'No test suite in {schema}',

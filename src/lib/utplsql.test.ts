@@ -3,6 +3,7 @@ import type { ColumnMeta, Row } from './types';
 import {
   allTags,
   detectInstall,
+  diagnoseMissing,
   readV2Output,
   v2RunStatement,
   v2SuitesStatement,
@@ -220,6 +221,31 @@ describe('utPLSQL : choix des tests et rapport JUnit', () => {
     );
     // Suite jamais exécutée : absente du rapport.
     expect(xml).not.toContain('test_orders');
+  });
+});
+
+describe('utPLSQL introuvable : pourquoi', () => {
+  it('non installé : compte, conteneur et référentiel de SQL Developer', () => {
+    // Retour d'un utilisateur : rien d'utPLSQL dans la base, mais les tables UT_TEST,
+    // UT_TEST_IMPL… de SQL Developer dans son schéma.
+    expect(diagnoseMissing([], [['CPAMEMO7', 'DEVPDB']], [['CPAMEMO7']])).toEqual({
+      reason: 'not-installed',
+      account: 'CPAMEMO7',
+      container: 'DEVPDB',
+      sqlDeveloper: 'CPAMEMO7',
+    });
+    // Avant la 12c ou compte illisible : ce qui a pu être lu seulement.
+    expect(diagnoseMissing([], [['HR', null]], [])).toEqual({
+      reason: 'not-installed',
+      account: 'HR',
+    });
+    expect(diagnoseMissing([], [], [])).toEqual({ reason: 'not-installed' });
+  });
+
+  it('synonyme public sans package visible : droit EXECUTE manquant', () => {
+    const rows = [['PUBLIC', 'UT', 'SYNONYM']];
+    expect(detectInstall(rows)).toBeNull();
+    expect(diagnoseMissing(rows, [['APP', 'PDB1']], []).reason).toBe('no-access');
   });
 });
 

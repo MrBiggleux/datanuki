@@ -73,6 +73,23 @@ describe('formatTable', () => {
       ),
     ).toBe(['1;a', '2;b'].join('\n'));
   });
+
+  it('texte sur plusieurs lignes et lignes longues sans titres : comme SQL*Plus', () => {
+    // Installation d'utPLSQL : une valeur génère trois commandes DEFINE, écrites dans un
+    // fichier (SPOOL) puis exécutées.
+    const settings = newTextSettings();
+    settings.heading = false;
+    settings.pagesize = 0;
+    settings.linesize = 1000;
+    const value = "define a='x'\r\n      define b=''\n      define c='PUBLIC'";
+    expect(formatTable([NOM], [[value]], settings)).toBe(
+      ["define a='x'", "      define b=''", "      define c='PUBLIC'"].join('\n'),
+    );
+    // Ligne de 120 caractères : entière sans titres (LINESIZE 1000), coupée à 80 avec.
+    const long = 'x'.repeat(120);
+    expect(formatTable([NOM], [[long]], settings)).toBe(long);
+    expect(formatTable([NOM], [[long]], newTextSettings()).split('\n')).toHaveLength(4);
+  });
 });
 
 describe('formatNumber', () => {

@@ -36,11 +36,16 @@ export interface Statement {
 export function sqlplusCommand(line: string): string | null {
   const text = line.trim();
   if (text.startsWith('@')) return '@';
+  // `$ commande` (Windows) et `! commande` (Unix) : abréviations de HOST.
+  if (text.startsWith('$') || text.startsWith('!')) return 'host';
   const [word = '', next = ''] = text.toLowerCase().split(/\s+/);
   // SET TRANSACTION, SET ROLE, SET CONSTRAINTS : du SQL.
   if (word === 'set' && /^(transaction|role|constraints?)$/.test(next)) return null;
   return SQLPLUS_COMMANDS.has(word) ? word : null;
 }
+
+/** Délimiteurs fermants des chaînes q'[…]' d'Oracle (les autres se ferment par eux-mêmes). */
+const Q_CLOSERS: Record<string, string> = { '[': ']', '(': ')', '{': '}', '<': '>' };
 
 const SQLPLUS_COMMANDS = new Set([
   'prompt',
@@ -339,6 +344,22 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
       finish(i);
       i += delimiter.length;
       continue;
+    }
+    // Oracle : chaîne q'…' (et nq'…'), délimiteur au choix ([, (, {, < fermés par leur pendant,
+    // tout autre caractère par lui-même) : `q'/a'b/'` ne se termine qu'à `/'`, une apostrophe
+    // à l'intérieur ne ferme rien (installation d'utPLSQL : `q'/(\'|\||…/'`).
+    if (dialect === 'plsql' && /[qQnN]/.test(ch) && !/[A-Za-z0-9_$#]/.test(text[i - 1] ?? '')) {
+      const quote = /[nN]/.test(ch) && /[qQ]/.test(next ?? '') ? i + 2 : i + 1;
+      if (quote <= i + 2 && /[qQ]/.test(text[quote - 1]) && text[quote] === "'" && quote + 1 < n) {
+        const delimiter = text[quote + 1];
+        const closing = (Q_CLOSERS[delimiter] ?? delimiter) + "'";
+        const end = text.indexOf(closing, quote + 2);
+        content(i);
+        i = end < 0 ? n : end + closing.length;
+        lastWord = '';
+        lastSig = "'";
+        continue;
+      }
     }
     if (ch === "'" || ch === '"' || (ch === '[' && dialect === 'tsql') || ch === '`') {
       content(i);

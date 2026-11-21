@@ -17,9 +17,11 @@ import {
   RefreshCw,
   RotateCcw,
   Square,
+  Wand2,
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { currentLocale, useT } from '../../i18n';
+import { useUi } from '../../store/ui';
 import type { Provider } from '../../lib/types';
 import {
   allTags,
@@ -28,6 +30,7 @@ import {
   withTag,
   type UtItem,
   type UtKind,
+  type UtMissing,
   type UtResult,
   type UtStatus,
 } from '../../lib/utplsql';
@@ -109,13 +112,7 @@ export function UnitTestsPanel({ tabId, provider }: { tabId: string; provider: P
     );
   if (!loaded || (state.status === 'loading' && !state.tree.length))
     return <Empty icon={<Spinner size={20} />} title={t('unitTests.loading')} />;
-  if (state.status === 'missing')
-    return (
-      <Empty icon={<FlaskConical size={26} />} title={t('unitTests.missing')}>
-        <span className="faint">{t('unitTests.missingHint')}</span>
-        <RefreshButton tabId={tabId} />
-      </Empty>
-    );
+  if (state.status === 'missing') return <MissingUtplsql tabId={tabId} missing={state.missing} />;
 
   const running = state.running.length > 0;
   const counter = state.last?.summary?.counter;
@@ -169,6 +166,7 @@ export function UnitTestsPanel({ tabId, provider }: { tabId: string; provider: P
         >
           <FileDown size={14} />
         </button>
+        <SetupButton tabId={tabId} disabled={running} />
         {tags.length > 0 && (
           <Select<string>
             className="tests-tag"
@@ -219,6 +217,7 @@ export function UnitTestsPanel({ tabId, provider }: { tabId: string; provider: P
           title={t('unitTests.empty', { schema: state.owner })}
         >
           <span className="faint">{t('unitTests.emptyHint')}</span>
+          <SetupButton tabId={tabId} label />
         </Empty>
       ) : (
         <div className="tests-body">
@@ -255,6 +254,47 @@ function RefreshButton({ tabId, disabled }: { tabId: string; disabled?: boolean 
       aria-label={t('unitTests.refresh')}
     >
       <RefreshCw size={14} />
+    </button>
+  );
+}
+
+/**
+ * Assistant « Préparer les tests » : installe utPLSQL et prépare un schéma de tests dédié à
+ * l'application (rouvert ensuite pour donner les droits sur ses nouveaux objets).
+ */
+function SetupButton({
+  tabId,
+  disabled,
+  label,
+  primary,
+}: {
+  tabId: string;
+  disabled?: boolean;
+  label?: boolean;
+  primary?: boolean;
+}) {
+  const t = useT();
+  const open = () => useUi.getState().open({ kind: 'utplsql-setup', tabId });
+  return label ? (
+    <button
+      type="button"
+      className={`btn small ${primary ? 'primary' : ''}`}
+      disabled={disabled}
+      onClick={open}
+      title={t('utplsqlSetup.openHint')}
+    >
+      <Wand2 size={13} /> {t('utplsqlSetup.open')}
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="icon-btn"
+      disabled={disabled}
+      onClick={open}
+      title={t('utplsqlSetup.openHint')}
+      aria-label={t('utplsqlSetup.open')}
+    >
+      <Wand2 size={14} />
     </button>
   );
 }
@@ -442,5 +482,38 @@ function TestDetails({ item, result }: { item?: UtItem; result?: UtResult }) {
         </section>
       )}
     </div>
+  );
+}
+
+/**
+ * utPLSQL introuvable : pourquoi, avec le compte et le conteneur vérifiés (pas installé dans
+ * cette base, ou installé sans droit pour ce compte) ; le référentiel de tests de SQL
+ * Developer, souvent pris pour utPLSQL (tables UT_…), est signalé comme un autre outil.
+ */
+function MissingUtplsql({ tabId, missing }: { tabId: string; missing?: UtMissing }) {
+  const t = useT();
+  const noAccess = missing?.reason === 'no-access';
+  const values = {
+    account: missing?.account ?? '?',
+    where: missing?.container ? t('unitTests.inContainer', { container: missing.container }) : '',
+  };
+  return (
+    <Empty
+      icon={<FlaskConical size={26} />}
+      title={t(noAccess ? 'unitTests.noAccess' : 'unitTests.notInstalled')}
+    >
+      <p className="faint tests-missing">
+        {t(noAccess ? 'unitTests.noAccessHint' : 'unitTests.notInstalledHint', values)}
+      </p>
+      {missing?.sqlDeveloper && (
+        <p className="faint tests-missing">
+          {t('unitTests.sqlDeveloper', { schema: missing.sqlDeveloper })}
+        </p>
+      )}
+      <div className="tests-missing-actions">
+        <SetupButton tabId={tabId} label primary />
+        <RefreshButton tabId={tabId} />
+      </div>
+    </Empty>
   );
 }

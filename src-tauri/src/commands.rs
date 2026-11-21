@@ -123,6 +123,36 @@ pub async fn prerequisites() -> CmdResult<crate::prerequisites::Prerequisites> {
         .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))
 }
 
+/// utPLSQL à installer : dernière version téléchargée depuis GitHub, recopiée dans le cache.
+#[tauri::command]
+pub async fn utplsql_download(
+    app: tauri::AppHandle,
+) -> CmdResult<crate::utplsql_kit::UtplsqlSource> {
+    let cache = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?;
+    crate::utplsql_kit::download(&cache).await
+}
+
+/// utPLSQL à installer : archive `utPLSQL.zip` ou dossier choisis sur le poste, recopiés dans
+/// le cache (les scripts d'installation y écrivent leurs fichiers).
+#[tauri::command]
+pub async fn utplsql_open(
+    app: tauri::AppHandle,
+    path: String,
+) -> CmdResult<crate::utplsql_kit::UtplsqlSource> {
+    let cache = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::utplsql_kit::open(&cache, std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))?
+}
+
 /// Environnement d'affichage (session Bureau à distance…), pour l'affichage allégé.
 #[tauri::command]
 pub fn display_info() -> crate::display::DisplayInfo {

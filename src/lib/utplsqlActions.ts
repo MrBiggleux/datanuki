@@ -12,6 +12,7 @@ import { unitTestsOf, useUnitTests } from '../store/unitTests';
 import { t } from '../i18n';
 import { ALL_ROWS, allRows, openSource } from './actions';
 import { backend } from './backend';
+import type { Row } from './types';
 import { useLayout } from '../store/layout';
 import {
   detectInstall,
@@ -35,13 +36,18 @@ import {
   type UtInstall,
   type UtItem,
   type UtResult,
+  ACCOUNT_SQL,
+  ACCOUNT_SQL_LEGACY,
+  SQL_DEVELOPER_SQL,
+  diagnoseMissing,
+  type UtMissing,
 } from './utplsql';
 
 /** Nom de l'exécution des tests dans la session (annulation sans toucher aux feuilles). */
 const RUN = 'utplsql';
 
 /** Schéma dont on lit les tests : celui choisi dans l'onglet, sinon celui du compte. */
-function ownerOf(tabId: string): string | null {
+export function ownerOf(tabId: string): string | null {
   const tab = tabById(tabId);
   if (tab?.schema) return tab.schema;
   const schemas = useTree.getState().byTab[tabId]?.schemas?.items ?? [];
@@ -67,6 +73,29 @@ async function query(tabId: string, sql: string, run?: string) {
 }
 
 /**
+ * Pourquoi utPLSQL n'est pas trouvé : compte et conteneur de la session (le conteneur avant la
+ * 12c n'existe pas : le nom de la base), synonyme sans package (droit manquant), référentiel de
+ * tests de SQL Developer. Chaque lecture est facultative : ce qui échoue est laissé de côté.
+ */
+async function diagnose(tabId: string, installRows: Row[]): Promise<UtMissing> {
+  const rows = async (...statements: string[]) => {
+    for (const sql of statements) {
+      try {
+        return (await query(tabId, sql)).rows;
+      } catch {
+        // Instruction suivante (CON_NAME inconnu avant la 12c).
+      }
+    }
+    return [];
+  };
+  return diagnoseMissing(
+    installRows,
+    await rows(ACCOUNT_SQL, ACCOUNT_SQL_LEGACY),
+    await rows(SQL_DEVELOPER_SQL),
+  );
+}
+
+/**
  * Version d'utPLSQL puis suites du schéma (`owner` : un autre que celui de l'onglet, pour un
  * package choisi dans l'arborescence) ; « absent » quand utPLSQL n'est pas installé.
  */
@@ -76,14 +105,29 @@ export async function loadTests(tabId: string, owner = ownerOf(tabId)) {
   store.patch(tabId, { status: 'loading', owner, error: undefined });
   // Installation cherchée dans ALL_OBJECTS : v3 ou v2, dans quel schéma (avec ou sans
   // synonymes publics).
-  let install: UtInstall | null;
+  // Une erreur de cette lecture (session coupée…) est montrée telle quelle : elle ne doit pas
+  // passer pour un utPLSQL absent.
+  let installRows: Row[];
   try {
-    install = detectInstall((await query(tabId, INSTALL_SQL)).rows);
-  } catch {
-    install = null;
+    installRows = (await query(tabId, INSTALL_SQL)).rows;
+  } catch (error) {
+    store.patch(tabId, {
+      status: 'error',
+      tree: [],
+      install: undefined,
+      missing: undefined,
+      error,
+    });
+    return;
   }
+  const install = detectInstall(installRows);
   if (!install) {
-    store.patch(tabId, { status: 'missing', tree: [], install: undefined });
+    store.patch(tabId, {
+      status: 'missing',
+      tree: [],
+      install: undefined,
+      missing: await diagnose(tabId, installRows),
+    });
     return;
   }
   let version: string | undefined;

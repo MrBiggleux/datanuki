@@ -68,6 +68,9 @@ export const errors: Messages['errors'] = {
   task: 'Internal error',
   wrongPassword: 'Wrong password, or damaged file',
   shareExpired: 'This share has expired: ask for a new one',
+  utplsqlNotFound: 'No utPLSQL sources (install_headless.sql) in {subject}',
+  utplsqlDownload: 'Could not download utPLSQL from {subject}',
+  utplsqlChecksum: 'The downloaded utPLSQL archive is damaged (SHA-256 mismatch)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).
   edmxUnreadable: 'Unreadable EDMX',
   edmxNotV3: 'This file is not an Entity Framework 6 EDMX (EDMX v3).',

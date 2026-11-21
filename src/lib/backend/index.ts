@@ -2,6 +2,7 @@ import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
   Activity,
   DisplayInfo,
+  UtplsqlSource,
   AzureServer,
   AzureStatus,
   DataPreview,
@@ -90,6 +91,8 @@ export interface Backend {
   pickDatabaseFile(title: string, provider: Provider): Promise<string | null>;
   /** Choisit un dossier (code généré) ; `null` si l'utilisateur renonce. */
   pickDirectory(title: string): Promise<string | null>;
+  /** Choisit une archive .zip (sources d'utPLSQL d'un environnement fermé). */
+  pickZipFile(title: string): Promise<string | null>;
   /** Clé privée SSH (fichier sans extension en général : aucun filtre). */
   pickKeyFile(title: string): Promise<string | null>;
   /** Choisit où enregistrer un export. */
@@ -181,6 +184,10 @@ export interface Backend {
    * l'affichage allégé automatique (voir lib/renderMode.ts).
    */
   displayInfo(): Promise<DisplayInfo>;
+  /** Télécharge la dernière version d'utPLSQL (GitHub), vérifiée par sa somme SHA-256. */
+  utplsqlDownload(): Promise<UtplsqlSource>;
+  /** Sources d'utPLSQL d'une archive .zip ou d'un dossier du poste (environnement fermé). */
+  utplsqlOpen(path: string): Promise<UtplsqlSource>;
   /** Fichiers de connexions d'autres outils (SQL Developer, DBeaver…) trouvés sur ce poste. */
   findImportSources(): Promise<ImportSource[]>;
   /**

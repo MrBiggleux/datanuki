@@ -1110,6 +1110,9 @@ export const demoBackend: Backend = {
   async pickDirectory() {
     return 'datanuki';
   },
+  async pickZipFile() {
+    return 'utPLSQL.zip';
+  },
   async pickSavePath(_title, defaultName) {
     return defaultName;
   },
@@ -1528,6 +1531,13 @@ export const demoBackend: Backend = {
   // Navigateur : pas de session à distance détectable, seul le moteur WebGL compte.
   async displayInfo() {
     return { remoteSession: false };
+  },
+  // utPLSQL s'installe sur un vrai Oracle : rien à préparer dans la démo (SQLite).
+  async utplsqlDownload() {
+    throw engineError('unsupported');
+  },
+  async utplsqlOpen() {
+    throw engineError('unsupported');
   },
   async findImportSources() {
     await latency(200);

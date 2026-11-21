@@ -28,6 +28,7 @@ mod sqlcl_archive;
 mod store;
 #[cfg(target_os = "macos")]
 mod terminate;
+mod utplsql_kit;
 mod worksheets;
 mod workspace;
 
@@ -129,6 +130,8 @@ pub fn run() {
             commands::tns_file,
             commands::set_tns_directory,
             commands::display_info,
+            commands::utplsql_download,
+            commands::utplsql_open,
             commands::open_session,
             commands::close_session,
             commands::execute,

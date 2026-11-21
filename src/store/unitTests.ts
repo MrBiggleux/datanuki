@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { UtInstall, UtItem, UtResult } from '../lib/utplsql';
+import type { UtInstall, UtItem, UtMissing, UtResult } from '../lib/utplsql';
 
 /** Tests utPLSQL d'un onglet : arbre des suites du schéma, dernière exécution. */
 export interface UnitTestsTab {
@@ -12,6 +12,8 @@ export interface UnitTestsTab {
   install?: UtInstall;
   tree: UtItem[];
   error?: unknown;
+  /** utPLSQL introuvable (`missing`) : pourquoi (non installé, droit manquant…). */
+  missing?: UtMissing;
   /** Chemins en cours d'exécution (vide : rien ne tourne). */
   running: string[];
   /** Résultats par chemin, gardés d'une exécution à l'autre (les chemins relancés remplacés). */

@@ -1121,6 +1121,14 @@ export interface AzureServer {
   account: string | null;
 }
 
+/** Sources d'utPLSQL préparées par le moteur (téléchargées, ou archive / dossier choisi). */
+export interface UtplsqlSource {
+  /** Dossier `source` (contient `install_headless.sql`), copie privée dans le cache. */
+  dir: string;
+  /** Version lue dans `core/ut_utils.pks` (`gc_version`), si trouvée. */
+  version: string | null;
+}
+
 /** Environnement d'affichage lu par le moteur (`display.rs`), pour l'affichage allégé. */
 export interface DisplayInfo {
   /** Session Windows ouverte à distance (Bureau à distance, RDP). */

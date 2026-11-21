@@ -653,7 +653,7 @@ export const en: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'The **Tests** panel (panel menu) lists the **utPLSQL** suites (v3, or v2’s test packages) of the current schema: packages annotated with `--%suite`, their contexts and tests (`--%test`), arranged by `--%suitepath`. utPLSQL must be installed in the database (in its own schema, such as UT3, if needed) and reachable by this account. **utPLSQL v2**: `UT_…` packages with `UT_SETUP` and `UT_TEARDOWN`, run through `utplsql.run`, results read from the DBMS_OUTPUT output.',
+          text: 'The **Tests** panel (panel menu) lists the **utPLSQL** suites (v3, or v2’s test packages) of the current schema: packages annotated with `--%suite`, their contexts and tests (`--%test`), arranged by `--%suitepath`. utPLSQL must be installed in the database (in its own schema, such as UT3, if needed) and reachable by this account; if it is not, the panel says why: not installed in this database (with the account and container it checked: on Oracle 12c and later, it is installed in the pluggable database, not in the root), or installed without EXECUTE for this account. Running tests needs no SYS connection. The `UT_TEST`, `UT_TEST_IMPL`… tables belong to SQL Developer’s unit testing, a different tool. **utPLSQL v2**: `UT_…` packages with `UT_SETUP` and `UT_TEARDOWN`, run through `utplsql.run`, results read from the DBMS_OUTPUT output.',
         },
         {
           type: 'list',
@@ -665,6 +665,10 @@ export const en: HelpContent = {
             '**From a package**: object tree menu › “Run its tests (utPLSQL)”, or the button in the bar of a worksheet showing its code: the package if it is a suite, otherwise its test packages (`TEST_NAME`, `UT_NAME`…).',
             '**Re-run failures** runs only the failed or errored tests again; the **tags** list (`--%tags`) narrows the tree and the runs to one tag’s tests; the export button saves the last run as **JUnit XML**.',
           ],
+        },
+        {
+          type: 'p',
+          text: '**Prepare tests…** (Tests panel, when utPLSQL is missing or a schema has no suite, and the ✨ button of its bar) prepares a development database in one go, with an administrator account (SYS AS SYSDBA, or a new SYS connection checked before it is saved): utPLSQL **downloaded** (latest published version, SHA-256 sum checked) or taken from a **.zip archive or a folder on this computer** (closed environment), installed by the official `install_headless.sql` script in its own schema (UT3, without DDL trigger, random password then locked account); then a **dedicated test schema** (`APP_TESTS`) granted access to the tables, views, sequences, packages, procedures, functions and types of the application, with their synonyms, whose connection is saved (password in the keychain). Test packages thus live outside the application schema: a database without utPLSQL never receives an invalid test object at deployment. The scripts run in a tab of the administrator account and are followed in its console, without any password showing; running the assistant again grants access to the objects added since.',
         },
         {
           type: 'tip',

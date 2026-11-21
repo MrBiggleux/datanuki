@@ -8,6 +8,7 @@ import {
   PlugZap,
   Route,
   TriangleAlert,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
@@ -406,6 +407,48 @@ export function ConnectionDialog({
       className="connection-dialog"
       footer={
         <>
+          {/* Résultat du test dans le pied, toujours visible à côté de « Tester » (en bas du
+              contenu, il fallait le faire défiler, surtout sur un petit écran) ; un long message
+              d'erreur défile dans une hauteur bornée. */}
+          <AnimatePresence>
+            {test && (
+              <motion.div
+                className={`test-result in-footer ${test.status}`}
+                role="status"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+              >
+                <StatusIcon status={test.status} size={16} />
+                <div className="test-result-text">
+                  <strong>
+                    {t(`check.status.${test.status}`)}
+                    {test.status === 'ok' && test.ms !== null && (
+                      <span className="check-ms"> · {formatDuration(test.ms)}</span>
+                    )}
+                  </strong>
+                  {test.status === 'ok' && test.version && (
+                    <div className="mono">{test.version}</div>
+                  )}
+                  {test.status === 'failed' && <div className="mono">{errorText(test.error)}</div>}
+                  {test.status === 'missing-password' && (
+                    <div>{t('connection.testNeedsPassword')}</div>
+                  )}
+                </div>
+                {test.status !== 'running' && (
+                  <button
+                    type="button"
+                    className="icon-btn small test-result-close"
+                    onClick={() => setTest(null)}
+                    title={t('common.close')}
+                    aria-label={t('common.close')}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
           <button
             type="button"
             className="btn ghost"
@@ -844,31 +887,6 @@ export function ConnectionDialog({
           <span className="field-help"> — {t('safeguards.readOnlyDesc')}</span>
         </span>
       </label>
-
-      <AnimatePresence>
-        {test && (
-          <motion.div
-            className={`test-result ${test.status}`}
-            role="status"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-          >
-            <StatusIcon status={test.status} size={16} />
-            <div className="test-result-text">
-              <strong>
-                {t(`check.status.${test.status}`)}
-                {test.status === 'ok' && test.ms !== null && (
-                  <span className="check-ms"> · {formatDuration(test.ms)}</span>
-                )}
-              </strong>
-              {test.status === 'ok' && test.version && <div className="mono">{test.version}</div>}
-              {test.status === 'failed' && <div className="mono">{errorText(test.error)}</div>}
-              {test.status === 'missing-password' && <div>{t('connection.testNeedsPassword')}</div>}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </Modal>
   );
 }

@@ -81,6 +81,22 @@ select 2;`;
     ]);
   });
 
+  it("Oracle : chaînes q'…' à délimiteur quelconque (apostrophes à l’intérieur)", () => {
+    // Installation d'utPLSQL : délimiteur `/` et apostrophe échappée dans l'expression.
+    const body = `create or replace package body p as
+  function f(a varchar2) return varchar2 is
+  begin
+    return regexp_replace(a, q'/(\\'|\\|)/' || chr(10), '|');
+  end;
+end p;
+/
+select q'[it's]', nq'{a}'' }', Q'<x>' from dual;`;
+    const parts = texts(body, 'plsql');
+    expect(parts).toHaveLength(2);
+    expect(parts[0].endsWith('end p;')).toBe(true);
+    expect(parts[1]).toBe("select q'[it's]', nq'{a}'' }', Q'<x>' from dual");
+  });
+
   it('Oracle : commandes SQL*Plus sur leur ligne, avant un CREATE PROCEDURE', () => {
     const create = `CREATE OR REPLACE PROCEDURE IHUB_RemoveOnboardingQueue (
   pnOnboardingStepKey IN INTEGER)
@@ -114,6 +130,9 @@ select 'prompt' from dual;`;
     // Ailleurs qu'en tête d'instruction, PROMPT n'est qu'un mot.
     expect(texts('SELECT a\nprompt\nFROM t;', 'plsql')).toEqual(['SELECT a\nprompt\nFROM t']);
     expect(sqlplusCommand('@install.sql')).toBe('@');
+    // HOST abrégé (scripts d'installation d'utPLSQL : fichier temporaire effacé).
+    expect(sqlplusCommand('$ del params.sql.tmp')).toBe('host');
+    expect(sqlplusCommand('! rm params.sql.tmp')).toBe('host');
     expect(sqlplusCommand('SELECT 1')).toBeNull();
   });
 

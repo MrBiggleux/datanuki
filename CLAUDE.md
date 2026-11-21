@@ -256,7 +256,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `INSTALL_SQL` / `detectInstall`, every call qualified with its schema; utPLSQL v2:
   `v2Tree`, `v2RunStatement` through `utplsql.run`, `readV2Output` from DBMS_OUTPUT),
   `lib/utplsqlActions.ts` (named run `utplsql`), `store/unitTests.ts`, `UnitTestsPanel`; demo
-  `demoUtplsql.ts`. Next steps in issue #37.
+  `demoUtplsql.ts`. Setup assistant "Prepare tests…" (utPLSQL installed by the official
+  `install_headless.sql` in its own schema, then a dedicated `<APP>_TESTS` schema with grants
+  and synonyms, connection saved): engine `src-tauri/src/utplsql_kit.rs` (tested: download
+  checked by SHA-256, .zip or folder copied to the cache), commands `utplsql_download` /
+  `utplsql_open`; `lib/utplsqlSetup.ts` (tested: names, passwords, scripts),
+  `lib/utplsqlSetupActions.ts` (`prepareTests`), `UtplsqlSetupDialog`; passwords only through
+  `RunOptions.defines` + `secrets` of `runStatements` (masked everywhere). Next steps in issue
+  #37.
 - Computer prerequisites: engine `oracle_client.rs` (Instant Client folder of the settings,
   `load` before every Oracle connection, `status`), `src-tauri/src/prerequisites.rs`
   (libaio, keychain, Azure CLI, distribution; tested), Linux relaunch with the folder in

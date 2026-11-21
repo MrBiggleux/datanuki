@@ -120,6 +120,12 @@ pub enum ErrorCode {
     WrongPassword,
     /// Partage de connexion arrivé à expiration.
     ShareExpired,
+    /// Archive ou dossier sans les sources d'utPLSQL (`subject` : le chemin).
+    UtplsqlNotFound,
+    /// Téléchargement d'utPLSQL impossible (`subject` : le site).
+    UtplsqlDownload,
+    /// Archive d'utPLSQL téléchargée abîmée : sa somme SHA-256 ne correspond pas.
+    UtplsqlChecksum,
     Task,
     Unsupported,
 }

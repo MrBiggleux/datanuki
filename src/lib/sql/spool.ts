@@ -118,11 +118,25 @@ function outColumns(columns: ColumnMeta[], rows: Row[], settings: TextSettings):
         ? nullText
         : numeric && typeof value !== 'boolean'
           ? formatNumber(value, numeric)
-          : String(value).replace(/\r?\n/g, ' ');
+          : String(value).replace(/\r\n?/g, '\n');
     const right = column.kind === 'number' || numeric !== undefined;
-    const longest = rows.reduce((w, row) => Math.max(w, text(row[index]).length), 0);
+    // Texte sur plusieurs lignes : écrit tel quel, comme SQL*Plus (largeur : sa plus longue
+    // ligne). Des scripts s'en servent pour générer plusieurs commandes d'une seule valeur.
+    const longest = rows.reduce(
+      (w, row) =>
+        Math.max(
+          w,
+          ...text(row[index])
+            .split('\n')
+            .map((line) => line.length),
+        ),
+      0,
+    );
     // Sans titres (HEADING OFF, PAGESIZE 0), la largeur ne dépend que des valeurs.
     const titled = settings.heading && settings.pagesize !== 0;
+    // Texte borné pour rester lisible avec des titres ; sans titres (sortie qui sert de script),
+    // seulement par LINESIZE, comme SQL*Plus.
+    const limit = titled ? MAX_WIDTH : Math.max(MAX_WIDTH, settings.linesize);
     const headingWidth = titled ? Math.max(...heading.map((h) => h.length)) : 0;
     // A20 : largeur imposée, titre compris ; nombres : leur largeur, titre compris ; texte :
     // la plus longue valeur, bornée.
@@ -130,7 +144,7 @@ function outColumns(columns: ColumnMeta[], rows: Row[], settings: TextSettings):
       ? Math.max(1, Number(chars[1]))
       : right
         ? Math.max(longest, headingWidth)
-        : Math.max(Math.min(longest, MAX_WIDTH), Math.min(headingWidth, MAX_WIDTH), 1);
+        : Math.max(Math.min(longest, limit), Math.min(headingWidth, limit), 1);
     out.push({
       index,
       heading: heading.map((h) => h.slice(0, width)),
@@ -166,11 +180,14 @@ function groupColumns(columns: OutColumn[], settings: TextSettings): OutColumn[]
 function renderCells(group: OutColumn[], cells: string[], settings: TextSettings): string[] {
   const parts = cells.map((text, i) => {
     const { width, truncated } = group[i];
-    if (text.length <= width || group[i].right) return [text];
-    if (truncated) return [text.slice(0, width)];
-    const chunks: string[] = [];
-    for (let at = 0; at < text.length; at += width) chunks.push(text.slice(at, at + width));
-    return chunks;
+    // Chaque ligne d'un texte sur plusieurs lignes, puis chacune découpée à la largeur.
+    return text.split('\n').flatMap((line) => {
+      if (line.length <= width || group[i].right) return [line];
+      if (truncated) return [line.slice(0, width)];
+      const chunks: string[] = [];
+      for (let at = 0; at < line.length; at += width) chunks.push(line.slice(at, at + width));
+      return chunks;
+    });
   });
   const height = Math.max(1, ...parts.map((p) => p.length));
   const lines: string[] = [];

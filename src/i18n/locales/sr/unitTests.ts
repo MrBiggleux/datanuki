@@ -4,9 +4,15 @@ export const unitTests: Messages['unitTests'] = {
   panel: 'Testovi',
   oracleOnly: 'utPLSQL testovi su za Oracle',
   oracleOnlyHint: 'Otvorite Oracle vezu u kojoj je instaliran utPLSQL (v3 ili v2).',
-  missing: 'utPLSQL nije pronađen',
-  missingHint:
-    'Nijedan utPLSQL objekat nije vidljiv ovom nalogu (v3: paket UT_RUNNER; v2: paket UTPLSQL): utPLSQL nije instaliran u ovoj bazi, ili ovaj nalog nema pravo EXECUTE na njegovim objektima.',
+  notInstalled: 'utPLSQL nije instaliran u ovoj bazi',
+  notInstalledHint:
+    'Nijedan objekat utPLSQL-a nije vidljiv nalogu {account}{where} (v3: paketi UT i UT_RUNNER; v2: paket UTPLSQL). Instalira se jednom po bazi, kao SYSDBA u kontejneru ove šeme (install_headless.sql); pokretanje i prikaz testova zatim ne traže posebna prava.',
+  noAccess: 'utPLSQL je instaliran, ali ovaj nalog nema pristup',
+  noAccessHint:
+    'Sinonim ka utPLSQL-u je vidljiv, ali ne i njegovi paketi: nalogu {account}{where} nedostaje pravo EXECUTE nad njima (install_headless.sql ga dodeljuje PUBLIC-u). Veza kao SYS nije potrebna.',
+  inContainer: ' u kontejneru {container}',
+  sqlDeveloper:
+    'Tabele UT_TEST, UT_TEST_IMPL… u šemi {schema} su repozitorijum jediničnih testova SQL Developera, drugog alata: Datanuki pokreće utPLSQL testove (pakete označene sa --%suite).',
   tooOld:
     'utPLSQL 3.0: ova verzija nema izveštaj u realnom vremenu (ut_realtime_reporter) iz kojeg Datanuki čita rezultate; pređite na utPLSQL 3.1 ili noviji.',
   empty: 'Nema skupova testova u {schema}',

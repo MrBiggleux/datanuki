@@ -5,7 +5,7 @@
 import { t } from '../i18n';
 import { isEngineError } from '../i18n/errors';
 import { connectionById } from '../store/connections';
-import { useHistory } from '../store/history';
+import { useHistory, type HistoryEntry } from '../store/history';
 import { useLayout } from '../store/layout';
 import {
   keptRuns,
@@ -186,7 +186,18 @@ async function applyNewValues(outcome: ExecOutcome, settings: TextSettings, stat
   const targets = outcome.columns
     .map((column, i) => ({ i, variable: columnFormat(settings, column.name)?.newValue }))
     .filter((x): x is { i: number; variable: string } => Boolean(x.variable));
-  if (targets.length === 0 || outcome.rowCount === 0) return;
+  if (targets.length === 0) return;
+  // Aucune ligne : comme SQL*Plus, la variable garde sa valeur, et devient définie (vide) si
+  // elle ne l'était pas. Les scripts s'en servent pour qu'un argument absent (`&1`) ne soit
+  // pas demandé : `COLUMN 1 NEW_VALUE 1` puis `SELECT NULL "1" FROM dual WHERE 1 = 0`
+  // (installation d'utPLSQL).
+  if (outcome.rowCount === 0) {
+    for (const { variable } of targets) {
+      const name = variable.toUpperCase();
+      if (!state.values.has(name)) state.values.set(name, '');
+    }
+    return;
+  }
   const last =
     outcome.rowCount <= outcome.firstRows.length || !outcome.resultId
       ? outcome.firstRows.at(-1)
@@ -291,6 +302,37 @@ interface Pending {
   depth: number;
 }
 
+/** Options d'une exécution (`runStatements`). */
+export interface RunOptions {
+  /** Toutes les lignes des résultats, sans la limite des réglages. */
+  all?: boolean;
+  /**
+   * Variables de substitution définies avant la première instruction (Oracle), comme des
+   * DEFINE : un assistant passe ainsi les arguments d'un script sans les écrire dans la feuille.
+   */
+  defines?: Record<string, string>;
+  /**
+   * Noms des variables de `defines` secrètes (mots de passe) : leur valeur est masquée dans la
+   * console, l'historique et les notifications, et oubliée après l'exécution.
+   */
+  secrets?: string[];
+}
+
+/** Bilan d'une exécution : instructions réussies sur le total, arrêt avant la fin. */
+export interface RunSummary {
+  ok: number;
+  count: number;
+  /** Arrêtée (erreur avec WHENEVER SQLERROR EXIT, annulation, EXIT) avant la dernière. */
+  stopped: boolean;
+}
+
+/** Texte où chaque valeur secrète est remplacée par des étoiles. */
+export function maskSecrets(text: string, secrets: readonly string[]): string {
+  let masked = text;
+  for (const secret of secrets) if (secret) masked = masked.split(secret).join('********');
+  return masked;
+}
+
 /**
  * Exécute des instructions dans une feuille, l'une après l'autre (`script` : plusieurs
  * instructions, résultats et console). Une seule instruction : son résultat s'affiche.
@@ -301,25 +343,25 @@ export async function runStatements(
   tabId: string,
   sheetId: string,
   statements: string[],
-  /** `all` : toutes les lignes des résultats, sans la limite des réglages. */
-  options: { all?: boolean } = {},
-) {
-  if (statements.length === 0) return;
+  options: RunOptions = {},
+): Promise<RunSummary | null> {
+  if (statements.length === 0) return null;
   // Exécution déjà en cours sur la feuille : dit plutôt qu'ignoré en silence.
   if (resultsOf(sheetId).running) {
     notify.flash(t('workspace.results.stillRunning', { keys: shortcutText('cancel', t) }));
-    return;
+    return null;
   }
   // Garde-fous de la connexion : lecture seule, instructions risquées en production.
   if (!(await allowStatements(tabId, statements))) {
     useResults.getState().log(sheetId, { level: 'info', text: t('safeguards.cancelled') });
     useLayout.getState().show('console');
-    return;
+    return null;
   }
   try {
-    await executeStatements(tabId, sheetId, statements, options);
+    return await executeStatements(tabId, sheetId, statements, options);
   } catch (error) {
     notify.error(t('workspace.console.failed'), error);
+    return null;
   } finally {
     // Quoi qu'il arrive (commande SQL*Plus, SPOOL, saisie d'une variable en échec…), la
     // feuille n'est plus « en cours » : sinon plus aucune exécution n'y serait possible.
@@ -364,12 +406,12 @@ async function executeStatements(
   tabId: string,
   sheetId: string,
   statements: string[],
-  options: { all?: boolean },
-) {
+  options: RunOptions,
+): Promise<RunSummary | null> {
   const tab = tabById(tabId);
   const connectionId = tab?.connectionId;
   const info = await useSessions.getState().ensure(tabId);
-  if (!tab || !connectionId || !info) return;
+  if (!tab || !connectionId || !info) return null;
   // Mode « Toutes les lignes » de la feuille : vaut pour toutes ses exécutions.
   const allRows = options.all || !!tab.sheets.find((s) => s.id === sheetId)?.allRows;
   const maxRows = allRows ? ALL_ROWS : useSettings.getState().maxRows;
@@ -377,7 +419,20 @@ async function executeStatements(
   const store = useResults.getState();
   /** Ligne de la console, recopiée dans le fichier de SPOOL s'il y en a un. */
   const text = textOf(info.sessionId);
-  const log: Log = (line, feedback = false) => {
+  // Valeurs secrètes (mots de passe d'un assistant) : jamais affichées ni gardées.
+  const secretValues = (options.secrets ?? [])
+    .map((name) => options.defines?.[name] ?? '')
+    .filter(Boolean);
+  const hide = (value: string) => maskSecrets(value, secretValues);
+  const log: Log = (raw, feedback = false) => {
+    const line = secretValues.length
+      ? {
+          ...raw,
+          text: hide(raw.text),
+          ...(raw.detail ? { detail: hide(raw.detail) } : {}),
+          ...(raw.sql ? { sql: hide(raw.sql) } : {}),
+        }
+      : raw;
     store.log(sheetId, line);
     if (feedback && !text.feedback) return;
     spools
@@ -414,7 +469,12 @@ async function executeStatements(
   // Variables de substitution de la session (gardées d'une exécution à l'autre, comme dans
   // SQL*Plus ; une nouvelle session repart de zéro).
   const variables = substitutionsOf(info.sessionId);
+  for (const [name, value] of Object.entries(options.defines ?? {}))
+    variables.values.set(name.toUpperCase(), value);
   const binds = bindingsOf(info.sessionId);
+  /** Historique de la connexion, valeurs secrètes masquées. */
+  const remember = (entry: Omit<HistoryEntry, 'id' | 'at'>) =>
+    useHistory.getState().add(connectionId, { ...entry, sql: hide(entry.sql) });
   /** SHOW réglage : sa valeur, écrite comme SQL*Plus (`linesize 80`). */
   const showSetting = (name: ShowSetting): string => {
     const onOff = (on: boolean) => (on ? 'ON' : 'OFF');
@@ -458,7 +518,7 @@ async function executeStatements(
     sql: string,
     title = t('notifications.statementFailed', { name }),
   ) =>
-    record('error', title, `${errorText(error)}\n\n${clip(sql)}`, error, {
+    record('error', title, hide(`${errorText(error)}\n\n${clip(sql)}`), error, {
       connectionId,
       tabId,
       sheetId,
@@ -647,7 +707,7 @@ async function executeStatements(
             id: nextId(),
             batch,
             index: count,
-            sql,
+            sql: hide(sql),
             status: 'done',
             outcome,
             rows: outcome.firstRows,
@@ -713,7 +773,11 @@ async function executeStatements(
           log({ level: 'info', text: t('workspace.console.spoolClosed', { path: current.path }) });
         }
         if (command.action === 'start') {
-          const path = resolveScript(command.path, sheetDir, 'lst');
+          // Chemin relatif : au dossier de la feuille, sinon à celui du script appelant (comme
+          // `@`) ; un script d'installation lancé d'une feuille sans fichier écrit ainsi ses
+          // fichiers à côté de lui (utPLSQL : `spool params.sql.tmp` puis `@params.sql.tmp`).
+          const caller = pending.script ? directoryOf(pending.script) : null;
+          const path = resolveScript(command.path, sheetDir ?? caller, 'lst');
           if (!path) {
             log({ level: 'error', text: t('workspace.console.scriptRelative'), sql });
             if (stopAfterError()) break;
@@ -773,7 +837,7 @@ async function executeStatements(
           },
           true,
         );
-        if (pending.depth === 0) useHistory.getState().add(connectionId, { sql, ms: 0, ok: true });
+        if (pending.depth === 0) remember({ sql, ms: 0, ok: true });
         ok++;
       } catch (error) {
         const text = t('workspace.console.scriptFailed', { path: path ?? command.path });
@@ -805,15 +869,18 @@ async function executeStatements(
     }
     // Constantes des packages marqués (`PKG.CONSTANTE`) : remplacées par leur valeur.
     const executed = await withConstants(tabId, withValues, (text) => log({ level: 'info', text }));
+    // Valeur secrète dans l'instruction : texte masqué, et pas de requête gardée pour la relire
+    // (tri, pages suivantes), qui la contiendrait.
+    const secret = hide(executed) !== executed;
     const run: Run = {
       id: nextId(),
       batch,
       index: count,
-      sql,
+      sql: hide(sql),
       status: 'running',
       rows: [],
       startedAt: Date.now(),
-      ...(!command && isQuery(executed) ? { query: executed } : {}),
+      ...(!command && !secret && isQuery(executed) ? { query: executed } : {}),
     };
     addRun(sheetId, run);
     try {
@@ -845,11 +912,21 @@ async function executeStatements(
         }
       }
       const more = outcome.more ?? [];
+      // Valeur secrète lue par une requête (`SELECT '&&2' …` d'un script d'installation) :
+      // masquée dans la grille (NEW_VALUE l'a déjà reçue telle quelle).
+      const shown = secretValues.length
+        ? {
+            ...outcome,
+            firstRows: outcome.firstRows.map((row) =>
+              row.map((cell) => (typeof cell === 'string' ? hide(cell) : cell)),
+            ),
+          }
+        : outcome;
       const done: Run = {
         ...run,
         status: 'done',
-        outcome,
-        rows: outcome.firstRows,
+        outcome: shown,
+        rows: shown.firstRows,
         ...(more.length ? { set: 1 } : {}),
       };
       store.patchRun(sheetId, run.id, done);
@@ -882,7 +959,7 @@ async function executeStatements(
           true,
         );
       for (const message of outcome.messages) log({ level: 'notice', text: message });
-      useHistory.getState().add(connectionId, {
+      remember({
         sql,
         ms: outcome.elapsedMs,
         ok: true,
@@ -903,7 +980,7 @@ async function executeStatements(
         detail: cancelled ? undefined : errorText(error),
         sql,
       });
-      useHistory.getState().add(connectionId, { sql, ms: Date.now() - run.startedAt, ok: false });
+      remember({ sql, ms: Date.now() - run.startedAt, ok: false });
       // Session perdue (serveur redémarré, application relancée) : reconnexion à la demande.
       if (isEngineError(error) && error.code === 'sessionNotFound') {
         await useSessions.getState().disconnect(tabId);
@@ -918,6 +995,9 @@ async function executeStatements(
       if (cancelled || lost || stopAfterError()) break;
     }
   }
+  const stopped = queue.length > 0;
+  // Valeurs secrètes oubliées : une exécution suivante de la feuille les redemanderait.
+  for (const name of options.secrets ?? []) variables.values.delete(name.toUpperCase());
   if (script) {
     log(
       {
@@ -945,6 +1025,7 @@ async function executeStatements(
     ...(script && withRows ? { activeRun: withRows.id } : {}),
   });
   if (script && withRows) useLayout.getState().show('results');
+  return { ok, count, stopped };
 }
 
 /** Nom de l'exécution en cours de chaque feuille, pour l'annuler seule (`cancelRun`). */

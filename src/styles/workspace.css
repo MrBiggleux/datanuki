@@ -4291,3 +4291,34 @@
   justify-content: center;
   margin-top: 4px;
 }
+
+/* utPLSQL introuvable : explications lisibles, centrées sous le titre. */
+.tests-missing {
+  max-width: 62ch;
+  margin: 0 auto 6px;
+  text-align: center;
+  user-select: text;
+}
+
+/* Résultat du test d'une connexion dans le pied de sa fenêtre : sur toute la largeur, au-dessus
+   des boutons, toujours visible ; un long message d'erreur défile dans une hauteur bornée. */
+.connection-dialog .modal-footer {
+  flex-wrap: wrap;
+}
+.test-result.in-footer {
+  flex: 1 0 100%;
+  max-height: min(30vh, 180px);
+  overflow: auto;
+}
+.test-result-close {
+  flex: none;
+  margin-left: auto;
+  align-self: flex-start;
+}
+.tests-missing-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  margin-top: 4px;
+}

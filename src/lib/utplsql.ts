@@ -46,6 +46,60 @@ export function detectInstall(rows: Row[]): UtInstall | null {
   return v2 ? { flavor: 'v2', schema: v2, realtime: false } : null;
 }
 
+/** Compte et conteneur de la session (12c et suivantes : CON_NAME, la base pluggable). */
+export const ACCOUNT_SQL = `SELECT user, sys_context('USERENV', 'CON_NAME') FROM dual`;
+/** Même chose avant la 12c (pas de conteneur : le nom de la base). */
+export const ACCOUNT_SQL_LEGACY = `SELECT user, sys_context('USERENV', 'DB_NAME') FROM dual`;
+
+/**
+ * Référentiel des tests unitaires de SQL Developer (tables UT_TEST, UT_TEST_IMPL…), qu'on
+ * prend facilement pour utPLSQL à cause du préfixe UT_ : un autre outil, dont SQL Developer
+ * exécute lui-même les tests.
+ */
+export const SQL_DEVELOPER_SQL = `SELECT owner FROM all_objects
+WHERE object_name = 'UT_TEST_IMPL' AND object_type = 'TABLE'`;
+
+/** Pourquoi utPLSQL n'est pas trouvé, pour le dire précisément. */
+export interface UtMissing {
+  /**
+   * `not-installed` : aucun objet d'utPLSQL visible ; `no-access` : un synonyme vers utPLSQL
+   * est visible, mais pas son package (droit EXECUTE manquant).
+   */
+  reason: 'not-installed' | 'no-access';
+  /** Compte de la session, et son conteneur (ou sa base avant la 12c), s'ils ont pu être lus. */
+  account?: string;
+  container?: string;
+  /** Schéma qui contient le référentiel de tests de SQL Developer, s'il y en a un de visible. */
+  sqlDeveloper?: string;
+}
+
+/**
+ * Diagnostic d'une installation introuvable, d'après les lignes d'`INSTALL_SQL` (sans package
+ * d'utPLSQL), celles d'`ACCOUNT_SQL` et celles de `SQL_DEVELOPER_SQL`.
+ */
+export function diagnoseMissing(
+  installRows: Row[],
+  accountRows: Row[],
+  sqlDeveloperRows: Row[],
+): UtMissing {
+  // ALL_OBJECTS montre les synonymes publics même sans droit sur leur cible : un synonyme
+  // d'utPLSQL sans son package, c'est un utPLSQL installé mais pas accordé à ce compte.
+  const synonym = installRows.some(
+    (r) =>
+      String(r[2] ?? '').toUpperCase() === 'SYNONYM' &&
+      ['UT', 'UT_RUNNER', 'UTPLSQL'].includes(String(r[1] ?? '').toUpperCase()),
+  );
+  const text = (value: unknown) =>
+    value === null || value === undefined || value === '' ? undefined : String(value);
+  const sqlDeveloper = sqlDeveloperRows.map((r) => text(r[0])).find(Boolean);
+  return {
+    reason: synonym ? 'no-access' : 'not-installed',
+    account: text(accountRows[0]?.[0]),
+    container: text(accountRows[0]?.[1]),
+    ...(sqlDeveloper && { sqlDeveloper }),
+  };
+}
+
 /** Nom qualifié d'un objet d'utPLSQL (`"UT3".ut`). */
 const qualified = (install: UtInstall | undefined, name: string) =>
   install ? `${quoteName(install.schema)}.${name}` : name;

@@ -660,7 +660,7 @@ export const fr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Le panneau **Tests** (menu des panneaux) liste les suites **utPLSQL** (v3, ou les packages de tests de la v2) du schéma courant : packages annotés `--%suite`, leurs contextes et leurs tests (`--%test`), rangés selon `--%suitepath`. utPLSQL doit être installé dans la base (dans son propre schéma, comme UT3, s’il le faut) et accessible à ce compte. **utPLSQL v2** : packages `UT_…` avec `UT_SETUP` et `UT_TEARDOWN`, exécutés par `utplsql.run`, résultats lus dans la sortie DBMS_OUTPUT.',
+          text: 'Le panneau **Tests** (menu des panneaux) liste les suites **utPLSQL** (v3, ou les packages de tests de la v2) du schéma courant : packages annotés `--%suite`, leurs contextes et leurs tests (`--%test`), rangés selon `--%suitepath`. utPLSQL doit être installé dans la base (dans son propre schéma, comme UT3, s’il le faut) et accessible à ce compte ; s’il ne l’est pas, le panneau dit pourquoi : pas installé dans cette base (avec le compte et le conteneur vérifiés : sous Oracle 12c et suivants, il s’installe dans la base pluggable, pas dans la racine), ou installé sans droit EXECUTE pour ce compte. Aucune connexion en SYS n’est nécessaire pour lancer les tests. Les tables `UT_TEST`, `UT_TEST_IMPL`… sont celles des tests unitaires de SQL Developer, un autre outil. **utPLSQL v2** : packages `UT_…` avec `UT_SETUP` et `UT_TEARDOWN`, exécutés par `utplsql.run`, résultats lus dans la sortie DBMS_OUTPUT.',
         },
         {
           type: 'list',
@@ -672,6 +672,10 @@ export const fr: HelpContent = {
             '**Depuis un package** : menu de l’arborescence › « Exécuter ses tests (utPLSQL) », ou bouton de la barre d’une feuille qui montre son code : le package s’il est une suite, sinon ses packages de tests (`TEST_NOM`, `UT_NOM`…).',
             '**Relancer les échecs** rejoue les seuls tests en échec ou en erreur ; la liste des **tags** (`--%tags`) réduit l’arbre et les exécutions aux tests d’un tag ; le bouton d’export enregistre la dernière exécution en **JUnit XML**.',
           ],
+        },
+        {
+          type: 'p',
+          text: '**Préparer les tests…** (panneau Tests, quand utPLSQL manque ou qu’un schéma n’a pas de suite, et bouton ✨ de sa barre) prépare une base de développement en une fois, avec un compte d’administration (SYS AS SYSDBA, ou une nouvelle connexion SYS vérifiée avant d’être enregistrée) : utPLSQL **téléchargé** (dernière version publiée, somme SHA-256 vérifiée) ou pris dans une **archive .zip ou un dossier du poste** (environnement fermé), installé par le script officiel `install_headless.sql` dans son propre schéma (UT3, sans déclencheur DDL, mot de passe aléatoire puis compte verrouillé) ; puis un **schéma de tests dédié** (`APP_TESTS`) qui reçoit les droits sur les tables, vues, séquences, packages, procédures, fonctions et types de l’application, avec leurs synonymes, et dont la connexion est enregistrée (mot de passe au trousseau). Les packages de tests vivent ainsi hors du schéma de l’application : une base sans utPLSQL ne reçoit jamais d’objet de tests invalide au déploiement. Les scripts s’exécutent dans un onglet du compte d’administration, suivis dans sa console, sans qu’aucun mot de passe n’y apparaisse ; relancer l’assistant donne les droits sur les objets ajoutés depuis.',
         },
         {
           type: 'tip',

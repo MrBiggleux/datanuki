@@ -33,6 +33,7 @@ import { invalid } from './invalid';
 import { listen } from './listen';
 import { timeTravel } from './timeTravel';
 import { unitTests } from './unitTests';
+import { utplsqlSetup } from './utplsqlSetup';
 import { azure } from './azure';
 import { prerequisites } from './prerequisites';
 import { safeguards } from './safeguards';
@@ -77,6 +78,7 @@ export const fr = {
   listen,
   timeTravel,
   unitTests,
+  utplsqlSetup,
   azure,
   prerequisites,
   safeguards,

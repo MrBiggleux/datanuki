@@ -102,6 +102,15 @@ export const tauriBackend: Backend = {
     });
     return typeof result === 'string' ? result : null;
   },
+  async pickZipFile(title) {
+    const result = await open({
+      title,
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'ZIP', extensions: ['zip'] }],
+    });
+    return typeof result === 'string' ? result : null;
+  },
   async pickDirectory(title) {
     const result = await open({ title, directory: true, multiple: false });
     return typeof result === 'string' ? result : null;
@@ -133,6 +142,8 @@ export const tauriBackend: Backend = {
   setOracleClientDirectory: (dir) => call<void>('set_oracle_client_directory')({ dir }),
   prerequisites: () => call<Prerequisites>('prerequisites')({}),
   displayInfo: () => call<never>('display_info')(),
+  utplsqlDownload: () => call<never>('utplsql_download')(),
+  utplsqlOpen: (path) => call<never>('utplsql_open')({ path }),
   findImportSources: () => call<never>('find_import_sources')(),
   readImportSource: (path, key) => call<never>('read_import_source')({ path, key }),
 
