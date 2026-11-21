@@ -101,7 +101,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   command `check_connections`, `store/health.ts`, `ConnectionCheckDialog`.
 - Importing connections from other tools: `lib/connectionImport/` (tested, fictitious files in
   `samples.ts`, never a real file), usual locations in `src-tauri/src/imports.rs`,
-  `ImportConnectionsDialog`; new tool: `ImportTool`, `detectTool`, reader, locations. Encrypted
+  `ImportConnectionsDialog`; new tool: `ImportTool`, `detectTool`, reader, locations. Found
+  passwords (decrypted or read: SQL Developer, DBeaver, SSMS, Workbench, `.pgpass`) stay in the
+  engine (`import_vault.rs`): companions carry `import-secret:` tokens only
+  (`ImportedConnection.secret`), swapped by `save_connection`, forgotten when the window closes
+  (`forget_import_secrets`); never return a third-party password to the UI. Encrypted
   SQLcl / SQL Developer archive (`.backup`): `src-tauri/src/sqlcl_archive.rs`, tested on
   `src-tauri/testdata/sqlcl-exemple.backup` (fictitious, produced by SQLcl).
 - Encrypted sharing of a connection (`DNK1.…` text, QR code): engine `src-tauri/src/share.rs`

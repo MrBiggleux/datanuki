@@ -15,6 +15,7 @@ mod display;
 mod environment;
 mod files;
 mod import_secrets;
+mod import_vault;
 mod imports;
 mod library;
 mod library_db;
@@ -107,6 +108,7 @@ pub fn run() {
                 sessions: Arc::new(Sessions::new()),
                 compare_jobs: Jobs::default(),
                 grants: Default::default(),
+                import_vault: Default::default(),
             });
             // macOS : ⌘Q, le « Quitter » du Dock ou la fin de session ferment la fenêtre,
             // donc passent par la confirmation des transactions ouvertes.
@@ -221,6 +223,7 @@ pub fn run() {
             commands::notify_send,
             commands::find_import_sources,
             commands::read_import_source,
+            commands::forget_import_secrets,
             commands::object_comment,
             commands::read_sql_file,
             commands::write_sql_file,

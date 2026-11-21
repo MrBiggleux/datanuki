@@ -146,9 +146,12 @@ export const DBEAVER_JSON = JSON.stringify({
   },
 });
 
-/** Identifiants DBeaver en clair (chiffrés par les tests, comme le fait DBeaver). */
+/**
+ * Identifiants DBeaver tels que le moteur les rend (`dbeaver-credentials.json`) : compte, et
+ * jeton du mot de passe déchiffré, gardé par le moteur.
+ */
 export const DBEAVER_CREDENTIALS = {
-  'postgres-jdbc-1': { '#connection': { user: 'lecture', password: 'motdepasse' } },
+  'postgres-jdbc-1': { user: 'lecture', secret: 'import-secret:dbeaver-1' },
 };
 
 /** DataGrip (dataSources.xml et dataSources.local.xml). */

@@ -81,8 +81,8 @@ describe('import d’un tnsnames.ora', () => {
     expect(detectTool('commun.txt', 'X = (DESCRIPTION=(ADDRESS=(HOST=h)))')).toBe('tnsnames');
   });
 
-  it('fait une connexion par alias, gardée par son alias ou directe', async () => {
-    const { tool, connections } = await readConnections({
+  it('fait une connexion par alias, gardée par son alias ou directe', () => {
+    const { tool, connections } = readConnections({
       path: 'C:\\oracle\\network\\admin\\tnsnames.ora',
       name: 'tnsnames.ora',
       text: TNSNAMES_ORA,

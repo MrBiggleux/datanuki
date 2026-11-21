@@ -140,8 +140,12 @@ export interface Backend {
 
   /* Connexions enregistrées */
   listConnections(): Promise<SavedConnection[]>;
-  /** `password` : `undefined` inchangé, chaîne vide : supprimé du trousseau. */
-  /** `sshSecret` : secret du tunnel SSH (absent inchangé, vide supprimé). */
+  /**
+   * `password` : `undefined` inchangé, chaîne vide : supprimé du trousseau ; jeton d'un mot
+   * de passe trouvé par l'import (`IMPORT_SECRET`…) : remplacé par le moteur (oublié entre-temps :
+   * connexion enregistrée sans mot de passe).
+   * `sshSecret` : secret du tunnel SSH (absent inchangé, vide supprimé).
+   */
   saveConnection(
     config: ConnectionConfig,
     password?: string,
@@ -192,9 +196,13 @@ export interface Backend {
   findImportSources(): Promise<ImportSource[]>;
   /**
    * Fichier de connexions d'un autre outil, avec ses fichiers voisins utiles ; `key` : clé
-   * de chiffrement d'un export de SQL Developer.
+   * de chiffrement d'un export de SQL Developer. Les mots de passe trouvés restent dans le
+   * moteur : les voisins n'en portent que des jetons (`IMPORT_SECRET`…), à passer à
+   * `saveConnection`.
    */
   readImportSource(path: string, key?: string): Promise<ImportFile>;
+  /** Oublie les mots de passe trouvés par l'import (fenêtre d'import fermée). */
+  forgetImportSecrets(): Promise<void>;
 
   /* Feuilles enregistrées */
   /** Feuilles d'une connexion (toutes sans `connectionId`), les plus récentes d'abord. */

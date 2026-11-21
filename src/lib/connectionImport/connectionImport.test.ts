@@ -39,7 +39,7 @@ const summary = (c: {
   };
   notes: string[];
   unsupported?: string;
-  password?: string;
+  secret?: string;
 }) =>
   c.unsupported
     ? { name: c.config.name, unsupported: c.unsupported }
@@ -52,7 +52,7 @@ const summary = (c: {
         color: c.config.color,
         ssl: c.config.ssl,
         notes: c.notes,
-        ...(c.password ? { password: c.password } : {}),
+        ...(c.secret ? { secret: c.secret } : {}),
       };
 
 describe('URL JDBC et adresses', () => {
@@ -162,10 +162,8 @@ describe('connexions des autres outils', () => {
     expect(detectTool('notes.txt', 'bonjour')).toBeNull();
   });
 
-  it('SQL Developer', async () => {
-    const { connections } = await readConnections(
-      file('connections.json', samples.SQL_DEVELOPER_JSON),
-    );
+  it('SQL Developer', () => {
+    const { connections } = readConnections(file('connections.json', samples.SQL_DEVELOPER_JSON));
     expect(connections.map(summary)).toEqual([
       {
         name: 'RH — production',
@@ -204,7 +202,7 @@ describe('connexions des autres outils', () => {
         notes: [],
       },
     ]);
-    const old = await readConnections(file('connections.xml', samples.SQL_DEVELOPER_XML));
+    const old = readConnections(file('connections.xml', samples.SQL_DEVELOPER_XML));
     expect(old.connections.map(summary)).toEqual([
       {
         name: 'HR local',
@@ -218,7 +216,7 @@ describe('connexions des autres outils', () => {
     ]);
   });
 
-  it('DataGrip : SQL Server sans URL, URL locale, serverName, IPv6', async () => {
+  it('DataGrip : SQL Server sans URL, URL locale, serverName, IPv6', () => {
     const xml = `<project><component name="DataSourceManagerImpl">
       <data-source name="Ventes@SQLPROD01" uuid="s1"><driver-ref>sqlserver.ms</driver-ref></data-source>
       <data-source name="Recette" uuid="s2"><driver-ref>sqlserver.jb</driver-ref></data-source>
@@ -232,7 +230,7 @@ describe('connexions des autres outils', () => {
       <data-source name="Local" uuid="s3"><user-name>sa</user-name>
         <jdbc-url>jdbc:sqlserver://localhost\\SQLEXPRESS;databaseName=Stock</jdbc-url></data-source>
     </component></project>`;
-    const { connections } = await readConnections(
+    const { connections } = readConnections(
       file('dataSources.xml', xml, [{ name: 'dataSources.local.xml', text: local }]),
     );
     expect(connections.map(summary)).toMatchObject([
@@ -245,7 +243,7 @@ describe('connexions des autres outils', () => {
     expect(connections.some((c) => c.unsupported)).toBe(false);
   });
 
-  it('SQL Server : chaîne de connexion gardée telle quelle (sans mot de passe)', async () => {
+  it('SQL Server : chaîne de connexion gardée telle quelle (sans mot de passe)', () => {
     const xml = `<project><component name="DataSourceManagerImpl">
       <data-source name="JDBC" uuid="c1"><driver-ref>sqlserver.ms</driver-ref>
         <jdbc-url>jdbc:sqlserver://sql01\\VENTES;databaseName=Ventes;encrypt=true;trustServerCertificate=true;password=s3cret</jdbc-url></data-source>
@@ -257,7 +255,7 @@ describe('connexions des autres outils', () => {
       <data-source name="Inconnue" uuid="c4"><driver-ref>sqlserver.ms</driver-ref>
         <jdbc-url>sql04 Ventes</jdbc-url></data-source>
     </component></project>`;
-    const { connections } = await readConnections(file('dataSources.xml', xml));
+    const { connections } = readConnections(file('dataSources.xml', xml));
     expect(connections.map(summary)).toMatchObject([
       { name: 'JDBC', target: 'sql-server sql01\\VENTES:/Ventes', notes: [] },
       { name: 'Coupée', target: 'sql-server sql02:1433/Stock', notes: [] },
@@ -270,10 +268,11 @@ describe('connexions des autres outils', () => {
       'Server=tcp:sql03,1435;Database=Paie;User Id=paie;Encrypt=True',
       'sql04 Ventes',
     ]);
-    expect(connections[0].password).toBe('s3cret');
+    // Mot de passe écrit en clair dans le fichier lu : repris tel quel.
+    expect(connections[0].secret).toBe('s3cret');
   });
 
-  it('SQL Developer : SQL Server (jTDS) sans URL, adresse des champs', async () => {
+  it('SQL Developer : SQL Server (jTDS) sans URL, adresse des champs', () => {
     const json = JSON.stringify({
       connections: [
         {
@@ -289,14 +288,14 @@ describe('connexions des autres outils', () => {
         },
       ],
     });
-    const { connections } = await readConnections(file('connections.json', json));
+    const { connections } = readConnections(file('connections.json', json));
     expect(connections.map(summary)).toMatchObject([
       { name: 'Ventes', target: 'sql-server sql01:1433/Ventes', user: 'app', notes: [] },
     ]);
   });
 
-  it('Oracle : rôle SYSDBA et authentification du système', async () => {
-    const grip = await readConnections(
+  it('Oracle : rôle SYSDBA et authentification du système', () => {
+    const grip = readConnections(
       file(
         'dataSources.xml',
         `<project><component name="DataSourceManagerImpl">
@@ -316,7 +315,7 @@ describe('connexions des autres outils', () => {
       privilege: 'sysdba',
       integrated: false,
     });
-    const sqldev = await readConnections(
+    const sqldev = readConnections(
       file(
         'connections.json',
         JSON.stringify({
@@ -352,7 +351,7 @@ describe('connexions des autres outils', () => {
       { username: '', privilege: 'sysdba', integrated: true },
     ]);
     expect(sqldev.connections[1].notes).toEqual([]);
-    const dbeaver = await readConnections(
+    const dbeaver = readConnections(
       file(
         'data-sources.json',
         JSON.stringify({
@@ -377,9 +376,9 @@ describe('connexions des autres outils', () => {
     expect(dbeaver.connections[0].config).toMatchObject({ username: 'sys', privilege: 'sysdba' });
   });
 
-  it('archive chiffrée de SQLcl (.backup) : clé demandée, puis connexions', async () => {
+  it('archive chiffrée de SQLcl (.backup) : clé demandée, puis connexions', () => {
     // Texte rendu par le moteur (src-tauri/src/sqlcl_archive.rs) : verrouillée, puis ouverte.
-    const locked = await readConnections(
+    const locked = readConnections(
       file('connections.backup', '{"archive":"sqlcl","connections":[]}', [
         { name: 'sqldeveloper-passwords.json', text: '{}' },
         { name: 'sqldeveloper-locked', text: '1' },
@@ -434,24 +433,25 @@ describe('connexions des autres outils', () => {
         },
       ],
     });
-    const open = await readConnections(
+    const open = readConnections(
       file('connections.backup', text, [
-        { name: 'sqldeveloper-passwords.json', text: '{"Admin SYSDBA":"Adm1n!"}' },
+        // Jetons du moteur : les mots de passe déchiffrés restent dans le moteur.
+        { name: 'sqldeveloper-passwords.json', text: '{"Admin SYSDBA":"import-secret:a1"}' },
         { name: 'sqldeveloper-locked', text: '0' },
         { name: 'sqlcl-archive', text: '1' },
         { name: 'tnsnames.ora', text: samples.TNSNAMES_ORA },
       ]),
     );
     expect(open.locked).toBe(0);
-    expect(open.connections.map((c) => ({ ...summary(c), password: c.password }))).toMatchObject([
+    expect(open.connections.map((c) => ({ ...summary(c), secret: c.secret }))).toMatchObject([
       {
         name: 'Admin SYSDBA',
         target: 'oracle ora-admin.exemple.local:1522/ORCL',
         user: 'sys',
         folder: 'Production',
-        password: 'Adm1n!',
+        secret: 'import-secret:a1',
       },
-      { name: 'Entrepôt TNS', user: 'dwh_lecture', password: undefined },
+      { name: 'Entrepôt TNS', user: 'dwh_lecture', secret: undefined },
       { name: 'EZ', target: 'oracle ora-ez.exemple.local:1525/SRV', user: 'ez' },
     ]);
     expect(open.connections[0].config.privilege).toBe('sysdba');
@@ -479,20 +479,20 @@ describe('connexions des autres outils', () => {
     expect(resolveTns(entries, 'INCONNU')).toBeUndefined();
   });
 
-  it('SQL Developer : alias TNS résolus, mots de passe et clé d’export', async () => {
-    const read = await readConnections(
+  it('SQL Developer : alias TNS résolus, mots de passe et clé d’export', () => {
+    const read = readConnections(
       file('connections.json', samples.SQL_DEVELOPER_JSON, [
         { name: 'tnsnames.ora', text: samples.TNSNAMES_ORA },
         {
           name: 'sqldeveloper-passwords.json',
-          text: JSON.stringify({ 'RH — production': 's3cret' }),
+          text: JSON.stringify({ 'RH — production': 'import-secret:rh' }),
         },
         { name: 'sqldeveloper-locked', text: '1' },
       ]),
     );
     expect(read.locked).toBe(1);
     expect(read.connections.map(summary).slice(0, 3)).toMatchObject([
-      { name: 'RH — production', password: 's3cret' },
+      { name: 'RH — production', secret: 'import-secret:rh' },
       { name: 'Compta (SID)', target: 'oracle ora-compta:1522:COMPTA', notes: [] },
       {
         name: 'Entrepôt (TNS)',
@@ -500,28 +500,14 @@ describe('connexions des autres outils', () => {
         notes: [],
       },
     ]);
-    expect(read.connections[1].password).toBeUndefined();
+    expect(read.connections[1].secret).toBeUndefined();
   });
 
-  it('DBeaver, identifiants déchiffrés comme DBeaver les chiffre', async () => {
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new Uint8Array('babb4a9f774ab853c96c2d653dfe544a'.match(/../g)!.map((h) => parseInt(h, 16))),
-      'AES-CBC',
-      false,
-      ['encrypt'],
-    );
-    const iv = crypto.getRandomValues(new Uint8Array(16));
-    const cipher = new Uint8Array(
-      await crypto.subtle.encrypt(
-        { name: 'AES-CBC', iv },
-        key,
-        new TextEncoder().encode(JSON.stringify(samples.DBEAVER_CREDENTIALS)),
-      ),
-    );
-    const bytes = [...iv, ...cipher];
-    const { connections } = await readConnections(
-      file('data-sources.json', samples.DBEAVER_JSON, [{ name: 'credentials-config.json', bytes }]),
+  it('DBeaver, identifiants déchiffrés par le moteur', () => {
+    const { connections } = readConnections(
+      file('data-sources.json', samples.DBEAVER_JSON, [
+        { name: 'dbeaver-credentials.json', text: JSON.stringify(samples.DBEAVER_CREDENTIALS) },
+      ]),
     );
     expect(connections.map(summary)).toEqual([
       {
@@ -532,7 +518,7 @@ describe('connexions des autres outils', () => {
         color: 'red',
         ssl: 'prefer',
         notes: [],
-        password: 'motdepasse',
+        secret: 'import-secret:dbeaver-1',
       },
       {
         name: 'Ventes — recette',
@@ -554,17 +540,14 @@ describe('connexions des autres outils', () => {
       },
       { name: 'Journaux (MongoDB)', unsupported: 'mongodb mongo' },
     ]);
-    // Identifiants illisibles : connexions reprises sans eux.
-    const unreadable = await readConnections(
-      file('data-sources.json', samples.DBEAVER_JSON, [
-        { name: 'credentials-config.json', bytes: [...iv, 1, 2, 3] },
-      ]),
-    );
-    expect(unreadable.connections[0].password).toBeUndefined();
+    // Identifiants illisibles (voisin absent) : connexions reprises sans eux.
+    const unreadable = readConnections(file('data-sources.json', samples.DBEAVER_JSON));
+    expect(unreadable.connections[0].secret).toBeUndefined();
+    expect(unreadable.connections[0].config.username).toBe('');
   });
 
-  it('DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench', async () => {
-    const grip = await readConnections(
+  it('DataGrip, SSMS, Azure Data Studio, pgAdmin, MySQL Workbench', () => {
+    const grip = readConnections(
       file('dataSources.xml', samples.DATAGRIP_XML, [
         { name: 'dataSources.local.xml', text: samples.DATAGRIP_LOCAL_XML },
       ]),
@@ -589,7 +572,7 @@ describe('connexions des autres outils', () => {
         notes: [],
       },
     ]);
-    const ssms = await readConnections(file('RegSrvr.xml', samples.SSMS_XML));
+    const ssms = readConnections(file('RegSrvr.xml', samples.SSMS_XML));
     expect(ssms.connections.map(summary)).toEqual([
       {
         name: 'Ventes — production',
@@ -610,7 +593,7 @@ describe('connexions des autres outils', () => {
         notes: [],
       },
     ]);
-    const ads = await readConnections(file('settings.json', samples.AZURE_DATA_STUDIO_JSON));
+    const ads = readConnections(file('settings.json', samples.AZURE_DATA_STUDIO_JSON));
     expect(ads.connections.map(summary)).toEqual([
       {
         name: 'CRM',
@@ -631,7 +614,7 @@ describe('connexions des autres outils', () => {
         notes: ['azure-auth'],
       },
     ]);
-    const pg = await readConnections(file('servers.json', samples.PGADMIN_JSON));
+    const pg = readConnections(file('servers.json', samples.PGADMIN_JSON));
     expect(pg.connections.map(summary)).toEqual([
       {
         name: 'Boutique — recette',
@@ -653,16 +636,16 @@ describe('connexions des autres outils', () => {
       },
     ]);
     // Mot de passe chiffré par DPAPI : repris quand le moteur l'a déchiffré (Windows).
-    const unlocked = await readConnections(
+    const unlocked = readConnections(
       file('RegSrvr.xml', samples.SSMS_XML, [
         {
           name: 'ssms-passwords.json',
-          text: JSON.stringify({ AQAAANCMnd8BFdERjHoAwE: 'Dev#2026' }),
+          text: JSON.stringify({ AQAAANCMnd8BFdERjHoAwE: 'import-secret:ssms' }),
         },
       ]),
     );
-    expect(unlocked.connections.map((c) => c.password)).toEqual([undefined, 'Dev#2026']);
-    const workbench = await readConnections(file('connections.xml', samples.MYSQL_WORKBENCH_XML));
+    expect(unlocked.connections.map((c) => c.secret)).toEqual([undefined, 'import-secret:ssms']);
+    const workbench = readConnections(file('connections.xml', samples.MYSQL_WORKBENCH_XML));
     expect(workbench.connections.map(summary)).toEqual([
       {
         name: 'Boutique en ligne',
@@ -685,37 +668,45 @@ describe('connexions des autres outils', () => {
     ]);
     // Coffre de Workbench déchiffré (Windows) : « Mysql@hôte:port », compte ; tunnel SSH :
     // l'hôte SSH suit.
-    const vault = await readConnections(
+    const vault = readConnections(
       file('connections.xml', samples.MYSQL_WORKBENCH_XML, [
         {
           name: 'workbench-passwords.json',
           text: JSON.stringify({
-            'Mysql@mysql.exemple.local:3306\u0002app': 'B0utique',
-            'Mysql@127.0.0.1:3306@bastion.exemple.local:22\u0002root': 'R00t',
+            'Mysql@mysql.exemple.local:3306\u0002app': 'import-secret:wb1',
+            'Mysql@127.0.0.1:3306@bastion.exemple.local:22\u0002root': 'import-secret:wb2',
           }),
         },
       ]),
     );
-    expect(vault.connections.map((c) => c.password)).toEqual(['B0utique', 'R00t']);
-    // .pgpass du poste : mots de passe PostgreSQL manquants.
-    const withPgpass = await readConnections(
+    expect(vault.connections.map((c) => c.secret)).toEqual([
+      'import-secret:wb1',
+      'import-secret:wb2',
+    ]);
+    // .pgpass du poste (lignes lues par le moteur, jetons) : mots de passe PostgreSQL manquants.
+    const withPgpass = readConnections(
       file('servers.json', samples.PGADMIN_JSON, [
-        { name: 'pgpass', text: '*:*:*:postgres:Pgp4ss\n' },
+        {
+          name: 'pgpass.json',
+          text: JSON.stringify([
+            { fields: ['*', '*', '*', 'postgres'], secret: 'import-secret:pg' },
+          ]),
+        },
       ]),
     );
-    expect(withPgpass.connections.some((c) => c.password === 'Pgp4ss')).toBe(true);
+    expect(withPgpass.connections.some((c) => c.secret === 'import-secret:pg')).toBe(true);
   });
 
-  it('repère les connexions déjà présentes', async () => {
-    const { connections } = await readConnections(file('servers.json', samples.PGADMIN_JSON));
+  it('repère les connexions déjà présentes', () => {
+    const { connections } = readConnections(file('servers.json', samples.PGADMIN_JSON));
     const existing = { ...connections[1].config, id: 'x', name: 'Autre nom', host: 'LOCALHOST' };
     expect([...duplicates(connections, [existing])]).toEqual([connections[1].key]);
   });
 });
 
 describe('Toad for Oracle', () => {
-  it('lit les connexions directes et par alias TNS, rôle et couleur compris', async () => {
-    const read = await readConnections(
+  it('lit les connexions directes et par alias TNS, rôle et couleur compris', () => {
+    const read = readConnections(
       file('Connections.xml', samples.TOAD_XML, [
         { name: 'tnsnames.ora', text: samples.TNSNAMES_ORA },
       ]),
@@ -772,6 +763,6 @@ describe('Toad for Oracle', () => {
     expect(read.connections[1].config.privilege).toBe('sysdba');
     expect(read.connections[0].tns?.alias).toBe('DWH.EXEMPLE.LOCAL');
     // Mots de passe chiffrés par Toad pour le profil Windows : jamais repris.
-    expect(read.connections.every((c) => !c.password)).toBe(true);
+    expect(read.connections.every((c) => !c.secret)).toBe(true);
   });
 });

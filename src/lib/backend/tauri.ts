@@ -146,6 +146,7 @@ export const tauriBackend: Backend = {
   utplsqlOpen: (path) => call<never>('utplsql_open')({ path }),
   findImportSources: () => call<never>('find_import_sources')(),
   readImportSource: (path, key) => call<never>('read_import_source')({ path, key }),
+  forgetImportSecrets: () => call<void>('forget_import_secrets')(),
 
   listWorksheets: (connectionId) => call<never>('list_worksheets')({ connectionId }),
   saveWorksheet: (worksheet) => call<never>('save_worksheet')({ worksheet }),

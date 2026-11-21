@@ -183,10 +183,17 @@
 - **Connection import** (`lib/connectionImport/`, tested on the fictitious files in
   `samples.ts`): `detectTool` recognizes the format from the name and content, one reader per
   tool (`tools.ts`: JSON, XML through `@xmldom/xmldom`, JDBC URLs and ADO strings in
-  `common.ts`) returns `ImportedConnection`s (configuration, notes, password if any);
-  `duplicates` spots connections already present. DBeaver credentials
-  (`credentials-config.json`, AES with a publicly known key) are decrypted with WebCrypto. The
-  engine (`src-tauri/src/imports.rs`) looks for files in each OS's usual locations
+  `common.ts`) returns `ImportedConnection`s (configuration, notes, `secret` if a password
+  was found); `duplicates` spots connections already present. **Found passwords never reach the
+  UI**: the engine keeps every password it decrypts or reads (SQL Developer, SQLcl archive,
+  DBeaver, SSMS, MySQL Workbench, `.pgpass`) in `ImportVault` (`src-tauri/src/import_vault.rs`,
+  tested: opaque `import-secret:<id>` tokens, expiring after 30 minutes, cleared by
+  `forget_import_secrets` when the import window closes) and the companions only carry the
+  tokens; `save_connection` swaps a token for its password on its way to the keyring (an
+  expired one: saved without password). Passwords typed once per account are user input and
+  still come from the UI. DBeaver credentials (`credentials-config.json`, AES with a publicly
+  known key) are decrypted by the engine (`dbeaver_credentials`, companion
+  `dbeaver-credentials.json`: account and token per connection id). The engine (`src-tauri/src/imports.rs`) looks for files in each OS's usual locations
   (`find_import_sources`) and reads them along with their useful neighbours
   (`read_import_source`; pgAdmin's SQLite database is returned in `servers.json` format; SQL
   Developer: passwords decrypted by the engine, PBEWithMD5AndDES with the `db.system.id` from
@@ -197,8 +204,9 @@
   one folder per connection (`dbtools.properties`, role in `ojdbc.properties`, password in the
   "auto-login" wallet `credentials.sso`), returned in SQL Developer's JSON format; tested on a
   fictitious archive produced by SQLcl, `src-tauri/testdata/sqlcl-exemple.backup`). Other
-  passwords (`src-tauri/src/import_secrets.rs`): the machine's `.pgpass` attached as `pgpass`
-  (matched to PostgreSQL connections by `withPgpass`, libpq rules); SSMS's DPAPI values
+  passwords (`src-tauri/src/import_secrets.rs`): the machine's `.pgpass` read by the engine
+  (`pgpass_entries`) and attached as `pgpass.json` (patterns and token per line, matched to
+  PostgreSQL connections by `withPgpass`, libpq rules); SSMS's DPAPI values
   (`ssms-passwords.json`, by encrypted value) and MySQL Workbench's `workbench_user_data.dat`
   vault (`workbench-passwords.json`, `service\u0002user` keys) opened by `CryptUnprotectData`
   under Windows only (nothing elsewhere). Missing passwords are typed once per account

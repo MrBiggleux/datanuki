@@ -32,6 +32,13 @@ export const isFileProvider = (provider: Provider) =>
   provider === 'sqlite' || provider === 'duckdb';
 
 /**
+ * Préfixe du jeton d'un mot de passe trouvé par l'import des connexions d'autres outils
+ * (`import_vault.rs`) : le mot de passe reste dans le moteur, l'interface ne passe que ce jeton
+ * à `saveConnection`, à la place du mot de passe.
+ */
+export const IMPORT_SECRET = 'import-secret:';
+
+/**
  * La connexion demande-t-elle un mot de passe ? Pas pour un fichier ni en authentification
  * Windows (champ ou chaîne de connexion). Même règle que `check::needs_password` du moteur.
  */

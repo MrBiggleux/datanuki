@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Provider } from '../types';
 import { blankConfig, type ImportedConnection } from './common';
-import { missingAccounts, parsePgpass, passwordFor, pgpassPassword, withPgpass } from './passwords';
+import {
+  missingAccounts,
+  passwordFor,
+  pgpassEntries,
+  pgpassPassword,
+  withPgpass,
+  type PgpassEntry,
+} from './passwords';
 
 const imported = (
   key: string,
@@ -22,7 +29,7 @@ describe('mots de passe manquants, par compte', () => {
     imported('recette', 'APP_USER'),
     imported('prod', 'app_user'),
     imported('pg', 'App_User', { provider: 'postgres' }),
-    imported('dev', 'jdupont', { password: 'trouvé' }),
+    imported('dev', 'jdupont', { secret: 'import-secret:trouvé' }),
     imported('windows', 'DOMAIN\\me', { provider: 'sql-server', integrated: true }),
     imported('local', '', { provider: 'sqlite' }),
     imported('alias', ''),
@@ -51,7 +58,7 @@ describe('mots de passe manquants, par compte', () => {
   it('donne à chaque connexion le mot de passe trouvé, sinon celui de son compte', () => {
     const typed = { app_user: 'S3cret', jdupont: 'autre' };
     expect(passwordFor(list[1], typed, true)).toBe('S3cret');
-    expect(passwordFor(list[3], typed, true)).toBe('trouvé');
+    expect(passwordFor(list[3], typed, true)).toBe('import-secret:trouvé');
     expect(passwordFor(list[3], typed, false)).toBe('autre');
     expect(passwordFor(list[6], typed, true)).toBeUndefined();
     expect(passwordFor(list[0], { app_user: '' }, true)).toBeUndefined();
@@ -59,37 +66,45 @@ describe('mots de passe manquants, par compte', () => {
 });
 
 describe('.pgpass', () => {
-  const file = `# hôte:port:base:compte:mot de passe
-db.prod.local:5432:ventes:app:Pr0d\\:pass
-*:5432:*:app:partout
-localhost:*:*:postgres:local\\\\pw
-incomplète:5432
-`;
-  const entries = parsePgpass(file);
+  // Lignes lues par le moteur (`pgpass_entries`, testé côté Rust), mots de passe en jetons.
+  const entries: PgpassEntry[] = [
+    { fields: ['db.prod.local', '5432', 'ventes', 'app'], secret: 'import-secret:prod' },
+    { fields: ['*', '5432', '*', 'app'], secret: 'import-secret:partout' },
+    { fields: ['localhost', '*', '*', 'postgres'], secret: 'import-secret:local' },
+  ];
 
-  it('lit les lignes et leurs échappements', () => {
-    expect(entries.map((e) => e.password)).toEqual(['Pr0d:pass', 'partout', 'local\\pw']);
+  it('lit le voisin du moteur, sans planter sur un texte abîmé', () => {
+    expect(pgpassEntries(JSON.stringify(entries))).toEqual(entries);
+    expect(pgpassEntries(JSON.stringify([...entries, { fields: ['x'], secret: 1 }]))).toEqual(
+      entries,
+    );
+    expect(pgpassEntries('{')).toEqual([]);
+    expect(pgpassEntries(undefined)).toEqual([]);
   });
 
   it('prend la première ligne qui correspond, avec les jokers', () => {
     const at = (host: string, database: string, username: string, port: number | null = null) =>
       pgpassPassword(entries, { host, port, database, username });
-    expect(at('db.prod.local', 'ventes', 'app')).toBe('Pr0d:pass');
-    expect(at('db.prod.local', 'stock', 'app')).toBe('partout');
+    expect(at('db.prod.local', 'ventes', 'app')).toBe('import-secret:prod');
+    expect(at('db.prod.local', 'stock', 'app')).toBe('import-secret:partout');
     expect(at('autre', 'x', 'app', 6432)).toBeUndefined();
-    expect(at('127.0.0.1', '', 'postgres', 5433)).toBe('local\\pw');
-    expect(at('', '', 'postgres')).toBe('local\\pw');
+    expect(at('127.0.0.1', '', 'postgres', 5433)).toBe('import-secret:local');
+    expect(at('', '', 'postgres')).toBe('import-secret:local');
   });
 
   it('complète les connexions PostgreSQL sans mot de passe', () => {
     const list = [
       imported('pg', 'app', { provider: 'postgres' }),
-      imported('pg2', 'app', { provider: 'postgres', password: 'déjà' }),
+      imported('pg2', 'app', { provider: 'postgres', secret: 'import-secret:déjà' }),
       imported('ora', 'app'),
     ];
     list[0].config.database = 'ventes';
     list[0].config.host = 'db.prod.local';
-    expect(withPgpass(list, file).map((c) => c.password)).toEqual(['Pr0d:pass', 'déjà', undefined]);
-    expect(withPgpass(list, undefined)).toBe(list);
+    expect(withPgpass(list, entries).map((c) => c.secret)).toEqual([
+      'import-secret:prod',
+      'import-secret:déjà',
+      undefined,
+    ]);
+    expect(withPgpass(list, [])).toBe(list);
   });
 });

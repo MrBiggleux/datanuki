@@ -43,13 +43,23 @@ pub struct AppState {
     /// Autorisations Salesforce obtenues, pas encore enregistrées : jeton d'actualisation par
     /// identifiant (l'interface ne voit que l'identifiant, `salesforce-grant:<id>`).
     pub grants: std::sync::Mutex<HashMap<String, String>>,
+    /// Mots de passe trouvés par l'import des connexions d'autres outils : l'interface n'en
+    /// voit que les jetons (`import-secret:<id>`).
+    pub import_vault: crate::import_vault::ImportVault,
 }
 
 /// Préfixe d'une autorisation Salesforce passée à la place d'un mot de passe.
 const GRANT: &str = "salesforce-grant:";
 
-/// Secret à utiliser : jeton d'actualisation d'une autorisation Salesforce, sinon le texte.
+/// Secret à utiliser : jeton d'actualisation d'une autorisation Salesforce, mot de passe
+/// trouvé par l'import (jeton du coffre), sinon le texte.
 fn resolve_secret(state: &AppState, secret: String) -> CmdResult<String> {
+    if secret.starts_with(crate::import_vault::PREFIX) {
+        return state
+            .import_vault
+            .resolve(&secret)
+            .ok_or_else(|| datanuki_core::err!(AuthFailed).detail("import-secret"));
+    }
     match secret.strip_prefix(GRANT) {
         Some(id) => state
             .grants
@@ -196,7 +206,18 @@ pub fn save_connection(
     password: Option<String>,
     ssh_secret: Option<String>,
 ) -> CmdResult<SavedConnection> {
-    let password = password.map(|p| resolve_secret(&state, p)).transpose()?;
+    let password = match password {
+        // Mot de passe trouvé par l'import, oublié entre-temps (fenêtre restée ouverte plus
+        // que `TTL`) : connexion enregistrée sans lui, il sera demandé à la connexion.
+        Some(token)
+            if token.starts_with(crate::import_vault::PREFIX)
+                && state.import_vault.resolve(&token).is_none() =>
+        {
+            log::warn!("import: password token expired, connection saved without it");
+            None
+        }
+        other => other.map(|p| resolve_secret(&state, p)).transpose()?,
+    };
     let saved = state.connections.save(config, password)?;
     state
         .connections
@@ -1126,13 +1147,22 @@ pub async fn find_import_sources() -> Vec<crate::imports::ImportSource> {
 
 /// Fichier de connexions d'un autre outil, avec ses fichiers voisins utiles ; `key` : clé
 /// de chiffrement d'un export de SQL Developer.
+/// Les mots de passe trouvés restent dans le moteur : les voisins n'en portent que des jetons,
+/// repassés à `save_connection`.
 #[tauri::command]
 pub async fn read_import_source(
+    state: State<'_, AppState>,
     path: PathBuf,
     key: Option<String>,
 ) -> CmdResult<crate::imports::ImportFile> {
     let places = crate::imports::Places::current();
-    crate::imports::read(&path, &places, key.as_deref()).await
+    crate::imports::read(&path, &places, key.as_deref(), &state.import_vault).await
+}
+
+/// Oublie les mots de passe trouvés par l'import (fenêtre d'import fermée).
+#[tauri::command]
+pub fn forget_import_secrets(state: State<'_, AppState>) {
+    state.import_vault.clear();
 }
 
 /* ── Comparaison de schémas ───────────────────────────────────────────────── */

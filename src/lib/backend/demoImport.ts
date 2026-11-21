@@ -4,7 +4,7 @@
 import type { ImportFile, ImportSource } from '../connectionImport';
 import { tnsEntries, type ImportTool } from '../connectionImport/common';
 import { compactDescriptor } from '../connectionString';
-import type { TnsFile } from '../types';
+import { IMPORT_SECRET, type TnsFile } from '../types';
 import * as samples from '../connectionImport/samples';
 
 const ROAMING = 'C:\\Users\\demo\\AppData\\Roaming';
@@ -71,6 +71,31 @@ export function demoImportSources(): ImportSource[] {
 /** Clé d'export de démonstration qui « déchiffre » le mot de passe resté chiffré. */
 const DEMO_EXPORT_KEY = 'datanuki';
 
+/**
+ * Mots de passe trouvés par l'import, gardés ici comme le moteur les garde
+ * (`import_vault.rs`) : l'interface n'en reçoit que des jetons.
+ */
+const vault = new Map<string, string>();
+
+function keepSecret(password: string): string {
+  const token = `${IMPORT_SECRET}${crypto.randomUUID()}`;
+  vault.set(token, password);
+  return token;
+}
+
+/**
+ * Mot de passe d'un jeton de l'import ; `undefined` pour un jeton oublié. Tout autre texte
+ * (mot de passe saisi) est rendu tel quel.
+ */
+export function demoResolveSecret(secret: string): string | undefined {
+  return secret.startsWith(IMPORT_SECRET) ? vault.get(secret) : secret;
+}
+
+/** Fenêtre d'import fermée : mots de passe oubliés. */
+export function demoForgetSecrets() {
+  vault.clear();
+}
+
 export function demoImportFile(path: string, key?: string): ImportFile | null {
   const file = FILES.find((f) => f.path === path);
   if (!file) return null;
@@ -84,10 +109,11 @@ export function demoImportFile(path: string, key?: string): ImportFile | null {
       companions: [{ name: 'tnsnames.ora', text: samples.TNSNAMES_ORA }],
     };
   if (file.tool !== 'sql-developer') return { path, name, text: file.text, companions: [] };
-  // Comme le moteur : mots de passe déchiffrés par la clé du poste, sauf un (clé d'export).
+  // Comme le moteur : mots de passe déchiffrés par la clé du poste, sauf un (clé d'export),
+  // gardés ici ; l'interface n'en reçoit que les jetons.
   const unlocked = key === DEMO_EXPORT_KEY;
-  const passwords: Record<string, string> = { 'RH — production': 'demo' };
-  if (unlocked) passwords['Compta (SID)'] = 'demo';
+  const passwords: Record<string, string> = { 'RH — production': keepSecret('demo') };
+  if (unlocked) passwords['Compta (SID)'] = keepSecret('demo');
   return {
     path,
     name,

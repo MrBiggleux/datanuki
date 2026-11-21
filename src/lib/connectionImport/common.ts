@@ -34,8 +34,13 @@ export interface ImportedConnection {
   /** Identité dans la liste de l'import (case à cocher). */
   key: string;
   config: ConnectionConfig;
-  /** Mot de passe trouvé (DBeaver, SQL Developer), rangé au trousseau seulement si demandé. */
-  password?: string;
+  /**
+   * Mot de passe trouvé, rangé au trousseau seulement si demandé : jeton du moteur
+   * (`import-secret:…`) pour ceux qu'il a déchiffrés ou lus (SQL Developer, SSMS, MySQL
+   * Workbench, DBeaver, `.pgpass`), le mot de passe restant dans le moteur ; ou mot de passe
+   * écrit en clair dans le fichier lu (chaîne de connexion). Passé tel quel à `saveConnection`.
+   */
+  secret?: string;
   notes: ImportNote[];
   /** Base que Datanuki ne gère pas (nom de l'outil, du pilote ou de l'URL). */
   unsupported?: string;

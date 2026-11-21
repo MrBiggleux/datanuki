@@ -64,7 +64,7 @@ interface Loaded {
 async function load(source: ImportSource, file?: ImportFile, key?: string): Promise<Loaded> {
   try {
     const read = file ?? (await backend.readImportSource(source.path, key));
-    const { connections, locked, archive } = await readConnections(read, source.tool);
+    const { connections, locked, archive } = readConnections(read, source.tool);
     return { source, file: read, connections, locked, archive };
   } catch (error) {
     return { source, connections: [], error };
@@ -74,7 +74,9 @@ async function load(source: ImportSource, file?: ImportFile, key?: string): Prom
 /**
  * Import des connexions d'un autre outil : fichiers trouvés sur ce poste (ou choisis), puis
  * connexions à reprendre, cochées sauf celles déjà présentes. Les mots de passe trouvés
- * (DBeaver, SQL Developer) vont au trousseau du système, sur demande.
+ * (SQL Developer, DBeaver, SSMS, MySQL Workbench, `.pgpass`) vont au trousseau du système,
+ * sur demande : ils restent dans le moteur, la fenêtre n'en manipule que les jetons, oubliés
+ * par le moteur à sa fermeture.
  */
 export function ImportConnectionsDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -95,6 +97,15 @@ export function ImportConnectionsDialog({ onClose }: { onClose: () => void }) {
       .catch(() => !cancelled && setSources([]));
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  // Fenêtre fermée (import fait ou abandonné) : le moteur oublie les mots de passe trouvés.
+  // Astuce React : la fonction de nettoyage d'un effet sans dépendances s'exécute au
+  // démontage du composant, l'équivalent du `ngOnDestroy` d'Angular.
+  useEffect(() => {
+    return () => {
+      void backend.forgetImportSecrets().catch(() => {});
     };
   }, []);
 
@@ -282,7 +293,7 @@ function Review({
     () => new Set(importable.filter((c) => !already.has(c.key)).map((c) => c.key)),
   );
   const [folders, setFolders] = useState(true);
-  const withPasswords = loaded.connections.some((c) => c.password);
+  const withPasswords = loaded.connections.some((c) => c.secret);
   const [passwords, setPasswords] = useState(true);
   // Mots de passe manquants, saisis une fois par compte (gardés en mémoire jusqu'à l'import,
   // puis rangés au trousseau par le moteur).

@@ -58,7 +58,13 @@ import { demoAi } from './demoAi';
 import { demoUtplsql } from './demoUtplsql';
 import { demoDataChanged, demoListen, demoListenStop, demoNotify } from './demoListen';
 import { compareResultRows, demoSnapshot, matchRows } from './demoCompare';
-import { demoImportFile, demoImportSources, demoTnsFile } from './demoImport';
+import {
+  demoForgetSecrets,
+  demoImportFile,
+  demoImportSources,
+  demoResolveSecret,
+  demoTnsFile,
+} from './demoImport';
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
@@ -1123,7 +1129,10 @@ export const demoBackend: Backend = {
     for (const demo of DEMO_DATABASES) Object.assign(demo.connection, edited[demo.connection.id]);
     return [...DEMO_DATABASES.map((d) => ({ ...d.connection })), ...userConnections()];
   },
-  async saveConnection(config, password, sshSecret) {
+  async saveConnection(config, typed, sshSecret) {
+    // Jeton d'un mot de passe trouvé par l'import : remplacé, comme par le moteur (oublié :
+    // enregistrée sans mot de passe).
+    const password = typed === undefined ? undefined : demoResolveSecret(typed);
     const demo = DEMO_DATABASES.find((d) => d.connection.id === config.id);
     if (demo) {
       Object.assign(demo.connection, config);
@@ -1548,6 +1557,9 @@ export const demoBackend: Backend = {
     const file = demoImportFile(path, key);
     if (!file) throw engineError('fileNotFound', undefined, path);
     return file;
+  },
+  async forgetImportSecrets() {
+    demoForgetSecrets();
   },
 
   async openSession(connectionId) {

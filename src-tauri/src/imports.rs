@@ -4,6 +4,8 @@
 //! au format de son export (`servers.json`). Les formats sont lus par l'interface
 //! (`src/lib/connectionImport/`). SQL Developer : mots de passe déchiffrés ici (clé du poste,
 //! `db.system.id`, ou clé choisie à l'export) et `tnsnames.ora` joint pour les alias TNS.
+//! Les mots de passe trouvés (SQL Developer, SSMS, MySQL Workbench, DBeaver, `.pgpass`)
+//! restent dans le moteur (`ImportVault`) : les voisins n'en portent que des jetons.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -13,6 +15,7 @@ use datanuki_core::{err, Error};
 use serde::Serialize;
 
 use crate::files;
+use crate::import_vault::{tokens, ImportVault};
 
 /// Fichier de connexions trouvé sur ce poste.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -24,15 +27,20 @@ pub struct ImportSource {
     pub modified: u64,
 }
 
-/// Fichier voisin : identifiants chiffrés de DBeaver (octets), noms d'utilisateur de DataGrip.
+/// Fichier voisin : noms d'utilisateur de DataGrip, `tnsnames.ora`… ; mots de passe trouvés
+/// sous forme de jetons du coffre (`import-secret:…`), jamais en clair.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Companion {
     pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bytes: Option<Vec<u8>>,
+    pub text: String,
+}
+
+fn companion(name: &str, text: String) -> Companion {
+    Companion {
+        name: name.into(),
+        text,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -273,15 +281,21 @@ fn file_name(path: &Path) -> String {
 }
 
 /// Fichier de connexions et ses voisins utiles ; la base de pgAdmin est rendue en
-/// `servers.json`. `key` : clé de chiffrement d'un export de SQL Developer.
-pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<ImportFile, Error> {
+/// `servers.json`. `key` : clé de chiffrement d'un export de SQL Developer. Les mots de passe
+/// trouvés sont gardés dans `vault`, les voisins n'en portent que les jetons.
+pub async fn read(
+    path: &Path,
+    places: &Places,
+    key: Option<&str>,
+    vault: &ImportVault,
+) -> Result<ImportFile, Error> {
     let name = file_name(path);
     if name.eq_ignore_ascii_case("pgadmin4.db") {
         return Ok(ImportFile {
             path: path.display().to_string(),
             name: "servers.json".into(),
             text: pgadmin_servers(path).await?,
-            companions: pgpass_companion(places).into_iter().collect(),
+            companions: pgpass_companion(places, vault).into_iter().collect(),
         });
     }
     // Archive chiffrée de SQLcl / SQL Developer (CONNMGR EXPORT, .backup) : rendue au
@@ -292,7 +306,7 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
         if let Some(scheme) = crate::sqlcl_archive::unsupported_scheme(&bytes) {
             return Err(err!(Unsupported).detail(format!("SQLcl archive: {scheme}")));
         }
-        return Ok(sqlcl_archive(path, &bytes, places, key));
+        return Ok(sqlcl_archive(path, &bytes, places, key, vault));
     }
     let file = files::read(path)?;
     // tnsnames.ora : alias des fichiers inclus (IFILE) ajoutés, une ligne par alias.
@@ -310,13 +324,29 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
     }
     let dir = path.parent().unwrap_or(Path::new("."));
     let mut companions = Vec::new();
+    // DBeaver : identifiants déchiffrés ici, compte et jeton du mot de passe par connexion.
     if name.starts_with("data-sources") {
-        if let Ok(bytes) = std::fs::read(dir.join("credentials-config.json")) {
-            companions.push(Companion {
-                name: "credentials-config.json".into(),
-                text: None,
-                bytes: Some(bytes),
-            });
+        let credentials = std::fs::read(dir.join("credentials-config.json"))
+            .ok()
+            .and_then(|bytes| crate::import_secrets::dbeaver_credentials(&bytes));
+        if let Some(credentials) = credentials {
+            let json: serde_json::Map<String, serde_json::Value> = credentials
+                .into_iter()
+                .map(|(id, c)| {
+                    let mut entry = serde_json::Map::new();
+                    if let Some(user) = c.user {
+                        entry.insert("user".into(), user.into());
+                    }
+                    if let Some(password) = c.password {
+                        entry.insert("secret".into(), vault.keep(password).into());
+                    }
+                    (id, entry.into())
+                })
+                .collect();
+            companions.push(companion(
+                "dbeaver-credentials.json",
+                serde_json::Value::Object(json).to_string(),
+            ));
         }
     }
     // Fichier de SQL Developer, export et sauvegarde compris (format reconnu au contenu).
@@ -324,28 +354,29 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
         || file.text.contains("StringRefAddr")
         || (file.text.contains("\"info\"") && file.text.contains("\"jdbc\""));
     if sql_developer_file {
-        companions.extend(sql_developer(path, &file.text, places, key));
+        companions.extend(sql_developer(path, &file.text, places, key, vault));
     }
     // SSMS : mots de passe chiffrés par DPAPI (Windows, même compte) ; MySQL Workbench : son
-    // coffre, chiffré de même ; pour tous : `.pgpass` (connexions PostgreSQL).
-    let text = |name: &str, text: String| Companion {
-        name: name.into(),
-        text: Some(text),
-        bytes: None,
+    // coffre, chiffré de même ; pour tous : `.pgpass` (connexions PostgreSQL). Jetons seulement.
+    let secrets = |name: &str, passwords: serde_json::Map<String, serde_json::Value>| {
+        companion(
+            name,
+            serde_json::Value::Object(tokens(vault, passwords)).to_string(),
+        )
     };
     if file.text.contains("RegisteredServer") {
         companions.extend(
             crate::import_secrets::ssms_passwords(&file.text)
-                .map(|t| text("ssms-passwords.json", t)),
+                .map(|p| secrets("ssms-passwords.json", p)),
         );
     }
     if file.text.contains("db.mgmt.Connection") {
         companions.extend(
             crate::import_secrets::workbench_passwords(path)
-                .map(|t| text("workbench-passwords.json", t)),
+                .map(|p| secrets("workbench-passwords.json", p)),
         );
     }
-    companions.extend(pgpass_companion(places));
+    companions.extend(pgpass_companion(places, vault));
     // Toad for Oracle : tnsnames.ora du poste pour ses connexions par alias (inclusions IFILE
     // comprises, comme à la connexion).
     if file.text.contains("<ConnectionType") || file.text.contains("<Connection type=\"Oracle\"") {
@@ -354,16 +385,12 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
                 .iter()
                 .map(|a| format!("{} = {}\n", a.name, a.descriptor))
                 .collect();
-            companions.push(text("tnsnames.ora", aliases));
+            companions.push(companion("tnsnames.ora", aliases));
         }
     }
     if name.eq_ignore_ascii_case("dataSources.xml") {
         if let Ok(local) = files::read(&dir.join("dataSources.local.xml")) {
-            companions.push(Companion {
-                name: "dataSources.local.xml".into(),
-                text: Some(local.text),
-                bytes: None,
-            });
+            companions.push(companion("dataSources.local.xml", local.text));
         }
     }
     Ok(ImportFile {
@@ -374,18 +401,28 @@ pub async fn read(path: &Path, places: &Places, key: Option<&str>) -> Result<Imp
     })
 }
 
-/// `.pgpass` du poste, joint pour compléter les connexions PostgreSQL importées.
-fn pgpass_companion(places: &Places) -> Option<Companion> {
-    crate::import_secrets::pgpass(places).map(|text| Companion {
-        name: "pgpass".into(),
-        text: Some(text),
-        bytes: None,
-    })
+/// `.pgpass` du poste, joint pour compléter les connexions PostgreSQL importées : ses lignes
+/// (`pgpass.json`, `[{ fields, secret }]`), mot de passe remplacé par un jeton du coffre.
+fn pgpass_companion(places: &Places, vault: &ImportVault) -> Option<Companion> {
+    let entries: Vec<serde_json::Value> =
+        crate::import_secrets::pgpass_entries(&crate::import_secrets::pgpass(places)?)
+            .into_iter()
+            .filter(|e| !e.password.is_empty())
+            .map(|e| serde_json::json!({ "fields": e.fields, "secret": vault.keep(e.password) }))
+            .collect();
+    (!entries.is_empty())
+        .then(|| companion("pgpass.json", serde_json::Value::Array(entries).to_string()))
 }
 
 /// Archive de SQLcl : connexions et mots de passe une fois la clé donnée, sinon liste vide
 /// et clé demandée (`sqldeveloper-locked`, `sqlcl-archive`) ; `tnsnames.ora` pour les alias.
-fn sqlcl_archive(path: &Path, bytes: &[u8], places: &Places, key: Option<&str>) -> ImportFile {
+fn sqlcl_archive(
+    path: &Path,
+    bytes: &[u8],
+    places: &Places,
+    key: Option<&str>,
+    vault: &ImportVault,
+) -> ImportFile {
     let opened = key
         .filter(|k| !k.is_empty())
         .and_then(|k| crate::sqlcl_archive::open(bytes, k));
@@ -396,15 +433,10 @@ fn sqlcl_archive(path: &Path, bytes: &[u8], places: &Places, key: Option<&str>) 
             serde_json::Map::new(),
         )
     });
-    let companion = |name: &str, text: String| Companion {
-        name: name.into(),
-        text: Some(text),
-        bytes: None,
-    };
     let mut companions = vec![
         companion(
             "sqldeveloper-passwords.json",
-            serde_json::Value::Object(passwords).to_string(),
+            serde_json::Value::Object(tokens(vault, passwords)).to_string(),
         ),
         companion("sqldeveloper-locked", u8::from(locked).to_string()),
         companion("sqlcl-archive", "1".into()),
@@ -591,9 +623,15 @@ fn tnsnames(preferences: &[String]) -> Option<String> {
         .map(|f| f.text)
 }
 
-/// Voisins d'un fichier de SQL Developer : `tnsnames.ora`, mots de passe déchiffrés (par nom
-/// de connexion) et nombre de mots de passe restés chiffrés (clé d'export à demander).
-fn sql_developer(path: &Path, text: &str, places: &Places, key: Option<&str>) -> Vec<Companion> {
+/// Voisins d'un fichier de SQL Developer : `tnsnames.ora`, jetons des mots de passe déchiffrés
+/// (par nom de connexion) et nombre de mots de passe restés chiffrés (clé d'export à demander).
+fn sql_developer(
+    path: &Path,
+    text: &str,
+    places: &Places,
+    key: Option<&str>,
+    vault: &ImportVault,
+) -> Vec<Companion> {
     let preferences = sql_developer_preferences(path, places);
     let mut keys: Vec<String> = key.map(str::to_string).into_iter().collect();
     keys.extend(
@@ -606,24 +644,19 @@ fn sql_developer(path: &Path, text: &str, places: &Places, key: Option<&str>) ->
     for (name, encrypted) in sql_developer_encrypted(text) {
         match sql_developer_password(&encrypted, &keys) {
             Some(password) => {
-                passwords.insert(name, password.into());
+                passwords.insert(name, vault.keep(password).into());
             }
             None => locked += 1,
         }
     }
-    let text = |name: &str, text: String| Companion {
-        name: name.into(),
-        text: Some(text),
-        bytes: None,
-    };
     let mut out = vec![
-        text(
+        companion(
             "sqldeveloper-passwords.json",
             serde_json::Value::Object(passwords).to_string(),
         ),
-        text("sqldeveloper-locked", locked.to_string()),
+        companion("sqldeveloper-locked", locked.to_string()),
     ];
-    out.extend(tnsnames(&preferences).map(|t| text("tnsnames.ora", t)));
+    out.extend(tnsnames(&preferences).map(|t| companion("tnsnames.ora", t)));
     out
 }
 
@@ -718,6 +751,23 @@ mod tests {
         }
     }
 
+    /// Mot de passe derrière le jeton rangé sous `name` dans un voisin JSON.
+    fn secret(vault: &ImportVault, json: &str, name: &str) -> Option<String> {
+        let map: serde_json::Value = serde_json::from_str(json).ok()?;
+        let token = map.get(name)?.as_str()?;
+        assert!(token.starts_with(crate::import_vault::PREFIX));
+        vault.resolve(token)
+    }
+
+    /// Le fichier rendu à l'interface ne contient le mot de passe nulle part.
+    fn assert_no_password(file: &ImportFile, password: &str) {
+        let json = serde_json::to_string(file).unwrap();
+        assert!(
+            !json.contains(password),
+            "mot de passe envoyé à l'interface"
+        );
+    }
+
     #[test]
     fn mots_de_passe_de_sql_developer() {
         // Exemples publiés de sqldeveloperpassworddecryptor (versions 3 et 4 et suivantes).
@@ -765,18 +815,23 @@ mod tests {
                 {"name":"Export","info":{"RaptorConnectionType":"Oracle","password":"AAAAAAAAAAA="}},
                 {"name":"Sans","info":{"RaptorConnectionType":"Oracle"}}]}"#,
         );
-        let file = read(&path, &places(root.path()), None).await.unwrap();
+        let vault = ImportVault::default();
+        let file = read(&path, &places(root.path()), None, &vault)
+            .await
+            .unwrap();
         let companion = |name: &str| {
             file.companions
                 .iter()
                 .find(|c| c.name == name)
-                .and_then(|c| c.text.clone())
+                .map(|c| c.text.clone())
                 .unwrap_or_default()
         };
+        // Mot de passe déchiffré gardé par le moteur : l'interface n'en reçoit qu'un jeton.
         assert_eq!(
-            companion("sqldeveloper-passwords.json"),
-            r#"{"RH":"s4gswagswaag!5465636MP"}"#
+            secret(&vault, &companion("sqldeveloper-passwords.json"), "RH").as_deref(),
+            Some("s4gswagswaag!5465636MP")
         );
+        assert_no_password(&file, "s4gswagswaag!5465636MP");
         assert_eq!(companion("sqldeveloper-locked"), "1");
         if std::env::var_os("TNS_ADMIN").is_none() {
             assert!(companion("tnsnames.ora").starts_with("DWH ="));
@@ -790,23 +845,31 @@ mod tests {
             r#"{"connections":[{"name":"RH","info":{"RaptorConnectionType":"Oracle","password":"Shz0tQgqkuAfLy65s21gTVD7wacDYwG6"}}]}"#,
         );
         let other = tempfile::tempdir().unwrap();
-        let locked = read(&export, &places(other.path()), None).await.unwrap();
+        let locked = read(&export, &places(other.path()), None, &vault)
+            .await
+            .unwrap();
         assert!(locked
             .companions
             .iter()
-            .any(|c| c.name == "sqldeveloper-locked" && c.text.as_deref() == Some("1")));
+            .any(|c| c.name == "sqldeveloper-locked" && c.text == "1"));
         let unlocked = read(
             &export,
             &places(other.path()),
             Some("6b2f64b2-e83e-49a5-9abf-cb2cd7e3a9ee"),
+            &vault,
         )
         .await
         .unwrap();
-        assert!(unlocked
+        let passwords = unlocked
             .companions
             .iter()
-            .any(|c| c.name == "sqldeveloper-passwords.json"
-                && c.text.as_deref() == Some(r#"{"RH":"s4gswagswaag!5465636MP"}"#)));
+            .find(|c| c.name == "sqldeveloper-passwords.json")
+            .unwrap();
+        assert_eq!(
+            secret(&vault, &passwords.text, "RH").as_deref(),
+            Some("s4gswagswaag!5465636MP")
+        );
+        assert_no_password(&unlocked, "s4gswagswaag!5465636MP");
 
         // Ancien format XML : même lecture.
         let xml = r#"<References><Reference name="HR &amp; co" className="x">
@@ -898,38 +961,78 @@ mod tests {
         let path = dir.path().join("connexions.backup");
         std::fs::write(&path, include_bytes!("../testdata/sqlcl-exemple.backup")).unwrap();
         let places = places(dir.path());
+        let vault = ImportVault::default();
         let companion = |file: &ImportFile, name: &str| {
             file.companions
                 .iter()
                 .find(|c| c.name == name)
-                .and_then(|c| c.text.clone())
+                .map(|c| c.text.clone())
                 .unwrap_or_default()
         };
         // Sans clé, ou avec une mauvaise : liste vide, clé demandée.
         for key in [None, Some("mauvaise")] {
-            let file = read(&path, &places, key).await.unwrap();
+            let file = read(&path, &places, key, &vault).await.unwrap();
             assert!(file.text.contains("\"connections\":[]"));
             assert_eq!(companion(&file, "sqldeveloper-locked"), "1");
             assert_eq!(companion(&file, "sqlcl-archive"), "1");
         }
-        let file = read(&path, &places, Some("Datanuki-Exemple-2026"))
+        let file = read(&path, &places, Some("Datanuki-Exemple-2026"), &vault)
             .await
             .unwrap();
         assert_eq!(companion(&file, "sqldeveloper-locked"), "0");
         assert!(file.text.contains("ora-admin.exemple.local"));
-        assert!(companion(&file, "sqldeveloper-passwords.json").contains("Secret_RH1"));
+        let passwords = companion(&file, "sqldeveloper-passwords.json");
+        assert_eq!(
+            secret(&vault, &passwords, "RH - recette").as_deref(),
+            Some("Secret_RH1")
+        );
+        assert_no_password(&file, "Secret_RH1");
+        assert_no_password(&file, "Adm1n!");
     }
 
     #[tokio::test]
     async fn voisins_et_base_de_pgadmin() {
         let root = tempfile::tempdir().unwrap();
+        let vault = ImportVault::default();
         let dir = root.path().join(".dbeaver");
         touch(&dir.join("data-sources.json"), "{\"connections\": {}}");
+        // Identifiants illisibles : pas de voisin, connexions reprises sans eux.
         std::fs::write(dir.join("credentials-config.json"), [1u8, 2, 3]).unwrap();
-        let file = read(&dir.join("data-sources.json"), &places(root.path()), None)
-            .await
-            .unwrap();
-        assert_eq!(file.companions[0].bytes.as_deref(), Some(&[1u8, 2, 3][..]));
+        let file = read(
+            &dir.join("data-sources.json"),
+            &places(root.path()),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap();
+        assert!(file.companions.is_empty());
+        // Identifiants chiffrés comme DBeaver : compte en clair, mot de passe en jeton.
+        let json = r##"{"pg-1":{"#connection":{"user":"lecture","password":"motdepasse"}}}"##;
+        std::fs::write(
+            dir.join("credentials-config.json"),
+            crate::import_secrets::dbeaver_encrypt(json, [3u8; 16]),
+        )
+        .unwrap();
+        let file = read(
+            &dir.join("data-sources.json"),
+            &places(root.path()),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap();
+        assert_no_password(&file, "motdepasse");
+        let credentials: serde_json::Value =
+            serde_json::from_str(&file.companions[0].text).unwrap();
+        assert_eq!(file.companions[0].name, "dbeaver-credentials.json");
+        assert_eq!(credentials["pg-1"]["user"], "lecture");
+        assert_eq!(
+            vault
+                .resolve(credentials["pg-1"]["secret"].as_str().unwrap())
+                .as_deref(),
+            Some("motdepasse")
+        );
 
         // Base de pgAdmin : tables `server` et `servergroup` (colonnes utiles seulement).
         let db = root.path().join("pgadmin4.db");
@@ -969,7 +1072,27 @@ mod tests {
             driver.execute(sql, 1).await.unwrap();
         }
         drop(driver);
-        let file = read(&db, &places(root.path()), None).await.unwrap();
+        // `.pgpass` du poste joint : lignes avec un jeton à la place du mot de passe.
+        touch(
+            &root.path().join("home/.pgpass"),
+            "pg-recette:*:*:app:Pg-S3cret\n",
+        );
+        let file = read(&db, &places(root.path()), None, &vault).await.unwrap();
+        assert_no_password(&file, "Pg-S3cret");
+        if std::env::var_os("PGPASSFILE").is_none() {
+            let pgpass = file.companions.iter().find(|c| c.name == "pgpass.json");
+            let entries: serde_json::Value = serde_json::from_str(&pgpass.unwrap().text).unwrap();
+            assert_eq!(
+                entries[0]["fields"],
+                serde_json::json!(["pg-recette", "*", "*", "app"])
+            );
+            assert_eq!(
+                vault
+                    .resolve(entries[0]["secret"].as_str().unwrap())
+                    .as_deref(),
+                Some("Pg-S3cret")
+            );
+        }
         let json: serde_json::Value = serde_json::from_str(&file.text).unwrap();
         assert_eq!(json["Servers"]["7"]["Host"], "pg-recette");
         assert_eq!(json["Servers"]["7"]["Port"], 5433);

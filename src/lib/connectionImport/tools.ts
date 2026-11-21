@@ -1,9 +1,8 @@
 // Lecture des connexions de chaque outil : SQL Developer, DBeaver, DataGrip (et IDE
 // JetBrains), SSMS, Azure Data Studio, VS Code (mssql), pgAdmin, MySQL Workbench, Toad for
-// Oracle. Les mots de
-// passe ne sont repris que de DBeaver (chiffrés avec une clé publique connue) et de SQL
-// Developer (déchiffrés par le moteur) ; ceux des autres outils restent à saisir à la
-// première connexion.
+// Oracle. Les mots de passe trouvés (SQL Developer, DBeaver, SSMS, MySQL Workbench) sont
+// déchiffrés et gardés par le moteur : ces lecteurs n'en reçoivent que des jetons
+// (`import-secret:…`, `ImportedConnection.secret`) ; les autres restent à saisir.
 
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import { oraclePrivilege, splitOracleAccount, type Provider, type SslMode } from '../types';
@@ -110,7 +109,7 @@ function fromJdbc(
     };
     if (!config.host && !config.file && !config.connectionString && !notes.includes('tns'))
       notes.push('no-host');
-    return { key, config, notes, ...(password ? { password } : {}) };
+    return { key, config, notes, ...(password ? { secret: password } : {}) };
   }
   // Base connue (pilote) sans URL lisible : adresse donnée par l'outil, sinon déduite du nom
   // (DataGrip nomme par défaut ses connexions « base@hôte »), sinon à compléter. Une chaîne
@@ -143,8 +142,8 @@ function fromJdbc(
 export interface SqlDeveloperExtras {
   /** `tnsnames.ora` du poste, pour les connexions par alias TNS. */
   tnsnames?: string;
-  /** Mots de passe déchiffrés par le moteur, par nom de connexion. */
-  passwords?: Record<string, string>;
+  /** Jetons des mots de passe déchiffrés par le moteur, par nom de connexion. */
+  secrets?: Record<string, string>;
 }
 
 /**
@@ -204,8 +203,8 @@ export function sqlDeveloper(
   const tns = tnsEntries(extras.tnsnames ?? '');
   const infos = sqlDeveloperInfos(source);
   return sqlDeveloperEntries(infos).map((c, i) => {
-    const password = extras.passwords?.[infos[i].name];
-    return withTns(password ? { ...c, password } : c, tns);
+    const secret = extras.secrets?.[infos[i].name];
+    return withTns(secret ? { ...c, secret } : c, tns);
   });
 }
 
@@ -288,28 +287,13 @@ function sqlDeveloperEntry(name: string, info: Json, i: number): ImportedConnect
 
 /* ── DBeaver ──────────────────────────────────────────────────────────────── */
 
-/** Clé (publique) avec laquelle DBeaver chiffre `credentials-config.json`. */
-const DBEAVER_KEY = 'babb4a9f774ab853c96c2d653dfe544a';
-
-/** Identifiants d'un `credentials-config.json` de DBeaver (AES-CBC, clé connue). */
-export async function dbeaverCredentials(
-  bytes: Uint8Array,
-): Promise<Record<string, { user?: string; password?: string }>> {
-  if (bytes.length <= 16) return {};
-  const raw = new Uint8Array(DBEAVER_KEY.match(/../g)!.map((h) => parseInt(h, 16)));
-  const key = await crypto.subtle.importKey('raw', raw, 'AES-CBC', false, ['decrypt']);
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-CBC', iv: bytes.slice(0, 16) },
-    key,
-    bytes.slice(16),
-  );
-  const json = obj(JSON.parse(new TextDecoder().decode(plain)));
-  const out: Record<string, { user?: string; password?: string }> = {};
-  for (const [id, value] of Object.entries(json)) {
-    const c = obj(obj(value)['#connection']);
-    out[id] = { user: text(c.user) || undefined, password: text(c.password) || undefined };
-  }
-  return out;
+/**
+ * Identifiants d'une connexion de DBeaver, déchiffrés par le moteur (`credentials-config.json`,
+ * voisin `dbeaver-credentials.json`) : compte, jeton du mot de passe.
+ */
+export interface DbeaverCredential {
+  user?: string;
+  secret?: string;
 }
 
 const DBEAVER_COLORS: Record<string, string> = { prod: 'red', test: 'orange', dev: 'green' };
@@ -317,7 +301,7 @@ const DBEAVER_COLORS: Record<string, string> = { prod: 'red', test: 'orange', de
 /** `data-sources.json` de DBeaver (et ses identifiants, s'ils ont pu être lus). */
 export function dbeaver(
   source: string,
-  credentials: Record<string, { user?: string; password?: string }> = {},
+  credentials: Record<string, DbeaverCredential> = {},
 ): ImportedConnection[] {
   const json = obj(JSON.parse(source));
   return Object.entries(obj(json.connections)).map(([id, value]) => {
@@ -377,7 +361,7 @@ export function dbeaver(
         color,
       });
     }
-    if (credential.password) imported.password = credential.password;
+    if (credential.secret) imported.secret = credential.secret;
     if (obj(obj(conf.handlers)['ssh_tunnel']).enabled === true) imported.notes.push('ssh');
     // Oracle : « Rôle » de DBeaver (SYSDBA…) dans les propriétés du pilote.
     return withOracleAccount(
@@ -425,9 +409,9 @@ export function datagrip(source: string, local = ''): ImportedConnection[] {
 /**
  * Serveurs enregistrés de SSMS (`RegSrvr.xml`, ou export `.regsrvr`) : moteur de base de
  * données seulement, groupes en dossiers ; mot de passe chiffré par DPAPI repris quand le
- * moteur a pu le déchiffrer (Windows, même compte : `passwords`, par valeur chiffrée).
+ * moteur a pu le déchiffrer (Windows, même compte : `secrets`, jetons par valeur chiffrée).
  */
-export function ssms(source: string, passwords: Record<string, string> = {}): ImportedConnection[] {
+export function ssms(source: string, secrets: Record<string, string> = {}): ImportedConnection[] {
   const doc = new DOMParser().parseFromString(source.replace(/^\uFEFF/, ''), 'text/xml');
   const out: ImportedConnection[] = [];
   const all = Array.from(doc.getElementsByTagName('*'));
@@ -466,8 +450,8 @@ export function ssms(source: string, passwords: Record<string, string> = {}): Im
         folder: groups.length ? groups.join(' / ') : null,
       },
       notes: address.host.includes('\\') ? ['instance'] : [],
-      ...(ado.password && passwords[ado.password] && !ado.integrated
-        ? { password: passwords[ado.password] }
+      ...(ado.password && secrets[ado.password] && !ado.integrated
+        ? { secret: secrets[ado.password] }
         : {}),
     });
   }
@@ -595,36 +579,36 @@ export function pgadmin(source: string): ImportedConnection[] {
   });
 }
 
-/** `{ password }` quand il y en a un (propriété absente sinon). */
-const withPassword = (password: string | undefined) => (password ? { password } : {});
+/** `{ secret }` quand il y en a un (propriété absente sinon). */
+const withSecret = (secret: string | undefined) => (secret ? { secret } : {});
 
 /* ── MySQL Workbench ──────────────────────────────────────────────────────── */
 
 /**
- * Mot de passe d'une connexion de MySQL Workbench dans son coffre (`workbench_user_data.dat`,
- * déchiffré par le moteur sous Windows) : clés `Mysql@hôte:port` + compte, suivies de l'hôte
- * SSH pour une connexion par tunnel.
+ * Jeton du mot de passe d'une connexion de MySQL Workbench dans son coffre
+ * (`workbench_user_data.dat`, déchiffré par le moteur sous Windows) : clés `Mysql@hôte:port` +
+ * compte, suivies de l'hôte SSH pour une connexion par tunnel.
  */
-function workbenchPassword(
-  passwords: Record<string, string>,
+function workbenchSecret(
+  secrets: Record<string, string>,
   host: string,
   port: number | null,
   user: string,
 ): string | undefined {
   if (!host || !user) return undefined;
   const service = `Mysql@${host}:${port ?? 3306}`;
-  const exact = passwords[`${service}\u0002${user}`];
+  const exact = secrets[`${service}\u0002${user}`];
   if (exact) return exact;
-  const key = Object.keys(passwords).find(
+  const key = Object.keys(secrets).find(
     (k) => k.startsWith(`${service}@`) && k.endsWith(`\u0002${user}`),
   );
-  return key ? passwords[key] : undefined;
+  return key ? secrets[key] : undefined;
 }
 
 /** `connections.xml` de MySQL Workbench ; « Groupe/Nom » range la connexion dans un dossier. */
 export function mysqlWorkbench(
   source: string,
-  passwords: Record<string, string> = {},
+  secrets: Record<string, string> = {},
 ): ImportedConnection[] {
   const doc = new DOMParser().parseFromString(source, 'text/xml');
   const values = Array.from(doc.getElementsByTagName('value')).filter(
@@ -657,9 +641,9 @@ export function mysqlWorkbench(
         folder: slash > 0 ? full.slice(0, slash) : null,
       },
       notes,
-      ...withPassword(
-        workbenchPassword(
-          passwords,
+      ...withSecret(
+        workbenchSecret(
+          secrets,
           params.get('hostName') ?? '',
           port(params.get('port')),
           params.get('userName') ?? '',
