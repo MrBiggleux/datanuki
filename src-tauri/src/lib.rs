@@ -13,6 +13,7 @@ mod copilot;
 mod diagrams;
 mod display;
 mod environment;
+mod file_access;
 mod files;
 mod import_secrets;
 mod import_vault;
@@ -98,17 +99,28 @@ pub fn run() {
                 config.join("connections.json"),
                 Arc::new(KeyringStore::new()),
             );
+            // Fichiers lisibles par l'interface ; au premier lancement de cette version, ceux
+            // des feuilles déjà liées à un fichier le restent.
+            let (file_access, fresh) =
+                file_access::FileAccess::load(config.join("file-grants.json"));
+            let workspace = WorkspaceFile::new(config.join("workspace.json"));
+            if fresh {
+                if let Some(text) = workspace.load() {
+                    file_access.seed(&text);
+                }
+            }
             app.manage(AppState {
                 connections,
                 worksheets: WorksheetStore::load(config.join("worksheets.json")),
                 snippets: snippets::load(config.join("snippets.json")),
                 answers: answers::AnswerStore::load(config.join("ai-answers.json")),
                 diagrams: DiagramStore::load(config.join("diagrams.json")),
-                workspace: WorkspaceFile::new(config.join("workspace.json")),
+                workspace,
                 sessions: Arc::new(Sessions::new()),
                 compare_jobs: Jobs::default(),
                 grants: Default::default(),
                 import_vault: Default::default(),
+                file_access,
             });
             // macOS : ⌘Q, le « Quitter » du Dock ou la fin de session ferment la fenêtre,
             // donc passent par la confirmation des transactions ouvertes.
@@ -119,6 +131,23 @@ pub fn run() {
                 terminate::intercept(move || menu::close_main_window(&handle));
             }
             Ok(())
+        })
+        // Fichiers glissés sur la fenêtre : choisis par l'utilisateur, donc lisibles. Tauri
+        // appelle ce gestionnaire dans le même tour que l'envoi de l'événement à l'interface,
+        // donc avant qu'elle ne demande à les lire.
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if let Some(state) = webview.try_state::<commands::AppState>() {
+                    for path in paths {
+                        let kind = if path.is_dir() {
+                            file_access::Kind::Dir
+                        } else {
+                            file_access::Kind::File
+                        };
+                        state.file_access.grant(path, kind);
+                    }
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::log_frontend,
@@ -223,6 +252,8 @@ pub fn run() {
             commands::notify_send,
             commands::find_import_sources,
             commands::read_import_source,
+            commands::pick_files,
+            commands::pick_folder,
             commands::forget_import_secrets,
             commands::object_comment,
             commands::read_sql_file,

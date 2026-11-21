@@ -69,6 +69,8 @@ export const errors: Messages['errors'] = {
   keyring: 'Sistemski privezak ključeva nije dostupan',
   task: 'Interna greška',
   wrongPassword: 'Pogrešna lozinka ili oštećena datoteka',
+  fileNotAllowed:
+    'Fajl nije izabran u Datanuki-ju: otvorite ga sa „Otvori…” ili ga prevucite na prozor ({subject})',
   shareExpired: 'Ovo deljenje je isteklo: zatražite novo',
   utplsqlNotFound: 'Nema izvornih fajlova utPLSQL-a (install_headless.sql) u {subject}',
   utplsqlDownload: 'Preuzimanje utPLSQL-a sa {subject} nije uspelo',

@@ -233,6 +233,20 @@
   is asked if the worksheet has changes); before overwriting a file changed since it was opened,
   the UI asks. Drag and drop: Tauri's native events (paths); in the demo, the browser's `File`
   and a download on save.
+- **Which files the UI may read** (`src-tauri/src/file_access.rs`, tested): the webview never
+  gets an arbitrary path read. File pickers are opened by the engine (`pick_files`,
+  `pick_folder`; `dialog:allow-open` is not in the capabilities) and the paths they return are
+  granted, like files dropped on the window (`on_webview_event`, handled before the UI hears of
+  the drop), files the engine found (`find_import_sources`, this launch only), written
+  (`write_sql_file`, `write_binary_file`: their content came from the UI) or copied (utPLSQL
+  sources in the cache). `read_sql_file` also reads SQL scripts anywhere (`SCRIPT_EXTENSIONS`:
+  `@script`, spool, linked worksheets, team library, EDMX; checked on the real file, a
+  `x.sql` link to another file does not pass); `read_import_source`, `preview_data_file`,
+  `import_data`, `inspect_environment`, `import_environment` and `utplsql_open` need a grant.
+  Grants of chosen files are kept in `file-grants.json` (engine-only, never written from the
+  UI; machine paths, so not part of the environment transfer); on the first launch of this
+  version, the files of worksheets already linked in `workspace.json` are granted. Otherwise:
+  error `fileNotAllowed`.
 - **Design windows** (`components/designer/`): the window's state (`TableDraft`, view query,
   parameters) produces the script in the database's dialect (`lib/ddl/`: `createTable`,
   `alterTable` by diffing against the original table, `viewStatements`, `callStatements`,

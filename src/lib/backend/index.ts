@@ -101,6 +101,12 @@ export interface Backend {
   /* Fichiers .sql */
   /** Choisit et lit des fichiers .sql ; liste vide si l'utilisateur renonce. */
   openSqlFiles(title: string): Promise<SqlFile[]>;
+  /**
+   * Lit un fichier par son chemin. Moteur : un script SQL (`.sql`, `.pkb`, `.edmx`…), ou un
+   * fichier choisi dans un sélecteur (`pick*`, `open*`), glissé sur la fenêtre, trouvé ou
+   * écrit par le moteur ; sinon erreur `fileNotAllowed` (`src-tauri/src/file_access.rs`). Les
+   * `pick*` du moteur autorisent ce qu'ils rendent : un chemin venu d'ailleurs ne l'est pas.
+   */
   readSqlFile(path: string): Promise<SqlFile>;
   /** Choisit et lit un fichier texte (EDMX…) ; `null` si l'utilisateur renonce. */
   openTextFile(

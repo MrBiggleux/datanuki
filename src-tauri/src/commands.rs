@@ -46,6 +46,8 @@ pub struct AppState {
     /// Mots de passe trouvés par l'import des connexions d'autres outils : l'interface n'en
     /// voit que les jetons (`import-secret:<id>`).
     pub import_vault: crate::import_vault::ImportVault,
+    /// Fichiers que l'interface peut faire lire (choisis, trouvés ou écrits par le moteur).
+    pub file_access: crate::file_access::FileAccess,
 }
 
 /// Préfixe d'une autorisation Salesforce passée à la place d'un mot de passe.
@@ -137,12 +139,23 @@ pub async fn prerequisites() -> CmdResult<crate::prerequisites::Prerequisites> {
 #[tauri::command]
 pub async fn utplsql_download(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
 ) -> CmdResult<crate::utplsql_kit::UtplsqlSource> {
     let cache = app
         .path()
         .app_cache_dir()
         .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?;
-    crate::utplsql_kit::download(&cache).await
+    let source = crate::utplsql_kit::download(&cache).await?;
+    grant_kit(&state, &source);
+    Ok(source)
+}
+
+/// Sources d'utPLSQL recopiées dans le cache : lisibles par les scripts d'installation
+/// (`@@` de fichiers de toutes extensions, fichiers écrits par `spool`).
+fn grant_kit(state: &AppState, source: &crate::utplsql_kit::UtplsqlSource) {
+    state
+        .file_access
+        .grant_for_session(Path::new(&source.dir), crate::file_access::Kind::Dir);
 }
 
 /// utPLSQL à installer : archive `utPLSQL.zip` ou dossier choisis sur le poste, recopiés dans
@@ -150,17 +163,22 @@ pub async fn utplsql_download(
 #[tauri::command]
 pub async fn utplsql_open(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     path: String,
 ) -> CmdResult<crate::utplsql_kit::UtplsqlSource> {
+    // Archive ou dossier choisis par l'utilisateur seulement.
+    state.file_access.check(Path::new(&path))?;
     let cache = app
         .path()
         .app_cache_dir()
         .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?;
-    tauri::async_runtime::spawn_blocking(move || {
+    let source = tauri::async_runtime::spawn_blocking(move || {
         crate::utplsql_kit::open(&cache, std::path::Path::new(&path))
     })
     .await
-    .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))?
+    .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))??;
+    grant_kit(&state, &source);
+    Ok(source)
 }
 
 /// Environnement d'affichage (session Bureau à distance…), pour l'affichage allégé.
@@ -663,7 +681,12 @@ pub async fn import_share(
     state.connections.save(config, shared.password)
 }
 
-async fn read_environment(path: String, password: String) -> CmdResult<Environment> {
+async fn read_environment(
+    state: &AppState,
+    path: String,
+    password: String,
+) -> CmdResult<Environment> {
+    state.file_access.check(Path::new(&path))?;
     tauri::async_runtime::spawn_blocking(move || {
         let text = std::fs::read_to_string(&path)
             .map_err(|_| datanuki_core::err!(FileNotFound).subject(&path))?;
@@ -675,8 +698,12 @@ async fn read_environment(path: String, password: String) -> CmdResult<Environme
 
 /// Contenu d'un environnement exporté (mot de passe vérifié), avant de l'importer.
 #[tauri::command]
-pub async fn inspect_environment(path: String, password: String) -> CmdResult<EnvironmentSummary> {
-    Ok(read_environment(path, password).await?.summary())
+pub async fn inspect_environment(
+    state: State<'_, AppState>,
+    path: String,
+    password: String,
+) -> CmdResult<EnvironmentSummary> {
+    Ok(read_environment(&state, path, password).await?.summary())
 }
 
 /// Environnement importé : bilan, et réglages de l'interface à reprendre.
@@ -698,7 +725,7 @@ pub async fn import_environment(
     passwords: bool,
     ai_keys: bool,
 ) -> CmdResult<ImportedEnvironment> {
-    let env = read_environment(path, password).await?;
+    let env = read_environment(&state, path, password).await?;
     let summary = env.summary();
     for connection in env.connections {
         let id = connection.config.id.clone();
@@ -1137,12 +1164,21 @@ pub async fn relations(
 
 /// Fichiers de connexions d'autres outils trouvés sur ce poste.
 #[tauri::command]
-pub async fn find_import_sources() -> Vec<crate::imports::ImportSource> {
-    tauri::async_runtime::spawn_blocking(
-        || crate::imports::find(&crate::imports::Places::current()),
-    )
+pub async fn find_import_sources(
+    state: State<'_, AppState>,
+) -> CmdResult<Vec<crate::imports::ImportSource>> {
+    let found = tauri::async_runtime::spawn_blocking(|| {
+        crate::imports::find(&crate::imports::Places::current())
+    })
     .await
-    .unwrap_or_default()
+    .unwrap_or_default();
+    // Fichiers trouvés par le moteur : `read_import_source` peut les lire (ce lancement).
+    for source in &found {
+        state
+            .file_access
+            .grant_for_session(&source.path, crate::file_access::Kind::File);
+    }
+    Ok(found)
 }
 
 /// Fichier de connexions d'un autre outil, avec ses fichiers voisins utiles ; `key` : clé
@@ -1155,6 +1191,8 @@ pub async fn read_import_source(
     path: PathBuf,
     key: Option<String>,
 ) -> CmdResult<crate::imports::ImportFile> {
+    // Fichier trouvé par le moteur ou choisi par l'utilisateur seulement.
+    state.file_access.check(&path)?;
     let places = crate::imports::Places::current();
     crate::imports::read(&path, &places, key.as_deref(), &state.import_vault).await
 }
@@ -1243,8 +1281,10 @@ pub async fn end_session(
 /// Aperçu d'un fichier à importer (CSV, classeur) : colonnes et premières lignes.
 #[tauri::command]
 pub async fn preview_data_file(
+    state: State<'_, AppState>,
     options: datanuki_core::import::ReadOptions,
 ) -> CmdResult<datanuki_core::import::DataPreview> {
+    state.file_access.check(Path::new(&options.path))?;
     tauri::async_runtime::spawn_blocking(move || datanuki_core::import::preview(&options))
         .await
         .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))?
@@ -1259,6 +1299,7 @@ pub async fn import_data(
     op_id: String,
     on_progress: Channel<usize>,
 ) -> CmdResult<datanuki_core::import::ImportResult> {
+    state.file_access.check(Path::new(&request.read.path))?;
     let cancel = state.compare_jobs.start(&op_id);
     let result = state
         .sessions
@@ -1458,28 +1499,115 @@ pub fn categories(provider: Provider) -> Vec<ObjectKind> {
 
 /* ── Fichiers .sql ───────────────────────────────────────────────────────── */
 
+/// Script SQL, ou fichier choisi, trouvé ou écrit par le moteur (`file_access.rs`).
 #[tauri::command]
-pub async fn read_sql_file(path: PathBuf) -> CmdResult<SqlFile> {
+pub async fn read_sql_file(state: State<'_, AppState>, path: PathBuf) -> CmdResult<SqlFile> {
+    state.file_access.check_script(&path)?;
     tauri::async_runtime::spawn_blocking(move || files::read(&path))
         .await
         .map_err(|e| datanuki_core::err!(Task).detail(e))?
 }
 
+/// Fichier écrit : relisible ensuite (son contenu vient de l'interface), « Enregistrer
+/// sous » compris.
 #[tauri::command]
 pub async fn write_sql_file(
+    state: State<'_, AppState>,
     path: PathBuf,
     text: String,
     encoding: FileEncoding,
 ) -> CmdResult<FileInfo> {
-    tauri::async_runtime::spawn_blocking(move || files::write(&path, &text, encoding))
+    let target = path.clone();
+    let info = tauri::async_runtime::spawn_blocking(move || files::write(&path, &text, encoding))
         .await
-        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+        .map_err(|e| datanuki_core::err!(Task).detail(e))??;
+    state
+        .file_access
+        .grant(&target, crate::file_access::Kind::File);
+    Ok(info)
+}
+
+/// Filtre d'un sélecteur de fichiers.
+#[derive(serde::Deserialize)]
+pub struct FileFilter {
+    pub name: String,
+    pub extensions: Vec<String>,
+}
+
+/// Sélecteur natif de fichiers : les fichiers choisis deviennent lisibles par l'interface
+/// (`file_access.rs`). Vide si l'utilisateur annule.
+#[tauri::command]
+pub async fn pick_files(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    title: String,
+    filters: Vec<FileFilter>,
+    multiple: bool,
+) -> CmdResult<Vec<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = window.dialog().file().set_title(title);
+    #[cfg(any(windows, target_os = "macos"))]
+    let dialog = dialog.set_parent(&window);
+    let dialog = filters.iter().fold(dialog, |dialog, filter| {
+        let extensions: Vec<&str> = filter.extensions.iter().map(String::as_str).collect();
+        dialog.add_filter(&filter.name, &extensions)
+    });
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        if multiple {
+            dialog.blocking_pick_files().unwrap_or_default()
+        } else {
+            dialog.blocking_pick_file().into_iter().collect()
+        }
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))?;
+    Ok(granted(&state, picked, crate::file_access::Kind::File))
+}
+
+/// Sélecteur natif de dossier : le dossier choisi et son contenu deviennent lisibles.
+#[tauri::command]
+pub async fn pick_folder(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    title: String,
+) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = window.dialog().file().set_title(title);
+    #[cfg(any(windows, target_os = "macos"))]
+    let dialog = dialog.set_parent(&window);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+        .await
+        .map_err(|e| datanuki_core::err!(Task).detail(e))?;
+    Ok(granted(
+        &state,
+        picked.into_iter().collect(),
+        crate::file_access::Kind::Dir,
+    )
+    .into_iter()
+    .next())
+}
+
+/// Chemins choisis, autorisés et rendus en texte.
+fn granted(
+    state: &AppState,
+    picked: Vec<tauri_plugin_dialog::FilePath>,
+    kind: crate::file_access::Kind,
+) -> Vec<String> {
+    picked
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .inspect(|path| state.file_access.grant(path, kind))
+        .map(|path| path.display().to_string())
+        .collect()
 }
 
 /// Fichier binaire : contenu brut dans le corps de l'appel, chemin dans l'en-tête `path`
 /// (encodé pour un URI).
 #[tauri::command]
-pub async fn write_binary_file(request: tauri::ipc::Request<'_>) -> CmdResult<FileInfo> {
+pub async fn write_binary_file(
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> CmdResult<FileInfo> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(datanuki_core::err!(Task).detail("contenu binaire attendu"));
     };
@@ -1490,9 +1618,16 @@ pub async fn write_binary_file(request: tauri::ipc::Request<'_>) -> CmdResult<Fi
         .map(files::percent_decode)
         .ok_or_else(|| datanuki_core::err!(Task).detail("chemin manquant"))?;
     let bytes = bytes.clone();
-    tauri::async_runtime::spawn_blocking(move || files::write_bytes(Path::new(&path), &bytes))
-        .await
-        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+    let target = PathBuf::from(&path);
+    let info =
+        tauri::async_runtime::spawn_blocking(move || files::write_bytes(Path::new(&path), &bytes))
+            .await
+            .map_err(|e| datanuki_core::err!(Task).detail(e))??;
+    // Fichier écrit : relisible ensuite (son contenu vient de l'interface).
+    state
+        .file_access
+        .grant(&target, crate::file_access::Kind::File);
+    Ok(info)
 }
 
 #[tauri::command]

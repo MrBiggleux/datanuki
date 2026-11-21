@@ -67,6 +67,8 @@ export const errors = {
   keyring: 'Trousseau du système indisponible',
   task: 'Erreur interne',
   wrongPassword: 'Mot de passe incorrect, ou fichier abîmé',
+  fileNotAllowed:
+    'Fichier non choisi dans Datanuki : ouvrez-le avec « Ouvrir… » ou glissez-le sur la fenêtre ({subject})',
   shareExpired: 'Ce partage a expiré : demandez-en un nouveau',
   utplsqlNotFound: 'Pas de sources d’utPLSQL (install_headless.sql) dans {subject}',
   utplsqlDownload: 'Téléchargement d’utPLSQL impossible depuis {subject}',

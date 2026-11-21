@@ -1,12 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions de la fenêtre principale (destroy : fermeture confirmée par l'interface)",
+  "description": "Permissions de la fenêtre principale (destroy : fermeture confirmée par l'interface ; pas de dialog:allow-open : les fichiers s'ouvrent par pick_files / pick_folder du moteur, qui les autorise, file_access.rs)",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-destroy",
-    "dialog:allow-open",
     "dialog:allow-save",
     "opener:default"
   ]

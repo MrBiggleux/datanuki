@@ -313,6 +313,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   add it to `Environment`.
 - Secrets: passwords only in the system keyring (crate `keyring`), never in `connections.json`
   nor sent to the UI.
+- File reads for the UI are limited (`src-tauri/src/file_access.rs`): a path is readable when
+  the user chose it (pickers opened by the engine: `pick_files` / `pick_folder`, never the
+  dialog plugin's `open` from the UI; drag and drop), the engine found or wrote it, or it is a
+  SQL script (`SCRIPT_EXTENSIONS`); otherwise `fileNotAllowed`. A new command reading a file
+  for the UI checks `state.file_access` first.
 - Fluid without a GPU (virtual machines, servers, Remote Desktop): light display
   (`lib/renderMode.ts`, `display.rs`, `data-lite`; taken from Gitsune: fix them together) and the
   render budget of docs/ARCHITECTURE.md: never subscribe to the whole `useTabs` store (the text

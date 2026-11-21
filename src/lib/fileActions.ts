@@ -4,6 +4,7 @@
 // modifie, association à une connexion pour l'exécuter.
 
 import { t } from '../i18n';
+import { isEngineError } from '../i18n/errors';
 import { backend } from './backend';
 import { detectDialect, PROVIDER_DIALECTS } from './sql/dialect';
 import type { FileEncoding, SqlFile } from './types';
@@ -93,6 +94,12 @@ export async function openRecentFile(recent: RecentFile) {
     const file = await backend.readSqlFile(recent.path);
     openFiles([file], recent.connectionId);
   } catch (error) {
+    // Fichier non choisi dans cette version (lectures limitées par le moteur) : il existe
+    // toujours, l'entrée reste ; le message dit de le rouvrir par « Ouvrir… ».
+    if (isEngineError(error) && error.code === 'fileNotAllowed') {
+      notify.error(t('files.open'), error);
+      return;
+    }
     useRecentFiles.getState().remove(recent.path);
     notify.error(t('files.missing'), error);
   }

@@ -118,6 +118,9 @@ pub enum ErrorCode {
     Keyring,
     /// Fichier chiffré : mot de passe faux, ou fichier abîmé.
     WrongPassword,
+    /// Fichier que l'utilisateur n'a pas choisi (sélecteur, glisser-déposer) : le moteur
+    /// refuse de le lire pour l'interface (`subject` : le chemin).
+    FileNotAllowed,
     /// Partage de connexion arrivé à expiration.
     ShareExpired,
     /// Archive ou dossier sans les sources d'utPLSQL (`subject` : le chemin).

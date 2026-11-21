@@ -2,7 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { save } from '@tauri-apps/plugin-dialog';
 import type {
   AiChunk,
   ConnectionCheck,
@@ -33,21 +33,36 @@ const call =
 
 const readSqlFile = (path: string) => invoke<SqlFile>('read_sql_file', { path });
 
+/** Filtre d'un sélecteur de fichiers (extensions sans point, `*` pour tout). */
+interface FileFilter {
+  name: string;
+  extensions: string[];
+}
+
+/**
+ * Sélecteurs natifs ouverts par le moteur (`pick_files`, `pick_folder`) : les fichiers choisis
+ * deviennent lisibles par l'interface (`src-tauri/src/file_access.rs`), un chemin quelconque
+ * ne l'est pas. Plus de `open` du greffon de dialogue côté interface.
+ */
+const pickFiles = (title: string, filters: FileFilter[], multiple = false) =>
+  invoke<string[]>('pick_files', { title, filters, multiple });
+const pickFile = async (title: string, filters: FileFilter[] = []) =>
+  (await pickFiles(title, filters))[0] ?? null;
+const pickFolder = (title: string) => invoke<string | null>('pick_folder', { title });
+
 export const tauriBackend: Backend = {
   kind: 'tauri',
   filesByPath: true,
 
   async openSqlFiles(title) {
-    const result = await open({
+    const paths = await pickFiles(
       title,
-      multiple: true,
-      directory: false,
-      filters: [
+      [
         { name: 'SQL', extensions: SQL_EXTENSIONS },
         { name: '*', extensions: ['*'] },
       ],
-    });
-    const paths = Array.isArray(result) ? result : typeof result === 'string' ? [result] : [];
+      true,
+    );
     return Promise.all(paths.map(readSqlFile));
   },
   readSqlFile,
@@ -56,8 +71,8 @@ export const tauriBackend: Backend = {
   async openTextFile(title, filter) {
     const { allFiles, ...first } = filter;
     const filters = allFiles ? [first, { name: allFiles, extensions: ['*'] }] : [first];
-    const path = await open({ title, multiple: false, directory: false, filters });
-    return typeof path === 'string' ? readSqlFile(path) : null;
+    const path = await pickFile(title, filters);
+    return path ? readSqlFile(path) : null;
   },
   writeSqlFile: (path, text, encoding) =>
     call<FileInfo>('write_sql_file')({ path, text, encoding }),
@@ -94,27 +109,10 @@ export const tauriBackend: Backend = {
       provider === 'duckdb'
         ? { name: 'DuckDB', extensions: ['duckdb', 'ddb', 'db'] }
         : { name: 'SQLite', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] };
-    const result = await open({
-      title,
-      multiple: false,
-      directory: false,
-      filters: [filter, { name: '*', extensions: ['*'] }],
-    });
-    return typeof result === 'string' ? result : null;
+    return pickFile(title, [filter, { name: '*', extensions: ['*'] }]);
   },
-  async pickZipFile(title) {
-    const result = await open({
-      title,
-      multiple: false,
-      directory: false,
-      filters: [{ name: 'ZIP', extensions: ['zip'] }],
-    });
-    return typeof result === 'string' ? result : null;
-  },
-  async pickDirectory(title) {
-    const result = await open({ title, directory: true, multiple: false });
-    return typeof result === 'string' ? result : null;
-  },
+  pickZipFile: (title) => pickFile(title, [{ name: 'ZIP', extensions: ['zip'] }]),
+  pickDirectory: pickFolder,
   pickSavePath: (title, defaultName, extension) =>
     save({
       title,
@@ -179,19 +177,8 @@ export const tauriBackend: Backend = {
   inspectShare: (text, passphrase) => call<never>('inspect_share')({ text, passphrase }),
   importShare: (text, passphrase, name) =>
     call<never>('import_share')({ text, passphrase, name: name ?? null }),
-  pickKeyFile: async (title) => {
-    const result = await open({ title, multiple: false, directory: false });
-    return typeof result === 'string' ? result : null;
-  },
-  pickEnvironmentFile: async (title) => {
-    const result = await open({
-      title,
-      multiple: false,
-      directory: false,
-      filters: [{ name: 'Datanuki', extensions: ['datanuki'] }],
-    });
-    return typeof result === 'string' ? result : null;
-  },
+  pickKeyFile: (title) => pickFile(title),
+  pickEnvironmentFile: (title) => pickFile(title, [{ name: 'Datanuki', extensions: ['datanuki'] }]),
   exportEnvironment: (path, password, secrets, ui) =>
     call<never>('export_environment')({
       path,
@@ -268,21 +255,14 @@ export const tauriBackend: Backend = {
     return invoke('compare_data', { request, opId, onProgress: channel });
   },
   compareCancel: (opId) => invoke('compare_cancel', { opId }),
-  async pickDataFile(title) {
-    const result = await open({
-      title,
-      multiple: false,
-      directory: false,
-      filters: [
-        {
-          name: 'CSV, Excel, OpenDocument',
-          extensions: ['csv', 'tsv', 'txt', 'xlsx', 'xlsm', 'xls', 'xlsb', 'ods'],
-        },
-        { name: '*', extensions: ['*'] },
-      ],
-    });
-    return typeof result === 'string' ? result : null;
-  },
+  pickDataFile: (title) =>
+    pickFile(title, [
+      {
+        name: 'CSV, Excel, OpenDocument',
+        extensions: ['csv', 'tsv', 'txt', 'xlsx', 'xlsm', 'xls', 'xlsb', 'ods'],
+      },
+      { name: '*', extensions: ['*'] },
+    ]),
   dependencies: (sessionId, object) => call<never>('dependencies')({ sessionId, object }),
   dependenciesPart: (sessionId, object, direction) =>
     call<never>('dependencies_part')({ sessionId, object, direction }),
