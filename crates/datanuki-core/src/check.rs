@@ -54,10 +54,27 @@ pub fn needs_password(config: &ConnectionConfig) -> bool {
     if config.provider.is_file() || config.integrated {
         return false;
     }
+    // Entra ID par Azure CLI : la session du poste, pas de secret (le principal de service a
+    // son secret client à la place du mot de passe).
+    if config
+        .entra
+        .as_ref()
+        .is_some_and(|e| e.method == crate::entra::EntraMethod::AzureCli)
+    {
+        return false;
+    }
     let raw = config
         .raw_connection_string()
         .unwrap_or_default()
         .to_ascii_lowercase();
+    // `Authentication=Active Directory Default` (ou Interactive, Integrated) : session du poste.
+    let compact: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+    if ["default", "interactive", "integrated"]
+        .iter()
+        .any(|m| compact.contains(&format!("authentication=activedirectory{m}")))
+    {
+        return false;
+    }
     !(raw.contains("integrated security=true")
         || raw.contains("integrated security=sspi")
         || raw.contains("trusted_connection=yes")
@@ -156,6 +173,7 @@ mod tests {
             environment: None,
             read_only: false,
             ssh: None,
+            entra: None,
         }
     }
 
@@ -170,6 +188,23 @@ mod tests {
             ..config("ms", Provider::SqlServer)
         };
         assert!(!needs_password(&windows));
+        // Entra ID : la session d'Azure CLI ne demande rien ; le principal de service, son
+        // secret client.
+        use crate::entra::{EntraAuth, EntraMethod};
+        let entra = |method| ConnectionConfig {
+            entra: Some(EntraAuth {
+                method,
+                tenant: None,
+            }),
+            ..config("az", Provider::SqlServer)
+        };
+        assert!(!needs_password(&entra(EntraMethod::AzureCli)));
+        assert!(needs_password(&entra(EntraMethod::ServicePrincipal)));
+        let default = ConnectionConfig {
+            connection_string: Some("Server=srv;Authentication=Active Directory Default".into()),
+            ..config("az", Provider::SqlServer)
+        };
+        assert!(!needs_password(&default));
     }
 
     #[tokio::test]

@@ -43,9 +43,17 @@ export const IMPORT_SECRET = 'import-secret:';
  * Windows (champ ou chaîne de connexion). Même règle que `check::needs_password` du moteur.
  */
 export function needsPassword(
-  c: Pick<ConnectionConfig, 'provider' | 'integrated' | 'connectionString'>,
+  c: Pick<ConnectionConfig, 'provider' | 'integrated' | 'connectionString' | 'entra'>,
 ) {
   if (isFileProvider(c.provider) || c.integrated) return false;
+  // Entra ID par Azure CLI : la session du poste (le principal de service a un secret).
+  if (c.entra?.method === 'azure-cli') return false;
+  if (
+    /authentication=activedirectory(default|interactive|integrated)/.test(
+      (c.connectionString ?? '').toLowerCase().replace(/\s+/g, ''),
+    )
+  )
+    return false;
   const raw = (c.connectionString ?? '').toLowerCase().replace(/\s+/g, ' ');
   return !/integrated security=(true|sspi)|trusted_connection=(yes|true)|integratedsecurity=true/.test(
     raw,
@@ -147,10 +155,35 @@ export interface ConnectionConfig {
    */
   readOnly?: boolean;
   /**
+   * SQL Server / Azure SQL : authentification Microsoft Entra ID (session d'Azure CLI, ou
+   * principal de service : application dans `username`, secret client comme mot de passe).
+   */
+  entra?: EntraAuth | null;
+  /**
    * Tunnel SSH vers la base (serveur de rebond) ; absent : connexion directe. Son secret (mot
    * de passe ou phrase de passe de la clé) est au trousseau, jamais ici.
    */
   ssh?: SshTunnel | null;
+}
+
+/** Authentification Microsoft Entra ID (moteur : `entra::EntraAuth`, `entra.rs`). */
+export type EntraMethod = 'azure-cli' | 'service-principal';
+export interface EntraAuth {
+  method: EntraMethod;
+  /** Locataire (identifiant ou domaine) : obligatoire pour un principal de service. */
+  tenant?: string | null;
+}
+
+/** Méthode Entra ID nommée par `Authentication=` d'une chaîne de connexion (comme le moteur). */
+export function entraMethodOf(value: string | undefined): EntraMethod | null {
+  const compact = (value ?? '').replace(/\s+/g, '').toLowerCase();
+  if (
+    ['activedirectorydefault', 'activedirectoryinteractive', 'activedirectoryintegrated'].includes(
+      compact,
+    )
+  )
+    return 'azure-cli';
+  return compact === 'activedirectoryserviceprincipal' ? 'service-principal' : null;
 }
 
 /** Tunnel SSH d'une connexion (moteur : `ssh::SshTunnel`, `crates/datanuki-core/src/ssh.rs`). */

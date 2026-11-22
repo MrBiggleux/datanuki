@@ -188,6 +188,10 @@ pub struct ConnectionConfig {
     /// session au choix de l'utilisateur (`Sessions::set_writable`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,
+    /// SQL Server / Azure SQL : authentification Microsoft Entra ID (session d'Azure CLI, ou
+    /// principal de service : application dans `username`, secret client au trousseau).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entra: Option<crate::entra::EntraAuth>,
     /// Tunnel SSH vers la base (serveur de rebond) ; absent : connexion directe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ssh: Option<crate::ssh::SshTunnel>,

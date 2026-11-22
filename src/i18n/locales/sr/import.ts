@@ -77,7 +77,8 @@ export const imports: Messages['import'] = {
     tns: 'TNS alijas nije u pronađenom tnsnames.ora (ili tnsnames.ora ne postoji): unesite host, port i ime servisa.',
     failover: 'Više adresa (RAC, rezervni server): preuzima se samo prva.',
     ssh: 'SSH tunel nije preuzet: otvorite ga pre povezivanja (ili koristite direktan pristup).',
-    'azure-auth': 'Microsoft Entra ID prijava nije podržana: koristite SQL ili Windows nalog.',
+    'azure-auth':
+      'Microsoft Entra ID preuzet: sesija Azure CLI-ja na ovom računaru („az login”) ili principal servisa čiji se tajni ključ i zakupac unose.',
     kerberos: 'Sistemska (Kerberos) prijava nije preuzeta: biće zatraženi korisnik i lozinka.',
     'no-host': 'Nedostaje host: dopunite ga u vezi.',
     guessed:

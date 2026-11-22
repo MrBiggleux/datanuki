@@ -77,7 +77,7 @@ export const imports: Messages['import'] = {
     failover: 'Several addresses (RAC, standby server): only the first one is kept.',
     ssh: 'SSH tunnel not imported: open it before connecting (or use direct access).',
     'azure-auth':
-      'Microsoft Entra ID authentication is not supported: use a SQL or Windows account.',
+      'Microsoft Entra ID kept: the computer’s Azure CLI session (“az login”), or a service principal whose secret and tenant are to be entered.',
     kerberos: 'System (Kerberos) authentication not imported: a user and password will be asked.',
     'no-host': 'Missing host: complete it in the connection.',
     guessed:

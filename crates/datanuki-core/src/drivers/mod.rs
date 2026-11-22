@@ -8,7 +8,7 @@ pub mod postgres;
 pub mod salesforce;
 pub mod sqlite;
 pub mod sqlserver;
-mod tls;
+pub(crate) mod tls;
 
 use std::collections::HashMap;
 

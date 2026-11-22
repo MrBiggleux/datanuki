@@ -1,7 +1,13 @@
 // Briques communes de l'import des connexions : connexion importée, URL JDBC, chaîne de
 // connexion SQL Server (ADO.NET), JSON avec commentaires (réglages de VS Code), couleurs.
 
-import type { ConnectionConfig, Provider, SslMode } from '../types';
+import {
+  entraMethodOf,
+  type ConnectionConfig,
+  type EntraMethod,
+  type Provider,
+  type SslMode,
+} from '../types';
 
 /** Outil d'où viennent les connexions. */
 export type ImportTool =
@@ -167,6 +173,8 @@ export function parseJdbcUrl(url: string): {
   username: string;
   integrated: boolean;
   ssl: SslMode | null;
+  /** SQL Server : Microsoft Entra ID (`authentication=ActiveDirectory…`). */
+  entra: EntraMethod | null;
   notes: ImportNote[];
 } | null {
   const value = url.trim();
@@ -183,6 +191,7 @@ export function parseJdbcUrl(url: string): {
     username: '',
     integrated: false,
     ssl: null as SslMode | null,
+    entra: null as EntraMethod | null,
     notes: [] as ImportNote[],
   };
   const kind = sub.toLowerCase();
@@ -229,8 +238,8 @@ export function parseJdbcUrl(url: string): {
     out.port = port(jtds?.[2] ?? values.get('portnumber') ?? values.get('port'));
     out.database = values.get('databasename') ?? values.get('database') ?? jtds?.[3] ?? '';
     out.integrated = (values.get('integratedsecurity') ?? '').toLowerCase() === 'true';
-    if ((values.get('authentication') ?? '').toLowerCase().startsWith('activedirectory'))
-      out.notes.push('azure-auth');
+    out.entra = entraMethodOf(values.get('authentication'));
+    if (out.entra) out.notes.push('azure-auth');
     out.username = values.get('user') ?? '';
     out.ssl = sslOf(values);
     return out;

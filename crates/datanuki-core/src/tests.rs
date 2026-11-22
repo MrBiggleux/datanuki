@@ -28,6 +28,7 @@ fn sqlite_config(file: &str) -> ConnectionConfig {
         environment: None,
         read_only: false,
         ssh: None,
+        entra: None,
     }
 }
 
@@ -2101,6 +2102,31 @@ fn chaines_de_connexion() {
             .code,
         ErrorCode::InvalidConnectionString
     );
+    // Microsoft Entra ID nommé par la chaîne : méthode et application reconnues.
+    use crate::entra::EntraMethod;
+    assert_eq!(
+        sqlserver::string_entra(
+            "Server=tcp:srv.database.windows.net,1433;Authentication=Active Directory Default"
+        ),
+        Some((EntraMethod::AzureCli, None))
+    );
+    assert_eq!(
+        sqlserver::string_entra(
+            "Server=srv;Authentication=ActiveDirectoryServicePrincipal;User Id=11111111-app"
+        ),
+        Some((EntraMethod::ServicePrincipal, Some("11111111-app".into())))
+    );
+    assert_eq!(
+        sqlserver::string_entra("Server=srv;User Id=app;Authentication=SqlPassword"),
+        None
+    );
+    // Le secret n'est pas pris pour un mot de passe SQL.
+    sqlserver::config_from_string(
+        "Server=srv;Authentication=Active Directory Service Principal;User Id=app",
+        "secret-client",
+        "",
+    )
+    .unwrap();
 
     // MySQL / MariaDB : URL, `mariadb://` accepté.
     let opts =

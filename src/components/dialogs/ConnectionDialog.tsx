@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { withHostTrust } from '../../lib/ssh';
+import { AzureSignIn } from '../AzureSignIn';
 import { backend } from '../../lib/backend';
 import { parseConnectionString, type ParsedConnection } from '../../lib/connectionString';
 import {
@@ -24,6 +25,7 @@ import {
   type ConnectionCheck,
   type ConnectionConfig,
   type ConnectionEnvironment,
+  type EntraMethod,
   type OraclePrivilege,
   type Provider,
   type SavedConnection,
@@ -69,6 +71,9 @@ const EMPTY: ConnectionConfig = {
 };
 
 const SSL_MODES: SslMode[] = ['disable', 'prefer', 'require', 'verify-full'];
+
+/** Authentification d'une connexion SQL Server (champs `integrated` et `entra`). */
+type SqlServerAuth = 'sql' | 'windows' | EntraMethod;
 
 /** Bases dont la connexion peut choisir un schéma courant. */
 const SCHEMA_PROVIDERS: Provider[] = ['oracle', 'postgres', 'sql-server'];
@@ -163,7 +168,14 @@ export function ConnectionDialog({
   const descriptor = tnsMode && tns ? findAlias(tns.aliases, text) : undefined;
   // Oracle : authentification du système choisie à part (la chaîne ne la donne pas toujours).
   const integrated = stringMode && !isOracle ? !!parsed?.fields.integrated : config.integrated;
-  const needsPassword = !isFile && !integrated;
+  // SQL Server : Microsoft Entra ID choisi dans la fenêtre, ou nommé par la chaîne.
+  const entra: EntraMethod | null =
+    config.provider !== 'sql-server'
+      ? null
+      : stringMode
+        ? (parsed?.fields.entra ?? null)
+        : (config.entra?.method ?? null);
+  const needsPassword = !isFile && !integrated && entra !== 'azure-cli';
   /** Mot de passe saisi, sinon celui trouvé dans la chaîne. */
   const effectivePassword = password || (stringMode ? (parsed?.password ?? '') : '');
   // Schéma courant à l'ouverture : bases à schémas (MySQL, MariaDB : la base en tient lieu).
@@ -206,6 +218,7 @@ export function ConnectionDialog({
     sshHost: !!ssh && !ssh.host.trim(),
     sshKey: !!ssh && ssh.auth === 'key' && !ssh.keyFile?.trim(),
     name: !config.name.trim(),
+    tenant: entra === 'service-principal' && !config.entra?.tenant?.trim(),
     host: !isFile && !stringMode && !isSalesforce && !config.host.trim(),
     clientId: isSalesforce && !config.clientId?.trim(),
     authorization: isSalesforce && !password && !hasPassword,
@@ -225,8 +238,21 @@ export function ConnectionDialog({
     const clientId = isSalesforce ? config.clientId?.trim() || null : null;
     // SID : Oracle saisi par champs seulement (une chaîne de connexion dit elle-même sa cible).
     const sid = isOracle && !!config.sid;
+    // Entra ID : la méthode, et le locataire saisi (une chaîne ne le dit pas).
+    const entraAuth = entra
+      ? { method: entra, tenant: config.entra?.tenant?.trim() || null }
+      : null;
     if (!stringMode || !parsed)
-      return { ...config, sid, privilege, schema, clientId, ssh, connectionString: null };
+      return {
+        ...config,
+        sid,
+        privilege,
+        schema,
+        clientId,
+        ssh,
+        entra: entraAuth,
+        connectionString: null,
+      };
     const f = parsed.fields;
     const oracle = parsed.provider === 'oracle';
     // Alias TNS : hôte et service du descripteur affichés (accueil, doublons), l'alias gardé.
@@ -234,6 +260,7 @@ export function ConnectionDialog({
       return {
         ...config,
         ssh: null,
+        entra: null,
         ...aliasFields(text, descriptor),
         sid: false,
         privilege: config.privilege ?? null,
@@ -253,6 +280,7 @@ export function ConnectionDialog({
       schema,
       ...(f.ssl ? { ssl: f.ssl } : {}),
       ssh: null,
+      entra: entraAuth,
       connectionString: parsed.raw,
     };
   };
@@ -431,6 +459,9 @@ export function ConnectionDialog({
                     <div className="mono">{test.version}</div>
                   )}
                   {test.status === 'failed' && <div className="mono">{errorText(test.error)}</div>}
+                  {test.status === 'failed' && (
+                    <AzureSignIn error={test.error} onSignedIn={() => void runTest()} />
+                  )}
                   {test.status === 'missing-password' && (
                     <div>{t('connection.testNeedsPassword')}</div>
                   )}
@@ -683,17 +714,33 @@ export function ConnectionDialog({
                 </Field>
               </div>
               {config.provider === 'sql-server' && (
-                <label className="check integrated">
-                  <input
-                    type="checkbox"
-                    checked={config.integrated}
-                    onChange={(e) => set({ integrated: e.target.checked })}
+                <Field
+                  label={t('entra.auth')}
+                  help={
+                    config.integrated
+                      ? t('connection.integratedHelp')
+                      : config.entra
+                        ? t(`entra.help.${config.entra.method}`)
+                        : undefined
+                  }
+                >
+                  <Select<SqlServerAuth>
+                    value={config.integrated ? 'windows' : (config.entra?.method ?? 'sql')}
+                    aria-label={t('entra.auth')}
+                    options={(['sql', 'windows', 'azure-cli', 'service-principal'] as const).map(
+                      (value) => ({ value, label: t(`entra.methods.${value}`) }),
+                    )}
+                    onChange={(value) =>
+                      set({
+                        integrated: value === 'windows',
+                        entra:
+                          value === 'azure-cli' || value === 'service-principal'
+                            ? { method: value, tenant: config.entra?.tenant ?? null }
+                            : null,
+                      })
+                    }
                   />
-                  <span>
-                    {t('connection.integrated')}
-                    <span className="field-help"> — {t('connection.integratedHelp')}</span>
-                  </span>
-                </label>
+                </Field>
               )}
             </>
           )}
@@ -723,9 +770,29 @@ export function ConnectionDialog({
               </label>
             </div>
           )}
-          {!integrated && (
+          {entra === 'service-principal' && (
+            <Field label={t('entra.tenant')} help={t('entra.tenantHelp')}>
+              <input
+                className={`input mono${touched && missing.tenant ? ' invalid' : ''}`}
+                value={config.entra?.tenant ?? ''}
+                autoComplete="off"
+                placeholder="contoso.onmicrosoft.com"
+                onChange={(e) =>
+                  set({ entra: { method: 'service-principal', tenant: e.target.value } })
+                }
+              />
+              {touched && missing.tenant && (
+                <span className="field-error">{t('connection.required')}</span>
+              )}
+            </Field>
+          )}
+          {!integrated && entra !== 'azure-cli' && (
             <div className="form-grid">
-              <Field label={t('connection.username')}>
+              <Field
+                label={
+                  entra === 'service-principal' ? t('entra.clientId') : t('connection.username')
+                }
+              >
                 <input
                   className="input mono"
                   value={config.username}
@@ -741,7 +808,7 @@ export function ConnectionDialog({
                 />
               </Field>
               <Field
-                label={t('connection.password')}
+                label={entra === 'service-principal' ? t('entra.secret') : t('connection.password')}
                 help={hasPassword ? t('connection.passwordKeep') : undefined}
               >
                 <input

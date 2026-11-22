@@ -4,8 +4,10 @@
 
 import { parseJdbcUrl, sqlServerAddress } from './connectionImport/common';
 import {
+  entraMethodOf,
   isFileProvider,
   oraclePrivilege,
+  type EntraMethod,
   type OraclePrivilege,
   type Provider,
   type SslMode,
@@ -31,6 +33,8 @@ export interface ConnectionFields {
   file?: string;
   ssl?: SslMode;
   integrated?: boolean;
+  /** SQL Server : Microsoft Entra ID nommé par `Authentication=`. */
+  entra?: EntraMethod;
   /** Oracle : « … as sysdba » (SQL*Plus), `DBA Privilege` (ODP.NET). */
   privilege?: OraclePrivilege;
 }
@@ -230,6 +234,7 @@ function parseJdbc(text: string): ParsedConnection | null {
       file: parsed.file,
       integrated: parsed.integrated,
       ...(parsed.ssl ? { ssl: parsed.ssl } : {}),
+      ...(parsed.entra ? { entra: parsed.entra } : {}),
     },
     password,
     raw: parsed.provider === 'sql-server' ? raw : null,
@@ -342,6 +347,7 @@ function parseAdo(text: string, hint: Provider): ParsedConnection | null {
       (get(list, 'integrated security', 'trusted_connection') ?? '').toLowerCase(),
     );
     const address = sqlServerAddress(server);
+    const entra = entraMethodOf(get(list, 'authentication'));
     return {
       provider,
       format: 'ado',
@@ -351,6 +357,7 @@ function parseAdo(text: string, hint: Provider): ParsedConnection | null {
         database: database ?? '',
         username: integrated ? '' : (username ?? ''),
         integrated,
+        ...(entra ? { entra } : {}),
         ...(sslFrom(list) ? { ssl: sslFrom(list) } : {}),
       },
       password,

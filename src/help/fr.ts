@@ -87,7 +87,7 @@ export const fr: HelpContent = {
       title: 'Connexions',
       summary: 'Créer, ranger, importer et vérifier ses connexions.',
       keywords:
-        'base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion',
+        'base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion azure entra active directory',
       blocks: [
         {
           type: 'p',
@@ -107,6 +107,11 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: 'Pour une base joignable seulement depuis un **serveur de rebond** : cochez « Passer par un tunnel SSH » dans la fenêtre de la connexion, puis le serveur SSH, son compte et un **mot de passe** ou une **clé privée** (OpenSSH ou PEM, phrase de passe éventuelle). L’hôte et le port de la base sont alors ceux que le serveur SSH voit (« localhost » : le serveur SSH lui-même). Le secret SSH va au trousseau, comme le mot de passe de la base. À la première connexion, l’**empreinte** de la clé du serveur SSH est montrée : approuvez-la après l’avoir vérifiée ; une clé qui change ensuite est refusée. Le tunnel demande la saisie par champs (pas de chaîne de connexion) et, pour une instance nommée SQL Server, son port.',
+        },
+        { type: 'h', text: 'Azure SQL et Microsoft Entra ID' },
+        {
+          type: 'p',
+          text: 'Pour SQL Server, le choix **Authentification** propose, en plus du compte SQL et de Windows : **Microsoft Entra ID — session d’Azure CLI** (le compte de « az login » sur ce poste, aucun mot de passe dans Datanuki, comme « Active Directory Default » de SSMS) et **Microsoft Entra ID — principal de service** (ID de l’application, secret client gardé dans le trousseau, et locataire). Une chaîne de connexion avec `Authentication=Active Directory Default` ou `Active Directory Service Principal` est reconnue. Sans session Azure CLI, **Se connecter à Azure** sous l’erreur ouvre la connexion dans le navigateur puis relance ; Azure CLI absente : ses instructions d’installation. Le jeton (valable une heure) est redemandé de lui-même à chaque reconnexion.',
         },
         { type: 'h', text: 'Importer depuis d’autres outils' },
         {

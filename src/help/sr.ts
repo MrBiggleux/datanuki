@@ -87,7 +87,7 @@ export const sr: HelpContent = {
       title: 'Veze',
       summary: 'Pravljenje, raspoređivanje, uvoz i provera veza.',
       keywords:
-        'baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion',
+        'baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion azure entra active directory',
       blocks: [
         {
           type: 'p',
@@ -107,6 +107,11 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: 'Za bazu dostupnu samo sa **posredničkog servera**: u prozoru veze označite „Poveži se kroz SSH tunel”, zatim SSH server, njegov nalog i **lozinku** ili **privatni ključ** (OpenSSH ili PEM, sa lozinkom ključa ako je ima). Host i port baze su tada oni koje vidi SSH server („localhost”: sam SSH server). SSH tajna ide u privezak ključeva, kao i lozinka baze. Pri prvom povezivanju prikazuje se **otisak** ključa SSH servera: odobrite ga kada ga proverite; ključ koji se kasnije promeni biva odbijen. Tunel zahteva polja veze (bez niza za povezivanje) i, za imenovanu SQL Server instancu, njen port.',
+        },
+        { type: 'h', text: 'Azure SQL i Microsoft Entra ID' },
+        {
+          type: 'p',
+          text: 'Za SQL Server, izbor **Autentifikacija** nudi, pored SQL naloga i Windowsa: **Microsoft Entra ID — Azure CLI sesija** (nalog iz „az login” na ovom računaru, bez lozinke u Datanukiju, kao „Active Directory Default” u SSMS-u) i **Microsoft Entra ID — principal servisa** (ID aplikacije, tajni ključ klijenta čuvan u priveskom ključeva i zakupac). Niz za povezivanje sa `Authentication=Active Directory Default` ili `Active Directory Service Principal` se prepoznaje. Bez Azure CLI sesije, **Prijavi se na Azure** ispod greške otvara prijavu u pregledaču i ponavlja povezivanje; bez Azure CLI-ja: uputstva za instalaciju. Token (važi jedan sat) se ponovo traži pri svakom ponovnom povezivanju.',
         },
         { type: 'h', text: 'Uvoz iz drugih alata' },
         {

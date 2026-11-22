@@ -106,6 +106,7 @@ function fromJdbc(
       integrated: fields.integrated ?? false,
       ssl: fields.ssl ?? 'prefer',
       ...(fields.sid ? { sid: true } : {}),
+      ...(fields.entra ? { entra: { method: fields.entra } } : {}),
     };
     if (!config.host && !config.file && !config.connectionString && !notes.includes('tns'))
       notes.push('no-host');
@@ -334,6 +335,7 @@ export function dbeaver(
       const fromUrl = url ? parseJdbcUrl(url) : null;
       if (fromUrl) {
         imported.config.integrated = fromUrl.integrated;
+        if (fromUrl.entra) imported.config.entra = { method: fromUrl.entra };
         imported.config.ssl = fromUrl.ssl ?? 'prefer';
         imported.notes.push(...fromUrl.notes);
         if (provider === 'sql-server' && fromUrl.host.includes('\\'))
@@ -540,6 +542,8 @@ export function azureDataStudio(source: string): ImportedConnection[] {
         integrated: auth === 'Integrated',
         ssl,
         folder,
+        // Azure Data Studio : AzureMFA (compte Entra ID) → session d'Azure CLI du poste.
+        ...(auth.startsWith('Azure') ? { entra: { method: 'azure-cli' as const } } : {}),
       },
       notes: auth.startsWith('Azure') ? ['azure-auth'] : [],
     };

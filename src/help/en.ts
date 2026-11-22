@@ -87,7 +87,7 @@ export const en: HelpContent = {
       title: 'Connections',
       summary: 'Create, organise, import and check your connections.',
       keywords:
-        'database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion',
+        'database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion azure entra active directory',
       blocks: [
         {
           type: 'p',
@@ -107,6 +107,11 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: 'For a database reachable only from a **jump server**: tick “Connect through an SSH tunnel” in the connection’s window, then the SSH server, its account and a **password** or a **private key** (OpenSSH or PEM, with its passphrase if any). The database host and port are then the ones the SSH server sees (“localhost”: the SSH server itself). The SSH secret goes to the keychain, like the database password. On the first connection, the **fingerprint** of the SSH server’s key is shown: approve it once checked; a key that changes later is refused. The tunnel needs the connection fields (no connection string) and, for a SQL Server named instance, its port.',
+        },
+        { type: 'h', text: 'Azure SQL and Microsoft Entra ID' },
+        {
+          type: 'p',
+          text: 'For SQL Server, the **Authentication** choice offers, besides the SQL account and Windows: **Microsoft Entra ID — Azure CLI session** (the “az login” account on this computer, no password in Datanuki, like SSMS’s “Active Directory Default”) and **Microsoft Entra ID — service principal** (application ID, client secret kept in the keychain, and tenant). A connection string with `Authentication=Active Directory Default` or `Active Directory Service Principal` is recognized. Without an Azure CLI session, **Sign in to Azure** under the error opens the sign-in in the browser then retries; without Azure CLI: its installation instructions. The token (valid one hour) is requested again on every reconnection.',
         },
         { type: 'h', text: 'Import from other tools' },
         {

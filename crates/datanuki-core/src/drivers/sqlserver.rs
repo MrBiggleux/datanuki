@@ -23,6 +23,7 @@ use crate::driver::{
     first_keyword, missing, opens_transaction, returns_rows, transaction_keyword, Canceller,
     Driver, ScanItem, SCAN_BATCH,
 };
+use crate::entra::{EntraAuth, TokenSource};
 use crate::notifications::{
     self, hex, sqlserver_object, ListenKind, ListenRequest, Notification, NotificationField,
 };
@@ -54,6 +55,8 @@ pub struct SqlServerDriver {
     /// d'Azure SQL, qui peut changer après une bascule) et instance nommée.
     config: Config,
     named: bool,
+    /// Microsoft Entra ID : de quoi redemander un jeton à la réouverture.
+    entra: Option<TokenSource>,
     last_used: Instant,
     /// Connexion coupée (erreur réseau ou de protocole) : rouverte avant l'instruction
     /// suivante.
@@ -110,7 +113,9 @@ pub(crate) fn config_from_string(text: &str, password: &str, username: &str) -> 
         "integratedsecurity",
     ])
     .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "yes" | "sspi"));
-    if !integrated && !password.is_empty() {
+    // Microsoft Entra ID (`Authentication=Active Directory …`) : jeton donné par le pilote.
+    let entra = value(&["authentication"]).and_then(|v| crate::entra::method_from_string(&v));
+    if !integrated && entra.is_none() && !password.is_empty() {
         // Compte de la chaîne, sinon celui des champs.
         let user = value(&["user id", "uid", "user", "username"])
             .filter(|u| !u.is_empty())
@@ -118,6 +123,29 @@ pub(crate) fn config_from_string(text: &str, password: &str, username: &str) -> 
         ms.authentication(AuthMethod::sql_server(user, password));
     }
     Ok(ms)
+}
+
+/// Méthode Microsoft Entra ID (`Authentication=`) et compte (`User Id`) d'une chaîne de
+/// connexion, si elle en nomme une.
+pub(crate) fn string_entra(text: &str) -> Option<(crate::entra::EntraMethod, Option<String>)> {
+    use connection_string::{AdoNetString, JdbcString};
+    let pairs: Vec<(String, String)> =
+        if text.trim_start().to_ascii_lowercase().starts_with("jdbc:") {
+            let parsed: JdbcString = text.parse().ok()?;
+            parsed.properties().clone().into_iter().collect()
+        } else {
+            let parsed: AdoNetString = text.parse().ok()?;
+            parsed.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        };
+    let value = |keys: &[&str]| {
+        pairs
+            .iter()
+            .find(|(k, _)| keys.contains(&k.to_ascii_lowercase().as_str()))
+            .map(|(_, v)| v.trim().to_string())
+    };
+    let method = crate::entra::method_from_string(&value(&["authentication"])?)?;
+    let user = value(&["user id", "uid", "user", "username"]).filter(|u| !u.is_empty());
+    Some((method, user))
 }
 
 impl SqlServerDriver {
@@ -207,9 +235,33 @@ impl SqlServerDriver {
             if !text.to_ascii_lowercase().contains("application name") {
                 ms.application_name("Datanuki");
             }
+            // Entra ID : choisi dans la fenêtre (locataire compris), ou nommé par la chaîne.
+            let from_string = string_entra(text);
+            let entra = match (&config.entra, from_string) {
+                (Some(auth), found) => Some(TokenSource::new(
+                    auth,
+                    found
+                        .and_then(|(_, user)| user)
+                        .as_deref()
+                        .unwrap_or(&config.username),
+                    password,
+                )),
+                (None, Some((method, user))) => Some(TokenSource::new(
+                    &EntraAuth {
+                        method,
+                        tenant: None,
+                    },
+                    user.as_deref().unwrap_or(&config.username),
+                    password,
+                )),
+                (None, None) => None,
+            };
+            if let Some(source) = &entra {
+                ms.authentication(AuthMethod::aad_token(source.token().await?));
+            }
             // Instance nommée ou non : `connect_named` passe par SQL Browser seulement si la
             // chaîne en désigne une.
-            return Self::start(ms, true).await;
+            return Self::start(ms, true, entra).await;
         }
         let host = config.host.trim();
         if host.is_empty() {
@@ -230,7 +282,14 @@ impl SqlServerDriver {
             ms.database(config.database.trim());
         }
         ms.application_name("Datanuki");
-        if config.integrated {
+        let mut entra = None;
+        if let Some(auth) = &config.entra {
+            // Jeton d'Azure SQL (session d'Azure CLI, ou principal de service : application
+            // dans le champ Utilisateur, secret client à la place du mot de passe).
+            let source = TokenSource::new(auth, &config.username, password);
+            ms.authentication(AuthMethod::aad_token(source.token().await?));
+            entra = Some(source);
+        } else if config.integrated {
             #[cfg(windows)]
             ms.authentication(AuthMethod::Integrated);
             #[cfg(not(windows))]
@@ -250,16 +309,17 @@ impl SqlServerDriver {
             }
             SslMode::VerifyFull => ms.encryption(EncryptionLevel::Required),
         }
-        Self::start(ms, instance.is_some()).await
+        Self::start(ms, instance.is_some(), entra).await
     }
 
-    async fn start(config: Config, named: bool) -> Result<Self> {
+    async fn start(config: Config, named: bool, entra: Option<TokenSource>) -> Result<Self> {
         let client = Self::open(&config, named).await?;
         Ok(Self {
             client,
             manual: false,
             config,
             named,
+            entra,
             last_used: Instant::now(),
             broken: false,
             in_tx: false,
@@ -301,6 +361,11 @@ impl SqlServerDriver {
 
     /// Rouvre la connexion (même base, même mode de validation).
     async fn reconnect(&mut self) -> Result<()> {
+        // Entra ID : le jeton de départ a pu expirer (une heure) ; un jeton en état.
+        if let Some(source) = &self.entra {
+            let token = source.token().await?;
+            self.config.authentication(AuthMethod::aad_token(token));
+        }
         self.client = Self::open(&self.config, self.named).await?;
         self.broken = false;
         self.last_used = Instant::now();

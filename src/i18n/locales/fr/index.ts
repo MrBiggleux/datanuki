@@ -40,6 +40,7 @@ import { safeguards } from './safeguards';
 import { ssh } from './ssh';
 import { palette } from './palette';
 import { exports } from './exports';
+import { entra } from './entra';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const fr = {
@@ -85,4 +86,5 @@ export const fr = {
   ssh,
   palette,
   exports,
+  entra,
 };

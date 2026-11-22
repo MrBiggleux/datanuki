@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pairs, parseConnectionString, sidDescriptor } from './connectionString';
-import { splitOracleAccount } from './types';
+import { needsPassword, splitOracleAccount } from './types';
 
 const parse = parseConnectionString;
 
@@ -73,6 +73,42 @@ describe('chaînes de connexion', () => {
       provider: 'sql-server',
       fields: { host: 'localhost', integrated: true, username: '' },
     });
+  });
+
+  it('SQL Server : Microsoft Entra ID nommé par Authentication=', () => {
+    const cli = parseConnectionString(
+      'Server=tcp:srv.database.windows.net,1433;Database=app;Authentication=Active Directory Default',
+      'sql-server',
+    );
+    expect(cli?.fields.entra).toBe('azure-cli');
+    expect(cli?.raw).toContain('Authentication=Active Directory Default');
+    const sp = parseConnectionString(
+      'Server=srv;Authentication=ActiveDirectoryServicePrincipal;User Id=11111111-app;Password=s',
+      'sql-server',
+    );
+    expect(sp?.fields.entra).toBe('service-principal');
+    expect(sp?.fields.username).toBe('11111111-app');
+    expect(sp?.password).toBe('s');
+    const jdbc = parseConnectionString(
+      'jdbc:sqlserver://srv.database.windows.net:1433;databaseName=app;authentication=ActiveDirectoryDefault',
+      'sql-server',
+    );
+    expect(jdbc?.fields.entra).toBe('azure-cli');
+    expect(
+      parseConnectionString('Server=srv;User Id=a', 'sql-server')?.fields.entra,
+    ).toBeUndefined();
+    // La session d'Azure CLI ne demande pas de mot de passe ; le principal de service, si.
+    const base = { provider: 'sql-server' as const, integrated: false };
+    expect(needsPassword({ ...base, entra: { method: 'azure-cli' } })).toBe(false);
+    expect(needsPassword({ ...base, entra: { method: 'service-principal', tenant: 't' } })).toBe(
+      true,
+    );
+    expect(
+      needsPassword({
+        ...base,
+        connectionString: 'Server=s;Authentication=Active Directory Default',
+      }),
+    ).toBe(false);
   });
 
   it('JDBC : SQL Server gardé tel quel, les autres en champs', () => {

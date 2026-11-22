@@ -614,6 +614,11 @@ describe('connexions des autres outils', () => {
         notes: ['azure-auth'],
       },
     ]);
+    // Compte Entra ID d'Azure Data Studio : repris par la session d'Azure CLI.
+    expect(ads.connections.map((c) => c.config.entra ?? null)).toEqual([
+      null,
+      { method: 'azure-cli' },
+    ]);
     const pg = readConnections(file('servers.json', samples.PGADMIN_JSON));
     expect(pg.connections.map(summary)).toEqual([
       {

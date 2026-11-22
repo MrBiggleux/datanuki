@@ -75,7 +75,7 @@ export const imports = {
     failover: 'Plusieurs adresses (RAC, serveur de secours) : seule la première est reprise.',
     ssh: 'Tunnel SSH non repris : ouvrez-le avant de vous connecter (ou utilisez un accès direct).',
     'azure-auth':
-      'Authentification Microsoft Entra ID non prise en charge : utilisez un compte SQL ou Windows.',
+      'Microsoft Entra ID repris : session d’Azure CLI du poste (« az login »), ou principal de service dont le secret et le locataire sont à saisir.',
     kerberos:
       'Authentification du système (Kerberos) non reprise : un compte et un mot de passe seront demandés.',
     'no-host': 'Hôte absent : à compléter dans la connexion.',

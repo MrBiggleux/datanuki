@@ -55,6 +55,7 @@ import {
 } from '../../lib/actions';
 import { isWrapped } from '../../lib/sql/unwrap';
 import { firewallBlock } from '../../lib/azureFirewall';
+import { AzureSignIn } from '../AzureSignIn';
 import { backend } from '../../lib/backend';
 import { goToDefinition, knownDefinition, prefetchDefinitions } from '../../lib/definition';
 import { editorOf, formatInEditor, insertIntoSheet, statementsToRun } from '../../lib/editors';
@@ -1395,6 +1396,16 @@ function ConnectionOverlay({ tab, connection }: { tab: TabShape; connection: Sav
                         <ListChecks size={14} /> {t('prerequisites.menu')}
                       </button>
                     )}
+                  {/* Entra ID sans session Azure CLI : « az login », puis la connexion. */}
+                  <AzureSignIn
+                    error={session?.error}
+                    onSignedIn={() => {
+                      useSessions.setState((s) => ({
+                        byTab: { ...s.byTab, [tab.id]: { status: 'idle', completion: {} } },
+                      }));
+                      void useSessions.getState().ensure(tab.id);
+                    }}
+                  />
                   {/* Pare-feu d'Azure SQL : règle ajoutée sans quitter Datanuki. */}
                   {firewall && (
                     <button

@@ -206,6 +206,7 @@ mod tests {
             environment: None,
             read_only: false,
             ssh: None,
+            entra: None,
         }
     }
 
