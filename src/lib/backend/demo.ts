@@ -68,6 +68,7 @@ import {
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
+import { fold } from '../sql/values';
 
 /**
  * Moteur de démonstration : de vraies bases SQLite dans le navigateur (sql.js, WebAssembly),
@@ -474,6 +475,21 @@ async function createDatabase(demo: DemoDatabase): Promise<Database> {
   }
   db.exec('COMMIT');
   registerFunctions(db, demo.extra);
+  // Valeurs proposées sans casse ni accents (`lib/sql/values.ts`) : TRANSLATE de PostgreSQL et
+  // d'Oracle, `strip_accents` de DuckDB, et les collations « sans accents » réécrites par
+  // `toSqlite`, que SQLite n'a pas.
+  db.create_function('translate', (text: unknown, from: unknown, to: unknown) => {
+    if (typeof text !== 'string') return text;
+    const target = Array.from(String(to));
+    const source = Array.from(String(from));
+    return Array.from(text, (ch) => {
+      const i = source.indexOf(ch);
+      return i < 0 ? ch : (target[i] ?? '');
+    }).join('');
+  });
+  db.create_function('strip_accents', (text: unknown) =>
+    typeof text === 'string' ? fold(text) : text,
+  );
   return db;
 }
 
@@ -597,6 +613,16 @@ function toSqlite(sql: string): string {
           `SELECT ${distinct ?? ''}${rest.replace(/;\s*$/, '')} LIMIT ${n}`,
       )
       .replace(/\bfetch\s+first\s+(\d+)\s+rows?\s+only\b/gi, 'LIMIT $1')
+      // Comparaison sans accents (valeurs proposées, `lib/sql/values.ts`) : SQL Server et MySQL
+      // par une collation, ici par `strip_accents` (LIKE de SQLite ignore déjà la casse ASCII).
+      .replace(
+        /CAST\(([^()]*) AS NVARCHAR\(4000\)\) COLLATE Latin1_General_CI_AI/gi,
+        'strip_accents(CAST($1 AS TEXT))',
+      )
+      .replace(
+        /CONVERT\(([^()]*) USING utf8mb4\) COLLATE utf8mb4_general_ci/gi,
+        'strip_accents(CAST($1 AS TEXT))',
+      )
       .replace(/\b(sysdate|getdate\(\)|now\(\)|current_timestamp)\b/gi, "datetime('now')")
       // Littéraux DATE '…' et TIMESTAMP '…' (Oracle, PostgreSQL) : chaînes pour SQLite.
       .replace(/\b(?:date|timestamp)\s+('(?:[^']|'')*')/gi, '$1')

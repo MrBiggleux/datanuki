@@ -74,7 +74,7 @@ export const dialogs: Messages['dialogs'] = {
     uppercaseDesc: 'Otkucane ili predložene automatskim dovršavanjem: SELECT umesto select',
     valueCompletion: 'Predlaži vrednosti kolona',
     valueCompletionDesc:
-      "U WHERE Marka = '…', vrednosti kolone pročitane iz tabele (najviše 100, čitanje se prekida posle 3 s)",
+      "U WHERE Marka = '…', vrednosti kolone pročitane iz tabele, bez obzira na velika slova i dijakritike (najviše 100, čitanje se prekida posle 3 s)",
     constantPatterns: 'Paketi konstanti',
     constantPatternsDesc:
       'Oracle: paketi prepoznati po nazivu za sve veze, jedan obrazac po redu (*CONSTANTS, PKG_?_CST ili regularni izraz /^K_.+$/). Prepoznati paket može se odznačiti u stablu objekata.',

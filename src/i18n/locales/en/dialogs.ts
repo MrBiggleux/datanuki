@@ -74,7 +74,7 @@ export const dialogs: Messages['dialogs'] = {
     uppercaseDesc: 'Typed or suggested by auto-completion: SELECT rather than select',
     valueCompletion: 'Suggest column values',
     valueCompletionDesc:
-      "In WHERE Brand = '…', the column’s values read from the table (100 at most, read given up after 3 s)",
+      "In WHERE Brand = '…', the column’s values read from the table, ignoring case and accents (100 at most, read given up after 3 s)",
     constantPatterns: 'Constants packages',
     constantPatternsDesc:
       'Oracle: packages recognised by name for every connection, one pattern per line (*CONSTANTS, PKG_?_CST, or a regular expression /^K_.+$/). A recognised package can be unmarked in the object tree.',

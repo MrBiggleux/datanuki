@@ -72,7 +72,7 @@ export const dialogs = {
     uppercaseDesc: 'Tapés ou proposés par l’auto-complétion : SELECT plutôt que select',
     valueCompletion: 'Proposer les valeurs des colonnes',
     valueCompletionDesc:
-      "Dans WHERE Marque = '…', les valeurs de la colonne lues dans la table (100 au plus, lecture abandonnée au-delà de 3 s)",
+      "Dans WHERE Marque = '…', les valeurs de la colonne lues dans la table, casse et accents ignorés (100 au plus, lecture abandonnée au-delà de 3 s)",
     constantPatterns: 'Packages de constantes',
     constantPatternsDesc:
       'Oracle : packages reconnus par leur nom pour toutes les connexions, un motif par ligne (*CONSTANTS, PKG_?_CST, ou une expression régulière /^K_.+$/). Un package reconnu peut être démarqué dans l’arborescence.',

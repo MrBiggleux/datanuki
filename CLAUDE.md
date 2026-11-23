@@ -123,7 +123,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   formatting (`lib/sql/format.ts`, sql-formatter loaded on demand; `formatInEditor` in
   `lib/editors.ts`), compound keywords (`lib/sql/phrases.ts`, tested), Oracle dictionary
   views in completion (`TableColumns.system`, read once per connection), JOIN ON conditions (`joinConditions` in `lib/sql/complete.ts`), column values in
-  `WHERE col = '…` (`lib/sql/values.ts` tested: context, table, DISTINCT query per database;
+  `WHERE col = '…` (`lib/sql/values.ts` tested: context, table, DISTINCT query per database,
+  case and accents ignored by `fold` and per database: collation, TRANSLATE, `strip_accents`;
   `lib/valueCompletionActions.ts`: named run `complete-values` in the tab's session, cancelled
   after 3 s, cached a minute; setting `valueCompletion`; other sources silent inside a string), wrapped
   PL/SQL (`lib/sql/unwrap.ts`, tested on Oracle's samples). Functions, procedures, packages and

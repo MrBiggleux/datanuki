@@ -629,7 +629,7 @@ function columnValues(
     await others.ensure(before, statement);
     const target = valueTarget(before, statement, tables, defaultSchema, others.lookup);
     if (!target || (!target.inString && !context.explicit)) return null;
-    const { values, more } = await load(target);
+    const { values } = await load(target);
     if (context.aborted || values.length === 0) return null;
     // Guillemet fermant déjà là (fermeture automatique des guillemets) : pas un second.
     const closed = doc.sliceString(context.pos, context.pos + 1) === "'";
@@ -642,8 +642,10 @@ function columnValues(
         apply: valueText(value, target.inString, closed),
         boost: 99,
       })),
-      // Liste complète : filtrée sur place à la frappe ; sinon relue avec le début tapé.
-      validFor: more ? undefined : /^[^']*$/,
+      // Déjà filtrées sans casse ni accents (« elo » trouve « Élodie ») : CodeMirror, qui les
+      // distingue, ne refiltre pas ; chaque frappe redemande la liste (gardée en cache, relue
+      // dans la base seulement si elle était tronquée).
+      filter: false,
     };
   };
 }

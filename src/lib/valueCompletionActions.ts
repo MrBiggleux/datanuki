@@ -3,14 +3,14 @@
 // (connexion de plus si elle est occupée) et qu'on annule si elle tarde (rien n'est alors
 // proposé pour cette colonne pendant une minute : pas de relecture à chaque touche). Gardées une minute
 // par session, table, colonne et début tapé ; une liste complète sert aussi aux débuts plus
-// longs, sans relire la base.
+// longs, sans relire la base. Casse et accents ignorés partout (`fold`), comme dans la base.
 
 import { connectionById } from '../store/connections';
 import { sessionOf } from '../store/sessions';
 import { useSettings } from '../store/settings';
 import { tabById } from '../store/tabs';
 import { backend } from './backend';
-import { valuesStatement, type ValueTarget } from './sql/values';
+import { fold, valuesStatement, type ValueTarget } from './sql/values';
 import type { CellValue } from './types';
 
 /** Valeurs proposées au plus. */
@@ -31,7 +31,7 @@ export interface ColumnValues {
 const NONE: ColumnValues = { values: [], more: false };
 const cache = new Map<string, { at: number; list: Promise<ColumnValues> }>();
 
-/** Valeurs de la colonne visée commençant par `target.prefix` (casse ignorée). */
+/** Valeurs de la colonne visée commençant par `target.prefix` (casse et accents ignorés). */
 export async function loadColumnValues(tabId: string, target: ValueTarget): Promise<ColumnValues> {
   if (!useSettings.getState().valueCompletion) return NONE;
   const sessionId = sessionOf(tabId)?.info?.sessionId;
@@ -39,7 +39,7 @@ export async function loadColumnValues(tabId: string, target: ValueTarget): Prom
   const provider = connectionId ? connectionById(connectionId)?.provider : undefined;
   if (!sessionId || !provider) return NONE;
   const base = [sessionId, target.schema, target.table, target.column].join('\n');
-  const prefix = target.prefix.toUpperCase();
+  const prefix = fold(target.prefix);
   const now = Date.now();
   for (const [key, entry] of cache) if (now - entry.at > TTL) cache.delete(key);
   // Liste complète d'un début plus court : filtrée ici.
@@ -49,7 +49,7 @@ export async function loadColumnValues(tabId: string, target: ValueTarget): Prom
     const list = await shorter.list.catch(() => null);
     if (list && !list.more)
       return {
-        values: list.values.filter((v) => String(v).toUpperCase().startsWith(prefix)),
+        values: list.values.filter((v) => fold(String(v)).startsWith(prefix)),
         more: false,
       };
     break;

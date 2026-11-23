@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TableColumns } from '../types';
-import { insideString, openString, valueTarget, valuesStatement, valueText } from './values';
+import { fold, insideString, openString, valueTarget, valuesStatement, valueText } from './values';
 
 const tables: TableColumns[] = [
   { table: 'Devices', kind: 'table', columns: ['Id', 'Brand', 'Model', 'OwnerId'] },
@@ -112,17 +112,49 @@ describe('requête des valeurs, par base', () => {
     expect(valuesStatement('salesforce', target, 10)).toBeNull();
   });
 
-  it('début tapé : casse ignorée, jokers et guillemets échappés', () => {
-    const sql = valuesStatement('mysql', { ...target, schema: 'stock', prefix: "o'1%_" }, 20);
+  it('début tapé : casse et accents ignorés, jokers et guillemets échappés', () => {
+    const sql = valuesStatement('mysql', { ...target, schema: 'stock', prefix: "é'1%_" }, 20);
     expect(sql).toContain('FROM stock.Devices');
-    expect(sql).toContain("UPPER(CAST(Brand AS CHAR)) LIKE 'O''1!%!_%' ESCAPE '!'");
-    expect(valuesStatement('sql-server', { ...target, prefix: '[a' }, 5)).toContain(
-      "LIKE '![A%' ESCAPE '!'",
+    expect(sql).toContain(
+      "CONVERT(Brand USING utf8mb4) COLLATE utf8mb4_general_ci LIKE 'E''1!%!_%' ESCAPE '!'",
     );
-    expect(valuesStatement('oracle', { ...target, prefix: '[a' }, 5)).toContain(
-      // Oracle : nom en casse mixte entre guillemets ; `[` n'est pas un joker.
-      `UPPER(TO_CHAR("Brand")) LIKE '[A%' ESCAPE '!'`,
+    expect(valuesStatement('sql-server', { ...target, prefix: '[č' }, 5)).toContain(
+      "CAST(Brand AS NVARCHAR(4000)) COLLATE Latin1_General_CI_AI LIKE N'![C%' ESCAPE '!'",
     );
+    // Oracle : nom en casse mixte entre guillemets ; `[` n'est pas un joker.
+    const oracle = valuesStatement('oracle', { ...target, prefix: '[É' }, 5)!;
+    expect(oracle).toMatch(/UPPER\(TRANSLATE\(TO_CHAR\("Brand"\), '[^']*É[^']*', '[A-Z]+'\)\)/);
+    expect(oracle).toContain("LIKE '[E%' ESCAPE '!'");
+    expect(valuesStatement('postgres', { ...target, prefix: 'Đ' }, 5)).toContain(
+      `UPPER(TRANSLATE(CAST("Brand" AS TEXT), '`,
+    );
+    expect(valuesStatement('duckdb', { ...target, prefix: 'ž' }, 5)).toContain(
+      "UPPER(strip_accents(CAST(Brand AS TEXT))) LIKE 'Z%' ESCAPE '!'",
+    );
+  });
+
+  it('SQLite : lettres accentuées remplacées une à une', async () => {
+    const sql = valuesStatement('sqlite', { ...target, prefix: 'éL' }, 10)!;
+    expect(sql).toContain("REPLACE(CAST(Brand AS TEXT), 'À', 'A')");
+    expect(sql).toContain("LIKE 'EL%' ESCAPE '!'");
+    // Exécutée sur une vraie base SQLite : « Élodie » et « elena » trouvées, pas « Emma ».
+    const initSqlJs = (await import('sql.js')).default;
+    const SQL = await initSqlJs();
+    const db = new SQL.Database();
+    db.run(
+      "CREATE TABLE Devices (Brand TEXT); INSERT INTO Devices VALUES ('Élodie'), ('elena'), ('Emma'), (NULL);",
+    );
+    const found = db.exec(sql)[0].values.map((row) => row[0]);
+    expect(found).toEqual(['elena', 'Élodie']);
+    db.close();
+  });
+});
+
+describe('sans casse ni accents', () => {
+  it('ramène les lettres à leur base, en majuscules', () => {
+    expect(fold('Élodie')).toBe('ELODIE');
+    expect(fold('Čačak Đurđevo Øre')).toBe('CACAK DURDEVO ORE');
+    expect(fold('Ñandú')).toBe('NANDU');
   });
 });
 

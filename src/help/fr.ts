@@ -210,7 +210,7 @@ export const fr: HelpContent = {
           type: 'list',
           items: [
             '**Auto-complétion selon la clause** : colonnes après `SELECT`, `WHERE`, `SET`, tables après `FROM` ou `JOIN`, et conditions `ON` proposées d’après les clés étrangères ({key:complete} pour l’ouvrir).',
-            "**Valeurs des colonnes** : dans `WHERE Marque = '`, `<>`, `LIKE` ou `IN ('…', '`, les valeurs de la colonne lues dans la table (distinctes, triées, 100 au plus, filtrées par le début tapé) ; sans guillemet, {key:complete} insère la valeur entière. Réglages › Éditeur et résultats › **Proposer les valeurs des colonnes**.",
+            "**Valeurs des colonnes** : dans `WHERE Marque = '`, `<>`, `LIKE` ou `IN ('…', '`, les valeurs de la colonne lues dans la table (distinctes, triées, 100 au plus, filtrées par le début tapé sans tenir compte de la casse ni des accents : `elo` trouve « Élodie ») ; sans guillemet, {key:complete} insère la valeur entière. Réglages › Éditeur et résultats › **Proposer les valeurs des colonnes**.",
             '**Mots-clés composés** proposés d’un bloc : `ORD` propose `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (et ceux de chaque base : `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
             'Oracle : **vues du dictionnaire** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) et leurs colonnes, après les tables du schéma.',
             '**Fonctions, procédures et packages** du schéma courant, insérés avec leurs paramètres à remplir (Tab).',

@@ -340,11 +340,19 @@ export const ResultGrid = memo(function ResultGrid({
     ? matches.findIndex((m) => m.visual === selected.row && m.col === selected.col) + 1
     : 0;
 
+  // En-tête et pied (formules) collés en haut et en bas de la zone qui défile : la liste
+  // commence sous l'en-tête (`scrollMargin`), et une ligne n'est visible qu'entre les deux
+  // (`scrollPadding*`). Sans cela, la ligne choisie au clavier finissait cachée sous le pied.
+  const headerHeight = rowHeight + 4;
+  const footerHeight = rows.length > 0 ? rowHeight + 2 : 0;
   const virtualizer = useVirtualizer({
     count: items?.length ?? order.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan: 20,
+    scrollMargin: headerHeight,
+    scrollPaddingStart: headerHeight,
+    scrollPaddingEnd: footerHeight,
   });
   useEffect(() => {
     virtualizer.measure();
@@ -893,7 +901,7 @@ export const ResultGrid = memo(function ResultGrid({
         </div>
       )}
       <div className="result-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKeyDown}>
-        <div className="grid-header" style={{ width: totalWidth, height: rowHeight + 4 }}>
+        <div className="grid-header" style={{ width: totalWidth, height: headerHeight }}>
           <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
             {t('workspace.results.rowNumber')}
           </div>
@@ -1029,7 +1037,7 @@ export const ResultGrid = memo(function ResultGrid({
                   columns={columns}
                   widths={widths}
                   style={{
-                    transform: `translateY(${item.start}px)`,
+                    transform: `translateY(${item.start - headerHeight}px)`,
                     height: rowHeight,
                     width: totalWidth,
                   }}
@@ -1068,7 +1076,7 @@ export const ResultGrid = memo(function ResultGrid({
                 key={item.key}
                 className={`grid-row${item.index % 2 ? ' odd' : ''}${deleted.has(real) ? ' deleted' : ''}${added ? ' inserted' : ''}${rowFormat ? ` fmt-row fmt-tone-${rowFormat.tone}${rowFormat.bold ? ' fmt-bold' : ''}` : ''}`}
                 style={{
-                  transform: `translateY(${item.start}px)`,
+                  transform: `translateY(${item.start - headerHeight}px)`,
                   height: rowHeight,
                   width: totalWidth,
                 }}
@@ -1133,7 +1141,7 @@ export const ResultGrid = memo(function ResultGrid({
           })}
         </div>
         {rows.length > 0 && (
-          <div className="grid-footer" style={{ width: totalWidth, height: rowHeight + 2 }}>
+          <div className="grid-footer" style={{ width: totalWidth, height: footerHeight }}>
             <div
               className="grid-cell grid-number"
               style={{ width: NUMBER_WIDTH }}

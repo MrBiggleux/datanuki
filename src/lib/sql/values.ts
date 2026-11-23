@@ -1,5 +1,6 @@
 // Auto-complétion des valeurs d'une colonne : dans `WHERE Brand = '|`, les valeurs de Brand
-// lues dans la table (distinctes, triées, limitées, filtrées par le début déjà tapé). Ici :
+// lues dans la table (distinctes, triées, limitées, filtrées par le début déjà tapé, casse et
+// accents ignorés : `elo` trouve « Élodie », `cac` « Čačak »). Ici :
 // le contexte sous le curseur (chaîne ouverte après `col =`, `<>`, `LIKE`, `IN (…`), la table
 // de la colonne et la requête selon la base. Module sans état, testé (`values.test.ts`) ;
 // lecture dans la session de l'onglet : `lib/valueCompletionActions.ts`.
@@ -147,29 +148,58 @@ export function valueTarget(
   };
 }
 
-/** Texte cherché par LIKE : `!` sert d'échappement (`%`, `_`, et `[` sous SQL Server). */
+/**
+ * Texte sans accents ni casse : « Élodie » → `ELODIE`, « Čačak » → `CACAK` (lettres
+ * décomposées sans leurs signes, Đ et Ø ramenés à D et O). Sert à comparer le début tapé.
+ */
+export const fold = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[Đđ]/g, 'D')
+    .replace(/[Øø]/g, 'O')
+    .toUpperCase();
+
+/** Lettres accentuées (français, langues d'Europe de l'Ouest, serbe latin) et leur lettre de base. */
+const ACCENTED = 'ÀÁÂÃÄÅàáâãäåÇçÈÉÊËèéêëÌÍÎÏìíîïÑñÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝŸýÿČčĆćŠšŽžĐđ';
+const PLAIN = Array.from(ACCENTED, fold).join('');
+
+/** Texte cherché par LIKE, sans accents ni casse : `!` échappe `%`, `_` (et `[` sous SQL Server). */
 function likePattern(provider: Provider, prefix: string): string {
   const special = provider === 'sql-server' ? /[!%_[]/g : /[!%_]/g;
-  return prefix.toUpperCase().replace(special, '!$&').replace(/'/g, "''");
+  return fold(prefix).replace(special, '!$&').replace(/'/g, "''");
 }
 
-/** Colonne écrite en texte, pour la comparer au début tapé (casse ignorée). */
-function asText(provider: Provider, column: string): string {
+/**
+ * Colonne écrite en texte, sans accents ni casse, pour la comparer au début tapé : collation
+ * insensible aux accents (SQL Server, MySQL / MariaDB), `strip_accents` (DuckDB), sinon
+ * TRANSLATE (PostgreSQL, Oracle) ou REPLACE (SQLite, sans TRANSLATE) des lettres accentuées.
+ */
+function folded(provider: Provider, column: string): string {
   switch (provider) {
-    case 'oracle':
-      return `TO_CHAR(${column})`;
     case 'sql-server':
-      return `CAST(${column} AS NVARCHAR(4000))`;
+      return `CAST(${column} AS NVARCHAR(4000)) COLLATE Latin1_General_CI_AI`;
     case 'mysql':
     case 'mariadb':
-      return `CAST(${column} AS CHAR)`;
+      return `CONVERT(${column} USING utf8mb4) COLLATE utf8mb4_general_ci`;
+    case 'duckdb':
+      return `UPPER(strip_accents(CAST(${column} AS TEXT)))`;
+    case 'oracle':
+      return `UPPER(TRANSLATE(TO_CHAR(${column}), '${ACCENTED}', '${PLAIN}'))`;
+    case 'sqlite':
+      // SQLite : ni TRANSLATE ni UPPER au-delà de l'ASCII ; une lettre à la fois.
+      return `UPPER(${Array.from(ACCENTED).reduce(
+        (text, ch, i) => `REPLACE(${text}, '${ch}', '${PLAIN[i]}')`,
+        `CAST(${column} AS TEXT)`,
+      )})`;
     default:
-      return `CAST(${column} AS TEXT)`;
+      return `UPPER(TRANSLATE(CAST(${column} AS TEXT), '${ACCENTED}', '${PLAIN}'))`;
   }
 }
 
 /**
- * Requête des valeurs : distinctes, non nulles, commençant par `prefix` (casse ignorée),
+ * Requête des valeurs : distinctes, non nulles, commençant par `prefix` (casse et accents
+ * ignorés),
  * triées, au plus `limit`. `null` pour Salesforce (SOQL sans DISTINCT).
  */
 export function valuesStatement(
@@ -185,7 +215,7 @@ export function valuesStatement(
   const tests = [`${column} IS NOT NULL`];
   if (target.prefix)
     tests.push(
-      `UPPER(${asText(provider, column)}) LIKE '${likePattern(provider, target.prefix)}%' ESCAPE '!'`,
+      `${folded(provider, column)} LIKE ${provider === 'sql-server' ? 'N' : ''}'${likePattern(provider, target.prefix)}%' ESCAPE '!'`,
     );
   const body = `FROM ${table}\nWHERE ${tests.join(' AND ')}\nORDER BY ${column}`;
   switch (provider) {

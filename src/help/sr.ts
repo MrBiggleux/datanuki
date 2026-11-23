@@ -210,7 +210,7 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             '**Automatsko dovršavanje prema klauzuli**: kolone posle `SELECT`, `WHERE`, `SET`, tabele posle `FROM` ili `JOIN`, i uslovi `ON` predloženi na osnovu stranih ključeva ({key:complete} da ga otvorite).',
-            "**Vrednosti kolona**: u `WHERE Marka = '`, `<>`, `LIKE` ili `IN ('…', '`, vrednosti kolone pročitane iz tabele (različite, sortirane, najviše 100, filtrirane po otkucanom početku); bez navodnika, {key:complete} umeće celu vrednost. Podešavanja › Editor i rezultati › **Predlaži vrednosti kolona**.",
+            "**Vrednosti kolona**: u `WHERE Marka = '`, `<>`, `LIKE` ili `IN ('…', '`, vrednosti kolone pročitane iz tabele (različite, sortirane, najviše 100, filtrirane po otkucanom početku bez obzira na velika slova i dijakritike: `dor` nalazi „Đorđević”); bez navodnika, {key:complete} umeće celu vrednost. Podešavanja › Editor i rezultati › **Predlaži vrednosti kolona**.",
             '**Složene ključne reči** nude se u celini: `ORD` nudi `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (i one svake baze: `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
             'Oracle: **pogledi rečnika podataka** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) i njihove kolone, posle tabela šeme.',
             '**Funkcije, procedure i paketi** tekuće šeme, umetnuti sa parametrima koje treba popuniti (Tab).',
