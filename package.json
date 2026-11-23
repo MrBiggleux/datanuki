@@ -36,7 +36,6 @@
     "@lezer/highlight": "^1.2.5",
     "@tanstack/react-virtual": "^3.14.26",
     "@tauri-apps/api": "^2.12.4",
-    "@tauri-apps/plugin-dialog": "^2.8.4",
     "@tauri-apps/plugin-opener": "^2.7.2",
     "@xmldom/xmldom": "^0.9.12",
     "country-flag-icons": "^1.6.20",

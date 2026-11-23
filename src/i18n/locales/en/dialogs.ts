@@ -72,6 +72,9 @@ export const dialogs: Messages['dialogs'] = {
       'Result maps on OpenStreetMap tiles: the area shown is requested from tile.openstreetmap.org (no database data is sent). Off: built-in basemap, no network.',
     uppercase: 'Uppercase keywords',
     uppercaseDesc: 'Typed or suggested by auto-completion: SELECT rather than select',
+    valueCompletion: 'Suggest column values',
+    valueCompletionDesc:
+      "In WHERE Brand = '…', the column’s values read from the table (100 at most, read given up after 3 s)",
     constantPatterns: 'Constants packages',
     constantPatternsDesc:
       'Oracle: packages recognised by name for every connection, one pattern per line (*CONSTANTS, PKG_?_CST, or a regular expression /^K_.+$/). A recognised package can be unmarked in the object tree.',

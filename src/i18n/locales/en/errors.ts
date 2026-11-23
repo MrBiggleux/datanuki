@@ -68,7 +68,7 @@ export const errors: Messages['errors'] = {
   task: 'Internal error',
   wrongPassword: 'Wrong password, or damaged file',
   fileNotAllowed:
-    'File not chosen in Datanuki: open it with “Open…” or drop it on the window ({subject})',
+    'File not chosen in Datanuki: choose it with “Open…” or “Save as…”, or drop it on the window ({subject})',
   shareExpired: 'This share has expired: ask for a new one',
   utplsqlNotFound: 'No utPLSQL sources (install_headless.sql) in {subject}',
   utplsqlDownload: 'Could not download utPLSQL from {subject}',

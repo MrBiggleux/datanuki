@@ -63,6 +63,11 @@ export interface SettingsState {
   /** Mots-clés proposés en majuscules par l'auto-complétion. */
   uppercaseKeywords: boolean;
   /**
+   * Valeurs d'une colonne proposées dans `WHERE col = '…` (lues dans la table : requête
+   * DISTINCT limitée, `lib/valueCompletionActions.ts`).
+   */
+  valueCompletion: boolean;
+  /**
    * Packages de constantes reconnus par leur nom, pour toutes les connexions Oracle
    * (`*CONSTANTS`, `/^K_.+$/` ; `lib/constantPatterns.ts`).
    */
@@ -157,6 +162,7 @@ export const useSettings = create<SettingsState>()(
       mapTiles: false,
       localTimes: true,
       uppercaseKeywords: true,
+      valueCompletion: true,
       constantPatterns: [],
       tnsDirectory: '',
       oracleClientDirectory: '',

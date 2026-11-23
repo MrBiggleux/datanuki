@@ -210,6 +210,7 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             '**Clause-aware autocomplete**: columns after `SELECT`, `WHERE`, `SET`, tables after `FROM` or `JOIN`, and `ON` conditions suggested from the foreign keys ({key:complete} to open it).',
+            "**Column values**: in `WHERE Brand = '`, `<>`, `LIKE` or `IN ('…', '`, the column’s values read from the table (distinct, sorted, 100 at most, filtered by what you typed); without a quote, {key:complete} inserts the whole value. Settings › Editor and results › **Suggest column values**.",
             '**Compound keywords** offered whole: `ORD` offers `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (and each database’s own: `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
             'Oracle: **data dictionary views** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) and their columns, after the schema’s tables.',
             '**Functions, procedures and packages** of the current schema, inserted with their parameters to fill in (Tab).',

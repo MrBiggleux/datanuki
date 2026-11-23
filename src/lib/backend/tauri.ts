@@ -2,7 +2,6 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { save } from '@tauri-apps/plugin-dialog';
 import type {
   AiChunk,
   ConnectionCheck,
@@ -42,7 +41,8 @@ interface FileFilter {
 /**
  * Sélecteurs natifs ouverts par le moteur (`pick_files`, `pick_folder`) : les fichiers choisis
  * deviennent lisibles par l'interface (`src-tauri/src/file_access.rs`), un chemin quelconque
- * ne l'est pas. Plus de `open` du greffon de dialogue côté interface.
+ * ne l'est pas ; de même pour l'écriture (`pick_save_path`). Le greffon de dialogue n'est plus
+ * appelé par l'interface.
  */
 const pickFiles = (title: string, filters: FileFilter[], multiple = false) =>
   invoke<string[]>('pick_files', { title, filters, multiple });
@@ -113,12 +113,9 @@ export const tauriBackend: Backend = {
   },
   pickZipFile: (title) => pickFile(title, [{ name: 'ZIP', extensions: ['zip'] }]),
   pickDirectory: pickFolder,
+  // « Enregistrer sous » ouvert par le moteur : le fichier choisi devient inscriptible.
   pickSavePath: (title, defaultName, extension) =>
-    save({
-      title,
-      defaultPath: defaultName,
-      filters: [{ name: extension, extensions: [extension] }],
-    }),
+    invoke<string | null>('pick_save_path', { title, defaultName, extension }),
 
   listConnections: () => call<never>('list_connections')(),
   saveConnection: (config, password, sshSecret) =>

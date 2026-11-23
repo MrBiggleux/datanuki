@@ -521,6 +521,12 @@ function EditorSettings() {
           onChange={(uppercaseKeywords) => s.set({ uppercaseKeywords })}
         />
       </Setting>
+      <Setting
+        title={t('dialogs.settings.valueCompletion')}
+        desc={t('dialogs.settings.valueCompletionDesc')}
+      >
+        <Switch on={s.valueCompletion} onChange={(valueCompletion) => s.set({ valueCompletion })} />
+      </Setting>
       <ConstantPatternsSetting />
       <TnsDirectorySetting />
       <Setting title={t('prerequisites.title')} desc={t('prerequisites.oracle.folderHelp')}>

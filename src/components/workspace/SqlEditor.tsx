@@ -50,6 +50,8 @@ import {
   packageAfterDot,
 } from '../../lib/sql/complete';
 import { phraseCompletion } from '../../lib/sql/phrases';
+import { insideString, valueTarget, valueText, type ValueTarget } from '../../lib/sql/values';
+import type { ColumnValues } from '../../lib/valueCompletionActions';
 import type { ConstantPackage } from '../../lib/sql/packages';
 import { uppercaseKeywordsOnType } from '../../lib/sql/keywordCase';
 import type { Relation, RoutineName, TableColumns } from '../../lib/types';
@@ -193,6 +195,7 @@ export function SqlEditor({
   otherSchema,
   loadSchema,
   reloadTables,
+  loadValues,
   readOnly = false,
   actions,
   onChange,
@@ -218,6 +221,8 @@ export function SqlEditor({
   loadSchema?: (schema: string) => Promise<void>;
   /** Relit les tables du schéma courant, appelée quand la complétion n'en a aucune. */
   reloadTables?: () => void;
+  /** Valeurs d'une colonne (`WHERE Brand = '|`), lues dans la table. */
+  loadValues?: (target: ValueTarget) => Promise<ColumnValues>;
   readOnly?: boolean;
   actions: EditorActions;
   onChange: (sql: string, selection: [number, number]) => void;
@@ -259,10 +264,19 @@ export function SqlEditor({
     const schemaSource = schemaCompletionSource(config);
     const others = otherSchemas(tables, defaultSchema, otherSchema, loadSchema, requested.current);
     const keywords = keywordCompletionSource(sqlDialect, uppercaseKeywords);
+    // Dans une chaîne (`'Ap`), seules les valeurs de la colonne sont proposées.
+    const unlessInString =
+      (source: CompletionSource): CompletionSource =>
+      (context) => {
+        const { start } = statementBounds(context.state.doc, context.pos, dialect);
+        return insideString(context.state.doc.sliceString(start, context.pos))
+          ? null
+          : source(context);
+      };
     const unlessAfterDot =
       (source: CompletionSource): CompletionSource =>
       (context) =>
-        context.matchBefore(/\.[\p{L}\p{N}_$#]*$/u) ? null : source(context);
+        context.matchBefore(/\.[\p{L}\p{N}_$#]*$/u) ? null : unlessInString(source)(context);
     // Après FROM… les tables viennent de `columnsForClause` (mises en avant), pas en double.
     const unlessTableClause =
       (source: CompletionSource): CompletionSource =>
@@ -282,9 +296,14 @@ export function SqlEditor({
       new LanguageSupport(sqlDialect.language, [
         data.of({ autocomplete: retry }),
         data.of({
+          autocomplete: columnValues(loadValues, tables, dialect, defaultSchema, others),
+        }),
+        data.of({
           autocomplete: joinCompletion(relations, dialect, uppercaseKeywords, defaultSchema),
         }),
-        data.of({ autocomplete: columnsAfterDot(tables, dialect, defaultSchema, others) }),
+        data.of({
+          autocomplete: unlessInString(columnsAfterDot(tables, dialect, defaultSchema, others)),
+        }),
         data.of({
           autocomplete: unlessAfterDot(columnsForClause(tables, dialect, defaultSchema, others)),
         }),
@@ -293,7 +312,7 @@ export function SqlEditor({
         data.of({ autocomplete: unlessAfterDot(phraseCompletion(dialect, uppercaseKeywords)) }),
         data.of({ autocomplete: unlessAfterDot(keywords) }),
         data.of({ autocomplete: unlessAfterDot(snippetSource(snippets)) }),
-        data.of({ autocomplete: routine.afterDot }),
+        data.of({ autocomplete: unlessInString(routine.afterDot) }),
         data.of({ autocomplete: unlessAfterDot(unlessTableClause(routine.bare)) }),
       ]),
       highlightStatement ? statementHighlight(dialect, statementGuides) : [],
@@ -456,6 +475,7 @@ export function SqlEditor({
     otherSchema,
     loadSchema,
     reloadTables,
+    loadValues,
     uppercaseKeywords,
     highlightStatement,
     statementGuides,
@@ -584,6 +604,47 @@ function otherSchemas(
         new Promise((resolve) => setTimeout(resolve, SCHEMA_WAIT)),
       ]);
     },
+  };
+}
+
+/**
+ * Valeurs de la colonne comparée sous le curseur (`WHERE Brand = '|`, `IN ('a', '|`), lues
+ * dans la table (`lib/sql/values.ts`, `lib/valueCompletionActions.ts`), en tête de liste ;
+ * proposées dès le guillemet ouvrant. Sans guillemet (`Brand = |`), seulement sur demande
+ * (Ctrl+Espace) : le littéral entier est inséré.
+ */
+function columnValues(
+  load: ((target: ValueTarget) => Promise<ColumnValues>) | undefined,
+  tables: TableColumns[],
+  dialect: Dialect,
+  defaultSchema: string | undefined,
+  others: OtherSchemas,
+): CompletionSource {
+  return async (context) => {
+    if (!load) return null;
+    const doc = context.state.doc;
+    const { start, end } = statementBounds(doc, context.pos, dialect);
+    const before = doc.sliceString(start, context.pos);
+    const statement = doc.sliceString(start, end);
+    await others.ensure(before, statement);
+    const target = valueTarget(before, statement, tables, defaultSchema, others.lookup);
+    if (!target || (!target.inString && !context.explicit)) return null;
+    const { values, more } = await load(target);
+    if (context.aborted || values.length === 0) return null;
+    // Guillemet fermant déjà là (fermeture automatique des guillemets) : pas un second.
+    const closed = doc.sliceString(context.pos, context.pos + 1) === "'";
+    return {
+      from: start + target.from,
+      options: values.map((value) => ({
+        label: String(value),
+        detail: target.column,
+        type: 'text',
+        apply: valueText(value, target.inString, closed),
+        boost: 99,
+      })),
+      // Liste complète : filtrée sur place à la frappe ; sinon relue avec le début tapé.
+      validFor: more ? undefined : /^[^']*$/,
+    };
   };
 }
 

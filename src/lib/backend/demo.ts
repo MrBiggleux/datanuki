@@ -592,8 +592,9 @@ function toSqlite(sql: string): string {
   return (
     sql
       .replace(
-        /\bselect\s+top\s+(\d+)\s+([\s\S]*)$/i,
-        (_, n: string, rest: string) => `SELECT ${rest.replace(/;\s*$/, '')} LIMIT ${n}`,
+        /\bselect\s+(distinct\s+)?top\s+(\d+)\s+([\s\S]*)$/i,
+        (_, distinct: string | undefined, n: string, rest: string) =>
+          `SELECT ${distinct ?? ''}${rest.replace(/;\s*$/, '')} LIMIT ${n}`,
       )
       .replace(/\bfetch\s+first\s+(\d+)\s+rows?\s+only\b/gi, 'LIMIT $1')
       .replace(/\b(sysdate|getdate\(\)|now\(\)|current_timestamp)\b/gi, "datetime('now')")

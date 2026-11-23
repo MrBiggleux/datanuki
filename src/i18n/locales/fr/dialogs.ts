@@ -70,6 +70,9 @@ export const dialogs = {
       'Cartes des résultats sur les tuiles d’OpenStreetMap : la zone affichée est demandée à tile.openstreetmap.org (aucune donnée de la base n’est envoyée). Désactivé : fond embarqué, sans réseau.',
     uppercase: 'Mots-clés en majuscules',
     uppercaseDesc: 'Tapés ou proposés par l’auto-complétion : SELECT plutôt que select',
+    valueCompletion: 'Proposer les valeurs des colonnes',
+    valueCompletionDesc:
+      "Dans WHERE Marque = '…', les valeurs de la colonne lues dans la table (100 au plus, lecture abandonnée au-delà de 3 s)",
     constantPatterns: 'Packages de constantes',
     constantPatternsDesc:
       'Oracle : packages reconnus par leur nom pour toutes les connexions, un motif par ligne (*CONSTANTS, PKG_?_CST, ou une expression régulière /^K_.+$/). Un package reconnu peut être démarqué dans l’arborescence.',

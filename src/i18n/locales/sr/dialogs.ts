@@ -72,6 +72,9 @@ export const dialogs: Messages['dialogs'] = {
       'Mape rezultata na OpenStreetMap pločicama: prikazana oblast se traži od tile.openstreetmap.org (podaci iz baze se ne šalju). Isključeno: ugrađena podloga, bez mreže.',
     uppercase: 'Ključne reči velikim slovima',
     uppercaseDesc: 'Otkucane ili predložene automatskim dovršavanjem: SELECT umesto select',
+    valueCompletion: 'Predlaži vrednosti kolona',
+    valueCompletionDesc:
+      "U WHERE Marka = '…', vrednosti kolone pročitane iz tabele (najviše 100, čitanje se prekida posle 3 s)",
     constantPatterns: 'Paketi konstanti',
     constantPatternsDesc:
       'Oracle: paketi prepoznati po nazivu za sve veze, jedan obrazac po redu (*CONSTANTS, PKG_?_CST ili regularni izraz /^K_.+$/). Prepoznati paket može se odznačiti u stablu objekata.',

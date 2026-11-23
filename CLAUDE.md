@@ -122,7 +122,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `workspace/definitionLinks.ts`), upper case while typing (`lib/sql/keywordCase.ts`),
   formatting (`lib/sql/format.ts`, sql-formatter loaded on demand; `formatInEditor` in
   `lib/editors.ts`), compound keywords (`lib/sql/phrases.ts`, tested), Oracle dictionary
-  views in completion (`TableColumns.system`, read once per connection), JOIN ON conditions (`joinConditions` in `lib/sql/complete.ts`), wrapped
+  views in completion (`TableColumns.system`, read once per connection), JOIN ON conditions (`joinConditions` in `lib/sql/complete.ts`), column values in
+  `WHERE col = '…` (`lib/sql/values.ts` tested: context, table, DISTINCT query per database;
+  `lib/valueCompletionActions.ts`: named run `complete-values` in the tab's session, cancelled
+  after 3 s, cached a minute; setting `valueCompletion`; other sources silent inside a string), wrapped
   PL/SQL (`lib/sql/unwrap.ts`, tested on Oracle's samples). Functions, procedures, packages and
   their members: `Driver::routines` (Oracle: ALL_PROCEDURES + ALL_ARGUMENTS, `routine_rows`
   tested; elsewhere, the tree), command `routines`, `TabSession.routines`, `routineSources` in
@@ -313,11 +316,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   add it to `Environment`.
 - Secrets: passwords only in the system keyring (crate `keyring`), never in `connections.json`
   nor sent to the UI.
-- File reads for the UI are limited (`src-tauri/src/file_access.rs`): a path is readable when
-  the user chose it (pickers opened by the engine: `pick_files` / `pick_folder`, never the
-  dialog plugin's `open` from the UI; drag and drop), the engine found or wrote it, or it is a
-  SQL script (`SCRIPT_EXTENSIONS`); otherwise `fileNotAllowed`. A new command reading a file
-  for the UI checks `state.file_access` first.
+- File reads and writes for the UI are limited (`src-tauri/src/file_access.rs`): a path is
+  readable when the user chose it (pickers opened by the engine: `pick_files` / `pick_folder` /
+  `pick_save_path`; the dialog plugin is never called from the UI and has no capability; drag
+  and drop), the engine found or wrote it, or it is a SQL script (`SCRIPT_EXTENSIONS`).
+  Writable (`check_write`): chosen file or folder content, companions of a chosen EDMX, else a
+  script or SPOOL output (`SPOOL_EXTENSIONS`), never `login.sql` / `glogin.sql`; exports,
+  binary files and environments: chosen files only (`check_write_chosen`). Otherwise
+  `fileNotAllowed`. A new command reading or writing a file for the UI checks
+  `state.file_access` first.
 - Fluid without a GPU (virtual machines, servers, Remote Desktop): light display
   (`lib/renderMode.ts`, `display.rs`, `data-lite`; taken from Gitsune: fix them together) and the
   render budget of docs/ARCHITECTURE.md: never subscribe to the whole `useTabs` store (the text

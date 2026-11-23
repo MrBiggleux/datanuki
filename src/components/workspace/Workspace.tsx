@@ -91,6 +91,8 @@ import {
 import { errorText } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
 import { isEngineError } from '../../i18n/errors';
+import type { ValueTarget } from '../../lib/sql/values';
+import { loadColumnValues } from '../../lib/valueCompletionActions';
 import { useUi } from '../../store/ui';
 import { useWorksheets } from '../../store/worksheets';
 import { openMenu, openMenuBelow } from '../Menu';
@@ -1142,6 +1144,10 @@ function SheetEditor({
     const schema = tabById(tab.id)?.schema;
     if (schema) void useSessions.getState().loadCompletion(tab.id, schema);
   }, [tab.id]);
+  const loadValues = useCallback(
+    (target: ValueTarget) => loadColumnValues(tab.id, target),
+    [tab.id],
+  );
   const relations = useSessions(
     (s) => s.byTab[tab.id]?.relations?.[tab.schema ?? ''] ?? NO_RELATIONS,
   );
@@ -1221,6 +1227,7 @@ function SheetEditor({
         otherSchema={otherSchema}
         loadSchema={loadSchema}
         reloadTables={reloadTables}
+        loadValues={loadValues}
         readOnly={writing}
         actions={actions}
         onChange={(sql, selection) =>

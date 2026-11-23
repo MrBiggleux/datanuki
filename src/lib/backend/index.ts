@@ -95,7 +95,10 @@ export interface Backend {
   pickZipFile(title: string): Promise<string | null>;
   /** Clé privée SSH (fichier sans extension en général : aucun filtre). */
   pickKeyFile(title: string): Promise<string | null>;
-  /** Choisit où enregistrer un export. */
+  /**
+   * Choisit où enregistrer un fichier ; moteur : le fichier choisi devient inscriptible (seul
+   * moyen pour un export, un fichier binaire ou un environnement : `file_access.rs`).
+   */
   pickSavePath(title: string, defaultName: string, extension: string): Promise<string | null>;
 
   /* Fichiers .sql */
@@ -114,9 +117,13 @@ export interface Backend {
     /** `allFiles` : libellé d'un second filtre « tous les fichiers » (format lu au contenu). */
     filter: { name: string; extensions: string[]; allFiles?: string },
   ): Promise<SqlFile | null>;
-  /** Écrit le fichier dans son encodage (UTF-8 pour un nouveau fichier). */
+  /**
+   * Écrit le fichier dans son encodage (UTF-8 pour un nouveau fichier). Moteur : fichier choisi
+   * (`pick*`, glisser-déposer), dans un dossier choisi ou voisin d'un EDMX choisi, sinon script
+   * ou sortie de SPOOL (`.sql`, `.txt`, `.csv`…), jamais `login.sql` ; sinon `fileNotAllowed`.
+   */
   writeSqlFile(path: string, text: string, encoding: FileEncoding): Promise<FileInfo>;
-  /** Écrit un fichier binaire (image d'un diagramme…). */
+  /** Écrit un fichier binaire (image d'un diagramme…), choisi par `pickSavePath`. */
   writeBinaryFile(path: string, data: Uint8Array): Promise<FileInfo>;
   /** Dernière modification (ms), `null` si inconnue ou fichier absent. */
   fileModified(path: string): Promise<number | null>;

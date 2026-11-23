@@ -1,6 +1,8 @@
-//! Fichiers que l'interface peut faire lire au moteur. La WebView ne passe jamais un chemin
-//! quelconque : une faille (XSS) ne doit pas pouvoir lire `~/.ssh/id_rsa` ou un fichier de
-//! mots de passe par `read_sql_file`, `read_import_source`, `preview_data_file`…
+//! Fichiers que l'interface peut faire lire ou écrire au moteur. La WebView ne passe jamais
+//! un chemin quelconque : une faille (XSS) ne doit pas pouvoir lire `~/.ssh/id_rsa` ou un
+//! fichier de mots de passe par `read_sql_file`, `read_import_source`, `preview_data_file`…,
+//! ni écrire `~/.bashrc`, un raccourci de démarrage ou un `login.sql` par `write_sql_file`,
+//! `write_binary_file` ou un export.
 //!
 //! Un fichier est lisible quand l'utilisateur l'a désigné lui-même, ou que le moteur l'a
 //! trouvé ou écrit :
@@ -10,6 +12,13 @@
 //! - écrit par le moteur (`write_sql_file`…) : son contenu vient alors de l'interface ;
 //! - script SQL (`SCRIPT_EXTENSIONS`) : `@script` de SQL*Plus, fichiers liés aux feuilles,
 //!   bibliothèque d'équipe, EDMX ; ces fichiers sont lus par leur chemin, partout.
+//!
+//! Écriture (`check_write`) : fichier choisi (sélecteurs, dont « Enregistrer sous » ouvert par
+//! le moteur, `pick_save_path`), contenu d'un dossier choisi, voisins d'un EDMX choisi
+//! (`.diagram`, modèles T4 `.tt`), sinon script ou sortie de SPOOL (`SCRIPT_EXTENSIONS`,
+//! `SPOOL_EXTENSIONS` : rien qui s'exécute en l'ouvrant), jamais `login.sql` / `glogin.sql`
+//! (exécutés au démarrage de SQL*Plus et SQLcl). Exports, fichiers binaires et environnement
+//! (`check_write_chosen`) : fichier choisi seulement.
 //!
 //! Les autorisations des fichiers choisis sont gardées (`file-grants.json`) : fichiers
 //! récents et feuilles liées se rouvrent après un redémarrage. Ce fichier n'est écrit que par
@@ -27,6 +36,17 @@ pub const SCRIPT_EXTENSIONS: &[&str] = &[
     "sql", "pls", "plb", "pks", "pkb", "pck", "prc", "fnc", "trg", "typ", "tps", "tpb", "ddl",
     "lst", "edmx", "diagram",
 ];
+
+/// Sorties de SPOOL (`SPOOL resultat.txt`) que l'interface peut écrire sans les avoir fait
+/// choisir, comme les scripts.
+pub const SPOOL_EXTENSIONS: &[&str] = &["txt", "csv", "tsv", "log", "out", "tmp"];
+
+/// Scripts exécutés d'eux-mêmes au démarrage de SQL*Plus et SQLcl : jamais écrits sans choix.
+const AUTORUN: &[&str] = &["login.sql", "glogin.sql"];
+
+/// Voisins d'un EDMX choisi (`Modele.edmx` → `Modele.edmx.diagram`, `Modele.tt`,
+/// `Modele.Context.tt`) : diagramme du concepteur et modèles T4.
+const EDMX_COMPANIONS: &[&str] = &["diagram", "tt"];
 
 /// Autorisations gardées au plus (les plus anciennes oubliées d'abord).
 const MAX_GRANTS: usize = 2000;
@@ -86,8 +106,9 @@ impl FileAccess {
 
     /// Autorise un fichier ou un dossier désigné par l'utilisateur (gardé) ; un chemin qui
     /// n'existe pas est ignoré.
+    /// Un fichier pas encore créé (« Enregistrer sous ») l'est aussi, dans un dossier existant.
     pub fn grant(&self, path: &Path, kind: Kind) {
-        let Ok(path) = std::fs::canonicalize(path) else {
+        let Ok(path) = std::fs::canonicalize(path).or_else(|_| write_target(path)) else {
             return;
         };
         let mut kept = lock(&self.kept);
@@ -106,11 +127,7 @@ impl FileAccess {
 
     /// Chemin autorisé (fichier ou contenu d'un dossier autorisés), sinon `FileNotAllowed`.
     pub fn check(&self, path: &Path) -> Result<(), Error> {
-        let real = canonical(path)?;
-        if [&self.kept, &self.session]
-            .iter()
-            .any(|grants| covers(&lock(grants), &real))
-        {
+        if self.granted(&canonical(path)?) {
             Ok(())
         } else {
             Err(not_allowed(path))
@@ -125,6 +142,40 @@ impl FileAccess {
             return Ok(());
         }
         self.check(path)
+    }
+
+    /// Fichier que l'interface peut écrire (texte : enregistrement, SPOOL, EDMX, code généré).
+    pub fn check_write(&self, path: &Path) -> Result<(), Error> {
+        let target = write_target(path)?;
+        if self.granted(&target) {
+            return Ok(());
+        }
+        let name = file_name(&target);
+        let writable = |p: &Path| {
+            extension(p).is_some_and(|e| {
+                SCRIPT_EXTENSIONS.contains(&e.as_str()) || SPOOL_EXTENSIONS.contains(&e.as_str())
+            })
+        };
+        if !AUTORUN.contains(&name.as_str()) && writable(path) && writable(&target) {
+            Ok(())
+        } else {
+            Err(not_allowed(path))
+        }
+    }
+
+    /// Fichier choisi par l'utilisateur seulement (exports, fichiers binaires, environnement).
+    pub fn check_write_chosen(&self, path: &Path) -> Result<(), Error> {
+        if self.granted(&write_target(path)?) {
+            Ok(())
+        } else {
+            Err(not_allowed(path))
+        }
+    }
+
+    fn granted(&self, real: &Path) -> bool {
+        [&self.kept, &self.session]
+            .iter()
+            .any(|grants| covers(&lock(grants), real))
     }
 
     /// Premier lancement : les fichiers des feuilles liées de `workspace.json` (choisis
@@ -177,7 +228,48 @@ fn add(grants: &mut Grants, path: PathBuf, kind: Kind) {
 }
 
 fn covers(grants: &Grants, real: &Path) -> bool {
-    grants.files.iter().any(|f| f == real) || grants.dirs.iter().any(|d| real.starts_with(d))
+    grants
+        .files
+        .iter()
+        .any(|f| f == real || edmx_companion(f, real))
+        || grants.dirs.iter().any(|d| real.starts_with(d))
+}
+
+/// `real` est-il un voisin (diagramme, modèle T4) de l'EDMX choisi `edmx` ?
+fn edmx_companion(edmx: &Path, real: &Path) -> bool {
+    let (Some(stem), Some(ext)) = (edmx.file_stem(), extension(real)) else {
+        return false;
+    };
+    extension(edmx).as_deref() == Some("edmx")
+        && real.parent() == edmx.parent()
+        && EDMX_COMPANIONS.contains(&ext.as_str())
+        && file_name(real).starts_with(&format!("{}.", stem.to_string_lossy().to_lowercase()))
+}
+
+/// Fichier réellement écrit : dossier réel (liens résolus) et nom. L'écriture remplace
+/// l'entrée elle-même (fichier temporaire renommé, `files.rs`) : un lien n'est pas suivi.
+fn write_target(path: &Path) -> Result<PathBuf, Error> {
+    let missing = || err!(FileNotFound).subject(path.display().to_string());
+    let name = path.file_name().ok_or_else(missing)?;
+    let dir = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    Ok(std::fs::canonicalize(dir)
+        .map_err(|_| missing())?
+        .join(name))
+}
+
+fn extension(path: &Path) -> Option<String> {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
 }
 
 /// Chemin réel (liens et `..` résolus), sinon `FileNotFound`.
@@ -190,9 +282,7 @@ fn not_allowed(path: &Path) -> Error {
 }
 
 pub fn is_script(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| SCRIPT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+    extension(path).is_some_and(|e| SCRIPT_EXTENSIONS.contains(&e.as_str()))
 }
 
 /// Chemins des objets `"file": { "path": … }` (feuilles liées à un fichier) d'un JSON.
@@ -304,6 +394,82 @@ mod tests {
         assert!(!fresh);
         assert!(again.check(&notes).is_ok());
         assert!(again.check(&linked).is_ok());
+    }
+
+    #[test]
+    fn ecritures_choisies_scripts_et_spool() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        std::fs::create_dir_all(home.join(".config/autostart")).unwrap();
+        let access = FileAccess::memory();
+        // Rien qui s'exécute ou se lit au démarrage, sans choix de l'utilisateur.
+        for path in [
+            home.join(".bashrc"),
+            home.join(".config/autostart/x.desktop"),
+            home.join("run.bat"),
+            home.join("login.sql"),
+            home.join("GLOGIN.SQL"),
+            home.join("rapport.pdf"),
+        ] {
+            assert!(refused(access.check_write(&path)), "{}", path.display());
+        }
+        // Scripts et sorties de SPOOL, même pas encore créés.
+        for path in [
+            home.join("install.sql"),
+            home.join("sortie.TXT"),
+            home.join("params.sql.tmp"),
+        ] {
+            assert!(access.check_write(&path).is_ok(), "{}", path.display());
+        }
+        // Dossier absent : introuvable.
+        let missing = access.check_write(&home.join("absent/x.sql")).unwrap_err();
+        assert_eq!(missing.code, datanuki_core::ErrorCode::FileNotFound);
+        // Exports et binaires : fichier choisi (« Enregistrer sous », pas encore créé).
+        let export = home.join("ventes.xlsx");
+        assert!(refused(access.check_write_chosen(&export)));
+        assert!(refused(access.check_write_chosen(&home.join("sortie.txt"))));
+        access.grant(&export, Kind::File);
+        assert!(access.check_write_chosen(&export).is_ok());
+        // Dossier choisi (code généré, feuilles exportées) : tout ce qu'il contient.
+        let code = home.join("Projet");
+        std::fs::create_dir_all(&code).unwrap();
+        access.grant(&code, Kind::Dir);
+        assert!(access.check_write(&code.join("Context.cs")).is_ok());
+        assert!(access.check_write_chosen(&code.join("Context.cs")).is_ok());
+    }
+
+    #[test]
+    fn voisins_d_un_edmx_choisi() {
+        let root = tempfile::tempdir().unwrap();
+        let edmx = root.path().join("Modele.edmx");
+        touch(&edmx);
+        let access = FileAccess::memory();
+        assert!(refused(access.check_write(&root.path().join("Modele.tt"))));
+        access.grant(&edmx, Kind::File);
+        for name in ["Modele.tt", "Modele.Context.tt", "Modele.edmx.diagram"] {
+            assert!(
+                access.check_write(&root.path().join(name)).is_ok(),
+                "{name}"
+            );
+        }
+        assert!(refused(access.check_write(&root.path().join("Autre.tt"))));
+        assert!(refused(access.check_write(&root.path().join("Modele.bat"))));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lien_vers_un_dossier_resolu() {
+        let root = tempfile::tempdir().unwrap();
+        let ssh = root.path().join("home/.ssh");
+        std::fs::create_dir_all(&ssh).unwrap();
+        let link = root.path().join("sorties");
+        std::os::unix::fs::symlink(&ssh, &link).unwrap();
+        let access = FileAccess::memory();
+        // Nom sans extension sûre, même par un détour : refusé.
+        assert!(refused(access.check_write(&link.join("authorized_keys"))));
+        access.grant(&root.path().join("home"), Kind::Dir);
+        // Dossier réel autorisé : le détour mène bien dedans.
+        assert!(access.check_write(&link.join("authorized_keys")).is_ok());
     }
 
     #[test]

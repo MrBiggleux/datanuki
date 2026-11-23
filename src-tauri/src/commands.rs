@@ -571,6 +571,8 @@ pub async fn export_environment(
     ai_keys: bool,
     ui: BTreeMap<String, String>,
 ) -> CmdResult<EnvironmentSummary> {
+    // Fichier choisi dans « Enregistrer sous » seulement : il porte les mots de passe.
+    state.file_access.check_write_chosen(Path::new(&path))?;
     let connections = state.connections.list();
     let mut env = Environment {
         app_version: app.package_info().version.to_string(),
@@ -1065,6 +1067,7 @@ pub async fn export_result(
     path: PathBuf,
     options: ExportOptions,
 ) -> CmdResult<usize> {
+    state.file_access.check_write_chosen(&path)?;
     // L'écriture d'un gros classeur prend du temps : sur un fil dédié.
     let sessions = state.sessions.clone();
     tauri::async_runtime::spawn_blocking(move || sessions.export(&result_id, &path, &options))
@@ -1323,6 +1326,7 @@ pub async fn export_query(
     op_id: String,
     on_progress: Channel<usize>,
 ) -> CmdResult<datanuki_core::types::ExportSummary> {
+    state.file_access.check_write_chosen(&path)?;
     let cancel = state.compare_jobs.start(&op_id);
     let result = state
         .sessions
@@ -1508,8 +1512,8 @@ pub async fn read_sql_file(state: State<'_, AppState>, path: PathBuf) -> CmdResu
         .map_err(|e| datanuki_core::err!(Task).detail(e))?
 }
 
-/// Fichier écrit : relisible ensuite (son contenu vient de l'interface), « Enregistrer
-/// sous » compris.
+/// Fichier choisi, script ou sortie de SPOOL (`FileAccess::check_write`) ; relisible
+/// ensuite (son contenu vient de l'interface).
 #[tauri::command]
 pub async fn write_sql_file(
     state: State<'_, AppState>,
@@ -1517,6 +1521,7 @@ pub async fn write_sql_file(
     text: String,
     encoding: FileEncoding,
 ) -> CmdResult<FileInfo> {
+    state.file_access.check_write(&path)?;
     let target = path.clone();
     let info = tauri::async_runtime::spawn_blocking(move || files::write(&path, &text, encoding))
         .await
@@ -1587,6 +1592,37 @@ pub async fn pick_folder(
     .next())
 }
 
+/// « Enregistrer sous » natif : le fichier choisi (créé ou remplacé ensuite) devient
+/// inscriptible et lisible. `None` si l'utilisateur annule.
+#[tauri::command]
+pub async fn pick_save_path(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    title: String,
+    default_name: String,
+    extension: String,
+) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = window
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(default_name)
+        .add_filter(&extension, &[extension.as_str()]);
+    #[cfg(any(windows, target_os = "macos"))]
+    let dialog = dialog.set_parent(&window);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file())
+        .await
+        .map_err(|e| datanuki_core::err!(Task).detail(e))?;
+    Ok(granted(
+        &state,
+        picked.into_iter().collect(),
+        crate::file_access::Kind::File,
+    )
+    .into_iter()
+    .next())
+}
+
 /// Chemins choisis, autorisés et rendus en texte.
 fn granted(
     state: &AppState,
@@ -1617,8 +1653,10 @@ pub async fn write_binary_file(
         .and_then(|v| v.to_str().ok())
         .map(files::percent_decode)
         .ok_or_else(|| datanuki_core::err!(Task).detail("chemin manquant"))?;
-    let bytes = bytes.clone();
     let target = PathBuf::from(&path);
+    // Fichier choisi dans « Enregistrer sous » seulement (images, documents, rapports).
+    state.file_access.check_write_chosen(&target)?;
+    let bytes = bytes.clone();
     let info =
         tauri::async_runtime::spawn_blocking(move || files::write_bytes(Path::new(&path), &bytes))
             .await

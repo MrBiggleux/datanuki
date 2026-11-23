@@ -254,6 +254,7 @@ pub fn run() {
             commands::read_import_source,
             commands::pick_files,
             commands::pick_folder,
+            commands::pick_save_path,
             commands::forget_import_secrets,
             commands::object_comment,
             commands::read_sql_file,

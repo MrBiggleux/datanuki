@@ -246,7 +246,16 @@
   Grants of chosen files are kept in `file-grants.json` (engine-only, never written from the
   UI; machine paths, so not part of the environment transfer); on the first launch of this
   version, the files of worksheets already linked in `workspace.json` are granted. Otherwise:
-  error `fileNotAllowed`.
+  error `fileNotAllowed`. Writes follow the same grants: "Save as" is opened by the engine too
+  (`pick_save_path`; the dialog plugin has no capability left in the webview). `write_sql_file`
+  (`check_write`) accepts a chosen file, the content of a chosen folder (generated EF Core code,
+  exported worksheets), the companions of a chosen EDMX (`.edmx.diagram`, T4 `.tt` templates),
+  else a script or a SPOOL output (`SPOOL_EXTENSIONS`: `.txt`, `.csv`, `.log`…, nothing that runs
+  when opened), never `login.sql` / `glogin.sql` (run by SQL*Plus and SQLcl at start).
+  `write_binary_file`, `export_result`, `export_query` and `export_environment`
+  (`check_write_chosen`) only write a file chosen in "Save as". The written entry is the
+  checked one: the real folder (links resolved) plus the name, the file being replaced through a
+  renamed temporary file (`files.rs`), so a final link is not followed.
 - **Design windows** (`components/designer/`): the window's state (`TableDraft`, view query,
   parameters) produces the script in the database's dialect (`lib/ddl/`: `createTable`,
   `alterTable` by diffing against the original table, `viewStatements`, `callStatements`,
