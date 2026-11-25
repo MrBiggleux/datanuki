@@ -852,9 +852,12 @@ pub async fn open_session(
         .await
 }
 
+/// Asynchrone : hors du fil de l'interface (une commande synchrone s'y exécute), dans le
+/// runtime où les connexions sont relâchées (`Sessions::close`).
 #[tauri::command]
-pub fn close_session(state: State<'_, AppState>, session_id: String) {
+pub async fn close_session(state: State<'_, AppState>, session_id: String) -> CmdResult<()> {
     state.sessions.close(&session_id);
+    Ok(())
 }
 
 #[tauri::command]

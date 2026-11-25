@@ -2680,3 +2680,34 @@ async fn oracle_column_defaults() {
     expected(&table.columns);
     run("DROP TABLE dnk_defauts PURGE").await.unwrap();
 }
+
+/// Fermeture d'une session : retirée tout de suite avec ses résultats, ses connexions relâchées
+/// en arrière-plan (`release_later`) ; le fichier peut être rouvert aussitôt.
+#[tokio::test]
+async fn fermeture_d_une_session() {
+    let sessions = Sessions::new();
+    let dir = tempfile::tempdir().unwrap();
+    let id = sqlite_session(&sessions, &dir).await;
+    let outcome = sessions
+        .execute(&id, "SELECT id FROM customers", 1)
+        .await
+        .unwrap();
+    let result_id = outcome
+        .result_id
+        .expect("résultat gardé (plus d'une ligne)");
+    sessions.close(&id);
+    assert_eq!(
+        sessions.provider(&id).unwrap_err().code,
+        ErrorCode::SessionNotFound
+    );
+    assert_eq!(
+        sessions.page(&result_id, 0, 1).unwrap_err().code,
+        ErrorCode::ResultNotFound
+    );
+    let file = dir.path().join("shop.db");
+    let again = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap();
+    sessions.close(&again.session_id);
+}

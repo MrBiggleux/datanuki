@@ -25,6 +25,7 @@ visible.
 
 ### 🐛 Corrections
 
+* Fermer l’onglet d’une connexion Oracle restée longtemps inactive (pause, mise en veille, pare-feu qui coupe les connexions sans prévenir) ne fige plus l’application : la déconnexion, qui pouvait attendre le réseau plusieurs minutes, se fait désormais en arrière-plan, comme pour toute connexion relâchée ; le journal ne répète plus non plus un avertissement par connexion SQL Server chiffrée sans vérification du certificat (mode SSL « Si possible » ou « Exigé »)
 * Grille de résultats : en descendant au clavier (flèches, Page suivante), la cellule choisie ne passe plus sous la ligne des formules en bas de la grille ; elle reste visible, comme en remontant sous les en-têtes de colonnes
 * Fichiers : Datanuki n'écrit plus pour sa fenêtre que dans les fichiers que vous avez choisis (Enregistrer sous…, dossier choisi, fichier ouvert), les scripts SQL et les sorties de SPOOL (.txt, .csv, .log…) ; jamais un fichier exécuté au démarrage comme `login.sql`
 * Fichiers : Datanuki ne lit plus pour sa fenêtre que les fichiers que vous avez choisis (Ouvrir…, sélecteurs, glisser-déposer), ceux qu'il a trouvés ou écrits, et les scripts SQL ; un fichier récent d'un autre type, ouvert avant cette version, se rouvre une fois par « Ouvrir… »

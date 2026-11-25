@@ -48,7 +48,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// redémarré), comme celle de SQL Server. Sans cela, tout appel suivant, COMMIT et ROLLBACK
 /// compris, échouerait (DPI-1010) jusqu'à la déconnexion.
 struct Link {
-    conn: Mutex<Arc<Connection>>,
+    /// Toujours présente : vidée seulement par `Drop`, qui la ferme hors du fil appelant.
+    conn: Mutex<Option<Arc<Connection>>>,
     login: Login,
     /// Schéma courant posé par `use_schema`, reposé à la réouverture.
     schema: Mutex<Option<String>>,
@@ -62,9 +63,28 @@ struct Link {
     lost: AtomicBool,
 }
 
+/// Fermeture de la connexion hors du fil qui relâche le pilote (fermeture de la feuille,
+/// connexion de plus expirée, lecteur du catalogue) : OCI envoie la déconnexion et attend la
+/// réponse, et une connexion coupée sans prévenir (pare-feu, mise en veille du poste) peut la
+/// faire attendre des minutes. Fermée sur le fil de l'interface, elle figeait l'application.
+impl Drop for Link {
+    fn drop(&mut self) {
+        let conn = self
+            .conn
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(conn) = conn {
+            crate::session::release_later(conn);
+        }
+    }
+}
+
 impl Link {
     fn current(&self) -> Arc<Connection> {
-        lock(&self.conn).clone()
+        lock(&self.conn)
+            .clone()
+            .expect("connexion Oracle présente tant que le lien existe")
     }
 
     /// Aller-retour borné (`PING_TIMEOUT`) : la connexion répond-elle encore ?
@@ -93,7 +113,7 @@ impl Link {
                 conn.execute(&format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"), &[])
                     .map_err(sql_error)?;
             }
-            let old = std::mem::replace(&mut *lock(&link.conn), Arc::new(conn));
+            let old = lock(&link.conn).replace(Arc::new(conn));
             drop(old);
             if link.in_tx.swap(false, Ordering::Relaxed) {
                 link.lost.store(true, Ordering::Relaxed);
@@ -478,7 +498,7 @@ impl OracleDriver {
         let virtual_columns = major >= 11;
         Ok(Self {
             link: Arc::new(Link {
-                conn: Mutex::new(Arc::new(conn)),
+                conn: Mutex::new(Some(Arc::new(conn))),
                 login,
                 schema: Mutex::new(None),
                 last_used: Mutex::new(Instant::now()),
