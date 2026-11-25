@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { backend } from '../lib/backend';
 import type { AiSqlTask, SavedAiAnswer } from '../lib/types';
+import { samplesWanted } from '../lib/aiSamples';
+import { useSettings } from './settings';
 
 /** Tâche d'une réponse du panneau « Assistant IA » : celles qui portent sur une instruction. */
 export type AnswerTask = Extract<AiSqlTask, { sql: string }>;
@@ -93,6 +95,8 @@ interface AnswersState {
   clearSheet: (connectionId: string, sheetId: string) => void;
   /** Efface tout l'historique de la connexion. */
   clearConnection: (connectionId: string) => void;
+  /** Supprime une discussion (tous ses échanges). */
+  removeThread: (connectionId: string, thread: string) => void;
 }
 
 export const useAiAnswers = create<AnswersState>()((set, get) => {
@@ -138,23 +142,119 @@ export const useAiAnswers = create<AnswersState>()((set, get) => {
       update(connectionId, (list) => list.filter((a) => a.opId));
       void backend.clearAiAnswers(connectionId).catch(() => undefined);
     },
+    removeThread(connectionId, thread) {
+      const gone = chatThread(get().byConnection[connectionId] ?? [], thread).filter(
+        (a) => !a.opId,
+      );
+      update(connectionId, (list) => list.filter((a) => !gone.includes(a)));
+      forget(gone.map((a) => a.id));
+    },
   };
 });
 
 /**
- * Vue du panneau « Assistant IA » (`sheet`, `chat`, `history`), et début de la discussion de
- * chaque feuille : « Nouvelle discussion » repart de zéro sans effacer l'historique.
+ * Vue du panneau « Assistant IA » (`sheet`, `chat`, `history`), et discussion affichée par
+ * chaque feuille (son identifiant) : sans choix, la dernière discussion de la feuille ; une
+ * discussion rouverte de la liste ou de l'historique s'y poursuit, même venue d'une autre feuille.
  */
 export const useAssistantView = create<{
   view: 'sheet' | 'chat' | 'history';
-  chatStart: Record<string, number>;
-}>()(() => ({ view: 'sheet', chatStart: {} }));
+  threads: Record<string, string>;
+}>()(() => ({ view: 'sheet', threads: {} }));
 
-/** Échanges de la discussion en cours d'une feuille, du plus ancien au plus récent. */
-export function chatThread(answers: AiAnswer[], sheetId: string, start = 0): AiAnswer[] {
+/** Affiche la discussion `thread` dans la feuille (`crypto.randomUUID()` : une nouvelle). */
+export const showThread = (sheetId: string, thread: string) =>
+  useAssistantView.setState((s) => ({
+    view: 'chat',
+    threads: { ...s.threads, [sheetId]: thread },
+  }));
+
+/**
+ * Discussion d'un échange : son identifiant, ou pour un échange d'avant les discussions
+ * nommées, une par feuille.
+ */
+export const threadOf = (a: Pick<AiAnswer, 'task' | 'sheetId'>) =>
+  (a.task.kind === 'chat' && a.task.thread) || `sheet:${a.sheetId}`;
+
+/** Échanges d'une discussion, du plus ancien au plus récent. */
+export function chatThread(answers: AiAnswer[], thread: string): AiAnswer[] {
   return answers
-    .filter((a) => a.kind === 'chat' && a.sheetId === sheetId && a.at >= start)
+    .filter((a) => a.kind === 'chat' && threadOf(a) === thread)
     .sort((a, b) => a.at - b.at);
+}
+
+/** Discussion de la liste : sa première question, ses dates et son nombre d'échanges. */
+export interface ChatThreadInfo {
+  id: string;
+  title: string;
+  started: number;
+  last: number;
+  count: number;
+  /** Feuille de son dernier échange (titre d'alors). */
+  sheetTitle?: string;
+  running: boolean;
+}
+
+/** Discussions d'une connexion, la plus récemment poursuivie en premier. */
+export function chatThreads(answers: AiAnswer[]): ChatThreadInfo[] {
+  const byId = new Map<string, ChatThreadInfo>();
+  for (const a of [...answers].sort((x, y) => x.at - y.at)) {
+    if (a.kind !== 'chat') continue;
+    const id = threadOf(a);
+    const info = byId.get(id);
+    if (!info)
+      byId.set(id, {
+        id,
+        title: answerTitle(a),
+        started: a.at,
+        last: a.at,
+        count: 1,
+        sheetTitle: a.sheetTitle,
+        running: !!a.opId,
+      });
+    else
+      Object.assign(info, {
+        last: a.at,
+        count: info.count + 1,
+        sheetTitle: a.sheetTitle ?? info.sheetTitle,
+        running: info.running || !!a.opId,
+      });
+  }
+  return [...byId.values()].sort((a, b) => b.last - a.last);
+}
+
+/**
+ * Discussion affichée dans une feuille : celle choisie, sinon la plus récente poursuivie
+ * depuis cette feuille ; `null` : aucune encore (la première question en ouvre une).
+ */
+export function currentThread(
+  answers: AiAnswer[],
+  sheetId: string,
+  chosen: string | undefined,
+): string | null {
+  if (chosen) return chosen;
+  let best: AiAnswer | null = null;
+  for (const a of answers)
+    if (a.kind === 'chat' && a.sheetId === sheetId && (!best || a.at > best.at)) best = a;
+  return best ? threadOf(best) : null;
+}
+
+/**
+ * Échantillon de données choisi pour les demandes d'une feuille (« Écrire avec l'IA » et
+ * discussion) ; absent : le réglage décide (`samplesWanted` de `lib/aiSamples.ts`).
+ */
+export const useAiSampleChoice = create<{ bySheet: Record<string, boolean> }>()(() => ({
+  bySheet: {},
+}));
+
+export const setSampleChoice = (sheetId: string, on: boolean) =>
+  useAiSampleChoice.setState((s) => ({ bySheet: { ...s.bySheet, [sheetId]: on } }));
+
+/** Échantillon joint aux prochaines demandes de la feuille (pour l'afficher). */
+export function useSamplesOn(sheetId: string): boolean {
+  const mode = useSettings((s) => s.aiSamples);
+  const choice = useAiSampleChoice((s) => s.bySheet[sheetId]);
+  return samplesWanted(mode, choice);
 }
 
 /** Rédaction avec l'IA en cours dans l'éditeur d'une feuille (lecture seule pendant ce temps). */

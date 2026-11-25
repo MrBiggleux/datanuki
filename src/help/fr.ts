@@ -422,9 +422,9 @@ export const fr: HelpContent = {
     multiRun: {
       title: 'Exécuter sur plusieurs bases',
       summary:
-        'Le même script sur toutes les bases d’un dossier ou d’une étiquette, simulé puis appliqué.',
+        'Le même script sur les bases d’un dossier, d’une étiquette ou choisies une à une, simulé puis appliqué.',
       keywords:
-        'plusieurs bases toutes les bases multi déploiement clients dossier étiquette tag simuler simulation appliquer script réglage',
+        'plusieurs bases toutes les bases multi déploiement clients dossier étiquette tag simuler simulation appliquer script réglage choix manuel outils accueil',
       blocks: [
         {
           type: 'p',
@@ -437,6 +437,8 @@ export const fr: HelpContent = {
             '**Appliquer** : confirmé, les bases de production nommées ; chaque base est validée seulement si toutes ses instructions réussissent, une base en erreur est annulée et les autres continuent.',
             'Laissées de côté : les bases en **lecture seule**, Salesforce, celles **sans mot de passe** enregistré (à saisir dans « Vérifier les connexions »), et en simulation un DDL qu’Oracle ou MySQL valideraient d’eux-mêmes. Une case retire une base de la liste.',
             '**Copier le rapport** : une ligne par base, pour un ticket ou un compte rendu.',
+            'Sans IA ni feuille : Accueil › **Outils** › **Exécuter sur plusieurs bases…**, et écrivez le script dans la fenêtre (il y reste modifiable dans tous les cas).',
+            '**Choix** : en plus d’un dossier ou d’une étiquette, cochez les bases une à une (recherche par nom, dossier, étiquette ou serveur ; tout cocher ou décocher).',
           ],
         },
         {
@@ -748,8 +750,10 @@ export const fr: HelpContent = {
           type: 'list',
           items: [
             'Fournisseurs : Claude, GitHub Copilot, Gemini, ChatGPT, un service compatible OpenAI ou un modèle local ; clés au trousseau.',
-            'Seule la **structure** est envoyée (tables, colonnes, clés, index, commentaires), **jamais les données**.',
+            'Par défaut, seule la **structure** est envoyée (tables, colonnes, clés, index, commentaires), **jamais les données**.',
+            '**Échantillon de données** (Réglages › IA : Jamais, Au choix ou Toujours) : la case « Joindre un échantillon de données » d’« Écrire avec l’IA » et de la discussion envoie les premières lignes (3 à 20) des tables citées par la demande ou liées, 5 tables au plus, pour que l’IA comprenne les valeurs (codes, formats) et écrive des filtres justes. Valeurs raccourcies, binaires omis, colonnes sensibles (mots de passe, jetons, IBAN, numéros de carte…) masquées.',
             '**Discussion** (menu Aides IA › « Discuter avec l’IA… », ou vue « Discussion » du panneau **Assistant IA**) : posez librement vos questions sur les bases de données — une erreur vue dans une application (collez le message exact), une requête lente, un choix de conception. L’IA se souvient des échanges de la discussion ; « Joindre l’instruction sous le curseur » la lui montre ; « Nouvelle discussion » repart de zéro.',
+            '**Discussions gardées** : chaque discussion reste dans l’historique de la connexion ; le bouton **Discussions** les liste (recherche dans les questions et réponses), en rouvre une pour la relire ou la poursuivre, même depuis une autre feuille, ou la supprime. Une feuille rouvre sa dernière discussion, même après un redémarrage.',
             'Les réponses sont gardées par connexion dans le panneau **Assistant IA** (« Cette feuille » / « Discussion » / « Historique »).',
           ],
         },

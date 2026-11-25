@@ -5,6 +5,7 @@ import { DEFAULT_THEMES } from '../lib/themes';
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, type AiProvider } from '../lib/assist';
 import type { AiService, ExportFormat } from '../lib/types';
 import type { LiteMode } from '../lib/renderMode';
+import type { AiSamplesMode } from '../lib/aiSamples';
 
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type Density = 'compact' | 'normal' | 'comfortable';
@@ -140,6 +141,14 @@ export interface SettingsState {
   aiLocalUrl: string;
   /** Adresse du point d'accès compatible OpenAI (sa clé est au trousseau). */
   aiCompatibleUrl: string;
+  /**
+   * Échantillon de données joint aux demandes d'écriture et à la discussion (quelques lignes des
+   * tables utiles, colonnes sensibles masquées) : jamais, au choix à chaque demande (case
+   * décochée au départ), ou d'office (case cochée, décochable).
+   */
+  aiSamples: AiSamplesMode;
+  /** Lignes lues par table pour l'échantillon. */
+  aiSampleRows: number;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
@@ -186,6 +195,8 @@ export const useSettings = create<SettingsState>()(
       aiModels: { ...DEFAULT_MODELS },
       aiLocalUrl: DEFAULT_LOCAL_URL,
       aiCompatibleUrl: '',
+      aiSamples: 'ask',
+      aiSampleRows: 5,
       set: (patch) => set(patch),
     }),
     { name: 'datanuki.settings', version: 1 },

@@ -3743,3 +3743,72 @@ button.dep-node:focus-visible {
 .check-chip.production {
   border-color: color-mix(in srgb, var(--production) 45%, var(--border));
 }
+
+/* Exécuter sur plusieurs bases : script modifiable, choix manuel des bases. */
+.multi-run-script {
+  position: relative;
+  display: flex;
+  height: 150px;
+  min-height: 80px;
+  resize: vertical;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.multi-run-script .multi-run-sql {
+  flex: 1;
+  border: none;
+  max-height: none;
+}
+.multi-run-script .text-viewer-editor {
+  font-size: 12px;
+}
+.multi-run-placeholder {
+  position: absolute;
+  top: 6px;
+  left: 44px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.multi-manual-button {
+  gap: 6px;
+}
+.multi-manual {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 360px;
+  max-height: min(380px, 60vh);
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev-2);
+  box-shadow: var(--shadow);
+}
+.multi-manual-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.multi-manual-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.multi-manual-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.multi-manual-row:hover {
+  background: var(--bg-hover);
+}

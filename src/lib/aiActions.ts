@@ -8,7 +8,10 @@ import { t } from '../i18n';
 import { connectionById } from '../store/connections';
 import {
   chatThread,
+  currentThread,
+  showThread,
   useAiAnswers,
+  useAiSampleChoice,
   useAssistantView,
   type AiAnswer,
   type AnswerTask,
@@ -29,6 +32,7 @@ import {
   type SchemaParts,
 } from './aiContext';
 import { forgetSchemaIndex, schemaIndex } from './schemaIndex';
+import { SAMPLE_TABLES, sampleStatement, sampleText, samplesWanted } from './aiSamples';
 import { backend } from './backend';
 import { writeTarget } from './aiInsert';
 import { editorOf, statementsToRun } from './editors';
@@ -75,16 +79,66 @@ function databaseLabel(provider: Provider, version: string) {
   return text.slice(0, 160);
 }
 
+/** Exécution nommée des lectures d'échantillon (annulée seule, sans bloquer la feuille). */
+const SAMPLE_RUN = 'ai-samples';
+/** Attente au-delà de laquelle la lecture d'une table est abandonnée (vue lente…). */
+const SAMPLE_WAIT = 4000;
+
+/**
+ * Échantillon des tables utiles (`lib/aiSamples.ts`), lu dans la session de l'onglet : une
+ * table après l'autre, abandonnée si elle tarde ou échoue (droits…). Un texte par table lue.
+ */
+async function readSamples(
+  sessionId: string,
+  provider: Provider,
+  schema: string,
+  tables: string[],
+): Promise<string[]> {
+  const rows = useSettings.getState().aiSampleRows;
+  const out: string[] = [];
+  for (const table of tables.slice(0, SAMPLE_TABLES)) {
+    const sql = sampleStatement(provider, schema, table, rows);
+    if (!sql) continue;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), SAMPLE_WAIT);
+    });
+    const outcome = await Promise.race([
+      backend.execute(sessionId, sql, rows, undefined, SAMPLE_RUN).catch(() => null),
+      late,
+    ]).finally(() => clearTimeout(timer));
+    if (!outcome) {
+      void backend.cancel(sessionId, SAMPLE_RUN).catch(() => undefined);
+      continue;
+    }
+    if (outcome.resultId) void backend.releaseResult(outcome.resultId).catch(() => undefined);
+    const text = sampleText(table, outcome.columns, outcome.firstRows.slice(0, rows));
+    if (text) out.push(text);
+  }
+  return out;
+}
+
+/** Échantillon voulu pour les demandes de la feuille : réglage, puis choix de la feuille. */
+export const samplesFor = (sheetId: string) =>
+  samplesWanted(useSettings.getState().aiSamples, useAiSampleChoice.getState().bySheet[sheetId]);
+
+/** Contexte d'une demande ; `sampled` : tables dont un échantillon est joint. */
+type SqlContext = Pick<AiSqlRequest, 'database' | 'schema' | 'tables' | 'samples'> & {
+  sampled: number;
+};
+
 /**
  * Contexte d'une demande : base, schéma courant et structure des tables (celles du SQL et de
- * la consigne d'abord ; leurs index aussi pour une optimisation). `null` sans session.
+ * la consigne d'abord ; leurs index aussi pour une optimisation), et sur demande un
+ * échantillon de leurs lignes. `null` sans session.
  */
 async function sqlContext(
   tabId: string,
   sql: string,
   instruction: string,
   withIndexes: boolean,
-): Promise<Pick<AiSqlRequest, 'database' | 'schema' | 'tables'> | null> {
+  withSamples = false,
+): Promise<SqlContext | null> {
   const tab = tabById(tabId);
   const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
   const info = await useSessions.getState().ensure(tabId);
@@ -131,30 +185,41 @@ async function sqlContext(
   const soql = connection.provider === 'salesforce';
   const context = { ...parts, designs, soql };
   const local = useSettings.getState().aiProvider === 'local';
+  // Échantillon : seulement des tables citées (ou liées), jamais tout le schéma.
+  const samples = withSamples
+    ? await readSamples(info.sessionId, connection.provider, soql ? '' : schema, focus)
+    : [];
+  if (withSamples && !samples.length) notify.flash(t('assist.samples.none'));
   return {
     database: databaseLabel(connection.provider, info.server.version),
     // Salesforce : un seul « schéma » qui n'en est pas un ; les objets se nomment seuls.
     schema: soql ? '' : schema,
     tables: schemaText(context, focus, schemaBudget(local)),
+    ...(samples.length ? { samples: samples.join('\n\n') } : {}),
+    sampled: samples.length,
   };
 }
+
+/** Contexte sans le décompte réservé à l'interface : ce qui part au moteur. */
+const forEngine = ({ sampled: _, ...context }: SqlContext) => context;
 
 /**
  * Demande écrite dans l'éditeur (« Écrire avec l'IA ») : la requête du modèle. `targets` :
  * script écrit pour plusieurs bases (`lib/multiRun.ts`) ; la structure reste celle de la base
- * de l'onglet, seuls leur nombre et leur nature sont ajoutés.
+ * de l'onglet, seuls leur nombre et leur nature sont ajoutés. `samples` : échantillon joint.
  */
 export async function writeRequest(
   tabId: string,
   instruction: string,
   current: string,
   targets?: SavedConnection[],
+  samples = false,
 ): Promise<AiSqlRequest | null> {
-  const context = await sqlContext(tabId, current, instruction, false);
+  const context = await sqlContext(tabId, current, instruction, false, samples);
   if (!context) return null;
   return {
     ...aiOptions(),
-    ...context,
+    ...forEngine(context),
     task: { kind: 'write', instruction, current },
     ...(targets && targets.length > 1
       ? {
@@ -201,13 +266,24 @@ export async function askAi(tabId: string, sheetId: string, task: AnswerTask) {
       task.kind === 'chat'
         ? [task.question, ...task.history.map((h) => h.question)].join('\n')
         : '';
-    const context = await sqlContext(tabId, task.sql, instruction, task.kind === 'optimize');
+    // Échantillon de données : pour la discussion, si la feuille le demande.
+    const withSamples = task.kind === 'chat' && samplesFor(sheetId);
+    const context = await sqlContext(
+      tabId,
+      task.sql,
+      instruction,
+      task.kind === 'optimize',
+      withSamples,
+    );
     if (!context) {
       store.remove(connectionId, answer.id);
       return;
     }
+    const sent: AnswerTask =
+      task.kind === 'chat' ? { ...task, sampled: context.sampled || undefined } : task;
+    if (sent !== task) store.patch(connectionId, answer.id, { task: sent });
     const result = await streamAi(
-      (op) => backend.aiSql({ ...aiOptions(), ...context, task }, op),
+      (op) => backend.aiSql({ ...aiOptions(), ...forEngine(context), task: sent }, op),
       (text) => store.patch(connectionId, answer.id, { text }),
       opId,
     );
@@ -226,30 +302,37 @@ export async function askAi(tabId: string, sheetId: string, task: AnswerTask) {
 
 /**
  * Question de la discussion (panneau « Assistant IA », vue « Discussion ») : envoyée avec les
- * échanges précédents de la discussion de la feuille et, au choix, l'instruction sous le
- * curseur. Seule la structure du schéma l'accompagne, jamais de données.
+ * échanges précédents de la discussion affichée dans la feuille (une nouvelle s'il n'y en a
+ * pas) et, au choix, l'instruction sous le curseur et un échantillon des tables citées.
  */
 export function askChat(tabId: string, sheetId: string, question: string, attach: boolean) {
   const connectionId = tabById(tabId)?.connectionId;
   if (!connectionId || !question.trim()) return;
-  const start = useAssistantView.getState().chatStart[sheetId] ?? 0;
-  const earlier = chatThread(
-    useAiAnswers.getState().byConnection[connectionId] ?? [],
-    sheetId,
-    start,
-  ).filter((a) => !a.opId && a.text && a.task.kind === 'chat');
+  const answers = useAiAnswers.getState().byConnection[connectionId] ?? [];
+  const thread =
+    currentThread(answers, sheetId, useAssistantView.getState().threads[sheetId]) ??
+    crypto.randomUUID();
+  const earlier = chatThread(answers, thread).filter(
+    (a) => !a.opId && a.text && a.task.kind === 'chat',
+  );
   const history = earlier.map((a) => ({
     question: a.task.kind === 'chat' ? a.task.question : '',
     answer: a.text,
   }));
   const sql = attach ? (currentStatement(tabId, sheetId) ?? '') : '';
-  useAssistantView.setState({ view: 'chat' });
-  return askAi(tabId, sheetId, { kind: 'chat', question: question.trim(), history, sql });
+  showThread(sheetId, thread);
+  return askAi(tabId, sheetId, { kind: 'chat', question: question.trim(), history, sql, thread });
 }
 
 /** Ouvre la discussion du panneau « Assistant IA » (menu Aides IA). */
 export function openChat() {
   useAssistantView.setState({ view: 'chat' });
+  useLayout.getState().show('assistant');
+}
+
+/** Rouvre une discussion gardée dans la feuille, pour la relire ou la poursuivre. */
+export function resumeChat(sheetId: string, thread: string) {
+  showThread(sheetId, thread);
   useLayout.getState().show('assistant');
 }
 

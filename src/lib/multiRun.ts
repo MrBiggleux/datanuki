@@ -1,5 +1,5 @@
 // Exécution d'un script sur plusieurs bases : celles d'un dossier ou d'une étiquette de
-// l'accueil (une application déployée par client, par pays…). Ici, sans état et testé
+// l'accueil (une application déployée par client, par pays…), ou choisies une à une. Ici, sans état et testé
 // (`multiRun.test.ts`) : bases visées, celles laissées de côté, instructions qu'une simulation
 // (transaction annulée) ne peut pas couvrir, aperçu d'un résultat et rapport.
 // Exécution : `lib/multiRunActions.ts` ; fenêtre : `MultiRunDialog`.
@@ -11,21 +11,32 @@ import { splitStatements } from './sql/split';
 import { parseSqlPlus } from './sql/sqlplus';
 import { needsPassword, type ExecOutcome, type Provider, type SavedConnection } from './types';
 
-/** Bases visées : un dossier de l'accueil (sous-dossiers compris) ou une étiquette. */
-export type MultiTarget = { kind: 'folder'; folder: string } | { kind: 'tag'; tag: string };
+/**
+ * Bases visées : un dossier de l'accueil (sous-dossiers compris), une étiquette, ou des
+ * connexions choisies une à une (`ids`).
+ */
+export type MultiTarget =
+  | { kind: 'folder'; folder: string }
+  | { kind: 'tag'; tag: string }
+  | { kind: 'manual'; ids: string[] };
 
 /** Connexions visées, triées par dossier puis par nom (ordre stable du rapport). */
 export function targetConnections(
   connections: SavedConnection[],
   target: MultiTarget,
 ): SavedConnection[] {
-  const wanted =
-    target.kind === 'folder'
-      ? (c: SavedConnection) => isInside(normalizeFolder(c.folder), normalizeFolder(target.folder))
-      : (c: SavedConnection) => {
-          const tag = normalizeTag(target.tag).toLowerCase();
-          return normalizeTags(c.tags).some((t) => t.toLowerCase() === tag);
-        };
+  const wanted = (c: SavedConnection) => {
+    switch (target.kind) {
+      case 'folder':
+        return isInside(normalizeFolder(c.folder), normalizeFolder(target.folder));
+      case 'tag': {
+        const tag = normalizeTag(target.tag).toLowerCase();
+        return normalizeTags(c.tags).some((t) => t.toLowerCase() === tag);
+      }
+      case 'manual':
+        return target.ids.includes(c.id);
+    }
+  };
   return connections
     .filter(wanted)
     .sort(

@@ -3,12 +3,20 @@ import type { Messages } from '../../index';
 export const multiRun: Messages['multiRun'] = {
   title: 'Run on several databases',
   menu: 'Run on several databases…',
-  menuHint: 'The same script on every database of a home folder or tag',
+  menuHint: 'The same script on every database of a folder, of a tag, or chosen one by one',
+  homeHint:
+    'Write a script and run it on the databases of a folder, of a tag, or chosen one by one (with a dry run)',
+  manual: 'Pick',
+  manualPick: 'Choose databases…',
+  manualCount: { one: '{count} database chosen', other: '{count} databases chosen' },
+  manualSearch: 'Name, folder, tag, server…',
+  manualAll: 'Tick all',
+  manualNone: 'Untick all',
+  scriptPlaceholder: 'Write here the script to run on each database…',
   folder: 'Folder',
   tag: 'Tag',
   choose: 'Target databases',
-  noTarget:
-    'No folder or tag on the home page: first put the connections of these databases in a folder, or give them a tag.',
+  noTarget: 'No saved connection: first add the connections of these databases on the home page.',
   empty: 'No connection here.',
   nothing: 'Nothing to run: put the cursor in a statement, or select the script.',
   bases: { one: '{count} database', other: '{count} databases' },

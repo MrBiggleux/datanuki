@@ -44,7 +44,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `SqlTask::Chat` with the conversation's previous exchanges), `lib/aiModel.ts` (EF models and diagrams),
   `lib/aiComments.ts` (proposed comments, `CommentsDialog`), demo `demoAi.ts`. Layer taken from
   Makeneko and Gitsune: fix all three together. Never send database data to the model: the
-  structure only.
+  structure only, except the opt-in data sample of "Write with AI" and the chat (setting
+  `aiSamples`, per-sheet choice `useAiSampleChoice`; `lib/aiSamples.ts` tested: first rows of the
+  tables involved, sensitive columns masked; `readSamples` in `lib/aiActions.ts`, `samples` of
+  `SqlRequest`). Chat conversations: `thread` of the chat task, `chatThreads` /
+  `currentThread` in `store/aiAnswers.ts` (tested), list `ChatThreadList`.
 - `npm run dev` runs the UI in a browser with the demo engine (`demo.ts`: real SQLite databases
   in WebAssembly through sql.js, presented as SQL Server, PostgreSQL, Oracle and SQLite): handy
   for development and screenshots (`npm run screenshots`).
@@ -287,8 +291,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `azure_status`, `azure_login`, `azure_find_server`, `azure_add_firewall_rule`;
   `lib/azureFirewall.ts` (tested), `AzureFirewallDialog` (from `ConnectionOverlay` and
   `ConnectionCheckDialog`); demo connection `demo-azure`.
-- Run on several databases (right-click on Run, or "Write with AI" › "For several databases"):
-  `lib/multiRun.ts` (tested: databases of a home folder or tag, skipped ones — read-only,
+- Run on several databases (right-click on Run, Home › Tools without AI, or "Write with AI" ›
+  "For several databases"; script editable in the window): `lib/multiRun.ts` (tested: databases
+  of a home folder or tag, or chosen one by one: `MultiTarget` `manual`, `ManualPicker`, skipped ones — read-only,
   Salesforce, missing password —, DDL auto-committed by Oracle / MySQL that a simulation would
   apply, statements per dialect, result preview, report), `lib/multiRunActions.ts` (tested with a
   fake engine: one session per database, 4 at a time, manual commit; simulation rolled back,

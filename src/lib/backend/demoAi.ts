@@ -106,11 +106,18 @@ function tablesOf(schema: string) {
 }
 
 /** Requête de démonstration : la table nommée dans la demande (sinon la première). */
+/** Tables de l'échantillon joint (une par bloc, séparés par une ligne vide). */
+const sampledTables = (request: AiSqlRequest) =>
+  request.samples?.trim() ? request.samples.trim().split(/\n\s*\n/).length : 0;
+
 function demoWrite(request: AiSqlRequest, instruction: string, current: string): string {
   // Écriture pour plusieurs bases : dit pour combien, comme la consigne du moteur.
-  const note = request.targets
-    ? `${t('assist.demo.sqlNote')} (${t('multiRun.bases', { count: request.targets.count })})`
-    : t('assist.demo.sqlNote');
+  const sampled = sampledTables(request);
+  const note = [
+    t('assist.demo.sqlNote'),
+    request.targets ? ` (${t('multiRun.bases', { count: request.targets.count })})` : '',
+    sampled ? ` ${t('assist.demo.samples', { count: sampled })}` : '',
+  ].join('');
   if (current.trim()) return `${current.trimEnd()}\n-- ${instruction.trim()}\n-- ${note}\n`;
   const tables = tablesOf(request.tables);
   const words = wordsOf(instruction);
@@ -275,12 +282,14 @@ function demoAnswer(request: AiSqlRequest): string {
       return demoWrite(request, task.instruction, task.current);
     case 'chat': {
       const table = tablesOf(request.tables)[0];
-      return t('assist.demo.chat', {
+      const sampled = sampledTables(request);
+      const answer = t('assist.demo.chat', {
         question: task.question.trim().slice(0, 120),
         database: request.database,
         turns: task.history.length,
         sql: table ? `SELECT COUNT(*)\nFROM ${table.name};` : 'SELECT 1;',
       });
+      return sampled ? `${answer}\n\n${t('assist.demo.samples', { count: sampled })}` : answer;
     }
     case 'explain-error':
       return t('assist.demo.error', {

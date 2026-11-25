@@ -1,7 +1,7 @@
 /** Aides IA : réglages (fournisseur, modèle, clé), écriture de requêtes, explications. */
 export const assist = {
   intro:
-    'Datanuki peut écrire une requête d’après votre demande, expliquer une erreur, une requête ou un plan d’exécution, et aider à optimiser une requête, avec le modèle de votre choix. Rien n’est envoyé tant que vous ne le demandez pas, et seulement la structure du schéma (tables, colonnes, clés, index), le SQL et l’erreur ou le plan : jamais les données de vos bases.',
+    'Datanuki peut écrire une requête d’après votre demande, expliquer une erreur, une requête ou un plan d’exécution, et aider à optimiser une requête, avec le modèle de votre choix. Rien n’est envoyé tant que vous ne le demandez pas, et seulement la structure du schéma (tables, colonnes, clés, index), le SQL et l’erreur ou le plan ; jamais les données de vos bases, sauf l’échantillon que vous choisissez de joindre (ci-dessous).',
   enabled: 'Fonctions IA',
   enabledDesc:
     'Écriture de requêtes, explications et pistes d’optimisation. Désactivées, rien de ce qui touche à l’IA n’apparaît dans Datanuki et rien n’est envoyé (réglage par défaut).',
@@ -137,6 +137,8 @@ export const assist = {
     modeEdit: 'Modifier l’instruction',
     modeSelection: 'Modifier la sélection',
     desc: 'La structure du schéma (tables, colonnes, clés), l’instruction à modifier et votre demande sont envoyées au modèle choisi, jamais de données. La proposition arrive dans l’éditeur : relisez-la avant de l’exécuter.',
+    descSamples:
+      'La structure du schéma, un échantillon des tables citées (colonnes sensibles masquées), l’instruction à modifier et votre demande sont envoyés au modèle choisi. La proposition arrive dans l’éditeur : relisez-la avant de l’exécuter.',
     proposed: 'Requête proposée par l’IA : relisez-la avant de l’exécuter.',
     undo: 'Revenir au texte précédent',
     failed: 'Rédaction de la requête impossible',
@@ -210,7 +212,7 @@ export const assist = {
     attached: 'Instruction jointe',
     newThread: 'Nouvelle discussion',
     newThreadHint:
-      'Repartir de zéro : l’IA oublie les échanges précédents (ils restent dans l’historique)',
+      'Repartir de zéro : l’IA oublie les échanges précédents (la discussion reste dans la liste)',
     empty: 'Discutez avec l’IA de vos bases de données',
     emptyHint:
       'Elle connaît la structure de {schema} (tables, colonnes, clés, index), jamais les données. Collez le message d’erreur exact pour une réponse précise.',
@@ -223,6 +225,28 @@ export const assist = {
     },
     note: 'Votre question, les échanges de la discussion, l’instruction jointe et la structure du schéma sont envoyés au modèle choisi, jamais de données. Ses réponses sont à vérifier.',
     you: 'Vous',
+    emptyHintSamples:
+      'Elle connaît la structure de {schema} (tables, colonnes, clés, index) et, échantillon coché, quelques lignes des tables citées. Collez le message d’erreur exact pour une réponse précise.',
+    noteSamples:
+      'Votre question, les échanges de la discussion, l’instruction jointe, la structure du schéma et un échantillon des tables citées (colonnes sensibles masquées) sont envoyés au modèle choisi. Ses réponses sont à vérifier.',
+    threads: 'Discussions',
+    threadsHint:
+      'Discussions gardées pour cette connexion : rouvrez-en une pour la relire ou la poursuivre',
+    threadsFilter: 'Chercher dans les discussions…',
+    noThreads: 'Aucune discussion gardée',
+    noThreadsHint: 'Vos discussions avec l’IA sont gardées ici, pour cette connexion.',
+    exchanges: { one: '{count} échange', other: '{count} échanges' },
+    resume: 'Rouvrir la discussion',
+    removeThread: 'Supprimer la discussion',
+    confirmRemoveThread: 'Supprimer la discussion ?',
+    confirmRemoveThreadBody: {
+      one: '« {title} » et son échange seront supprimés.',
+      other: '« {title} » et ses {count} échanges seront supprimés.',
+    },
+    sampled: {
+      one: 'Échantillon d’{count} table joint',
+      other: 'Échantillon de {count} tables joint',
+    },
   },
   design: {
     pickButton: 'Choisir avec l’IA',
@@ -335,7 +359,31 @@ export const assist = {
     execute: { one: 'Poser {count} commentaire', other: 'Poser {count} commentaires' },
     saved: { one: '{count} commentaire posé', other: '{count} commentaires posés' },
   },
+  samples: {
+    title: 'Échantillon de données',
+    mode: 'Joindre un échantillon',
+    modes: {
+      never: 'Jamais',
+      ask: 'Au choix, à chaque demande',
+      always: 'Toujours (décochable)',
+      neverDesc:
+        'Seule la structure du schéma part, jamais de données : la case n’apparaît ni dans « Écrire avec l’IA » ni dans la discussion.',
+      askDesc:
+        'Une case « Joindre un échantillon de données », décochée au départ, dans « Écrire avec l’IA » et dans la discussion : quelques lignes des tables citées aident l’IA à comprendre les valeurs (codes, formats) et à écrire des filtres justes.',
+      alwaysDesc:
+        'La case est cochée au départ dans « Écrire avec l’IA » et dans la discussion ; décochez-la pour une demande sans données.',
+    },
+    rows: 'Lignes par table',
+    rowsDesc:
+      'Premières lignes de chaque table citée par la demande ou liée par une clé ({tables} tables au plus). Valeurs raccourcies, binaires omis, colonnes sensibles (mots de passe, jetons, IBAN…) masquées.',
+    rowsCount: { one: '{count} ligne', other: '{count} lignes' },
+    attach: 'Joindre un échantillon de données',
+    hint: '{rows} lignes de chaque table citée ({tables} au plus) sont lues et envoyées au modèle, colonnes sensibles masquées. Réglages › IA pour changer.',
+    none: 'Échantillon : aucune table citée par la demande n’a pu être lue',
+  },
   demo: {
+    samples:
+      'Échantillon reçu ({count} table(s)) : le vrai modèle s’en sert pour comprendre les valeurs.',
     chat: 'Réponse de démonstration à « {question} » sur {database} : le vrai modèle s’appuie sur la structure du schéma et sur les {turns} échange(s) précédent(s) de la discussion.\n\nPour vérifier une hypothèse, il propose une requête à exécuter vous-même :\n\n```sql\n{sql}\n```',
     commentTable: 'Données de « {name} » (rédigé d’après le nom).',
     commentId: 'Identifiant unique de la ligne.',

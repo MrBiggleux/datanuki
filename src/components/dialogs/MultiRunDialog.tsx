@@ -4,15 +4,18 @@ import {
   CircleDashed,
   CircleSlash,
   CircleX,
+  ChevronDown,
   ClipboardCopy,
   FlaskConical,
   Folder,
   Layers,
+  ListChecks,
   Play,
+  Search,
   Square,
   Tag,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { allFolders, folderTree, normalizeFolder, tagCounts } from '../../lib/connectionList';
 import { formatDuration } from '../../lib/format';
@@ -39,6 +42,11 @@ import { Select, type SelectItem } from '../Select';
 import { ProviderBadge } from '../objectIcons';
 import { Modal, Segmented, Spinner } from '../ui';
 
+// Éditeur du script (CodeMirror), chargé à l'ouverture de la fenêtre seulement.
+const CodeView = lazy(() =>
+  import('../workspace/TextViewer').then((m) => ({ default: m.CodeView })),
+);
+
 /** Bases traitées en même temps (`lib/multiRunActions.ts`), rappelé dans l'introduction. */
 const PARALLEL = 4;
 
@@ -55,24 +63,29 @@ function useTargets(connections: SavedConnection[]) {
   }, [connections]);
 }
 
-/** Cible encore valable (dossier ou étiquette toujours présents), sinon la première venue. */
+/**
+ * Cible encore valable (dossier ou étiquette toujours présents, choix manuel), sinon le premier
+ * dossier, la première étiquette, ou un choix manuel à faire.
+ */
 function initialTarget(
   wanted: MultiTarget | null | undefined,
   { folders, tags }: ReturnType<typeof useTargets>,
-): MultiTarget | null {
+): MultiTarget {
   const exists = (t: MultiTarget) =>
-    t.kind === 'folder'
+    t.kind === 'manual' ||
+    (t.kind === 'folder'
       ? folders.some((f) => f.path === normalizeFolder(t.folder))
-      : tags.some((x) => x.tag.toLowerCase() === t.tag.toLowerCase());
+      : tags.some((x) => x.tag.toLowerCase() === t.tag.toLowerCase()));
   if (wanted && exists(wanted)) return wanted;
   if (folders.length) return { kind: 'folder', folder: folders[0].path };
   if (tags.length) return { kind: 'tag', tag: tags[0].tag };
-  return null;
+  return { kind: 'manual', ids: [] };
 }
 
 /**
- * Choix des bases visées : un dossier de l'accueil (sous-dossiers compris) ou une étiquette,
- * avec leur nombre de bases. Repris par « Écrire avec l'IA » (`SqlAiPanel`).
+ * Choix des bases visées : un dossier de l'accueil (sous-dossiers compris), une étiquette, avec
+ * leur nombre de bases, ou des connexions cochées une à une. Repris par « Écrire avec l'IA »
+ * (`SqlAiPanel`).
  */
 export function MultiTargetPicker({
   value,
@@ -101,7 +114,13 @@ export function MultiTargetPicker({
           icon: <Tag size={14} />,
           hint: t('multiRun.bases', { count: x.count }),
         }));
-  const current = value ? (value.kind === 'folder' ? value.folder : value.tag) : '';
+  const current = !value
+    ? ''
+    : value.kind === 'folder'
+      ? value.folder
+      : value.kind === 'tag'
+        ? value.tag
+        : '';
   return (
     <div className="multi-target">
       <Segmented
@@ -109,6 +128,7 @@ export function MultiTargetPicker({
         options={[
           { value: 'folder', label: t('multiRun.folder') },
           { value: 'tag', label: t('multiRun.tag') },
+          { value: 'manual', label: t('multiRun.manual') },
         ]}
         onChange={(next) => {
           if (disabled || next === kind) return;
@@ -116,19 +136,170 @@ export function MultiTargetPicker({
             onChange({ kind: 'folder', folder: targets.folders[0].path });
           if (next === 'tag' && targets.tags.length)
             onChange({ kind: 'tag', tag: targets.tags[0].tag });
+          // Choix manuel : part des bases visées jusque-là, à compléter ou à réduire.
+          if (next === 'manual')
+            onChange({
+              kind: 'manual',
+              ids: value ? targetConnections(connections, value).map((c) => c.id) : [],
+            });
         }}
       />
-      <Select
-        value={current}
-        options={items}
-        disabled={disabled || items.length === 0}
-        placeholder={t('multiRun.choose')}
-        aria-label={t('multiRun.choose')}
-        onChange={(v) =>
-          onChange(kind === 'folder' ? { kind: 'folder', folder: v } : { kind: 'tag', tag: v })
-        }
-      />
+      {value?.kind === 'manual' ? (
+        <ManualPicker
+          ids={value.ids}
+          disabled={disabled}
+          onChange={(ids) => onChange({ kind: 'manual', ids })}
+        />
+      ) : (
+        <Select
+          value={current}
+          options={items}
+          disabled={disabled || items.length === 0}
+          placeholder={t('multiRun.choose')}
+          aria-label={t('multiRun.choose')}
+          onChange={(v) =>
+            onChange(kind === 'folder' ? { kind: 'folder', folder: v } : { kind: 'tag', tag: v })
+          }
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * Connexions cochées une à une : bouton qui ouvre une liste (recherche par nom, dossier,
+ * étiquette, serveur ou base ; tout cocher ou décocher ce qui est affiché). Positionnée sous le
+ * bouton par rapport à la fenêtre : jamais coupée par une fenêtre qui défile.
+ */
+function ManualPicker({
+  ids,
+  onChange,
+  disabled,
+}: {
+  ids: string[];
+  onChange: (ids: string[]) => void;
+  disabled?: boolean;
+}) {
+  const t = useT();
+  const connections = useConnections((s) => s.list);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [query, setQuery] = useState('');
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const chosen = useMemo(() => new Set(ids), [ids]);
+  const sorted = useMemo(
+    () => targetConnections(connections, { kind: 'manual', ids: connections.map((c) => c.id) }),
+    [connections],
+  );
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter((c) =>
+      [c.name, c.folder ?? '', c.host, c.database, ...(c.tags ?? [])].some((x) =>
+        x.toLowerCase().includes(q),
+      ),
+    );
+  }, [sorted, query]);
+  const count = sorted.filter((c) => chosen.has(c.id)).length;
+
+  // Clic ailleurs : la liste se ferme.
+  useEffect(() => {
+    if (!at) return;
+    const down = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!panel.current?.contains(target) && !button.current?.contains(target)) setAt(null);
+    };
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, [at]);
+
+  const toggle = () => {
+    if (at) return setAt(null);
+    const rect = button.current?.getBoundingClientRect();
+    if (rect) setAt({ top: rect.bottom + 4, left: Math.min(rect.left, window.innerWidth - 380) });
+  };
+  const set = (id: string, on: boolean) =>
+    onChange(on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id));
+  const setShown = (on: boolean) => {
+    const visible = new Set(shown.map((c) => c.id));
+    onChange(on ? [...new Set([...ids, ...visible])] : ids.filter((id) => !visible.has(id)));
+  };
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="btn small multi-manual-button"
+        disabled={disabled}
+        aria-expanded={!!at}
+        onClick={toggle}
+      >
+        <ListChecks size={14} />
+        {count ? t('multiRun.manualCount', { count }) : t('multiRun.manualPick')}
+        <ChevronDown size={13} />
+      </button>
+      {at && (
+        <motion.div
+          ref={panel}
+          className="multi-manual"
+          style={at}
+          role="dialog"
+          aria-label={t('multiRun.manualPick')}
+          // Échap ferme la liste seule, pas la fenêtre en dessous (`Modal`).
+          data-own-escape
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            setAt(null);
+            button.current?.focus();
+          }}
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.12 }}
+        >
+          <label className="tree-filter">
+            <Search size={13} />
+            <input
+              value={query}
+              autoFocus
+              placeholder={t('multiRun.manualSearch')}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div className="multi-manual-actions">
+            <button type="button" className="btn small ghost" onClick={() => setShown(true)}>
+              {t('multiRun.manualAll')}
+            </button>
+            <button type="button" className="btn small ghost" onClick={() => setShown(false)}>
+              {t('multiRun.manualNone')}
+            </button>
+            <span className="grow" />
+            <span className="faint">{t('multiRun.bases', { count })}</span>
+          </div>
+          <div className="multi-manual-list" role="list">
+            {shown.map((c) => {
+              const folder = normalizeFolder(c.folder);
+              return (
+                <label key={c.id} role="listitem" className="multi-manual-row">
+                  <input
+                    type="checkbox"
+                    checked={chosen.has(c.id)}
+                    onChange={(e) => set(c.id, e.target.checked)}
+                  />
+                  <ProviderBadge provider={c.provider} size={18} />
+                  <span className="ellipsis">
+                    {folder && <span className="faint">{folder.replaceAll('/', ' / ')} / </span>}
+                    {c.name}
+                  </span>
+                  {isProduction(c) && <span className="env-badge">{t('safeguards.badge')}</span>}
+                </label>
+              );
+            })}
+            {shown.length === 0 && <div className="import-empty faint">{t('multiRun.empty')}</div>}
+          </div>
+        </motion.div>
+      )}
+    </>
   );
 }
 
@@ -163,13 +334,14 @@ const ask = (confirmation: Omit<Parameters<typeof confirm>[0], 'onConfirm' | 'on
 
 /**
  * « Exécuter sur plusieurs bases » : le même script sur toutes les bases d'un dossier ou d'une
- * étiquette de l'accueil. Script qui modifie : « Simuler » (transaction annulée sur chaque
+ * étiquette de l'accueil, ou choisies une à une ; ouverte depuis une feuille (son script) ou
+ * depuis Accueil › Outils (script à écrire dans la fenêtre), sans besoin de l'IA. Script qui modifie : « Simuler » (transaction annulée sur chaque
  * base, lignes touchées et aperçu), puis « Appliquer » (confirmé, bases de production
  * nommées) ; les bases en lecture seule ou sans mot de passe sont laissées de côté. Les
  * résultats arrivent base par base ; le rapport se copie.
  */
 export function MultiRunDialog({
-  sql,
+  sql: initialSql,
   target: wanted,
   onClose,
 }: {
@@ -186,6 +358,8 @@ export function MultiRunDialog({
   const [target, setTargetState] = useState(() => initialTarget(wanted ?? last, targets));
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set());
   const [outcomes, setOutcomes] = useState<Record<string, BaseOutcome>>({});
+  // Script modifiable dans la fenêtre (ouverte depuis l'accueil : à écrire ici).
+  const [sql, setSql] = useState(initialSql);
   const [phase, setPhase] = useState<{ mode: MultiRunMode; running: boolean } | null>(null);
   const job = useRef<MultiRunJob | null>(null);
   // Fenêtre fermée pendant l'exécution : les bases en cours sont arrêtées (et annulées).
@@ -217,6 +391,14 @@ export function MultiRunDialog({
     setExcluded(new Set());
     setOutcomes({});
     setPhase(null);
+  };
+  const editScript = (text: string) => {
+    setSql(text);
+    // Résultats d'un autre script : effacés (sauf pendant l'exécution, qui garde le sien).
+    if (!job.current) {
+      setOutcomes({});
+      setPhase(null);
+    }
   };
 
   const start = async (mode: MultiRunMode) => {
@@ -276,7 +458,7 @@ export function MultiRunDialog({
     }
   };
 
-  const noTarget = !targets.folders.length && !targets.tags.length;
+  const noTarget = connections.length === 0;
   return (
     <Modal
       open
@@ -348,7 +530,20 @@ export function MultiRunDialog({
               </span>
             </span>
           </div>
-          <pre className="multi-run-sql mono">{sql.trim()}</pre>
+          <div className="multi-run-script">
+            <Suspense fallback={<pre className="multi-run-sql mono">{sql}</pre>}>
+              <CodeView
+                text={sql}
+                language="sql"
+                dialect={PROVIDER_DIALECTS[bases[0]?.provider ?? 'postgres']}
+                wrap={false}
+                onChange={editScript}
+              />
+            </Suspense>
+            {!sql.trim() && (
+              <span className="multi-run-placeholder faint">{t('multiRun.scriptPlaceholder')}</span>
+            )}
+          </div>
           <p className="check-intro muted">
             {t(writes ? 'multiRun.intro' : 'multiRun.introRead', { parallel: PARALLEL })}
           </p>
