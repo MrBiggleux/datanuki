@@ -2,14 +2,14 @@ import { motion } from 'motion/react';
 import { Layers, Settings, Sparkles, Square, Undo2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
-import { writeRequest } from '../../lib/aiActions';
+import { samplesFor, writeRequest } from '../../lib/aiActions';
 import { defaultMode, writeTarget, type WriteMode } from '../../lib/aiInsert';
 import { withoutFence } from '../../lib/assist';
 import { backend } from '../../lib/backend';
 import { editorOf } from '../../lib/editors';
 import type { Dialect } from '../../lib/sql/dialect';
 import { splitStatements, statementAt } from '../../lib/sql/split';
-import { setAiWritePanel, setAiWriting } from '../../store/aiAnswers';
+import { setAiWritePanel, setAiWriting, useSamplesOn } from '../../store/aiAnswers';
 import { openAiSettings, streamAi, useAiReady } from '../../store/assist';
 import { targetConnections, type MultiTarget } from '../../lib/multiRun';
 import { useConnections } from '../../store/connections';
@@ -18,6 +18,7 @@ import { notify } from '../../store/toasts';
 import { useUi } from '../../store/ui';
 import { MultiTargetPicker } from '../dialogs/MultiRunDialog';
 import { Segmented, Spinner, Switch } from '../ui';
+import { AiSampleSwitch } from './AiSampleSwitch';
 
 /** Texte d'avant la proposition, et où elle se trouve (pour « Revenir au texte précédent »). */
 interface Proposal {
@@ -69,6 +70,7 @@ export function SqlAiPanel({
   const connections = useConnections((s) => s.list);
   const targets = target ? targetConnections(connections, target) : [];
   const setTarget = (next: MultiTarget | null) => useMultiRun.getState().setForSheet(sheetId, next);
+  const sampling = useSamplesOn(sheetId);
   const job = useRef<string | null>(null);
   useEffect(() => {
     return () => {
@@ -118,6 +120,7 @@ export function SqlAiPanel({
         instruction.trim(),
         target.current,
         targets.length > 1 ? targets : undefined,
+        samplesFor(sheetId),
       );
       if (!request) return;
       setAiWriting(sheetId, true);
@@ -207,7 +210,13 @@ export function SqlAiPanel({
                 on={!!target}
                 disabled={!!running}
                 label={t('multiRun.ai.target')}
-                onChange={(on) => setTarget(on ? (lastTarget ?? firstTarget(connections)) : null)}
+                onChange={(on) =>
+                  setTarget(
+                    on
+                      ? (lastTarget ?? firstTarget(connections) ?? { kind: 'manual', ids: [] })
+                      : null,
+                  )
+                }
               />
               <Layers size={14} />
               {t('multiRun.ai.target')}
@@ -218,6 +227,8 @@ export function SqlAiPanel({
                 <span className="faint">{t('multiRun.bases', { count: targets.length })}</span>
               </>
             )}
+            <span className="grow" />
+            <AiSampleSwitch sheetId={sheetId} disabled={!!running} />
           </div>
           <form
             className="ai-write-form"
@@ -286,7 +297,9 @@ export function SqlAiPanel({
               )}
             </div>
           ) : (
-            <p className="faint ai-write-note">{t('assist.sql.desc')}</p>
+            <p className="faint ai-write-note">
+              {t(sampling ? 'assist.sql.descSamples' : 'assist.sql.desc')}
+            </p>
           )}
         </>
       )}

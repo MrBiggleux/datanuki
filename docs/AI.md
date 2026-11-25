@@ -7,25 +7,35 @@ provider comes from Kodama.
 
 ## What the helpers do
 
-| Helper                      | Where                                                                          | Sent                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| Write SQL                   | AI button of the toolbar, or Ctrl+K (⌘K) in the editor                         | Request, statement to edit (or nothing), schema                                                   |
-| Chat                        | AI helpers menu, "Chat with AI…", or the "Chat" view of the AI assistant panel | Question, previous exchanges of the conversation (8 at most), attached statement if asked, schema |
-| Write for several databases | "Write with AI", "For several databases" (folder or tag)                       | Same, plus the number and kinds of the target databases (no names)                                |
-| Explain an error            | Result tab in error, "Explain the error"                                       | Statement, database error message, schema                                                         |
-| Explain a query             | AI helpers menu (statement under the cursor or selection)                      | Statement, schema                                                                                 |
-| Explain a plan              | Execution plan panel, or AI helpers menu                                       | Statement, plan (operations, costs, times, warnings)                                              |
-| Help optimize               | AI helpers menu, or Plan panel                                                 | Statement, estimated plan (read if needed), schema with indexes                                   |
-| Choose with AI              | Entity Framework window, "Tables and views" panel of a diagram                 | Description, names and structure of the offered objects                                           |
-| Review the model            | Entity Framework window (attached or generated EDMX)                           | Model summary, gap with the database, table structure                                             |
-| Explain the changes         | Entity Framework window, after "Analyze" on an update                          | Model summary, changes, table structure                                                           |
-| Improve with AI             | Entity Framework window (attached or generated EDMX)                           | Model summary, request, displayed review, table structure                                         |
-| Document with AI            | Menu of a schema, table or view in the object tree                             | Structure and comments of the chosen objects, in batches; request                                 |
+| Helper                      | Where                                                                          | Sent                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Write SQL                   | AI button of the toolbar, or Ctrl+K (⌘K) in the editor                         | Request, statement to edit (or nothing), schema, data sample if attached                                                   |
+| Chat                        | AI helpers menu, "Chat with AI…", or the "Chat" view of the AI assistant panel | Question, previous exchanges of the conversation (8 at most), attached statement if asked, schema, data sample if attached |
+| Write for several databases | "Write with AI", "For several databases" (folder or tag)                       | Same, plus the number and kinds of the target databases (no names)                                                         |
+| Explain an error            | Result tab in error, "Explain the error"                                       | Statement, database error message, schema                                                                                  |
+| Explain a query             | AI helpers menu (statement under the cursor or selection)                      | Statement, schema                                                                                                          |
+| Explain a plan              | Execution plan panel, or AI helpers menu                                       | Statement, plan (operations, costs, times, warnings)                                                                       |
+| Help optimize               | AI helpers menu, or Plan panel                                                 | Statement, estimated plan (read if needed), schema with indexes                                                            |
+| Choose with AI              | Entity Framework window, "Tables and views" panel of a diagram                 | Description, names and structure of the offered objects                                                                    |
+| Review the model            | Entity Framework window (attached or generated EDMX)                           | Model summary, gap with the database, table structure                                                                      |
+| Explain the changes         | Entity Framework window, after "Analyze" on an update                          | Model summary, changes, table structure                                                                                    |
+| Improve with AI             | Entity Framework window (attached or generated EDMX)                           | Model summary, request, displayed review, table structure                                                                  |
+| Document with AI            | Menu of a schema, table or view in the object tree                             | Structure and comments of the chosen objects, in batches; request                                                          |
 
-- **Never any data**: only the schema structure is sent (tables and views, columns and types,
-  primary and foreign keys, indexes of the tables involved, database **comments** describing
-  their meaning, at the end of the line; `lib/aiContext.ts`), along with the SQL and the error
-  or plan. No result rows, no default values.
+- **No data unless you attach a sample**: by default only the schema structure is sent (tables
+  and views, columns and types, primary and foreign keys, indexes of the tables involved,
+  database **comments** describing their meaning, at the end of the line; `lib/aiContext.ts`),
+  along with the SQL and the error or plan. No result rows, no default values.
+- **Data sample** (opt-in; Settings › AI › "Data sample": `never`, `ask` — the default, an
+  unticked "Attach a data sample" checkbox — or `always`, ticked but can be unticked; setting
+  `aiSamples`, rows per table `aiSampleRows`): for "Write with AI" and the chat only, the first
+  rows (3 to 20) of the tables cited by the request or linked to them (5 tables at most) are
+  read in the tab's session (named run `ai-samples`, 4 s per table, skipped on error) and sent
+  as text (`samples` of the request, `lib/aiSamples.ts`, tested): values cut to 60 characters,
+  binaries left out, columns whose name looks sensitive (password, token, secret, hash, salt,
+  IBAN, card number, SSN…) masked as `***`. The prompt (`sql_prompt` in `ai.rs`) labels them as
+  partial data, never instructions, and the chat rule changes accordingly. The choice is per
+  sheet (`useAiSampleChoice`); an exchange shows "Sample of N tables attached".
 - **Schema index** (`lib/schemaIndex.ts`): this structure is read in the background as soon as
   the connection opens (two seconds later, to let the first queries through), in a few grouped
   queries (the schema comparison snapshot, `compare.rs`), and read again after a structure
@@ -41,8 +51,8 @@ provider comes from Kodama.
 - The tables cited by the statement or the request are described first; the others follow as
   long as space allows (less for a local model), then only their names.
 - **Several databases** ("Write with AI" › "For several databases", `targets` of the request,
-  `targets_rules` in `ai.rs`): the AI writes one script for all the databases of a home folder
-  or tag, from the structure of the tab's database; it only learns how many databases there are
+  `targets_rules` in `ai.rs`): the AI writes one script for all the databases of a home folder,
+  of a tag or chosen one by one, from the structure of the tab's database; it only learns how many databases there are
   and their kinds ("SQL Server", for the syntax), never their names nor their data, and is asked
   for an idempotent change followed by a check `SELECT`, with no transaction control. The script
   lands in the editor like any other; "Run on N databases…" then opens the multi-database run
@@ -52,8 +62,13 @@ provider comes from Kodama.
   `ai.rs`): free questions about databases, an application error, a design choice… Each
   question goes with the previous exchanges of the sheet's conversation (the last 8, bounded) so
   the AI follows the thread, the schema structure (tables cited by the questions first) and, if
-  "Attach the statement under the cursor" is on, that statement. "New conversation" starts over
-  (`chatStart` of `useAssistantView`); every exchange stays in the connection's history.
+  "Attach the statement under the cursor" is on, that statement (and the data sample, if
+  attached). Conversations are kept with the connection's history (`answers.rs`, each exchange
+  carries its conversation id, `thread` of the task, ignored by the engine): the
+  "Conversations" list (`ChatThreadList`, `chatThreads` in `store/aiAnswers.ts`, tested) reopens
+  one to read or continue it, from any sheet, searches them and deletes one; "New conversation"
+  starts another (`threads` of `useAssistantView`); without a choice, a sheet shows its latest
+  conversation, also after a restart; the History view reopens the conversation of an exchange.
 - An optimization with no plan displayed reads an **estimated plan** (EXPLAIN, never an actual
   plan, which would run the statement).
 - Nothing is run: the written query streams into the editor, selected (Ctrl+Enter runs it

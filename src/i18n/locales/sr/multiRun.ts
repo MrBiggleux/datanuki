@@ -3,12 +3,24 @@ import type { Messages } from '../../index';
 export const multiRun: Messages['multiRun'] = {
   title: 'Izvrši na više baza',
   menu: 'Izvrši na više baza…',
-  menuHint: 'Isti skript na svim bazama jedne fascikle ili oznake sa početne strane',
+  menuHint: 'Isti skript na svim bazama jedne fascikle, oznake ili izabranim jednu po jednu',
+  homeHint:
+    'Napišite skript i izvršite ga na bazama fascikle, oznake ili izabranim jednu po jednu (uz simulaciju)',
+  manual: 'Izbor',
+  manualPick: 'Izaberite baze…',
+  manualCount: {
+    one: 'Izabrana {count} baza',
+    few: 'Izabrane {count} baze',
+    other: 'Izabrano {count} baza',
+  },
+  manualSearch: 'Naziv, fascikla, oznaka, server…',
+  manualAll: 'Označi sve',
+  manualNone: 'Poništi sve',
+  scriptPlaceholder: 'Ovde napišite skript koji se izvršava na svakoj bazi…',
   folder: 'Fascikla',
   tag: 'Oznaka',
   choose: 'Ciljne baze',
-  noTarget:
-    'Na početnoj strani nema fascikli ni oznaka: prvo smestite konekcije ovih baza u fasciklu ili im dodelite oznaku.',
+  noTarget: 'Nema sačuvanih konekcija: prvo dodajte konekcije ovih baza na početnoj strani.',
   empty: 'Ovde nema konekcija.',
   nothing: 'Nema šta da se izvrši: postavite kursor u naredbu ili izaberite skript.',
   bases: { one: '{count} baza', few: '{count} baze', other: '{count} baza' },

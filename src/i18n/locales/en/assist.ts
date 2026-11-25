@@ -3,7 +3,7 @@ import type { Messages } from '../../index';
 /** AI helpers: settings (provider, model, key), query writing, explanations. */
 export const assist: Messages['assist'] = {
   intro:
-    'Datanuki can write a query from your request, explain an error, a query or an execution plan, and help optimize a query, with the model of your choice. Nothing is sent until you ask, and only the schema structure (tables, columns, keys, indexes), the SQL and the error or plan: never the data of your databases.',
+    'Datanuki can write a query from your request, explain an error, a query or an execution plan, and help optimize a query, with the model of your choice. Nothing is sent until you ask, and only the schema structure (tables, columns, keys, indexes), the SQL and the error or plan: never the data of your databases, except the sample you choose to attach (below).',
   enabled: 'AI features',
   enabledDesc:
     'Query writing, explanations and optimization leads. Turned off, nothing related to AI appears in Datanuki and nothing is sent (default setting).',
@@ -139,6 +139,8 @@ export const assist: Messages['assist'] = {
     modeEdit: 'Edit the statement',
     modeSelection: 'Edit the selection',
     desc: 'The schema structure (tables, columns, keys), the statement to edit and your request are sent to the chosen model, never data. The proposal arrives in the editor: review it before running it.',
+    descSamples:
+      'The schema structure, a sample of the tables involved (sensitive columns masked), the statement to edit and your request are sent to the chosen model. The proposal arrives in the editor: review it before running it.',
     proposed: 'Query proposed by AI: review it before running it.',
     undo: 'Back to the previous text',
     failed: 'Could not write the query',
@@ -211,7 +213,8 @@ export const assist: Messages['assist'] = {
     attach: 'Attach the statement under the cursor',
     attached: 'Attached statement',
     newThread: 'New conversation',
-    newThreadHint: 'Start over: the AI forgets the previous exchanges (they stay in the history)',
+    newThreadHint:
+      'Start over: the AI forgets the previous exchanges (the conversation stays in the list)',
     empty: 'Chat with AI about your databases',
     emptyHint:
       'It knows the structure of {schema} (tables, columns, keys, indexes), never the data. Paste the exact error message for a precise answer.',
@@ -223,6 +226,27 @@ export const assist: Messages['assist'] = {
     },
     note: 'Your question, the conversation, the attached statement and the schema structure are sent to the chosen model, never any data. Check its answers.',
     you: 'You',
+    emptyHintSamples:
+      'It knows the structure of {schema} (tables, columns, keys, indexes) and, with the sample ticked, a few rows of the tables involved. Paste the exact error message for a precise answer.',
+    noteSamples:
+      'Your question, the conversation, the attached statement, the schema structure and a sample of the tables involved (sensitive columns masked) are sent to the chosen model. Check its answers.',
+    threads: 'Conversations',
+    threadsHint: 'Conversations kept for this connection: reopen one to read or continue it',
+    threadsFilter: 'Search conversations…',
+    noThreads: 'No conversation kept',
+    noThreadsHint: 'Your conversations with the AI are kept here, for this connection.',
+    exchanges: { one: '{count} exchange', other: '{count} exchanges' },
+    resume: 'Reopen the conversation',
+    removeThread: 'Delete the conversation',
+    confirmRemoveThread: 'Delete the conversation?',
+    confirmRemoveThreadBody: {
+      one: '“{title}” and its exchange will be deleted.',
+      other: '“{title}” and its {count} exchanges will be deleted.',
+    },
+    sampled: {
+      one: 'Sample of {count} table attached',
+      other: 'Sample of {count} tables attached',
+    },
   },
   design: {
     pickButton: 'Choose with AI',
@@ -333,7 +357,30 @@ export const assist: Messages['assist'] = {
     execute: { one: 'Set {count} comment', other: 'Set {count} comments' },
     saved: { one: '{count} comment set', other: '{count} comments set' },
   },
+  samples: {
+    title: 'Data sample',
+    mode: 'Attach a sample',
+    modes: {
+      never: 'Never',
+      ask: 'On request, each time',
+      always: 'Always (can be unticked)',
+      neverDesc:
+        'Only the schema structure is sent, never any data: the checkbox appears neither in “Write with AI” nor in the conversation.',
+      askDesc:
+        'An “Attach a data sample” checkbox, unticked at first, in “Write with AI” and in the conversation: a few rows of the tables involved help the AI understand the values (codes, formats) and write accurate filters.',
+      alwaysDesc:
+        'The checkbox is ticked at first in “Write with AI” and in the conversation; untick it for a request without data.',
+    },
+    rows: 'Rows per table',
+    rowsDesc:
+      'First rows of each table named by the request or linked by a key ({tables} tables at most). Values shortened, binaries left out, sensitive columns (passwords, tokens, IBAN…) masked.',
+    rowsCount: { one: '{count} row', other: '{count} rows' },
+    attach: 'Attach a data sample',
+    hint: '{rows} rows of each table involved ({tables} at most) are read and sent to the model, sensitive columns masked. Settings › AI to change.',
+    none: 'Sample: none of the tables named by the request could be read',
+  },
   demo: {
+    samples: 'Sample received ({count} table(s)): the real model uses it to understand the values.',
     chat: 'Demo answer to “{question}” on {database}: the real model relies on the schema structure and on the {turns} previous exchange(s) of the conversation.\n\nTo check a hypothesis, it suggests a query for you to run:\n\n```sql\n{sql}\n```',
     commentTable: 'Data of “{name}” (written from the name).',
     commentId: 'Unique identifier of the row.',

@@ -934,13 +934,17 @@ export type AiSqlTask =
   | { kind: 'write'; instruction: string; current: string }
   /**
    * Discussion libre (panneau « Assistant IA », vue « Discussion ») : la question, les échanges
-   * précédents de la discussion, et l'instruction jointe (`sql`, vide sinon).
+   * précédents de la discussion, et l'instruction jointe (`sql`, vide sinon). `thread` et
+   * `sampled` ne servent qu'à l'interface (gardés avec la réponse, ignorés par le moteur) : la
+   * discussion de l'échange, et le nombre de tables dont un échantillon était joint.
    */
   | {
       kind: 'chat';
       question: string;
       history: { question: string; answer: string }[];
       sql: string;
+      thread?: string;
+      sampled?: number;
     }
   | { kind: 'explain-error'; sql: string; error: string }
   | { kind: 'explain-query'; sql: string }
@@ -976,6 +980,11 @@ export interface AiSqlRequest extends AiOptions {
    * nature seulement (« SQL Server »), jamais leurs noms ni leurs données.
    */
   targets?: { count: number; databases: string[] };
+  /**
+   * Échantillon de données (option de Réglages › IA, choisi à chaque demande) : quelques lignes
+   * des tables utiles, en texte (`lib/aiSamples.ts`), colonnes sensibles masquées.
+   */
+  samples?: string;
 }
 
 /* ── Import de données (moteur : `import.rs`) ───────────────────────────── */

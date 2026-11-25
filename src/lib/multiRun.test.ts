@@ -48,6 +48,15 @@ describe('bases visées', () => {
     expect(targetConnections(all, { kind: 'folder', folder: 'Clients/' }).length).toBe(3);
   });
 
+  it('choix manuel : les connexions nommées qui existent encore, dans l’ordre du rapport', () => {
+    expect(
+      targetConnections(all, { kind: 'manual', ids: ['Interne', 'Dupont', 'Supprimée'] }).map(
+        (c) => c.id,
+      ),
+    ).toEqual(['Dupont', 'Interne']);
+    expect(targetConnections(all, { kind: 'manual', ids: [] })).toEqual([]);
+  });
+
   it('une étiquette, casse et « # » ignorés', () => {
     expect(targetConnections(all, { kind: 'tag', tag: '#PROD' }).map((c) => c.id)).toEqual([
       'Acme',

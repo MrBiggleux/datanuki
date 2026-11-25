@@ -420,7 +420,8 @@ export const en: HelpContent = {
     },
     multiRun: {
       title: 'Run on several databases',
-      summary: 'The same script on every database of a folder or tag, simulated then applied.',
+      summary:
+        'The same script on the databases of a folder, of a tag or chosen one by one, simulated then applied.',
       keywords:
         'several databases all databases multi deployment customers tenants folder tag simulate simulation apply script setting',
       blocks: [
@@ -435,6 +436,8 @@ export const en: HelpContent = {
             '**Apply**: confirmed, production databases named; each database is committed only if all its statements succeed, a database in error is rolled back and the others go on.',
             'Skipped: **read-only** databases, Salesforce, those **without a saved password** (enter it in “Check connections”), and in a simulation a DDL that Oracle or MySQL would commit by themselves. A checkbox removes a database from the list.',
             '**Copy the report**: one line per database, for a ticket or a summary.',
+            'Without AI or a sheet: Home › **Tools** › **Run on several databases…**, and write the script in the window (it stays editable there in every case).',
+            '**Pick**: besides a folder or a tag, tick the databases one by one (search by name, folder, tag or server; tick or untick all).',
           ],
         },
         {
@@ -740,8 +743,10 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             'Providers: Claude, GitHub Copilot, Gemini, ChatGPT, an OpenAI-compatible service or a local model; keys in the keychain.',
-            'Only the **structure** is sent (tables, columns, keys, indexes, comments), **never the data**.',
+            'By default, only the **structure** is sent (tables, columns, keys, indexes, comments), **never the data**.',
+            '**Data sample** (Settings › AI: Never, On request or Always): the “Attach a data sample” checkbox of “Write with AI” and of the chat sends the first rows (3 to 20) of the tables named by the request or linked to them, 5 tables at most, so the AI understands the values (codes, formats) and writes accurate filters. Values shortened, binaries left out, sensitive columns (passwords, tokens, IBAN, card numbers…) masked.',
             '**Chat** (AI helpers menu › “Chat with AI…”, or the “Chat” view of the **AI Assistant** panel): ask anything about databases — an error seen in an application (paste the exact message), a slow query, a design choice. The AI remembers the exchanges of the conversation; “Attach the statement under the cursor” shows it the statement; “New conversation” starts over.',
+            '**Kept conversations**: every conversation stays in the connection’s history; the **Conversations** button lists them (search in questions and answers), reopens one to read or continue it, even from another sheet, or deletes it. A sheet reopens its latest conversation, even after a restart.',
             'Answers are kept per connection in the **AI Assistant** panel (“This sheet” / “Chat” / “History”).',
           ],
         },

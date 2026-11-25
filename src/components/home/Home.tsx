@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
+  Layers,
   ChevronDown,
   ChevronsDownUp,
   ChevronsLeftRight,
@@ -78,12 +79,21 @@ const fileMenu = (t: Translate): MenuItem[] => [
   },
 ];
 
-/** Menu « Outils » de l'accueil : comparer des schémas, vérifier les connexions. */
+/**
+ * Menu « Outils » de l'accueil : comparer des schémas, exécuter un script sur plusieurs bases,
+ * vérifier les connexions.
+ */
 const toolsMenu = (t: Translate): MenuItem[] => [
   {
     label: t('compare.new'),
     icon: <GitCompareArrows size={15} />,
     onClick: () => openCompare(),
+  },
+  {
+    label: t('multiRun.menu'),
+    title: t('multiRun.homeHint'),
+    icon: <Layers size={15} />,
+    onClick: () => useUi.getState().open({ kind: 'multi-run', sql: '' }),
   },
   {
     label: t('check.menu'),

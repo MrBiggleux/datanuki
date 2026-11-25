@@ -27,6 +27,7 @@ import {
   type AiKeyedService,
   type LocalServerId,
 } from '../../lib/assist';
+import { SAMPLE_ROWS, SAMPLE_TABLES, type AiSamplesMode } from '../../lib/aiSamples';
 import { backend } from '../../lib/backend';
 import type { CopilotDeviceCode } from '../../lib/types';
 import { hasKey, useAssist } from '../../store/assist';
@@ -88,9 +89,55 @@ export function AiSettings() {
           ) : (
             <KeyedSettings key={provider} provider={provider} />
           )}
+          <SampleSettings />
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Échantillon de données joint aux demandes (« Écrire avec l'IA », discussion) : jamais, au
+ * choix à chaque demande, ou d'office ; et combien de lignes par table.
+ */
+function SampleSettings() {
+  const t = useT();
+  const mode = useSettings((s) => s.aiSamples);
+  const rows = useSettings((s) => s.aiSampleRows);
+  const set = useSettings((s) => s.set);
+  return (
+    <>
+      <h3>{t('assist.samples.title')}</h3>
+      <Setting title={t('assist.samples.mode')} desc={t(`assist.samples.modes.${mode}Desc`)}>
+        <Select<AiSamplesMode>
+          className="ai-select"
+          value={mode}
+          aria-label={t('assist.samples.mode')}
+          onChange={(aiSamples) => set({ aiSamples })}
+          options={(['never', 'ask', 'always'] as const).map((value) => ({
+            value,
+            label: t(`assist.samples.modes.${value}`),
+          }))}
+        />
+      </Setting>
+      {mode !== 'never' && (
+        <Setting
+          title={t('assist.samples.rows')}
+          desc={t('assist.samples.rowsDesc', { tables: SAMPLE_TABLES })}
+        >
+          <Select<string>
+            className="ai-select"
+            value={String(rows)}
+            aria-label={t('assist.samples.rows')}
+            onChange={(value) => set({ aiSampleRows: Number(value) })}
+            options={SAMPLE_ROWS.map((n) => ({
+              value: String(n),
+              label: t('assist.samples.rowsCount', { count: n }),
+            }))}
+          />
+        </Setting>
+      )}
+    </>
   );
 }
 

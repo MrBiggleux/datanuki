@@ -422,7 +422,8 @@ export const sr: HelpContent = {
     },
     multiRun: {
       title: 'Izvršavanje na više baza',
-      summary: 'Isti skript na svim bazama jedne fascikle ili oznake, simuliran pa primenjen.',
+      summary:
+        'Isti skript na bazama fascikle, oznake ili izabranim jednu po jednu, simuliran pa primenjen.',
       keywords:
         'više baza sve baze multi isporuka klijenti fascikla oznaka tag simuliraj simulacija primeni skript podešavanje',
       blocks: [
@@ -437,6 +438,8 @@ export const sr: HelpContent = {
             '**Primeni**: uz potvrdu, sa navedenim produkcionim bazama; svaka baza se potvrđuje samo ako sve njene naredbe uspeju, baza sa greškom se poništava a ostale nastavljaju.',
             'Preskaču se: baze **samo za čitanje**, Salesforce, one **bez sačuvane lozinke** (unesite je u „Proveri konekcije”), a u simulaciji i DDL koji Oracle ili MySQL sami potvrđuju. Polje za potvrdu uklanja bazu sa liste.',
             '**Kopiraj izveštaj**: po jedan red za svaku bazu, za tiket ili izveštaj.',
+            'Bez AI i bez lista: Početna › **Alati** › **Izvrši na više baza…**, pa napišite skript u prozoru (tamo ostaje izmenljiv u svakom slučaju).',
+            '**Izbor**: pored fascikle ili oznake, označite baze jednu po jednu (pretraga po nazivu, fascikli, oznaci ili serveru; označi ili poništi sve).',
           ],
         },
         {
@@ -749,8 +752,10 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             'Dobavljači: Claude, GitHub Copilot, Gemini, ChatGPT, servis kompatibilan sa OpenAI-jem ili lokalni model; ključevi u privesku ključeva.',
-            'Šalje se samo **struktura** (tabele, kolone, ključevi, indeksi, komentari), **nikada podaci**.',
+            'Podrazumevano se šalje samo **struktura** (tabele, kolone, ključevi, indeksi, komentari), **nikada podaci**.',
+            '**Uzorak podataka** (Podešavanja › AI: Nikada, Po izboru ili Uvek): polje „Priloži uzorak podataka” u „Napiši uz AI” i u razgovoru šalje prve redove (3 do 20) tabela pomenutih u zahtevu ili povezanih sa njima, najviše 5 tabela, da bi AI razumeo vrednosti (šifre, formate) i napisao tačne filtere. Vrednosti su skraćene, binarni podaci izostavljeni, osetljive kolone (lozinke, tokeni, IBAN, brojevi kartica…) skrivene.',
             '**Razgovor** (meni AI pomoć › „Razgovaraj sa AI…”, ili prikaz „Razgovor” u panelu **AI asistent**): pitajte bilo šta o bazama podataka — grešku viđenu u aplikaciji (nalepite tačnu poruku), spor upit, izbor dizajna. AI pamti razmene iz razgovora; „Priloži naredbu pod kursorom” mu pokazuje naredbu; „Novi razgovor” počinje iznova.',
+            '**Sačuvani razgovori**: svaki razgovor ostaje u istoriji konekcije; dugme **Razgovori** ih prikazuje (pretraga po pitanjima i odgovorima), ponovo otvara neki da ga pročitate ili nastavite, čak i iz drugog lista, ili ga briše. List ponovo otvara svoj poslednji razgovor, i posle ponovnog pokretanja.',
             'Odgovori se čuvaju po vezi u panelu **AI asistent** („Ovaj list” / „Razgovor” / „Istorija”).',
           ],
         },

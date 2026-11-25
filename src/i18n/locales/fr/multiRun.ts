@@ -1,12 +1,22 @@
 export const multiRun = {
   title: 'Exécuter sur plusieurs bases',
   menu: 'Exécuter sur plusieurs bases…',
-  menuHint: 'Le même script sur toutes les bases d’un dossier ou d’une étiquette de l’accueil',
+  menuHint:
+    'Le même script sur toutes les bases d’un dossier, d’une étiquette ou choisies une à une',
+  homeHint:
+    'Écrire un script et l’exécuter sur les bases d’un dossier, d’une étiquette ou choisies une à une (simulation possible)',
+  manual: 'Choix',
+  manualPick: 'Choisir les bases…',
+  manualCount: { one: '{count} base choisie', other: '{count} bases choisies' },
+  manualSearch: 'Nom, dossier, étiquette, serveur…',
+  manualAll: 'Tout cocher',
+  manualNone: 'Tout décocher',
+  scriptPlaceholder: 'Écrivez ici le script à exécuter sur chaque base…',
   folder: 'Dossier',
   tag: 'Étiquette',
   choose: 'Bases visées',
   noTarget:
-    'Aucun dossier ni étiquette sur l’accueil : rangez d’abord les connexions de ces bases dans un dossier, ou donnez-leur une étiquette.',
+    'Aucune connexion enregistrée : ajoutez d’abord les connexions de ces bases sur l’accueil.',
   empty: 'Aucune connexion ici.',
   nothing: 'Rien à exécuter : placez le curseur dans une instruction, ou sélectionnez le script.',
   bases: { one: '{count} base', other: '{count} bases' },

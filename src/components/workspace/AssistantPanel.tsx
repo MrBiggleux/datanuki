@@ -4,10 +4,12 @@ import {
   ChevronRight,
   DatabaseZap,
   History,
+  List,
   MessageSquarePlus,
   MessagesSquare,
   Network,
   Paperclip,
+  Rows3,
   Send,
   RefreshCw,
   RotateCcw,
@@ -27,6 +29,7 @@ import {
   insertSql,
   optimizeQuery,
   replaceSql,
+  resumeChat,
   stopAnswer,
 } from '../../lib/aiActions';
 import { relativeTime } from '../../lib/format';
@@ -35,10 +38,16 @@ import type { Dialect } from '../../lib/sql/dialect';
 import {
   answerTitle,
   chatThread,
+  chatThreads,
+  currentThread,
+  showThread,
+  threadOf,
   useAiAnswers,
   useAssistantView,
+  useSamplesOn,
   type AiAnswer,
   type AnswerKind,
+  type ChatThreadInfo,
 } from '../../store/aiAnswers';
 import { openAiSettings, useAiEnabled, useAiReady } from '../../store/assist';
 import { useResults } from '../../store/results';
@@ -48,6 +57,7 @@ import { useTabs } from '../../store/tabs';
 import { AiAnswerView } from '../AiAnswerView';
 import { confirm } from '../../store/ui';
 import { Empty, Segmented, Spinner, Switch } from '../ui';
+import { AiSampleSwitch } from './AiSampleSwitch';
 
 const KIND_ICONS: Record<AnswerKind, typeof Bug> = {
   'explain-error': Bug,
@@ -165,10 +175,8 @@ function Answers({
     () => all.filter((a) => a.sheetId === sheetId && a.kind !== 'chat'),
     [all, sheetId],
   );
-  const chatCount = useMemo(
-    () => all.filter((a) => a.sheetId === sheetId && a.kind === 'chat').length,
-    [all, sheetId],
-  );
+  // Discussions gardées pour la connexion (toutes feuilles confondues).
+  const chatCount = useMemo(() => chatThreads(all).length, [all]);
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return q
@@ -350,6 +358,20 @@ function AnswerCard({
           <span className="faint ellipsis assistant-sheet">· {answer.sheetTitle}</span>
         )}
         <span className="grow" />
+        {history && answer.kind === 'chat' && (
+          <button
+            type="button"
+            className="icon-btn small"
+            title={t('assist.chat.resume')}
+            aria-label={t('assist.chat.resume')}
+            onClick={(e) => {
+              e.stopPropagation();
+              resumeChat(sheetId, threadOf(answer));
+            }}
+          >
+            <MessagesSquare size={13} />
+          </button>
+        )}
         {answer.opId ? (
           <button
             type="button"
@@ -422,8 +444,9 @@ function AnswerCard({
 /**
  * Discussion avec l'IA sur les bases de données : questions et réponses dans l'ordre de
  * lecture, la plus récente en bas ; chaque question part avec les échanges précédents de la
- * discussion (l'IA s'en souvient) et la structure du schéma, jamais de données. « Nouvelle
- * discussion » repart de zéro ; tout reste dans l'historique de la connexion.
+ * discussion (l'IA s'en souvient), la structure du schéma et, au choix, un échantillon des
+ * tables citées. Les discussions sont gardées avec l'historique de la connexion : la liste
+ * les rouvre (même depuis une autre feuille) pour les relire ou les poursuivre.
  */
 function ChatView({
   tabId,
@@ -439,11 +462,15 @@ function ChatView({
   const t = useT();
   const ready = useAiReady();
   const all = useAiAnswers((s) => s.byConnection[connectionId] ?? NO_ANSWERS);
-  const start = useAssistantView((s) => s.chatStart[sheetId] ?? 0);
-  const thread = useMemo(() => chatThread(all, sheetId, start), [all, sheetId, start]);
+  const chosen = useAssistantView((s) => s.threads[sheetId]);
+  const current = useMemo(() => currentThread(all, sheetId, chosen), [all, sheetId, chosen]);
+  const thread = useMemo(() => (current ? chatThread(all, current) : NO_ANSWERS), [all, current]);
+  const threads = useMemo(() => chatThreads(all), [all]);
   const busy = thread.some((a) => a.opId);
+  const sampling = useSamplesOn(sheetId);
   const [draft, setDraft] = useState('');
   const [attach, setAttach] = useState(false);
+  const [listing, setListing] = useState(false);
   const info = useSessions((s) => s.byTab[tabId]?.info);
   const tabSchema = useTabs((s) => s.tabs.find((x) => x.id === tabId)?.schema);
   const schema = tabSchema || info?.server.defaultSchema || '…';
@@ -455,10 +482,10 @@ function ChatView({
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.length, last]);
+  }, [thread.length, last, listing]);
   useEffect(() => {
-    input.current?.focus();
-  }, []);
+    if (!listing) input.current?.focus();
+  }, [listing]);
 
   const send = () => {
     if (!draft.trim() || busy) return;
@@ -466,123 +493,253 @@ function ChatView({
     setDraft('');
   };
   const newThread = () => {
-    useAssistantView.setState((s) => ({ chatStart: { ...s.chatStart, [sheetId]: Date.now() } }));
+    showThread(sheetId, crypto.randomUUID());
+    setListing(false);
     input.current?.focus();
   };
+  const title = thread.length ? answerTitle(thread[0]) : t('assist.chat.newThread');
 
   return (
     <div className="assistant-chat">
-      <div className="assistant-chat-thread" ref={scroller}>
-        {thread.length === 0 ? (
-          <Empty icon={<MessagesSquare size={26} />} title={t('assist.chat.empty')}>
-            <span className="faint">{t('assist.chat.emptyHint', { schema })}</span>
-            {ready && (
-              <div className="assistant-chat-examples">
-                {CHAT_EXAMPLES.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="assistant-chat-example"
-                    onClick={() => {
-                      setDraft(t(`assist.chat.examples.${key}`));
-                      input.current?.focus();
-                    }}
-                  >
-                    {t(`assist.chat.examples.${key}`)}
-                  </button>
-                ))}
-              </div>
-            )}
-          </Empty>
-        ) : (
-          <AnimatePresence initial={false}>
-            {thread.map((answer) => (
-              <ChatExchange
-                key={answer.id}
-                answer={answer}
-                tabId={tabId}
-                sheetId={sheetId}
-                dialect={dialect}
-              />
-            ))}
-          </AnimatePresence>
-        )}
-      </div>
-      {ready ? (
-        <form
-          className="assistant-chat-composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send();
-          }}
+      <div className="assistant-chat-head">
+        <MessagesSquare size={13} />
+        <span className="ellipsis grow" title={title}>
+          {title}
+        </span>
+        <button
+          type="button"
+          className={`btn small ghost${listing ? ' active' : ''}`}
+          title={t('assist.chat.threadsHint')}
+          aria-pressed={listing}
+          onClick={() => setListing((l) => !l)}
         >
-          <textarea
-            ref={input}
-            className="textarea"
-            rows={3}
-            value={draft}
-            placeholder={t('assist.chat.placeholder')}
-            aria-label={t('assist.chat.placeholder')}
-            title={t('assist.chat.sendHint')}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              // Entrée envoie, Maj+Entrée va à la ligne (comme une messagerie).
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          <List size={13} /> {t('assist.chat.threads')}
+          {threads.length > 0 && <span className="faint"> · {threads.length}</span>}
+        </button>
+        <button
+          type="button"
+          className="icon-btn small"
+          title={t('assist.chat.newThreadHint')}
+          aria-label={t('assist.chat.newThread')}
+          disabled={!listing && thread.length === 0}
+          onClick={newThread}
+        >
+          <MessageSquarePlus size={14} />
+        </button>
+      </div>
+      {listing ? (
+        <ChatThreadList
+          threads={threads}
+          current={current}
+          connectionId={connectionId}
+          onOpen={(id) => {
+            showThread(sheetId, id);
+            setListing(false);
+          }}
+        />
+      ) : (
+        <>
+          <div className="assistant-chat-thread" ref={scroller}>
+            {thread.length === 0 ? (
+              <Empty icon={<MessagesSquare size={26} />} title={t('assist.chat.empty')}>
+                <span className="faint">
+                  {t(sampling ? 'assist.chat.emptyHintSamples' : 'assist.chat.emptyHint', {
+                    schema,
+                  })}
+                </span>
+                {ready && (
+                  <div className="assistant-chat-examples">
+                    {CHAT_EXAMPLES.map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className="assistant-chat-example"
+                        onClick={() => {
+                          setDraft(t(`assist.chat.examples.${key}`));
+                          input.current?.focus();
+                        }}
+                      >
+                        {t(`assist.chat.examples.${key}`)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Empty>
+            ) : (
+              <AnimatePresence initial={false}>
+                {thread.map((answer) => (
+                  <ChatExchange
+                    key={answer.id}
+                    answer={answer}
+                    tabId={tabId}
+                    sheetId={sheetId}
+                    dialect={dialect}
+                  />
+                ))}
+              </AnimatePresence>
+            )}
+          </div>
+          {ready ? (
+            <form
+              className="assistant-chat-composer"
+              onSubmit={(e) => {
                 e.preventDefault();
                 send();
-              }
-            }}
+              }}
+            >
+              <textarea
+                ref={input}
+                className="textarea"
+                rows={3}
+                value={draft}
+                placeholder={t('assist.chat.placeholder')}
+                aria-label={t('assist.chat.placeholder')}
+                title={t('assist.chat.sendHint')}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  // Entrée envoie, Maj+Entrée va à la ligne (comme une messagerie).
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+              />
+              <div className="assistant-chat-bar">
+                <div className="assistant-chat-options">
+                  <label className="assistant-chat-attach" title={t('assist.chat.attach')}>
+                    <Switch on={attach} onChange={setAttach} label={t('assist.chat.attach')} />
+                    <Paperclip size={13} />
+                    <span className="ellipsis">{t('assist.chat.attach')}</span>
+                  </label>
+                  <AiSampleSwitch sheetId={sheetId} />
+                </div>
+                <span className="grow" />
+                {busy ? (
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => {
+                      const running = thread.find((a) => a.opId);
+                      if (running) stopAnswer(running);
+                    }}
+                  >
+                    <Square size={11} /> {t('assist.panel.stop')}
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="btn small primary"
+                    disabled={!draft.trim()}
+                    title={t('assist.chat.sendHint')}
+                  >
+                    <Send size={13} /> {t('assist.chat.send')}
+                  </button>
+                )}
+              </div>
+              <p className="faint assistant-chat-note">
+                {t(sampling ? 'assist.chat.noteSamples' : 'assist.chat.note')}
+              </p>
+            </form>
+          ) : (
+            <div className="ai-write-setup">
+              <span className="grow faint">{t('assist.write.setup')}</span>
+              <button type="button" className="btn small" onClick={openAiSettings}>
+                {t('assist.write.openSettings')}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Discussions gardées pour la connexion, la plus récemment poursuivie en haut : un clic la
+ * rouvre dans la feuille ; la corbeille la supprime (après confirmation).
+ */
+function ChatThreadList({
+  threads,
+  current,
+  connectionId,
+  onOpen,
+}: {
+  threads: ChatThreadInfo[];
+  current: string | null;
+  connectionId: string;
+  onOpen: (id: string) => void;
+}) {
+  const t = useT();
+  const [filter, setFilter] = useState('');
+  const all = useAiAnswers((s) => s.byConnection[connectionId] ?? NO_ANSWERS);
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return threads;
+    // Recherche dans les questions et les réponses de chaque discussion.
+    const hits = new Set(
+      all
+        .filter(
+          (a) =>
+            a.kind === 'chat' && [answerTitle(a), a.text].some((x) => x.toLowerCase().includes(q)),
+        )
+        .map(threadOf),
+    );
+    return threads.filter((th) => hits.has(th.id));
+  }, [threads, all, filter]);
+  return (
+    <div className="assistant-chat-threads">
+      {threads.length > 0 && (
+        <label className="tree-filter">
+          <Search size={13} />
+          <input
+            value={filter}
+            autoFocus
+            placeholder={t('assist.chat.threadsFilter')}
+            onChange={(e) => setFilter(e.target.value)}
           />
-          <div className="assistant-chat-bar">
-            <label className="assistant-chat-attach" title={t('assist.chat.attach')}>
-              <Switch on={attach} onChange={setAttach} label={t('assist.chat.attach')} />
-              <Paperclip size={13} />
-              <span className="ellipsis">{t('assist.chat.attach')}</span>
-            </label>
-            <span className="grow" />
-            {thread.length > 0 && (
+        </label>
+      )}
+      {shown.length === 0 ? (
+        <Empty icon={<MessagesSquare size={26} />} title={t('assist.chat.noThreads')}>
+          <span className="faint">{t('assist.chat.noThreadsHint')}</span>
+        </Empty>
+      ) : (
+        <ul className="chat-threads">
+          {shown.map((th) => (
+            <li key={th.id} className={th.id === current ? 'current' : undefined}>
+              <button type="button" className="chat-thread" onClick={() => onOpen(th.id)}>
+                <span className="chat-thread-title ellipsis" title={th.title}>
+                  {th.running && <Spinner size={10} />} {th.title}
+                </span>
+                <span className="chat-thread-meta faint ellipsis">
+                  {t('assist.chat.exchanges', { count: th.count })} · {relativeTime(th.last)}
+                  {th.sheetTitle ? ` · ${th.sheetTitle}` : ''}
+                </span>
+              </button>
               <button
                 type="button"
                 className="icon-btn small"
-                title={t('assist.chat.newThreadHint')}
-                aria-label={t('assist.chat.newThread')}
-                disabled={busy}
-                onClick={newThread}
+                title={t('assist.chat.removeThread')}
+                aria-label={t('assist.chat.removeThread')}
+                disabled={th.running}
+                onClick={() =>
+                  confirm({
+                    title: t('assist.chat.confirmRemoveThread'),
+                    message: t('assist.chat.confirmRemoveThreadBody', {
+                      title: th.title.slice(0, 80),
+                      count: th.count,
+                    }),
+                    confirm: t('common.delete'),
+                    danger: true,
+                    onConfirm: () => useAiAnswers.getState().removeThread(connectionId, th.id),
+                  })
+                }
               >
-                <MessageSquarePlus size={14} />
+                <Trash2 size={13} />
               </button>
-            )}
-            {busy ? (
-              <button
-                type="button"
-                className="btn small"
-                onClick={() => {
-                  const running = thread.find((a) => a.opId);
-                  if (running) stopAnswer(running);
-                }}
-              >
-                <Square size={11} /> {t('assist.panel.stop')}
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="btn small primary"
-                disabled={!draft.trim()}
-                title={t('assist.chat.sendHint')}
-              >
-                <Send size={13} /> {t('assist.chat.send')}
-              </button>
-            )}
-          </div>
-          <p className="faint assistant-chat-note">{t('assist.chat.note')}</p>
-        </form>
-      ) : (
-        <div className="ai-write-setup">
-          <span className="grow faint">{t('assist.write.setup')}</span>
-          <button type="button" className="btn small" onClick={openAiSettings}>
-            {t('assist.write.openSettings')}
-          </button>
-        </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -615,6 +772,11 @@ function ChatExchange({
       <div className="chat-msg user">
         <div className="chat-who">{t('assist.chat.you')}</div>
         <div className="chat-text">{task?.question}</div>
+        {!!task?.sampled && (
+          <div className="chat-sampled faint">
+            <Rows3 size={11} /> {t('assist.chat.sampled', { count: task.sampled })}
+          </div>
+        )}
         {task?.sql && (
           <details className="chat-attached">
             <summary>

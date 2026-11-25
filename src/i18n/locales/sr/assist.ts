@@ -3,7 +3,7 @@ import type { Messages } from '../../index';
 /** AI pomoć: podešavanja (dobavljač, model, ključ), pisanje upita, objašnjenja. */
 export const assist: Messages['assist'] = {
   intro:
-    'Datanuki može da napiše upit prema vašem zahtevu, objasni grešku, upit ili plan izvršavanja i pomogne u optimizaciji upita, uz model po vašem izboru. Ništa se ne šalje dok to ne zatražite, i to samo struktura šeme (tabele, kolone, ključevi, indeksi), SQL i greška ili plan: nikada podaci iz vaših baza.',
+    'Datanuki može da napiše upit prema vašem zahtevu, objasni grešku, upit ili plan izvršavanja i pomogne u optimizaciji upita, uz model po vašem izboru. Ništa se ne šalje dok to ne zatražite, i to samo struktura šeme (tabele, kolone, ključevi, indeksi), SQL i greška ili plan; nikada podaci iz vaših baza, osim uzorka koji odlučite da priložite (ispod).',
   enabled: 'AI funkcije',
   enabledDesc:
     'Pisanje upita, objašnjenja i smernice za optimizaciju. Kada su isključene, ništa vezano za AI se ne prikazuje u Datanukiju i ništa se ne šalje (podrazumevano podešavanje).',
@@ -140,6 +140,8 @@ export const assist: Messages['assist'] = {
     modeEdit: 'Izmeni naredbu',
     modeSelection: 'Izmeni izbor',
     desc: 'Struktura šeme (tabele, kolone, ključevi), naredba za izmenu i vaš zahtev šalju se izabranom modelu, nikada podaci. Predlog stiže u editor: proverite ga pre izvršavanja.',
+    descSamples:
+      'Struktura šeme, uzorak pomenutih tabela (osetljive kolone su skrivene), naredba za izmenu i vaš zahtev šalju se izabranom modelu. Predlog stiže u editor: proverite ga pre izvršavanja.',
     proposed: 'Upit koji je predložio AI: proverite ga pre izvršavanja.',
     undo: 'Vrati prethodni tekst',
     failed: 'Pisanje upita nije uspelo',
@@ -213,7 +215,7 @@ export const assist: Messages['assist'] = {
     attach: 'Priloži naredbu pod kursorom',
     attached: 'Priložena naredba',
     newThread: 'Novi razgovor',
-    newThreadHint: 'Počni iznova: AI zaboravlja prethodne razmene (ostaju u istoriji)',
+    newThreadHint: 'Počni iznova: AI zaboravlja prethodne razmene (razgovor ostaje na listi)',
     empty: 'Razgovarajte sa AI o svojim bazama',
     emptyHint:
       'Poznaje strukturu šeme {schema} (tabele, kolone, ključeve, indekse), nikada podatke. Nalepite tačnu poruku o grešci za precizan odgovor.',
@@ -225,6 +227,30 @@ export const assist: Messages['assist'] = {
     },
     note: 'Vaše pitanje, razmene u razgovoru, priložena naredba i struktura šeme šalju se izabranom modelu, nikada podaci. Proverite njegove odgovore.',
     you: 'Vi',
+    emptyHintSamples:
+      'Poznaje strukturu šeme {schema} (tabele, kolone, ključevi, indeksi) i, kada je uzorak označen, nekoliko redova pomenutih tabela. Nalepite tačnu poruku o grešci za precizan odgovor.',
+    noteSamples:
+      'Vaše pitanje, razmene u razgovoru, priložena naredba, struktura šeme i uzorak pomenutih tabela (osetljive kolone su skrivene) šalju se izabranom modelu. Proverite njegove odgovore.',
+    threads: 'Razgovori',
+    threadsHint:
+      'Razgovori sačuvani za ovu konekciju: ponovo otvorite neki da ga pročitate ili nastavite',
+    threadsFilter: 'Pretraži razgovore…',
+    noThreads: 'Nema sačuvanih razgovora',
+    noThreadsHint: 'Vaši razgovori sa AI se čuvaju ovde, za ovu konekciju.',
+    exchanges: { one: '{count} razmena', few: '{count} razmene', other: '{count} razmena' },
+    resume: 'Ponovo otvori razgovor',
+    removeThread: 'Obriši razgovor',
+    confirmRemoveThread: 'Obrisati razgovor?',
+    confirmRemoveThreadBody: {
+      one: '„{title}” i njegova razmena biće obrisani.',
+      few: '„{title}” i njegove {count} razmene biće obrisani.',
+      other: '„{title}” i njegovih {count} razmena biće obrisani.',
+    },
+    sampled: {
+      one: 'Priložen uzorak {count} tabele',
+      few: 'Priložen uzorak {count} tabele',
+      other: 'Priložen uzorak {count} tabela',
+    },
   },
   design: {
     pickButton: 'Izaberi uz AI',
@@ -353,7 +379,30 @@ export const assist: Messages['assist'] = {
       other: 'Postavljeno je {count} komentara',
     },
   },
+  samples: {
+    title: 'Uzorak podataka',
+    mode: 'Priloži uzorak',
+    modes: {
+      never: 'Nikada',
+      ask: 'Po izboru, za svaki zahtev',
+      always: 'Uvek (može se isključiti)',
+      neverDesc:
+        'Šalje se samo struktura šeme, nikada podaci: polje se ne pojavljuje ni u „Napiši uz AI” ni u razgovoru.',
+      askDesc:
+        'Polje „Priloži uzorak podataka”, isprva neoznačeno, u „Napiši uz AI” i u razgovoru: nekoliko redova pomenutih tabela pomaže AI da razume vrednosti (šifre, formate) i napiše tačne filtere.',
+      alwaysDesc:
+        'Polje je isprva označeno u „Napiši uz AI” i u razgovoru; isključite ga za zahtev bez podataka.',
+    },
+    rows: 'Redova po tabeli',
+    rowsDesc:
+      'Prvi redovi svake tabele pomenute u zahtevu ili povezane ključem (najviše {tables} tabela). Vrednosti su skraćene, binarni podaci izostavljeni, osetljive kolone (lozinke, tokeni, IBAN…) skrivene.',
+    rowsCount: { one: '{count} red', few: '{count} reda', other: '{count} redova' },
+    attach: 'Priloži uzorak podataka',
+    hint: 'Čita se {rows} redova svake pomenute tabele (najviše {tables}) i šalje modelu, osetljive kolone su skrivene. Podešavanja › AI za izmenu.',
+    none: 'Uzorak: nijedna tabela pomenuta u zahtevu nije mogla da se pročita',
+  },
   demo: {
+    samples: 'Uzorak primljen ({count} tabela): pravi model ga koristi da razume vrednosti.',
     chat: 'Demonstracioni odgovor na „{question}” za {database}: pravi model se oslanja na strukturu šeme i na {turns} prethodnih razmena u razgovoru.\n\nDa bi proverio pretpostavku, predlaže upit koji izvršavate sami:\n\n```sql\n{sql}\n```',
     commentTable: 'Podaci „{name}” (napisano na osnovu naziva).',
     commentId: 'Jedinstveni identifikator reda.',
