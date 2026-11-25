@@ -11,6 +11,8 @@ export const assist: Messages['assist'] = {
     'AI features are disabled on this computer by its administrator (DATANUKI_AI variable).',
   policyLocal:
     'On this computer, only a local model is allowed (DATANUKI_AI variable): nothing leaves the machine.',
+  policyNoData:
+    'On this computer, no data is ever sent to the AI (DATANUKI_AI variable): only the schema structure, without a sample.',
   provider: 'Provider',
   providerDesc: 'The provider only receives what you ask it to process.',
   providers: {

@@ -5,7 +5,8 @@
 //!
 //! `DATANUKI_AI=off` (postes d'entreprise) désactive toute demande, quels que soient les
 //! réglages ; `DATANUKI_AI=local` n'autorise que le modèle local (rien ne quitte le réseau :
-//! le point d'accès compatible, en ligne, est refusé).
+//! le point d'accès compatible, en ligne, est refusé) ; `DATANUKI_AI=nodata` interdit
+//! l'échantillon de données (la structure seulement). Valeurs combinables : `local,nodata`.
 
 use std::sync::Arc;
 
@@ -68,20 +69,36 @@ pub struct AiPolicy {
     pub disabled: bool,
     /// Seul le modèle local est permis.
     pub local_only: bool,
+    /// Jamais d'échantillon de données : la structure seulement, quel que soit le réglage.
+    pub no_data: bool,
 }
 
+/// Règle lue dans `DATANUKI_AI` : une ou plusieurs valeurs séparées par des virgules ou des
+/// espaces (`local,nodata`), casse ignorée ; une valeur inconnue est sans effet.
 fn policy_of(value: Option<&str>) -> AiPolicy {
-    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-        Some("off" | "0" | "false" | "no" | "disabled") => AiPolicy {
-            disabled: true,
-            local_only: false,
-        },
-        Some("local") => AiPolicy {
-            disabled: false,
-            local_only: true,
-        },
-        _ => AiPolicy::default(),
+    let mut rule = AiPolicy::default();
+    let text = value.unwrap_or_default().to_ascii_lowercase();
+    for word in text.split([',', ';', ' ']).map(str::trim) {
+        match word {
+            "off" | "0" | "false" | "no" | "disabled" => rule.disabled = true,
+            "local" => rule.local_only = true,
+            "nodata" | "no-data" | "no_data" | "structure" => rule.no_data = true,
+            _ => {}
+        }
     }
+    if rule.disabled {
+        rule.local_only = false;
+    }
+    rule
+}
+
+/// Demande telle qu'elle peut partir sous la règle du poste : sans échantillon de données
+/// quand il est interdit, même si l'interface en a joint un.
+fn within_policy(rule: AiPolicy, mut request: ai::SqlRequest) -> ai::SqlRequest {
+    if rule.no_data {
+        request.samples.clear();
+    }
+    request
 }
 
 fn policy() -> AiPolicy {
@@ -289,6 +306,7 @@ pub async fn ai_sql(
     request: ai::SqlRequest,
     op_id: String,
 ) -> CmdResult<AiText> {
+    let request = within_policy(policy(), request);
     let prompt = ai::sql_prompt(&request);
     ai_stream(&app, &ai_state, &request.options, &prompt, op_id).await
 }
@@ -343,5 +361,29 @@ mod tests {
         assert!(!allowed(local, Provider::Anthropic));
         assert!(allowed(AiPolicy::default(), Provider::Compatible));
         assert!(!allowed(policy_of(Some("off")), Provider::Local));
+        // Valeurs combinées ; `nodata` seul laisse tous les fournisseurs.
+        let both = policy_of(Some(" Local, NoData "));
+        assert!(both.local_only && both.no_data && !both.disabled);
+        let structure = policy_of(Some("nodata"));
+        assert!(structure.no_data && !structure.local_only);
+        assert!(allowed(structure, Provider::Anthropic));
+        assert!(policy_of(Some("off,local")).disabled);
+        assert!(!policy_of(Some("off,local")).local_only);
+    }
+
+    #[test]
+    fn echantillon_interdit_par_le_poste() {
+        let request: ai::SqlRequest = serde_json::from_value(serde_json::json!({
+            "provider": "anthropic", "model": "m", "language": "French",
+            "database": "PostgreSQL 17", "tables": "orders(id integer PK)",
+            "task": { "kind": "explain-query", "sql": "SELECT 1" },
+            "samples": "orders (1 row)\nid\n1"
+        }))
+        .unwrap();
+        let kept = within_policy(AiPolicy::default(), request.clone());
+        assert!(!kept.samples.is_empty());
+        let removed = within_policy(policy_of(Some("nodata")), request);
+        assert!(removed.samples.is_empty());
+        assert!(!ai::sql_prompt(&removed).user.contains("<samples>"));
     }
 }

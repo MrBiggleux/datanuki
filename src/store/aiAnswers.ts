@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { backend } from '../lib/backend';
 import type { AiSqlTask, SavedAiAnswer } from '../lib/types';
 import { samplesWanted } from '../lib/aiSamples';
+import { useAssist } from './assist';
 import { useSettings } from './settings';
 
 /** Tâche d'une réponse du panneau « Assistant IA » : celles qui portent sur une instruction. */
@@ -254,7 +255,8 @@ export const setSampleChoice = (sheetId: string, on: boolean) =>
 export function useSamplesOn(sheetId: string): boolean {
   const mode = useSettings((s) => s.aiSamples);
   const choice = useAiSampleChoice((s) => s.bySheet[sheetId]);
-  return samplesWanted(mode, choice);
+  const forbidden = useAssist((s) => s.policy.noData);
+  return samplesWanted(mode, choice, forbidden);
 }
 
 /** Rédaction avec l'IA en cours dans l'éditeur d'une feuille (lecture seule pendant ce temps). */

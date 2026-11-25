@@ -105,6 +105,17 @@ function SampleSettings() {
   const mode = useSettings((s) => s.aiSamples);
   const rows = useSettings((s) => s.aiSampleRows);
   const set = useSettings((s) => s.set);
+  const forbidden = useAssist((s) => s.policy.noData);
+  if (forbidden)
+    return (
+      <>
+        <h3>{t('assist.samples.title')}</h3>
+        <div className="callout info">
+          <ShieldCheck size={15} />
+          <span>{t('assist.policyNoData')}</span>
+        </div>
+      </>
+    );
   return (
     <>
       <h3>{t('assist.samples.title')}</h3>

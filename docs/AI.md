@@ -134,7 +134,12 @@ The `DATANUKI_AI` environment variable overrides the settings:
 
 - `off` (or `0`, `false`, `no`, `disabled`): AI helpers disabled, nothing appears;
 - `local`: only the local model is allowed, nothing leaves the machine (the online
-  OpenAI-compatible endpoint is refused).
+  OpenAI-compatible endpoint is refused);
+- `nodata` (or `no-data`, `structure`): never a data sample, the schema structure only,
+  whatever the setting; the checkbox disappears and the engine also drops any sample a request
+  carries (`within_policy` in `assist.rs`).
+
+Values combine, separated by commas or spaces: `DATANUKI_AI=local,nodata`.
 
 ## Code
 

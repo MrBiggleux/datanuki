@@ -901,10 +901,14 @@ export interface CopilotDeviceCode {
   code: string;
 }
 
-/** Règle du poste (`DATANUKI_AI`) : aides désactivées, ou modèle local seulement. */
+/**
+ * Règle du poste (`DATANUKI_AI`) : aides désactivées, modèle local seulement, jamais
+ * d'échantillon de données (`noData`).
+ */
 export interface AiPolicy {
   disabled: boolean;
   localOnly: boolean;
+  noData: boolean;
 }
 
 /** Morceau de texte reçu pour la demande `opId` (évènement `datanuki://ai`). */
