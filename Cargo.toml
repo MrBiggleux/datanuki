@@ -19,8 +19,12 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net",
 uuid = { version = "1", features = ["v4"] }
 tempfile = "3.27"
 
+# LTO « thin » sur 16 unités de compilation : l'optimisation de l'édition des liens se répartit
+# sur tous les cœurs, au lieu d'un LTO complet sur une seule unité qui occupait un cœur pendant
+# la plus grande part de la compilation d'une release (plus d'une heure sur les machines Windows
+# de GitHub). Binaire un peu plus gros, performances quasi identiques.
 [profile.release]
-codegen-units = 1
-lto = true
+codegen-units = 16
+lto = "thin"
 opt-level = 3
 strip = true
