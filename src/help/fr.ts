@@ -419,6 +419,32 @@ export const fr: HelpContent = {
         },
       ],
     },
+    multiRun: {
+      title: 'Exécuter sur plusieurs bases',
+      summary:
+        'Le même script sur toutes les bases d’un dossier ou d’une étiquette, simulé puis appliqué.',
+      keywords:
+        'plusieurs bases toutes les bases multi déploiement clients dossier étiquette tag simuler simulation appliquer script réglage',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Pour une application déployée sur plusieurs bases (un client, un pays par base), rangez leurs connexions dans un **dossier** de l’accueil ou donnez-leur une **étiquette**. Clic droit sur « Exécuter » › **Exécuter sur plusieurs bases…** : la sélection (sinon l’instruction sous le curseur) part sur toutes, quatre à la fois, chacune dans sa propre session.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Simuler** : chaque base exécute le script dans une transaction **annulée** ensuite. On voit, base par base, les lignes modifiées et le résultat d’un `SELECT` de contrôle placé après la modification, sans rien changer.',
+            '**Appliquer** : confirmé, les bases de production nommées ; chaque base est validée seulement si toutes ses instructions réussissent, une base en erreur est annulée et les autres continuent.',
+            'Laissées de côté : les bases en **lecture seule**, Salesforce, celles **sans mot de passe** enregistré (à saisir dans « Vérifier les connexions »), et en simulation un DDL qu’Oracle ou MySQL valideraient d’eux-mêmes. Une case retire une base de la liste.',
+            '**Copier le rapport** : une ligne par base, pour un ticket ou un compte rendu.',
+          ],
+        },
+        {
+          type: 'p',
+          text: 'Avec les [Aides IA](#ai) : dans « Écrire avec l’IA » ({key:aiWrite}), activez **Pour plusieurs bases** et choisissez le dossier ou l’étiquette, puis décrivez le changement (« mettre l’URL du serveur SMTP à smtp.new.com dans GlobalSetting… »). L’IA écrit un script valable pour toutes, d’après la structure de la base de l’onglet ; relisez-le, puis **Exécuter sur N bases…**. L’IA ne reçoit que le nombre et le type des bases, ni leurs noms ni leurs données, et n’exécute rien.',
+        },
+      ],
+    },
     shortcuts: {
       title: 'Raccourcis clavier',
       summary: 'Tous les raccourcis, avec les touches de votre système.',
@@ -723,7 +749,8 @@ export const fr: HelpContent = {
           items: [
             'Fournisseurs : Claude, GitHub Copilot, Gemini, ChatGPT, un service compatible OpenAI ou un modèle local ; clés au trousseau.',
             'Seule la **structure** est envoyée (tables, colonnes, clés, index, commentaires), **jamais les données**.',
-            'Les réponses sont gardées par connexion dans le panneau **Assistant IA** (« Cette feuille » / « Historique »).',
+            '**Discussion** (menu Aides IA › « Discuter avec l’IA… », ou vue « Discussion » du panneau **Assistant IA**) : posez librement vos questions sur les bases de données — une erreur vue dans une application (collez le message exact), une requête lente, un choix de conception. L’IA se souvient des échanges de la discussion ; « Joindre l’instruction sous le curseur » la lui montre ; « Nouvelle discussion » repart de zéro.',
+            'Les réponses sont gardées par connexion dans le panneau **Assistant IA** (« Cette feuille » / « Discussion » / « Historique »).',
           ],
         },
       ],

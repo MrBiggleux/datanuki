@@ -6,7 +6,13 @@
 
 import { t } from '../i18n';
 import { connectionById } from '../store/connections';
-import { useAiAnswers, type AiAnswer, type AnswerTask } from '../store/aiAnswers';
+import {
+  chatThread,
+  useAiAnswers,
+  useAssistantView,
+  type AiAnswer,
+  type AnswerTask,
+} from '../store/aiAnswers';
 import { aiOptions, aiReady, openAiSettings, streamAi } from '../store/assist';
 import { useLayout } from '../store/layout';
 import { resultsOf, type Run } from '../store/results';
@@ -44,6 +50,7 @@ import type {
   AiText,
   DbObject,
   Provider,
+  SavedConnection,
   TableDesign,
 } from './types';
 
@@ -132,15 +139,32 @@ async function sqlContext(
   };
 }
 
-/** Demande écrite dans l'éditeur (« Écrire avec l'IA ») : la requête du modèle. */
+/**
+ * Demande écrite dans l'éditeur (« Écrire avec l'IA ») : la requête du modèle. `targets` :
+ * script écrit pour plusieurs bases (`lib/multiRun.ts`) ; la structure reste celle de la base
+ * de l'onglet, seuls leur nombre et leur nature sont ajoutés.
+ */
 export async function writeRequest(
   tabId: string,
   instruction: string,
   current: string,
+  targets?: SavedConnection[],
 ): Promise<AiSqlRequest | null> {
   const context = await sqlContext(tabId, current, instruction, false);
   if (!context) return null;
-  return { ...aiOptions(), ...context, task: { kind: 'write', instruction, current } };
+  return {
+    ...aiOptions(),
+    ...context,
+    task: { kind: 'write', instruction, current },
+    ...(targets && targets.length > 1
+      ? {
+          targets: {
+            count: targets.length,
+            databases: [...new Set(targets.map((c) => t(`common.providers.${c.provider}`)))],
+          },
+        }
+      : {}),
+  };
 }
 
 /**
@@ -172,7 +196,12 @@ export async function askAi(tabId: string, sheetId: string, task: AnswerTask) {
   void store.load(connectionId);
   useLayout.getState().show('assistant');
   try {
-    const context = await sqlContext(tabId, task.sql, '', task.kind === 'optimize');
+    // Discussion : les tables citées par la question (et les précédentes) sont décrites d'abord.
+    const instruction =
+      task.kind === 'chat'
+        ? [task.question, ...task.history.map((h) => h.question)].join('\n')
+        : '';
+    const context = await sqlContext(tabId, task.sql, instruction, task.kind === 'optimize');
     if (!context) {
       store.remove(connectionId, answer.id);
       return;
@@ -193,6 +222,35 @@ export async function askAi(tabId: string, sheetId: string, task: AnswerTask) {
     store.remove(connectionId, answer.id);
     notify.error(t('assist.panel.failed'), error);
   }
+}
+
+/**
+ * Question de la discussion (panneau « Assistant IA », vue « Discussion ») : envoyée avec les
+ * échanges précédents de la discussion de la feuille et, au choix, l'instruction sous le
+ * curseur. Seule la structure du schéma l'accompagne, jamais de données.
+ */
+export function askChat(tabId: string, sheetId: string, question: string, attach: boolean) {
+  const connectionId = tabById(tabId)?.connectionId;
+  if (!connectionId || !question.trim()) return;
+  const start = useAssistantView.getState().chatStart[sheetId] ?? 0;
+  const earlier = chatThread(
+    useAiAnswers.getState().byConnection[connectionId] ?? [],
+    sheetId,
+    start,
+  ).filter((a) => !a.opId && a.text && a.task.kind === 'chat');
+  const history = earlier.map((a) => ({
+    question: a.task.kind === 'chat' ? a.task.question : '',
+    answer: a.text,
+  }));
+  const sql = attach ? (currentStatement(tabId, sheetId) ?? '') : '';
+  useAssistantView.setState({ view: 'chat' });
+  return askAi(tabId, sheetId, { kind: 'chat', question: question.trim(), history, sql });
+}
+
+/** Ouvre la discussion du panneau « Assistant IA » (menu Aides IA). */
+export function openChat() {
+  useAssistantView.setState({ view: 'chat' });
+  useLayout.getState().show('assistant');
 }
 
 /** Arrête une réponse en cours (le texte reçu est gardé). */

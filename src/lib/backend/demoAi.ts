@@ -107,7 +107,10 @@ function tablesOf(schema: string) {
 
 /** Requête de démonstration : la table nommée dans la demande (sinon la première). */
 function demoWrite(request: AiSqlRequest, instruction: string, current: string): string {
-  const note = t('assist.demo.sqlNote');
+  // Écriture pour plusieurs bases : dit pour combien, comme la consigne du moteur.
+  const note = request.targets
+    ? `${t('assist.demo.sqlNote')} (${t('multiRun.bases', { count: request.targets.count })})`
+    : t('assist.demo.sqlNote');
   if (current.trim()) return `${current.trimEnd()}\n-- ${instruction.trim()}\n-- ${note}\n`;
   const tables = tablesOf(request.tables);
   const words = wordsOf(instruction);
@@ -270,6 +273,15 @@ function demoAnswer(request: AiSqlRequest): string {
   switch (task.kind) {
     case 'write':
       return demoWrite(request, task.instruction, task.current);
+    case 'chat': {
+      const table = tablesOf(request.tables)[0];
+      return t('assist.demo.chat', {
+        question: task.question.trim().slice(0, 120),
+        database: request.database,
+        turns: task.history.length,
+        sql: table ? `SELECT COUNT(*)\nFROM ${table.name};` : 'SELECT 1;',
+      });
+    }
     case 'explain-error':
       return t('assist.demo.error', {
         error: task.error.split('\n')[0],

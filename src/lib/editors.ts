@@ -67,6 +67,17 @@ export function statementsToRun(view: EditorView, dialect: Dialect, all: boolean
 }
 
 /**
+ * Texte de ce qui partirait à l'exécution (sélection, sinon instruction sous le curseur),
+ * séparateurs intérieurs compris : « Exécuter sur plusieurs bases » le redécoupe pour chaque
+ * base. Vide s'il n'y a rien à exécuter.
+ */
+export function scriptToRun(view: EditorView, dialect: Dialect): string {
+  const statements = statementsToRun(view, dialect, false);
+  if (!statements.length) return '';
+  return view.state.doc.sliceString(statements[0].from, statements[statements.length - 1].to);
+}
+
+/**
  * Met en forme la sélection, sinon l'instruction sous le curseur, ou tout le script (`all`) ;
  * une seule modification de l'éditeur (une annulation la défait). Instructions que le
  * formateur ne comprend pas : laissées telles quelles, et signalées.

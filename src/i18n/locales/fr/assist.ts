@@ -148,6 +148,7 @@ export const assist = {
     optimize: 'Aider à optimiser la requête',
     explainPlan: 'Expliquer le plan',
     explainError: 'Expliquer l’erreur',
+    chat: 'Discuter avec l’IA…',
     noStatement: 'Placez le curseur sur une instruction, ou sélectionnez-la.',
   },
   structureFailed: 'Structure de {schema} illisible : l’IA ne connaît pas vos tables',
@@ -168,8 +169,9 @@ export const assist = {
       'explain-query': 'Requête expliquée',
       'explain-plan': 'Plan expliqué',
       optimize: 'Pistes d’optimisation',
+      chat: 'Question',
     },
-    views: { sheet: 'Cette feuille', history: 'Historique' },
+    views: { sheet: 'Cette feuille', chat: 'Discussion', history: 'Historique' },
     historyFilter: 'Filtrer l’historique…',
     historyEmpty: 'Aucune réponse gardée pour cette connexion',
     historyHint:
@@ -198,6 +200,29 @@ export const assist = {
     note: 'Le SQL, l’erreur ou le plan, et la structure du schéma sont envoyés au modèle choisi, jamais de données. Ses réponses sont à vérifier.',
     failed: 'Demande à l’IA impossible',
     cancelled: 'Réponse interrompue.',
+  },
+  chat: {
+    placeholder:
+      'Posez une question sur les bases de données : une erreur vue dans une application, une requête, un choix de conception…',
+    send: 'Envoyer',
+    sendHint: 'Entrée envoie, Maj+Entrée va à la ligne',
+    attach: 'Joindre l’instruction sous le curseur',
+    attached: 'Instruction jointe',
+    newThread: 'Nouvelle discussion',
+    newThreadHint:
+      'Repartir de zéro : l’IA oublie les échanges précédents (ils restent dans l’historique)',
+    empty: 'Discutez avec l’IA de vos bases de données',
+    emptyHint:
+      'Elle connaît la structure de {schema} (tables, colonnes, clés, index), jamais les données. Collez le message d’erreur exact pour une réponse précise.',
+    examples: {
+      appError:
+        'Mon application renvoie « Violation of PRIMARY KEY constraint » en insérant une commande : d’où cela peut-il venir ?',
+      timeout:
+        'Que vérifier quand une application a des délais d’attente dépassés vers cette base ?',
+      design: 'Comment historiser les changements de prix des produits ?',
+    },
+    note: 'Votre question, les échanges de la discussion, l’instruction jointe et la structure du schéma sont envoyés au modèle choisi, jamais de données. Ses réponses sont à vérifier.',
+    you: 'Vous',
   },
   design: {
     pickButton: 'Choisir avec l’IA',
@@ -311,6 +336,7 @@ export const assist = {
     saved: { one: '{count} commentaire posé', other: '{count} commentaires posés' },
   },
   demo: {
+    chat: 'Réponse de démonstration à « {question} » sur {database} : le vrai modèle s’appuie sur la structure du schéma et sur les {turns} échange(s) précédent(s) de la discussion.\n\nPour vérifier une hypothèse, il propose une requête à exécuter vous-même :\n\n```sql\n{sql}\n```',
     commentTable: 'Données de « {name} » (rédigé d’après le nom).',
     commentId: 'Identifiant unique de la ligne.',
     commentRef: 'Référence vers {table}.',

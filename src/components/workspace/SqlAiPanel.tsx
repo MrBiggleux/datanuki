@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { Settings, Sparkles, Square, Undo2, X } from 'lucide-react';
+import { Layers, Settings, Sparkles, Square, Undo2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { writeRequest } from '../../lib/aiActions';
@@ -11,8 +11,13 @@ import type { Dialect } from '../../lib/sql/dialect';
 import { splitStatements, statementAt } from '../../lib/sql/split';
 import { setAiWritePanel, setAiWriting } from '../../store/aiAnswers';
 import { openAiSettings, streamAi, useAiReady } from '../../store/assist';
+import { targetConnections, type MultiTarget } from '../../lib/multiRun';
+import { useConnections } from '../../store/connections';
+import { useMultiRun } from '../../store/multiRun';
 import { notify } from '../../store/toasts';
-import { Segmented, Spinner } from '../ui';
+import { useUi } from '../../store/ui';
+import { MultiTargetPicker } from '../dialogs/MultiRunDialog';
+import { Segmented, Spinner, Switch } from '../ui';
 
 /** Texte d'avant la proposition, et où elle se trouve (pour « Revenir au texte précédent »). */
 interface Proposal {
@@ -58,6 +63,12 @@ export function SqlAiPanel({
     const view = editorOf(sheetId);
     return view ? defaultMode(view.state.selection.main) : 'new';
   });
+  // Pour plusieurs bases : l'IA écrit pour elles, puis « Exécuter sur N bases… » s'offre.
+  const target = useMultiRun((s) => s.bySheet[sheetId] ?? null);
+  const lastTarget = useMultiRun((s) => s.last);
+  const connections = useConnections((s) => s.list);
+  const targets = target ? targetConnections(connections, target) : [];
+  const setTarget = (next: MultiTarget | null) => useMultiRun.getState().setForSheet(sheetId, next);
   const job = useRef<string | null>(null);
   useEffect(() => {
     return () => {
@@ -102,7 +113,12 @@ export function SqlAiPanel({
       end = target.from + insert.length;
     };
     try {
-      const request = await writeRequest(tabId, instruction.trim(), target.current);
+      const request = await writeRequest(
+        tabId,
+        instruction.trim(),
+        target.current,
+        targets.length > 1 ? targets : undefined,
+      );
       if (!request) return;
       setAiWriting(sheetId, true);
       const result = await streamAi(
@@ -185,6 +201,24 @@ export function SqlAiPanel({
         </div>
       ) : (
         <>
+          <div className="ai-write-targets">
+            <label className="ai-write-multi" title={t('multiRun.ai.targetHint')}>
+              <Switch
+                on={!!target}
+                disabled={!!running}
+                label={t('multiRun.ai.target')}
+                onChange={(on) => setTarget(on ? (lastTarget ?? firstTarget(connections)) : null)}
+              />
+              <Layers size={14} />
+              {t('multiRun.ai.target')}
+            </label>
+            {target && (
+              <>
+                <MultiTargetPicker value={target} onChange={setTarget} disabled={!!running} />
+                <span className="faint">{t('multiRun.bases', { count: targets.length })}</span>
+              </>
+            )}
+          </div>
           <form
             className="ai-write-form"
             onSubmit={(e) => {
@@ -237,6 +271,19 @@ export function SqlAiPanel({
               <button type="button" className="btn small ghost" onClick={undo}>
                 <Undo2 size={14} /> {t('assist.sql.undo')}
               </button>
+              {target && targets.length > 0 && (
+                <button
+                  type="button"
+                  className="btn small primary"
+                  onClick={() =>
+                    useUi
+                      .getState()
+                      .open({ kind: 'multi-run', sql: proposal.inserted.trim(), target })
+                  }
+                >
+                  <Layers size={14} /> {t('multiRun.ai.runOn', { count: targets.length })}
+                </button>
+              )}
             </div>
           ) : (
             <p className="faint ai-write-note">{t('assist.sql.desc')}</p>
@@ -245,4 +292,14 @@ export function SqlAiPanel({
       )}
     </motion.div>
   );
+}
+
+/** Première cible possible : le premier dossier qui a des connexions, sinon la première étiquette. */
+function firstTarget(
+  connections: ReturnType<typeof useConnections.getState>['list'],
+): MultiTarget | null {
+  const folder = connections.map((c) => c.folder?.trim()).find(Boolean);
+  if (folder) return { kind: 'folder', folder: folder.split('/')[0] };
+  const tag = connections.flatMap((c) => c.tags ?? [])[0];
+  return tag ? { kind: 'tag', tag } : null;
 }

@@ -40,7 +40,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   the keyring); UI `lib/assist.ts`, `store/assist.ts`, `lib/aiContext.ts` (structure read in
   the background by `lib/schemaIndex.ts`, batched snapshot from `compare.rs`),
   `lib/aiActions.ts`, answer history per connection (`src-tauri/src/answers.rs`,
-  `store/aiAnswers.ts`, `AssistantPanel` views), `lib/aiModel.ts` (EF models and diagrams),
+  `store/aiAnswers.ts`, `AssistantPanel` views; free chat: `ChatView`, `askChat`, task `chat` /
+  `SqlTask::Chat` with the conversation's previous exchanges), `lib/aiModel.ts` (EF models and diagrams),
   `lib/aiComments.ts` (proposed comments, `CommentsDialog`), demo `demoAi.ts`. Layer taken from
   Makeneko and Gitsune: fix all three together. Never send database data to the model: the
   structure only.
@@ -286,6 +287,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `azure_status`, `azure_login`, `azure_find_server`, `azure_add_firewall_rule`;
   `lib/azureFirewall.ts` (tested), `AzureFirewallDialog` (from `ConnectionOverlay` and
   `ConnectionCheckDialog`); demo connection `demo-azure`.
+- Run on several databases (right-click on Run, or "Write with AI" › "For several databases"):
+  `lib/multiRun.ts` (tested: databases of a home folder or tag, skipped ones — read-only,
+  Salesforce, missing password —, DDL auto-committed by Oracle / MySQL that a simulation would
+  apply, statements per dialect, result preview, report), `lib/multiRunActions.ts` (tested with a
+  fake engine: one session per database, 4 at a time, manual commit; simulation rolled back,
+  apply committed only if every statement succeeded, rollback on error; `cancel`), `store/multiRun.ts`
+  (last target), `MultiRunDialog` (+ `MultiTargetPicker`, reused by `SqlAiPanel`); AI: `targets`
+  of `AiSqlRequest` (count and kinds only, never names nor data), `targets_rules` in `ai.rs`.
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

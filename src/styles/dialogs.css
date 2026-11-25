@@ -3670,3 +3670,76 @@ button.dep-node:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* Exécuter sur plusieurs bases (`MultiRunDialog`, reprend la liste de `.check-*`) */
+.multi-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.multi-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.multi-target .select {
+  min-width: 220px;
+  max-width: 340px;
+}
+.multi-run-facts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.multi-run-nature {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.multi-run-nature.reads {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.multi-run-nature.writes {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.multi-run-sql {
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.multi-run-row {
+  grid-template-columns: auto auto auto minmax(0, 1fr) minmax(0, 1.1fr);
+}
+.multi-run-row.excluded {
+  opacity: 0.5;
+}
+.multi-run-row.done {
+  background: color-mix(in srgb, var(--ok) 4%, transparent);
+}
+.multi-run-row .env-badge {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.multi-run-preview {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.check-chip.done:not(.zero) {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+.check-chip.production {
+  border-color: color-mix(in srgb, var(--production) 45%, var(--border));
+}

@@ -151,6 +151,7 @@ export const assist: Messages['assist'] = {
     optimize: 'Pomozi u optimizaciji upita',
     explainPlan: 'Objasni plan',
     explainError: 'Objasni grešku',
+    chat: 'Razgovaraj sa AI…',
     noStatement: 'Postavite kursor na naredbu ili je izaberite.',
   },
   structureFailed: 'Struktura šeme {schema} nije pročitana: AI ne poznaje vaše tabele',
@@ -171,8 +172,9 @@ export const assist: Messages['assist'] = {
       'explain-query': 'Objašnjen upit',
       'explain-plan': 'Objašnjen plan',
       optimize: 'Smernice za optimizaciju',
+      chat: 'Pitanje',
     },
-    views: { sheet: 'Ovaj list', history: 'Istorija' },
+    views: { sheet: 'Ovaj list', chat: 'Razgovor', history: 'Istorija' },
     historyFilter: 'Filtriraj istoriju…',
     historyEmpty: 'Nema sačuvanih odgovora za ovu konekciju',
     historyHint:
@@ -202,6 +204,27 @@ export const assist: Messages['assist'] = {
     note: 'SQL, greška ili plan i struktura šeme šalju se izabranom modelu, nikada podaci. Njegove odgovore treba proveriti.',
     failed: 'Zahtev AI-ju nije uspeo',
     cancelled: 'Odgovor je prekinut.',
+  },
+  chat: {
+    placeholder:
+      'Postavite pitanje o bazama podataka: greška viđena u aplikaciji, upit, izbor dizajna…',
+    send: 'Pošalji',
+    sendHint: 'Enter šalje, Shift+Enter prelazi u novi red',
+    attach: 'Priloži naredbu pod kursorom',
+    attached: 'Priložena naredba',
+    newThread: 'Novi razgovor',
+    newThreadHint: 'Počni iznova: AI zaboravlja prethodne razmene (ostaju u istoriji)',
+    empty: 'Razgovarajte sa AI o svojim bazama',
+    emptyHint:
+      'Poznaje strukturu šeme {schema} (tabele, kolone, ključeve, indekse), nikada podatke. Nalepite tačnu poruku o grešci za precizan odgovor.',
+    examples: {
+      appError:
+        'Moja aplikacija dobija „Violation of PRIMARY KEY constraint” pri unosu porudžbine: odakle to može da dolazi?',
+      timeout: 'Šta da proverim kada aplikacija dobija prekoračenja vremena ka ovoj bazi?',
+      design: 'Kako da čuvam istoriju promena cena proizvoda?',
+    },
+    note: 'Vaše pitanje, razmene u razgovoru, priložena naredba i struktura šeme šalju se izabranom modelu, nikada podaci. Proverite njegove odgovore.',
+    you: 'Vi',
   },
   design: {
     pickButton: 'Izaberi uz AI',
@@ -331,6 +354,7 @@ export const assist: Messages['assist'] = {
     },
   },
   demo: {
+    chat: 'Demonstracioni odgovor na „{question}” za {database}: pravi model se oslanja na strukturu šeme i na {turns} prethodnih razmena u razgovoru.\n\nDa bi proverio pretpostavku, predlaže upit koji izvršavate sami:\n\n```sql\n{sql}\n```',
     commentTable: 'Podaci „{name}” (napisano na osnovu naziva).',
     commentId: 'Jedinstveni identifikator reda.',
     commentRef: 'Referenca na {table}.',

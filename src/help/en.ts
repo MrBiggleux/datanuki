@@ -418,6 +418,31 @@ export const en: HelpContent = {
         },
       ],
     },
+    multiRun: {
+      title: 'Run on several databases',
+      summary: 'The same script on every database of a folder or tag, simulated then applied.',
+      keywords:
+        'several databases all databases multi deployment customers tenants folder tag simulate simulation apply script setting',
+      blocks: [
+        {
+          type: 'p',
+          text: 'For an application deployed on several databases (one per customer or country), put their connections in a home **folder** or give them a **tag**. Right-click “Run” › **Run on several databases…**: the selection (otherwise the statement under the cursor) runs on all of them, four at a time, each in its own session.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Simulate**: each database runs the script in a transaction **rolled back** afterwards. You see, database by database, the rows changed and the result of a check `SELECT` placed after the change, without changing anything.',
+            '**Apply**: confirmed, production databases named; each database is committed only if all its statements succeed, a database in error is rolled back and the others go on.',
+            'Skipped: **read-only** databases, Salesforce, those **without a saved password** (enter it in “Check connections”), and in a simulation a DDL that Oracle or MySQL would commit by themselves. A checkbox removes a database from the list.',
+            '**Copy the report**: one line per database, for a ticket or a summary.',
+          ],
+        },
+        {
+          type: 'p',
+          text: 'With the [AI helpers](#ai): in “Write with AI” ({key:aiWrite}), turn on **For several databases** and choose the folder or tag, then describe the change (“set the SMTP server URL to smtp.new.com in GlobalSetting…”). The AI writes a script valid for all of them, from the structure of the tab’s database; review it, then **Run on N databases…**. The AI only receives the number and kind of databases, neither their names nor their data, and runs nothing.',
+        },
+      ],
+    },
     shortcuts: {
       title: 'Keyboard shortcuts',
       summary: 'Every shortcut, with your system’s keys.',
@@ -716,7 +741,8 @@ export const en: HelpContent = {
           items: [
             'Providers: Claude, GitHub Copilot, Gemini, ChatGPT, an OpenAI-compatible service or a local model; keys in the keychain.',
             'Only the **structure** is sent (tables, columns, keys, indexes, comments), **never the data**.',
-            'Answers are kept per connection in the **AI Assistant** panel (“This sheet” / “History”).',
+            '**Chat** (AI helpers menu › “Chat with AI…”, or the “Chat” view of the **AI Assistant** panel): ask anything about databases — an error seen in an application (paste the exact message), a slow query, a design choice. The AI remembers the exchanges of the conversation; “Attach the statement under the cursor” shows it the statement; “New conversation” starts over.',
+            'Answers are kept per connection in the **AI Assistant** panel (“This sheet” / “Chat” / “History”).',
           ],
         },
       ],

@@ -27,6 +27,7 @@ import type { ParamValue } from '../../lib/sql/params';
 import { ViewDesigner } from '../designer/ViewDesigner';
 import { useTabs } from '../../store/tabs';
 import { ConnectionCheckDialog } from './ConnectionCheckDialog';
+import { MultiRunDialog } from './MultiRunDialog';
 import { ConnectionDialog } from './ConnectionDialog';
 import { ImportConnectionsDialog } from './ImportConnectionsDialog';
 import { ImportShareDialog } from './ImportShareDialog';
@@ -183,6 +184,9 @@ export function Dialogs() {
       )}
       {dialog?.kind === 'check-connections' && (
         <ConnectionCheckDialog ids={dialog.ids} onClose={close} />
+      )}
+      {dialog?.kind === 'multi-run' && (
+        <MultiRunDialog sql={dialog.sql} target={dialog.target} onClose={close} />
       )}
       {dialog?.kind === 'schema-filter' && (
         <SchemaFilterDialog

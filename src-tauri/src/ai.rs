@@ -739,6 +739,17 @@ fn bounded(text: &str, max: usize) -> String {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum SqlTask {
+    /// Discussion libre sur les bases de données (panneau « Assistant IA », vue
+    /// « Discussion ») : la question, les échanges précédents de la discussion et, au choix,
+    /// l'instruction sous le curseur (`sql`, vide sinon).
+    #[serde(rename_all = "camelCase")]
+    Chat {
+        question: String,
+        #[serde(default)]
+        history: Vec<ChatTurn>,
+        #[serde(default)]
+        sql: String,
+    },
     /// Requête à écrire (`current` vide) ou instruction à modifier.
     #[serde(rename_all = "camelCase")]
     Write {
@@ -838,6 +849,56 @@ pub struct SqlRequest {
     #[serde(default)]
     pub tables: String,
     pub task: SqlTask,
+    /// Écriture pour plusieurs bases (dossier ou étiquette de l'accueil) : le script sera
+    /// exécuté sur chacune. Seulement leur nombre et leur nature, jamais leurs noms ni leurs
+    /// données ; la structure envoyée est celle de la base de l'onglet.
+    #[serde(default)]
+    pub targets: Option<SqlTargets>,
+}
+
+/// Échange précédent d'une discussion : question et réponse.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatTurn {
+    pub question: String,
+    #[serde(default)]
+    pub answer: String,
+}
+
+/// Échanges précédents gardés au plus (les plus anciens sont oubliés d'abord).
+const CHAT_TURNS: usize = 8;
+
+/// Bases visées par une écriture : combien, et quelles bases (« SQL Server 2022 »…).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlTargets {
+    pub count: usize,
+    #[serde(default)]
+    pub databases: Vec<String>,
+}
+
+/// Consigne d'une écriture pour plusieurs bases : un script qui vaut pour chacune.
+fn targets_rules(targets: Option<&SqlTargets>) -> String {
+    let Some(targets) = targets.filter(|t| t.count > 1) else {
+        return String::new();
+    };
+    let kinds = if targets.databases.len() > 1 {
+        format!(
+            " of different kinds ({}): use only syntax valid on all of them",
+            targets.databases.join(", ")
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "\n- The script will be run as is on {} databases sharing this schema{kinds}, each in \
+         its own transaction: never name a database, a server or a linked server; never write \
+         COMMIT, ROLLBACK, BEGIN TRANSACTION or USE.\n\
+         - Make changes safe to run twice (idempotent: same result if already done), and \
+         follow each change with a SELECT that shows the changed rows, so the per-database \
+         report shows the result.",
+        targets.count
+    )
 }
 
 /// Règles communes aux réponses en Markdown.
@@ -967,7 +1028,8 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
                  for it.\n\
                  - `--` comments in {language}, only for assumptions.\n\
                  - If the current SQL is not empty, apply the request to it and keep the rest \
-                 unchanged; otherwise write a new statement."
+                 unchanged; otherwise write a new statement.{}",
+                targets_rules(request.targets.as_ref())
             );
             let user = format!(
                 "{schema}Current SQL:\n<sql>\n{}\n</sql>\n\nRequest:\n<request>\n{}\n</request>",
@@ -991,6 +1053,62 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
                 "{schema}{}\n\nError returned by the database:\n<error>\n{}\n</error>",
                 statement(sql),
                 bounded(error.trim(), 4_000)
+            );
+            (system, user, 4000, "medium")
+        }
+        SqlTask::Chat {
+            question,
+            history,
+            sql,
+        } => {
+            let system = format!(
+                "{intro}\nYou are the database assistant of Datanuki: answer the developer's \
+                 questions about databases — errors (also those reported by an application, a \
+                 driver or an ORM: connection strings, timeouts, deadlocks, constraint \
+                 violations…), SQL, design, performance, administration, features of \
+                 {database}.\n\
+                 Rules:\n\
+                 - Answer in {language}, in Markdown, without preamble or title: the essential \
+                 first, concisely; details only when they help.\n\
+                 - Name tables, columns and objects in backticks; give any SQL in ```sql code \
+                 blocks, complete and ready to run, in the syntax of {database}.\n\
+                 - When the question is about this database, rely on the schema and never \
+                 invent one of its tables or columns; a general question gets a general answer.\n\
+                 - You see the structure only, never the data: when the answer depends on the \
+                 data, give the query that checks it (the developer runs it).\n\
+                 - Never claim to have run anything. Write a statement that modifies data or \
+                 structure only when asked, and say what it changes.\n\
+                 - If the question lacks what is needed (the exact error message, the \
+                 statement, the context), say what is missing and ask for it."
+            );
+            // Derniers échanges seulement, bornés : la suite d'une discussion, pas un roman.
+            let earlier = &history[history.len().saturating_sub(CHAT_TURNS)..];
+            let conversation = if earlier.is_empty() {
+                String::new()
+            } else {
+                let turns: String = earlier
+                    .iter()
+                    .map(|turn| {
+                        format!(
+                            "User: {}\nAssistant: {}\n\n",
+                            turn.question.trim(),
+                            bounded(turn.answer.trim(), budget / 12)
+                        )
+                    })
+                    .collect();
+                format!(
+                    "Previous conversation:\n<conversation>\n{}\n</conversation>\n\n",
+                    bounded(turns.trim(), budget / 4)
+                )
+            };
+            let attached = if sql.trim().is_empty() {
+                String::new()
+            } else {
+                format!("{}\n\n", statement(sql))
+            };
+            let user = format!(
+                "{schema}{attached}{conversation}Question:\n<question>\n{}\n</question>",
+                bounded(question.trim(), budget / 5)
             );
             (system, user, 4000, "medium")
         }
@@ -1742,7 +1860,106 @@ mod tests {
             schema: "public".into(),
             tables: "customers(id integer PK, name text)".into(),
             task,
+            targets: None,
         }
+    }
+
+    #[test]
+    fn discussion_libre() {
+        let turn = |q: &str, a: &str| ChatTurn {
+            question: q.into(),
+            answer: a.into(),
+        };
+        let mut history: Vec<ChatTurn> = (0..10)
+            .map(|i| turn(&format!("question {i}"), &format!("réponse {i}")))
+            .collect();
+        history.push(turn(
+            "Que veut dire « deadlock victim » ?",
+            "Une transaction annulée…",
+        ));
+        let prompt = sql_prompt(&sql_request(
+            Provider::Anthropic,
+            SqlTask::Chat {
+                question: "  Et comment l'éviter dans mon application ? ".into(),
+                history,
+                sql: String::new(),
+            },
+        ));
+        assert!(prompt.system.contains("database assistant of Datanuki"));
+        assert!(prompt
+            .system
+            .contains("errors (also those reported by an application"));
+        assert!(prompt.system.contains("never the data"));
+        assert!(prompt.system.contains("Answer in French"));
+        assert!(prompt.user.starts_with("Schema (structure only):"));
+        // Les huit derniers échanges seulement, dans l'ordre.
+        assert!(!prompt.user.contains("question 2\n"));
+        assert!(prompt
+            .user
+            .contains("User: question 3\nAssistant: réponse 3"));
+        assert!(prompt
+            .user
+            .contains("User: Que veut dire « deadlock victim » ?\nAssistant: Une transaction"));
+        assert!(prompt.user.ends_with(
+            "Question:\n<question>\nEt comment l'éviter dans mon application ?\n</question>"
+        ));
+        assert!(!prompt.user.contains("Statement:"));
+        // Instruction jointe ; première question : pas de conversation.
+        let joined = sql_prompt(&sql_request(
+            Provider::Anthropic,
+            SqlTask::Chat {
+                question: "Pourquoi est-elle lente ?".into(),
+                history: Vec::new(),
+                sql: "SELECT * FROM customers".into(),
+            },
+        ));
+        assert!(joined
+            .user
+            .contains("Statement:\n<sql>\nSELECT * FROM customers\n</sql>\n\nQuestion:"));
+        assert!(!joined.user.contains("Previous conversation"));
+        let parsed: SqlTask = serde_json::from_str(
+            r#"{"kind":"chat","question":"x","history":[{"question":"a","answer":"b"}]}"#,
+        )
+        .unwrap();
+        assert!(
+            matches!(parsed, SqlTask::Chat { ref sql, ref history, .. } if sql.is_empty() && history.len() == 1)
+        );
+    }
+
+    #[test]
+    fn ecriture_pour_plusieurs_bases() {
+        let write = || SqlTask::Write {
+            instruction: "mettre à jour l'URL du serveur SMTP".into(),
+            current: String::new(),
+        };
+        // Une seule base : consigne habituelle.
+        let single = sql_prompt(&sql_request(Provider::Anthropic, write()));
+        assert!(!single.system.contains("databases sharing this schema"));
+        let mut request = sql_request(Provider::Anthropic, write());
+        request.targets = Some(SqlTargets {
+            count: 12,
+            databases: vec!["SQL Server 2022".into()],
+        });
+        let prompt = sql_prompt(&request);
+        assert!(prompt
+            .system
+            .contains("run as is on 12 databases sharing this schema, each in its own"));
+        assert!(prompt.system.contains("never write COMMIT"));
+        assert!(prompt.system.contains("idempotent"));
+        // Bases de natures différentes : syntaxe commune demandée.
+        request.targets = Some(SqlTargets {
+            count: 3,
+            databases: vec!["SQL Server 2022".into(), "PostgreSQL 17".into()],
+        });
+        assert!(sql_prompt(&request)
+            .system
+            .contains("of different kinds (SQL Server 2022, PostgreSQL 17): use only syntax"));
+        // Envoyé par l'interface : `targets` absent ou présent.
+        let parsed: SqlRequest = serde_json::from_str(
+            r#"{"provider":"anthropic","model":"m","language":"French","database":"x","task":{"kind":"write","instruction":"x"},"targets":{"count":2,"databases":["MySQL 8"]}}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.targets.unwrap().count, 2);
     }
 
     #[test]

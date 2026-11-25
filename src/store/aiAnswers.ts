@@ -8,7 +8,17 @@ export type AnswerTask = Extract<AiSqlTask, { sql: string }>;
 /** Ce qu'explique une réponse du panneau « Assistant IA ». */
 export type AnswerKind = AnswerTask['kind'];
 
-const KINDS: readonly string[] = ['explain-error', 'explain-query', 'explain-plan', 'optimize'];
+const KINDS: readonly string[] = [
+  'explain-error',
+  'explain-query',
+  'explain-plan',
+  'optimize',
+  'chat',
+];
+
+/** Titre d'une réponse : la question d'une discussion, sinon l'instruction concernée. */
+export const answerTitle = (a: Pick<AiAnswer, 'task' | 'sql' | 'kind'>) =>
+  (a.task.kind === 'chat' ? a.task.question : a.sql).replace(/\s+/g, ' ').trim();
 
 /** Réponse de l'IA : demande d'origine et texte (en cours de flux tant que `opId` est là). */
 export interface AiAnswer {
@@ -52,7 +62,7 @@ function fromSaved(saved: SavedAiAnswer): AiAnswer | null {
 const toSaved = (a: AiAnswer): SavedAiAnswer => ({
   id: a.id,
   connectionId: a.connectionId,
-  name: a.sql.replace(/\s+/g, ' ').trim().slice(0, 120) || a.kind,
+  name: answerTitle(a).slice(0, 120) || a.kind,
   kind: a.kind,
   sql: a.sql,
   task: a.task,
@@ -130,6 +140,22 @@ export const useAiAnswers = create<AnswersState>()((set, get) => {
     },
   };
 });
+
+/**
+ * Vue du panneau « Assistant IA » (`sheet`, `chat`, `history`), et début de la discussion de
+ * chaque feuille : « Nouvelle discussion » repart de zéro sans effacer l'historique.
+ */
+export const useAssistantView = create<{
+  view: 'sheet' | 'chat' | 'history';
+  chatStart: Record<string, number>;
+}>()(() => ({ view: 'sheet', chatStart: {} }));
+
+/** Échanges de la discussion en cours d'une feuille, du plus ancien au plus récent. */
+export function chatThread(answers: AiAnswer[], sheetId: string, start = 0): AiAnswer[] {
+  return answers
+    .filter((a) => a.kind === 'chat' && a.sheetId === sheetId && a.at >= start)
+    .sort((a, b) => a.at - b.at);
+}
 
 /** Rédaction avec l'IA en cours dans l'éditeur d'une feuille (lecture seule pendant ce temps). */
 export const useAiWriting = create<{ sheets: Record<string, boolean> }>()(() => ({ sheets: {} }));

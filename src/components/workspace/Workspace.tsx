@@ -16,6 +16,8 @@ import {
   Gauge,
   Hand,
   MessageSquareText,
+  MessagesSquare,
+  Layers,
   ListVideo,
   Network,
   PanelsTopLeft,
@@ -58,7 +60,13 @@ import { firewallBlock } from '../../lib/azureFirewall';
 import { AzureSignIn } from '../AzureSignIn';
 import { backend } from '../../lib/backend';
 import { goToDefinition, knownDefinition, prefetchDefinitions } from '../../lib/definition';
-import { editorOf, formatInEditor, insertIntoSheet, statementsToRun } from '../../lib/editors';
+import {
+  editorOf,
+  formatInEditor,
+  insertIntoSheet,
+  scriptToRun,
+  statementsToRun,
+} from '../../lib/editors';
 import { openEditorSearch } from './editorSearch';
 import {
   attachToConnection,
@@ -88,7 +96,7 @@ import {
   type SheetShape,
   type TabShape,
 } from '../../store/tabs';
-import { errorText } from '../../store/toasts';
+import { errorText, notify } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
 import { isEngineError } from '../../i18n/errors';
 import type { ValueTarget } from '../../lib/sql/values';
@@ -117,7 +125,12 @@ import { ListenerBadge, ListenerPanel } from './ListenerPanel';
 import { ParametersView } from './ParametersView';
 import { UnitTestsPanel } from './UnitTestsPanel';
 import { runPackageTests } from '../../lib/utplsqlActions';
-import { explainQuery, optimizeQuery, explainPlan as explainPlanAi } from '../../lib/aiActions';
+import {
+  explainQuery,
+  openChat,
+  optimizeQuery,
+  explainPlan as explainPlanAi,
+} from '../../lib/aiActions';
 import { setAiWritePanel, useAiWritePanel, useAiWriting } from '../../store/aiAnswers';
 import { useAiEnabled } from '../../store/assist';
 import { SqlEditor, type EditorActions } from './SqlEditor';
@@ -672,6 +685,13 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
       { all: allRows },
     );
   };
+  /** « Exécuter sur plusieurs bases » : ce qui partirait (sélection, sinon l'instruction). */
+  const openMultiRun = (sheetId: string, d: Dialect) => {
+    const view = editorOf(sheetId);
+    const sql = view ? scriptToRun(view, d) : '';
+    if (!sql.trim()) return notify.flash(t('multiRun.nothing'));
+    useUi.getState().open({ kind: 'multi-run', sql });
+  };
   const plan = (analyze: boolean) => {
     const view = editorOf(sheet.id);
     if (!view) return;
@@ -710,6 +730,13 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
                     icon: <ListVideo size={15} />,
                     shortcut: shortcutText('runScript', t),
                     onClick: () => run(true),
+                  },
+                  '-',
+                  {
+                    label: t('multiRun.menu'),
+                    title: t('multiRun.menuHint'),
+                    icon: <Layers size={15} />,
+                    onClick: () => openMultiRun(sheet.id, dialect),
                   },
                 ])
               }
@@ -837,6 +864,11 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
                       icon: <Sparkles size={15} />,
                       shortcut: shortcutText('aiWrite', t),
                       onClick: () => setAiWritePanel(sheet.id, true),
+                    },
+                    {
+                      label: t('assist.actions.chat'),
+                      icon: <MessagesSquare size={15} />,
+                      onClick: openChat,
                     },
                     {
                       label: t('assist.actions.explainQuery'),

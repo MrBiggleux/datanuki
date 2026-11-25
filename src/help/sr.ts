@@ -420,6 +420,31 @@ export const sr: HelpContent = {
         },
       ],
     },
+    multiRun: {
+      title: 'Izvršavanje na više baza',
+      summary: 'Isti skript na svim bazama jedne fascikle ili oznake, simuliran pa primenjen.',
+      keywords:
+        'više baza sve baze multi isporuka klijenti fascikla oznaka tag simuliraj simulacija primeni skript podešavanje',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Za aplikaciju koja radi na više baza (po jedna za klijenta ili zemlju), smestite njihove konekcije u **fasciklu** na početnoj strani ili im dodelite **oznaku**. Desni klik na „Izvrši” › **Izvrši na više baza…**: izbor (inače naredba pod kursorom) izvršava se na svima, po četiri istovremeno, svaka u sopstvenoj sesiji.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Simuliraj**: svaka baza izvršava skript u transakciji koja se zatim **poništava**. Za svaku bazu vidite izmenjene redove i rezultat kontrolnog `SELECT`-a postavljenog posle izmene, a da se ništa ne menja.',
+            '**Primeni**: uz potvrdu, sa navedenim produkcionim bazama; svaka baza se potvrđuje samo ako sve njene naredbe uspeju, baza sa greškom se poništava a ostale nastavljaju.',
+            'Preskaču se: baze **samo za čitanje**, Salesforce, one **bez sačuvane lozinke** (unesite je u „Proveri konekcije”), a u simulaciji i DDL koji Oracle ili MySQL sami potvrđuju. Polje za potvrdu uklanja bazu sa liste.',
+            '**Kopiraj izveštaj**: po jedan red za svaku bazu, za tiket ili izveštaj.',
+          ],
+        },
+        {
+          type: 'p',
+          text: 'Uz [AI pomoć](#ai): u „Napiši uz AI” ({key:aiWrite}) uključite **Za više baza** i izaberite fasciklu ili oznaku, pa opišite izmenu („postavi URL SMTP servera na smtp.new.com u GlobalSetting…”). AI piše skript koji važi za sve, na osnovu strukture baze iz kartice; pregledajte ga, pa **Izvrši na N baza…**. AI dobija samo broj i vrstu baza, ni njihova imena ni podatke, i ništa ne izvršava.',
+        },
+      ],
+    },
     shortcuts: {
       title: 'Prečice na tastaturi',
       summary: 'Sve prečice, sa tasterima vašeg sistema.',
@@ -725,7 +750,8 @@ export const sr: HelpContent = {
           items: [
             'Dobavljači: Claude, GitHub Copilot, Gemini, ChatGPT, servis kompatibilan sa OpenAI-jem ili lokalni model; ključevi u privesku ključeva.',
             'Šalje se samo **struktura** (tabele, kolone, ključevi, indeksi, komentari), **nikada podaci**.',
-            'Odgovori se čuvaju po vezi u panelu **AI asistent** („Ovaj list” / „Istorija”).',
+            '**Razgovor** (meni AI pomoć › „Razgovaraj sa AI…”, ili prikaz „Razgovor” u panelu **AI asistent**): pitajte bilo šta o bazama podataka — grešku viđenu u aplikaciji (nalepite tačnu poruku), spor upit, izbor dizajna. AI pamti razmene iz razgovora; „Priloži naredbu pod kursorom” mu pokazuje naredbu; „Novi razgovor” počinje iznova.',
+            'Odgovori se čuvaju po vezi u panelu **AI asistent** („Ovaj list” / „Razgovor” / „Istorija”).',
           ],
         },
       ],

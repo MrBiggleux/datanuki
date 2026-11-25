@@ -5,6 +5,7 @@ import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
 import type { EditTarget } from '../lib/gridEdit';
 import type { ExportSource } from '../lib/exportActions';
+import type { MultiTarget } from '../lib/multiRun';
 import type {
   ColumnMeta,
   DbObject,
@@ -48,6 +49,8 @@ export type Dialog =
   | { kind: 'import-share'; text?: string }
   /** Vérification des connexions : celles d'un dossier, une seule, ou toutes (`ids` absent). */
   | { kind: 'check-connections'; ids?: string[] }
+  /** Le même script sur les bases d'un dossier ou d'une étiquette (`MultiRunDialog`). */
+  | { kind: 'multi-run'; sql: string; target?: MultiTarget | null }
   /** Schémas affichés d'une connexion, choisis parmi `schemas` (tous ceux de la base). */
   | { kind: 'schema-filter'; connectionId: string; schemas: SchemaInfo[] }
   | {

@@ -20,6 +20,7 @@ import { imports } from './import';
 import { schemaFilter } from './schemaFilter';
 import { search } from './search';
 import { check } from './check';
+import { multiRun } from './multiRun';
 import { params } from './params';
 import { dataImport } from './dataImport';
 import { activity } from './activity';
@@ -66,6 +67,7 @@ export const sr: Messages = {
   schemaFilter,
   search,
   check,
+  multiRun,
   params,
   dataImport,
   activity,

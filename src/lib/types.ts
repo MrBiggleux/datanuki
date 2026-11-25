@@ -932,6 +932,16 @@ export interface AiOptions {
 /** Ce qui est demandé au modèle (voir `SqlTask` dans src-tauri/src/ai.rs). */
 export type AiSqlTask =
   | { kind: 'write'; instruction: string; current: string }
+  /**
+   * Discussion libre (panneau « Assistant IA », vue « Discussion ») : la question, les échanges
+   * précédents de la discussion, et l'instruction jointe (`sql`, vide sinon).
+   */
+  | {
+      kind: 'chat';
+      question: string;
+      history: { question: string; answer: string }[];
+      sql: string;
+    }
   | { kind: 'explain-error'; sql: string; error: string }
   | { kind: 'explain-query'; sql: string }
   | { kind: 'explain-plan'; sql: string; plan: string }
@@ -961,6 +971,11 @@ export interface AiSqlRequest extends AiOptions {
   /** Tables, colonnes, clés et index utiles, en texte (`lib/aiContext.ts`). */
   tables: string;
   task: AiSqlTask;
+  /**
+   * Écriture pour plusieurs bases (« Exécuter sur plusieurs bases ») : leur nombre et leur
+   * nature seulement (« SQL Server »), jamais leurs noms ni leurs données.
+   */
+  targets?: { count: number; databases: string[] };
 }
 
 /* ── Import de données (moteur : `import.rs`) ───────────────────────────── */

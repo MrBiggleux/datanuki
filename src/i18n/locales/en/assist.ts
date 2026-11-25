@@ -150,6 +150,7 @@ export const assist: Messages['assist'] = {
     optimize: 'Help optimize the query',
     explainPlan: 'Explain the plan',
     explainError: 'Explain the error',
+    chat: 'Chat with AI…',
     noStatement: 'Put the cursor on a statement, or select it.',
   },
   structureFailed: 'Could not read the structure of {schema}: the AI does not know your tables',
@@ -170,8 +171,9 @@ export const assist: Messages['assist'] = {
       'explain-query': 'Query explained',
       'explain-plan': 'Plan explained',
       optimize: 'Optimization leads',
+      chat: 'Question',
     },
-    views: { sheet: 'This sheet', history: 'History' },
+    views: { sheet: 'This sheet', chat: 'Chat', history: 'History' },
     historyFilter: 'Filter the history…',
     historyEmpty: 'No answer kept for this connection',
     historyHint:
@@ -200,6 +202,27 @@ export const assist: Messages['assist'] = {
     note: 'The SQL, the error or plan, and the schema structure are sent to the chosen model, never data. Check its answers.',
     failed: 'AI request failed',
     cancelled: 'Answer interrupted.',
+  },
+  chat: {
+    placeholder:
+      'Ask a question about databases: an error seen in an application, a query, a design choice…',
+    send: 'Send',
+    sendHint: 'Enter sends, Shift+Enter starts a new line',
+    attach: 'Attach the statement under the cursor',
+    attached: 'Attached statement',
+    newThread: 'New conversation',
+    newThreadHint: 'Start over: the AI forgets the previous exchanges (they stay in the history)',
+    empty: 'Chat with AI about your databases',
+    emptyHint:
+      'It knows the structure of {schema} (tables, columns, keys, indexes), never the data. Paste the exact error message for a precise answer.',
+    examples: {
+      appError:
+        'My application gets “Violation of PRIMARY KEY constraint” when inserting an order: where can it come from?',
+      timeout: 'What should I check when an application gets timeouts on this database?',
+      design: 'How can I keep the history of product price changes?',
+    },
+    note: 'Your question, the conversation, the attached statement and the schema structure are sent to the chosen model, never any data. Check its answers.',
+    you: 'You',
   },
   design: {
     pickButton: 'Choose with AI',
@@ -311,6 +334,7 @@ export const assist: Messages['assist'] = {
     saved: { one: '{count} comment set', other: '{count} comments set' },
   },
   demo: {
+    chat: 'Demo answer to “{question}” on {database}: the real model relies on the schema structure and on the {turns} previous exchange(s) of the conversation.\n\nTo check a hypothesis, it suggests a query for you to run:\n\n```sql\n{sql}\n```',
     commentTable: 'Data of “{name}” (written from the name).',
     commentId: 'Unique identifier of the row.',
     commentRef: 'Reference to {table}.',

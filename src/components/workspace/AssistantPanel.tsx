@@ -4,7 +4,11 @@ import {
   ChevronRight,
   DatabaseZap,
   History,
+  MessageSquarePlus,
+  MessagesSquare,
   Network,
+  Paperclip,
+  Send,
   RefreshCw,
   RotateCcw,
   Search,
@@ -14,10 +18,11 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import {
   askAi,
+  askChat,
   explainPlan,
   insertSql,
   optimizeQuery,
@@ -27,22 +32,33 @@ import {
 import { relativeTime } from '../../lib/format';
 import { indexKey, scheduleIndex, schemaIndex, useSchemaIndex } from '../../lib/schemaIndex';
 import type { Dialect } from '../../lib/sql/dialect';
-import { useAiAnswers, type AiAnswer, type AnswerKind } from '../../store/aiAnswers';
-import { useAiEnabled } from '../../store/assist';
+import {
+  answerTitle,
+  chatThread,
+  useAiAnswers,
+  useAssistantView,
+  type AiAnswer,
+  type AnswerKind,
+} from '../../store/aiAnswers';
+import { openAiSettings, useAiEnabled, useAiReady } from '../../store/assist';
 import { useResults } from '../../store/results';
 import { useSessions } from '../../store/sessions';
 import { useSettings } from '../../store/settings';
 import { useTabs } from '../../store/tabs';
 import { AiAnswerView } from '../AiAnswerView';
 import { confirm } from '../../store/ui';
-import { Empty, Segmented, Spinner } from '../ui';
+import { Empty, Segmented, Spinner, Switch } from '../ui';
 
 const KIND_ICONS: Record<AnswerKind, typeof Bug> = {
   'explain-error': Bug,
   'explain-query': Sparkles,
   'explain-plan': Network,
   optimize: Zap,
+  chat: MessagesSquare,
 };
+
+/** Exemples de questions proposés quand la discussion est vide. */
+const CHAT_EXAMPLES = ['appError', 'timeout', 'design'] as const;
 
 // Astuce React (zustand) : un sélecteur doit renvoyer la même référence si rien ne change.
 const NO_ANSWERS: AiAnswer[] = [];
@@ -120,7 +136,7 @@ function dayLabel(at: number, t: ReturnType<typeof useT>, locale: string) {
   });
 }
 
-type View = 'sheet' | 'history';
+type View = 'sheet' | 'chat' | 'history';
 
 function Answers({
   tabId,
@@ -134,7 +150,9 @@ function Answers({
   const t = useT();
   const connectionId = useTabs((s) => s.tabs.find((x) => x.id === tabId)?.connectionId) ?? '';
   const all = useAiAnswers((s) => s.byConnection[connectionId] ?? NO_ANSWERS);
-  const [view, setView] = useState<View>('sheet');
+  // Vue gardée dans un store : « Discuter avec l'IA » (menu) ouvre directement la discussion.
+  const view = useAssistantView((s) => s.view);
+  const setView = (v: View) => useAssistantView.setState({ view: v });
   const [filter, setFilter] = useState('');
   // Dates relatives retraduites au changement de langue.
   const locale = useSettings((s) => s.language);
@@ -142,12 +160,20 @@ function Answers({
   useEffect(() => {
     if (connectionId) void useAiAnswers.getState().load(connectionId);
   }, [connectionId]);
-  const mine = useMemo(() => all.filter((a) => a.sheetId === sheetId), [all, sheetId]);
+  // « Cette feuille » : les explications ; la discussion a sa propre vue.
+  const mine = useMemo(
+    () => all.filter((a) => a.sheetId === sheetId && a.kind !== 'chat'),
+    [all, sheetId],
+  );
+  const chatCount = useMemo(
+    () => all.filter((a) => a.sheetId === sheetId && a.kind === 'chat').length,
+    [all, sheetId],
+  );
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return q
       ? all.filter((a) =>
-          [a.sql, a.text, a.sheetTitle ?? ''].some((x) => x.toLowerCase().includes(q)),
+          [answerTitle(a), a.text, a.sheetTitle ?? ''].some((x) => x.toLowerCase().includes(q)),
         )
       : all;
   }, [all, filter]);
@@ -158,12 +184,27 @@ function Answers({
         value={view}
         options={[
           { value: 'sheet', label: `${t('assist.panel.views.sheet')} · ${mine.length}` },
+          {
+            value: 'chat',
+            label: chatCount
+              ? `${t('assist.panel.views.chat')} · ${chatCount}`
+              : t('assist.panel.views.chat'),
+          },
           { value: 'history', label: `${t('assist.panel.views.history')} · ${all.length}` },
         ]}
         onChange={(v) => setView(v as View)}
       />
     </div>
   );
+
+  if (view === 'chat') {
+    return (
+      <>
+        {switcher}
+        <ChatView tabId={tabId} sheetId={sheetId} dialect={dialect} connectionId={connectionId} />
+      </>
+    );
+  }
 
   if (view === 'sheet') {
     return (
@@ -350,8 +391,8 @@ function AnswerCard({
           <X size={14} />
         </button>
       </header>
-      <code className="assistant-sql" title={answer.sql}>
-        {answer.sql.replace(/\s+/g, ' ').slice(0, 160)}
+      <code className="assistant-sql" title={answerTitle(answer)}>
+        {answerTitle(answer).slice(0, 160)}
       </code>
       {open &&
         (answer.text ? (
@@ -375,6 +416,258 @@ function AnswerCard({
         <p className="faint assistant-note">{t('assist.panel.cancelled')}</p>
       )}
     </motion.article>
+  );
+}
+
+/**
+ * Discussion avec l'IA sur les bases de données : questions et réponses dans l'ordre de
+ * lecture, la plus récente en bas ; chaque question part avec les échanges précédents de la
+ * discussion (l'IA s'en souvient) et la structure du schéma, jamais de données. « Nouvelle
+ * discussion » repart de zéro ; tout reste dans l'historique de la connexion.
+ */
+function ChatView({
+  tabId,
+  sheetId,
+  dialect,
+  connectionId,
+}: {
+  tabId: string;
+  sheetId: string;
+  dialect: Dialect;
+  connectionId: string;
+}) {
+  const t = useT();
+  const ready = useAiReady();
+  const all = useAiAnswers((s) => s.byConnection[connectionId] ?? NO_ANSWERS);
+  const start = useAssistantView((s) => s.chatStart[sheetId] ?? 0);
+  const thread = useMemo(() => chatThread(all, sheetId, start), [all, sheetId, start]);
+  const busy = thread.some((a) => a.opId);
+  const [draft, setDraft] = useState('');
+  const [attach, setAttach] = useState(false);
+  const info = useSessions((s) => s.byTab[tabId]?.info);
+  const tabSchema = useTabs((s) => s.tabs.find((x) => x.id === tabId)?.schema);
+  const schema = tabSchema || info?.server.defaultSchema || '…';
+  const scroller = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  // Astuce React : l'effet suit le nombre d'échanges et la longueur de la dernière réponse
+  // (qui arrive au fil de l'eau) ; la discussion reste collée en bas pendant qu'elle s'écrit.
+  const last = thread.at(-1)?.text.length ?? 0;
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread.length, last]);
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
+
+  const send = () => {
+    if (!draft.trim() || busy) return;
+    void askChat(tabId, sheetId, draft, attach);
+    setDraft('');
+  };
+  const newThread = () => {
+    useAssistantView.setState((s) => ({ chatStart: { ...s.chatStart, [sheetId]: Date.now() } }));
+    input.current?.focus();
+  };
+
+  return (
+    <div className="assistant-chat">
+      <div className="assistant-chat-thread" ref={scroller}>
+        {thread.length === 0 ? (
+          <Empty icon={<MessagesSquare size={26} />} title={t('assist.chat.empty')}>
+            <span className="faint">{t('assist.chat.emptyHint', { schema })}</span>
+            {ready && (
+              <div className="assistant-chat-examples">
+                {CHAT_EXAMPLES.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="assistant-chat-example"
+                    onClick={() => {
+                      setDraft(t(`assist.chat.examples.${key}`));
+                      input.current?.focus();
+                    }}
+                  >
+                    {t(`assist.chat.examples.${key}`)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Empty>
+        ) : (
+          <AnimatePresence initial={false}>
+            {thread.map((answer) => (
+              <ChatExchange
+                key={answer.id}
+                answer={answer}
+                tabId={tabId}
+                sheetId={sheetId}
+                dialect={dialect}
+              />
+            ))}
+          </AnimatePresence>
+        )}
+      </div>
+      {ready ? (
+        <form
+          className="assistant-chat-composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <textarea
+            ref={input}
+            className="textarea"
+            rows={3}
+            value={draft}
+            placeholder={t('assist.chat.placeholder')}
+            aria-label={t('assist.chat.placeholder')}
+            title={t('assist.chat.sendHint')}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // Entrée envoie, Maj+Entrée va à la ligne (comme une messagerie).
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <div className="assistant-chat-bar">
+            <label className="assistant-chat-attach" title={t('assist.chat.attach')}>
+              <Switch on={attach} onChange={setAttach} label={t('assist.chat.attach')} />
+              <Paperclip size={13} />
+              <span className="ellipsis">{t('assist.chat.attach')}</span>
+            </label>
+            <span className="grow" />
+            {thread.length > 0 && (
+              <button
+                type="button"
+                className="icon-btn small"
+                title={t('assist.chat.newThreadHint')}
+                aria-label={t('assist.chat.newThread')}
+                disabled={busy}
+                onClick={newThread}
+              >
+                <MessageSquarePlus size={14} />
+              </button>
+            )}
+            {busy ? (
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  const running = thread.find((a) => a.opId);
+                  if (running) stopAnswer(running);
+                }}
+              >
+                <Square size={11} /> {t('assist.panel.stop')}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="btn small primary"
+                disabled={!draft.trim()}
+                title={t('assist.chat.sendHint')}
+              >
+                <Send size={13} /> {t('assist.chat.send')}
+              </button>
+            )}
+          </div>
+          <p className="faint assistant-chat-note">{t('assist.chat.note')}</p>
+        </form>
+      ) : (
+        <div className="ai-write-setup">
+          <span className="grow faint">{t('assist.write.setup')}</span>
+          <button type="button" className="btn small" onClick={openAiSettings}>
+            {t('assist.write.openSettings')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Un échange de la discussion : la question (et l'instruction jointe), puis la réponse. */
+function ChatExchange({
+  answer,
+  tabId,
+  sheetId,
+  dialect,
+}: {
+  answer: AiAnswer;
+  tabId: string;
+  sheetId: string;
+  dialect: Dialect;
+}) {
+  const t = useT();
+  const task = answer.task.kind === 'chat' ? answer.task : null;
+  const store = useAiAnswers.getState();
+  return (
+    <motion.div
+      className="chat-exchange"
+      layout="position"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, height: 0 }}
+      transition={{ duration: 0.18 }}
+    >
+      <div className="chat-msg user">
+        <div className="chat-who">{t('assist.chat.you')}</div>
+        <div className="chat-text">{task?.question}</div>
+        {task?.sql && (
+          <details className="chat-attached">
+            <summary>
+              <Paperclip size={11} /> {t('assist.chat.attached')}
+            </summary>
+            <pre className="mono">{task.sql}</pre>
+          </details>
+        )}
+      </div>
+      <div className="chat-msg ai">
+        <div className="chat-who">
+          <Sparkles size={12} /> {answer.model || t('assist.panel.title')}
+          <span className="grow" />
+          {!answer.opId && (
+            <>
+              <button
+                type="button"
+                className="icon-btn small"
+                title={t('assist.panel.again')}
+                aria-label={t('assist.panel.again')}
+                onClick={() => {
+                  store.remove(answer.connectionId, answer.id);
+                  void askAi(tabId, sheetId, answer.task);
+                }}
+              >
+                <RotateCcw size={12} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn small"
+                title={t('assist.panel.remove')}
+                aria-label={t('assist.panel.remove')}
+                onClick={() => store.remove(answer.connectionId, answer.id)}
+              >
+                <X size={13} />
+              </button>
+            </>
+          )}
+        </div>
+        {answer.text ? (
+          <AiAnswerView
+            text={answer.text}
+            dialect={dialect}
+            actions={{ insert: (sql) => insertSql(tabId, sheetId, sql) }}
+          />
+        ) : (
+          <p className="faint assistant-note">
+            <Spinner size={12} /> {t('assist.panel.writing')}
+          </p>
+        )}
+        {answer.cancelled && <p className="faint assistant-note">{t('assist.panel.cancelled')}</p>}
+      </div>
+    </motion.div>
   );
 }
 
