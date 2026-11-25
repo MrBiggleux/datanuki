@@ -108,7 +108,7 @@ jobs:
         include: ${{ fromJSON(needs.verifier.outputs.systemes) }}
     runs-on: ${{ matrix.platform }}
     # Cold cache on every tag (caches are scoped to their ref): DuckDB compiled as C++, then the
-    # release profile (fat LTO, a single codegen unit) optimizes the binary on one thread.
+    # release profile (thin LTO over 16 codegen units, Cargo.toml) optimizes the binary.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
