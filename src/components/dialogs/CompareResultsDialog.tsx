@@ -144,7 +144,7 @@ export function CompareResultsDialog({
         </div>
       ) : (
         diff && (
-          <div className={`compare-data${loading ? ' stale' : ''}`}>
+          <div className={`compare-data modal-grow${loading ? ' stale' : ''}`}>
             <div className="compare-stats">
               {stats.map(([label, value, kind], i) => (
                 <motion.div

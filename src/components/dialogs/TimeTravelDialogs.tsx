@@ -111,7 +111,7 @@ export function RowHistoryDialog({
       ) : state.versions.length === 0 ? (
         <div className="row-history-empty">{t('timeTravel.noVersion')}</div>
       ) : (
-        <div className="row-history-scroll">
+        <div className="row-history-scroll modal-grow">
           <table className="row-history">
             <thead>
               <tr>
@@ -225,6 +225,7 @@ export function PastCompareDialog({
       title={t('timeTravel.pastTitle')}
       icon={<History size={18} />}
       width={520}
+      className="past-compare-dialog"
       footer={
         <>
           <button type="button" className="btn" disabled={futureOrInvalid} onClick={insert}>

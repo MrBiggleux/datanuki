@@ -351,7 +351,7 @@ function Review({
   };
 
   return (
-    <div className="import-review">
+    <div className="import-review modal-grow-path">
       <div className="import-review-head">
         <button
           type="button"
@@ -383,7 +383,7 @@ function Review({
       </div>
       {/* Archive encore chiffrée : rien à lister avant la clé. */}
       {!(loaded.archive && loaded.locked) && (
-        <div className="import-list" role="list">
+        <div className="import-list modal-grow" role="list">
           {connections.map((c) => {
             const duplicate = already.has(c.key);
             return (

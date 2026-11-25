@@ -344,7 +344,7 @@ export function ImportDataDialog({
           <div className="designer-section-title">
             {t('dataImport.preview', { count: Math.min(total, preview.rows.length), total })}
           </div>
-          <div className="import-preview">
+          <div className="import-preview modal-grow">
             <table>
               <thead>
                 <tr>

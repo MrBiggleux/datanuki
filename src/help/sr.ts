@@ -355,7 +355,7 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             '**Prevucite karticu** panela: pojavljuju se vodiči (ivice prozora, kompas u sredini i u sredini svake grupe) da ga usidrite na drugo mesto ili otvorite pored drugog panela.',
-            '**Prozori** (preglednici, dizajneri, poređenje…): uvećavaju se dugmetom u naslovu ili dvostrukim klikom na njega, a menjaju veličinu povlačenjem donjeg desnog ugla; izabrana veličina se pamti.',
+            '**Prozori** (svi: preglednici, dizajneri, isečci, uvozi, potvrde…): uvećavaju se dugmetom u naslovu ili dvostrukim klikom na njega, a menjaju veličinu povlačenjem donjeg desnog ugla (dvostruki klik na ugao: prvobitna veličina); izabrana veličina se pamti. Njihova glavna oblast — SQL polje, lista, pregled, skript — prati visinu prozora.',
             'Zona sadrži jednu ili više **grupa kartica**; ručica između dve grupe deli prostor.',
             '**Desni klik** na karticu: usidrite je, otvorite pored, zatvorite ili skupite njenu zonu.',
             'Prečice: {key:toggleObjects} (objekti), {key:toggleResults} (rezultati), {key:toggleConsole} (konzola).',

@@ -1155,6 +1155,33 @@ textarea {
   border-top: 1px solid var(--border);
   background: var(--bg-elev);
 }
+/* Zone principale d'une fenêtre (champ SQL, liste, aperçu…) : `.modal-grow` prend la hauteur
+   libre de la fenêtre, ses conteneurs portent `.modal-grow-path`. Taille d'origine : la fenêtre
+   reste telle quelle (hauteur ou plafond de la zone) ; agrandie ou redimensionnée : la zone
+   suit, plafond levé, et rétrécit jusqu'à `--grow-min` avant que la fenêtre défile. Le reste
+   garde sa hauteur. */
+.modal-body:has(.modal-grow) {
+  display: flex;
+  flex-direction: column;
+}
+.modal-body:has(.modal-grow) > * {
+  flex-shrink: 0;
+}
+.modal .modal-grow-path {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.modal .modal-grow {
+  flex: 1 0 auto;
+}
+.modal.sized .modal-grow,
+.modal.maximized .modal-grow {
+  flex-shrink: 1;
+  min-height: var(--grow-min, 120px);
+  max-height: none;
+}
 
 /* ── Notifications ───────────────────────────────────────────────────────── */
 

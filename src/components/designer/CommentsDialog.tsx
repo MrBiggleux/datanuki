@@ -309,7 +309,7 @@ export function CommentsDialog({
               {t('edmx.none')}
             </button>
           </div>
-          <div className="edmx-tables">
+          <div className="edmx-tables modal-grow">
             {objects === null ? (
               <Spinner size={14} />
             ) : (
@@ -404,7 +404,7 @@ export function CommentsDialog({
       )}
 
       {items && (
-        <div className="model-changes-review comments-review">
+        <div className="model-changes-review comments-review modal-grow-path">
           {note && <p className="model-changes-note">{note}</p>}
           {unknown > 0 && (
             <p className="faint model-changes-note">
@@ -437,7 +437,7 @@ export function CommentsDialog({
                   <X size={13} /> {t('assist.design.refuseAll')}
                 </button>
               </div>
-              <div className="comments-groups">
+              <div className="comments-groups modal-grow">
                 {groups.map(([o, list]) => (
                   <section key={keyOf(o)} className="comments-group">
                     <div className="comments-group-head">

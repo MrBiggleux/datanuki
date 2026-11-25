@@ -354,7 +354,7 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             '**Drag a panel’s tab**: guides appear (window edges, a compass in the middle, and the centre of each group) to dock it elsewhere or open it next to another one.',
-            '**Dialogs** (viewers, designers, comparison…): maximised with the button in their title bar or a double-click on it, resized from their bottom-right corner; the chosen size is kept.',
+            '**Dialogs** (all of them: viewers, designers, snippets, imports, confirmations…): maximised with the button in their title bar or a double-click on it, resized from their bottom-right corner (double-click on the corner: original size); the chosen size is kept. Their main area — SQL field, list, preview, script — follows the height of the dialog.',
             'A zone holds one or more **tab groups**; the handle between two groups shares out the space.',
             '**Right-click** a tab: dock it, open it alongside, close it or collapse its zone.',
             'Shortcuts: {key:toggleObjects} (objects), {key:toggleResults} (results), {key:toggleConsole} (console).',
