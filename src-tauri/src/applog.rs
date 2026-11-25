@@ -34,6 +34,10 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .level(LevelFilter::Warn)
         .level_for("datanuki_lib", LevelFilter::Info)
         .level_for("datanuki_core", LevelFilter::Info)
+        // Un avertissement par connexion SQL Server chiffrée sans vérifier le certificat :
+        // c'est le mode SSL choisi pour la connexion (« Si possible » / « Exigé », comme
+        // TrustServerCertificate=true), pas une anomalie ; il noyait le journal.
+        .level_for("tiberius::client::tls_stream", LevelFilter::Error)
         .format(|out, message, record| {
             out.finish(format_args!(
                 "{} {:<5} [{}] {}",

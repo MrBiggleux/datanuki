@@ -454,6 +454,25 @@ pub struct Sessions {
     results: Mutex<HashMap<String, Arc<StoredResult>>>,
 }
 
+/// Relâche `value` hors du fil appelant : la fermeture d'une connexion peut attendre le
+/// réseau (Oracle : déconnexion d'OCI sur une connexion qu'un pare-feu a coupée sans prévenir),
+/// elle ne doit bloquer ni l'interface, ni un verrou, ni un fil du runtime. Dans un runtime
+/// tokio, sur un de ses fils bloquants (MySQL y trouve de quoi envoyer sa déconnexion) ; sinon
+/// sur un fil à part.
+pub fn release_later<T: Send + 'static>(value: T) {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) => {
+            handle.spawn_blocking(move || drop(value));
+        }
+        Err(_) => {
+            // Fil impossible à créer : relâchée ici, comme avant.
+            let _ = std::thread::Builder::new()
+                .name("datanuki-release".into())
+                .spawn(move || drop(value));
+        }
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     // Un fil qui a paniqué en tenant le verrou ne doit pas bloquer les autres sessions.
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -534,9 +553,22 @@ impl Sessions {
     }
 
     /// Ferme la session et libère ses résultats.
+    /// Ferme une session : retirée tout de suite, ses connexions et ses résultats relâchés
+    /// hors du fil appelant et hors des verrous (`release_later`) ; une connexion Oracle coupée
+    /// par un pare-feu pendant une longue inactivité peut attendre le réseau des minutes en se
+    /// fermant, sans figer l'interface ni les autres sessions.
     pub fn close(&self, session_id: &str) {
-        lock(&self.sessions).remove(session_id);
-        lock(&self.results).retain(|_, r| r.session_id != session_id);
+        let session = lock(&self.sessions).remove(session_id);
+        let results: Vec<Arc<StoredResult>> = {
+            let mut results = lock(&self.results);
+            let gone: Vec<String> = results
+                .iter()
+                .filter(|(_, r)| r.session_id == session_id)
+                .map(|(id, _)| id.clone())
+                .collect();
+            gone.iter().filter_map(|id| results.remove(id)).collect()
+        };
+        release_later((session, results));
     }
 
     pub fn provider(&self, session_id: &str) -> Result<Provider> {
@@ -1320,6 +1352,39 @@ pub async fn test_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+
+    /// Valeur dont la libération attend (une connexion qui se ferme sur un réseau coupé).
+    struct SlowDrop(std::sync::mpsc::Sender<std::thread::ThreadId>);
+
+    impl Drop for SlowDrop {
+        fn drop(&mut self) {
+            std::thread::sleep(Duration::from_millis(300));
+            let _ = self.0.send(std::thread::current().id());
+        }
+    }
+
+    #[test]
+    fn liberation_hors_du_fil_appelant() {
+        // Sans runtime (fil de l'interface) comme dans un runtime : l'appelant n'attend pas.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = Instant::now();
+        release_later(SlowDrop(tx.clone()));
+        assert!(started.elapsed() < Duration::from_millis(200));
+        let freed = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_ne!(freed, std::thread::current().id());
+
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(async {
+            let started = Instant::now();
+            release_later(SlowDrop(tx));
+            assert!(started.elapsed() < Duration::from_millis(200));
+        });
+        assert_ne!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            std::thread::current().id()
+        );
+    }
 
     #[tokio::test]
     async fn panique_rendue_en_erreur() {
