@@ -1,6 +1,6 @@
 [package]
 name = "datanuki"
-version = "0.3.0"
+version = "0.4.0"
 description = "Client de bases de données de bureau : SQL Server, PostgreSQL, Oracle, SQLite"
 authors = ["MrBiggleux"]
 edition.workspace = true
