@@ -84,5 +84,7 @@ describe('échantillon voulu', () => {
     expect(samplesWanted('ask', true)).toBe(true);
     expect(samplesWanted('always', undefined)).toBe(true);
     expect(samplesWanted('always', false)).toBe(false);
+    // Interdit par le poste (`DATANUKI_AI=nodata`) : jamais, même coché.
+    expect(samplesWanted('always', true, true)).toBe(false);
   });
 });

@@ -84,6 +84,12 @@ export function sampleText(table: string, columns: ColumnMeta[], rows: Row[]): s
   return lines.join('\n');
 }
 
-/** Échantillon joint à une demande : réglage `never` d'abord, puis le choix de la demande. */
-export const samplesWanted = (mode: AiSamplesMode, choice: boolean | undefined) =>
-  mode !== 'never' && (choice ?? mode === 'always');
+/**
+ * Échantillon joint à une demande : interdit par le poste (`DATANUKI_AI=nodata`) ou par le
+ * réglage `never` d'abord, puis le choix de la demande.
+ */
+export const samplesWanted = (
+  mode: AiSamplesMode,
+  choice: boolean | undefined,
+  forbidden = false,
+) => !forbidden && mode !== 'never' && (choice ?? mode === 'always');

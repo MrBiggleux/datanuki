@@ -47,7 +47,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   structure only, except the opt-in data sample of "Write with AI" and the chat (setting
   `aiSamples`, per-sheet choice `useAiSampleChoice`; `lib/aiSamples.ts` tested: first rows of the
   tables involved, sensitive columns masked; `readSamples` in `lib/aiActions.ts`, `samples` of
-  `SqlRequest`). Chat conversations: `thread` of the chat task, `chatThreads` /
+  `SqlRequest`; forbidden on a machine by `DATANUKI_AI=nodata`, `AiPolicy.noData`, dropped by
+  the engine in `within_policy`). Chat conversations: `thread` of the chat task, `chatThreads` /
   `currentThread` in `store/aiAnswers.ts` (tested), list `ChatThreadList`.
 - `npm run dev` runs the UI in a browser with the demo engine (`demo.ts`: real SQLite databases
   in WebAssembly through sql.js, presented as SQL Server, PostgreSQL, Oracle and SQLite): handy

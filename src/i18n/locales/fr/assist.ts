@@ -9,6 +9,8 @@ export const assist = {
     'Les fonctions IA sont désactivées sur ce poste par son administrateur (variable DATANUKI_AI).',
   policyLocal:
     'Sur ce poste, seul un modèle local est permis (variable DATANUKI_AI) : rien ne quitte la machine.',
+  policyNoData:
+    'Sur ce poste, aucune donnée n’est jamais envoyée à l’IA (variable DATANUKI_AI) : seulement la structure du schéma, sans échantillon.',
   provider: 'Fournisseur',
   providerDesc: 'Le fournisseur reçoit seulement ce que vous lui demandez de traiter.',
   providers: {

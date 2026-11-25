@@ -10,6 +10,8 @@ export const assist: Messages['assist'] = {
   policyOff: 'AI funkcije je na ovom računaru isključio administrator (promenljiva DATANUKI_AI).',
   policyLocal:
     'Na ovom računaru dozvoljen je samo lokalni model (promenljiva DATANUKI_AI): ništa ne napušta računar.',
+  policyNoData:
+    'Na ovom računaru podaci se nikada ne šalju AI (promenljiva DATANUKI_AI): samo struktura šeme, bez uzorka.',
   provider: 'Dobavljač',
   providerDesc: 'Dobavljač dobija samo ono što tražite da obradi.',
   providers: {

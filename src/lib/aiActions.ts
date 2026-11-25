@@ -16,7 +16,7 @@ import {
   type AiAnswer,
   type AnswerTask,
 } from '../store/aiAnswers';
-import { aiOptions, aiReady, openAiSettings, streamAi } from '../store/assist';
+import { aiOptions, aiReady, openAiSettings, streamAi, useAssist } from '../store/assist';
 import { useLayout } from '../store/layout';
 import { resultsOf, type Run } from '../store/results';
 import { sheetTitle, useSessions } from '../store/sessions';
@@ -120,7 +120,11 @@ async function readSamples(
 
 /** Échantillon voulu pour les demandes de la feuille : réglage, puis choix de la feuille. */
 export const samplesFor = (sheetId: string) =>
-  samplesWanted(useSettings.getState().aiSamples, useAiSampleChoice.getState().bySheet[sheetId]);
+  samplesWanted(
+    useSettings.getState().aiSamples,
+    useAiSampleChoice.getState().bySheet[sheetId],
+    useAssist.getState().policy.noData,
+  );
 
 /** Contexte d'une demande ; `sampled` : tables dont un échantillon est joint. */
 type SqlContext = Pick<AiSqlRequest, 'database' | 'schema' | 'tables' | 'samples'> & {

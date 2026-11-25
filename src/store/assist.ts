@@ -33,11 +33,13 @@ const NO_KEYS: AiStatus = {
 };
 
 export const useAssist = create<AssistState>()((set) => ({
-  policy: { disabled: false, localOnly: false },
+  policy: { disabled: false, localOnly: false, noData: false },
   status: null,
   copilot: null,
   async loadPolicy() {
-    const policy = await backend.aiPolicy().catch(() => ({ disabled: false, localOnly: false }));
+    const policy = await backend
+      .aiPolicy()
+      .catch(() => ({ disabled: false, localOnly: false, noData: false }));
     set({ policy });
   },
   async load() {

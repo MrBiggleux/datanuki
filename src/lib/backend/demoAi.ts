@@ -332,7 +332,7 @@ export const demoAi = {
     window.open(url, '_blank', 'noopener');
   },
   async aiPolicy() {
-    return { disabled: false, localOnly: false };
+    return { disabled: false, localOnly: false, noData: false };
   },
   async aiStatus() {
     await sleep(80);
