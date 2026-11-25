@@ -949,7 +949,7 @@ export function EdmxDialog({
           />
         )}
       </AnimatePresence>
-      <div className={`edmx-tables${section === 'routines' ? ' routines' : ''}`}>
+      <div className={`edmx-tables modal-grow${section === 'routines' ? ' routines' : ''}`}>
         {available === null ? (
           <Spinner size={14} />
         ) : section === 'routines' && !routinesSupported ? (

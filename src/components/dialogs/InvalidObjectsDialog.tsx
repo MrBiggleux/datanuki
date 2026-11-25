@@ -181,7 +181,7 @@ export function InvalidObjectsDialog({
           {t('invalid.noneHint')}
         </Empty>
       ) : (
-        <ul className="invalid-list">
+        <ul className="invalid-list modal-grow">
           <AnimatePresence initial={false}>
             {objects.map((o) => {
               const key = invalidKey(o);

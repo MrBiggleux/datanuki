@@ -26,14 +26,14 @@ export function SqlPreview({
   const t = useT();
   const script = joinStatements(statements, dialect);
   return (
-    <div className="designer-preview">
+    <div className="designer-preview modal-grow-path">
       <div className="designer-section-title">{t('designer.script')}</div>
       {warnings.map((w) => (
         <div key={w} className="designer-warning">
           <TriangleAlert size={14} /> {w}
         </div>
       ))}
-      <div className="designer-script">
+      <div className="designer-script modal-grow">
         {statements.length ? (
           <SqlEditor
             sheetId={id}

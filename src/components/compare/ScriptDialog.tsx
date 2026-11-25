@@ -28,7 +28,7 @@ function SqlView({ text, dialect }: { text: string; dialect: Dialect }) {
     });
     return () => view.destroy();
   }, [text, dialect]);
-  return <div className="compare-script-editor" ref={host} />;
+  return <div className="compare-script-editor modal-grow" ref={host} />;
 }
 
 /**

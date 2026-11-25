@@ -2337,6 +2337,11 @@ button.dep-node:focus-visible {
 .result-compare-dialog .compare-rows {
   max-height: 46vh;
 }
+/* Fenêtre agrandie ou redimensionnée : les lignes prennent la hauteur libre. */
+.result-compare-dialog.sized .compare-rows,
+.result-compare-dialog.maximized .compare-rows {
+  max-height: none;
+}
 .btn.compare-armed {
   color: var(--accent-strong);
 }
@@ -3223,7 +3228,7 @@ button.dep-node:focus-visible {
 /* Voyage dans le temps : historique d'une ligne, comparaison avec le passé. */
 .row-history-scroll {
   overflow: auto;
-  max-height: min(60vh, var(--modal-h, 60vh));
+  max-height: 60vh;
   border: 1px solid var(--border);
   border-radius: 8px;
 }
@@ -3749,8 +3754,7 @@ button.dep-node:focus-visible {
   position: relative;
   display: flex;
   height: 150px;
-  min-height: 80px;
-  resize: vertical;
+  --grow-min: 80px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);

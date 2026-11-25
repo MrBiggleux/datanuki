@@ -530,7 +530,7 @@ export function MultiRunDialog({
               </span>
             </span>
           </div>
-          <div className="multi-run-script">
+          <div className="multi-run-script modal-grow">
             <Suspense fallback={<pre className="multi-run-sql mono">{sql}</pre>}>
               <CodeView
                 text={sql}
@@ -566,7 +566,7 @@ export function MultiRunDialog({
               </>
             )}
           </div>
-          <div className="check-list" role="list">
+          <div className="check-list modal-grow" role="list">
             {/* Astuce React : `layout` anime le déplacement des lignes quand la liste change
                 (autre dossier) ; `AnimatePresence` laisse aux lignes retirées leur sortie. */}
             <AnimatePresence initial={false}>

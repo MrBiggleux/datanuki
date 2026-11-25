@@ -347,9 +347,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   of a sheet changes on every keystroke): `useTabShape`, `useSheetValue`, `useSheet`; grid cells
   memoized with `cellHandlers`. Check with Chromium without GPU and a 4× CPU slowdown.
 - Modal windows: `Modal` in `components/ui.tsx`; maximize (button, double-click on the title)
-  and resize (corner), size kept by `useModalSize` (`datanuki.modal.<key>`, key: `resizable` or
-  the first class of a window at least 600 px wide; taken from Gitsune); content that follows the
-  height: `.modal.maximized` / `.modal.sized`, variable `--modal-h`.
+  and resize (corner) for every window, size kept by `useModalSize` (`datanuki.modal.<key>`, key:
+  `resizable` or the window's first class: give every window one; taken from Gitsune). Main area
+  that follows the height (SQL field, list, preview): class `modal-grow` (its wrappers
+  `modal-grow-path`, `--grow-min`; styles of `.modal` in `app.css`), the original size unchanged;
+  otherwise `.modal.maximized` / `.modal.sized`, variable `--modal-h`.
 - Drop-down lists: `Select` (choice from a list) or `Combobox` (free text + suggestions) from
   `src/components/Select.tsx` (taken from Makeneko and Gitsune, logic tested in
   `lib/listbox.ts`) rather than native `<select>` / `<datalist>`, drawn by the system outside

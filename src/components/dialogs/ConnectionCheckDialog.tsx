@@ -120,7 +120,7 @@ export function ConnectionCheckDialog({ ids, onClose }: { ids?: string[]; onClos
           />
         )}
       </div>
-      <div className="check-list" role="list">
+      <div className="check-list modal-grow" role="list">
         {/* Astuce React : `AnimatePresence` laisse aux lignes masquées par le filtre le temps
             de leur animation de sortie avant de les retirer du DOM. */}
         <AnimatePresence initial={false}>

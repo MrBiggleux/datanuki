@@ -195,7 +195,7 @@ export function SnippetDialog({
         </div>
       </div>
       <div className="designer-section-title">{t('snippets.sql')}</div>
-      <div className="designer-script snippet-sql">
+      <div className="designer-script snippet-sql modal-grow">
         <SqlEditor
           sheetId={`snippet-${snippet.id || 'new'}`}
           sql={draft.sql}

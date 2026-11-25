@@ -90,6 +90,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
       title={t('exports.title')}
       icon={<Download size={18} />}
       width={480}
+      className="export-dialog"
       footer={
         running ? (
           <>

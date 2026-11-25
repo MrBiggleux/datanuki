@@ -223,7 +223,7 @@ function DropSummary({
       }),
   ].filter((w): w is string => !!w);
   return (
-    <div className="dependencies-drop">
+    <div className="dependencies-drop modal-grow-path">
       {warnings.length === 0 && (
         <p className="faint">{t('dependencies.dropClean', { name: target.name })}</p>
       )}

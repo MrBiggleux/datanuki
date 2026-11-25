@@ -303,6 +303,7 @@ function ParametersDialog({
       title={t('params.title')}
       icon={<Variable size={18} />}
       width={560}
+      className="params-dialog"
       footer={
         <>
           <button type="button" className="btn" onClick={() => onDone(null)}>
@@ -367,6 +368,7 @@ function PromptDialog({
       title={title}
       icon={<PenLine size={18} />}
       width={440}
+      className="prompt-dialog"
       footer={
         <>
           {alternative && (
@@ -430,6 +432,7 @@ function PickConnectionDialog({
       title={title}
       icon={<FileCode2 size={18} />}
       width={460}
+      className="pick-connection-dialog"
       footer={
         <button type="button" className="btn" onClick={() => onDone(null)}>
           {t('common.cancel')}
@@ -437,7 +440,7 @@ function PickConnectionDialog({
       }
     >
       <p className="dialog-lead muted">{message}</p>
-      <div className="pick-connections">
+      <div className="pick-connections modal-grow">
         {sorted.map((c, i) => {
           const color = connectionColor(c.color);
           return (
@@ -486,6 +489,7 @@ function ChooseDialog({
       title={title}
       icon={warning ? <TriangleAlert size={18} /> : <Network size={18} />}
       width={460}
+      className="choose-dialog"
       footer={
         <button type="button" className="btn" onClick={() => onDone(null)}>
           {cancel ?? t('common.cancel')}
@@ -493,7 +497,7 @@ function ChooseDialog({
       }
     >
       <p className="dialog-lead muted">{message}</p>
-      <div className="pick-connections">
+      <div className="pick-connections modal-grow">
         {choices.map((c, i) => (
           <button
             key={c.value}
@@ -531,6 +535,7 @@ function PasswordDialog({
       title={t('connection.prompt.title')}
       icon={<KeyRound size={18} />}
       width={420}
+      className="password-dialog"
       footer={
         <>
           <button type="button" className="btn" onClick={() => onDone(null)}>
@@ -576,6 +581,8 @@ function ConfirmDialog() {
       title={confirmation?.title ?? ''}
       icon={confirmation?.danger ? <TriangleAlert size={18} /> : undefined}
       width={confirmation?.script ? 600 : 440}
+      className={confirmation?.script ? 'confirm-dialog with-script' : 'confirm-dialog'}
+      resizable={confirmation?.script ? 'confirm-script' : 'confirm-dialog'}
       footer={
         <>
           <button type="button" className="btn" onClick={cancel}>

@@ -140,7 +140,7 @@ export function SchemaFilterDialog({
           {t('schemaFilter.nothing')}
         </button>
       </div>
-      <div className="import-list" role="list">
+      <div className="import-list modal-grow" role="list">
         {visible.map((s) => {
           const locked = current && s.isDefault;
           return (

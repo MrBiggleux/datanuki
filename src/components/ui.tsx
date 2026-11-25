@@ -122,6 +122,10 @@ export function Keys({ name }: { name: ShortcutName }) {
   );
 }
 
+/** Taille la plus petite d'une fenêtre redimensionnée (petites fenêtres comprises). */
+const MIN_WIDTH = 380;
+const MIN_HEIGHT = 240;
+
 /** Fenêtres ouvertes, de la plus ancienne à celle du dessus (Échap ne ferme que celle-ci). */
 const openModals: object[] = [];
 
@@ -150,7 +154,15 @@ const readSize = (key: string | undefined): { size: ModalSize | null; maximized:
  * initial est lu une seule fois (`useState(() => …)`) dans le stockage local.
  */
 function useModalSize(key: string | undefined, ref: React.RefObject<HTMLDivElement | null>) {
-  const [state, setState] = useState(() => readSize(key));
+  const [stored, setStored] = useState(() => ({ key, ...readSize(key) }));
+  // Astuce React : clé changée (fenêtre restée montée qui change de rôle, comme la
+  // confirmation avec ou sans script), la taille de la nouvelle clé est relue pendant le
+  // rendu, sans effet ni rendu intermédiaire à la mauvaise taille.
+  let state = stored;
+  if (stored.key !== key) {
+    state = { key, ...readSize(key) };
+    setStored(state);
+  }
   // Hauteur effective (variable CSS `--modal-h` : les pages qui veulent remplir la fenêtre).
   const [height, setHeight] = useState<number | null>(null);
   useEffect(() => {
@@ -161,7 +173,7 @@ function useModalSize(key: string | undefined, ref: React.RefObject<HTMLDivEleme
     return () => observer.disconnect();
   }, [key, ref, state.maximized]);
   const save = (next: { size: ModalSize | null; maximized: boolean }) => {
-    setState(next);
+    setStored({ key, ...next });
     try {
       localStorage.setItem(`datanuki.modal.${key}`, JSON.stringify(next));
     } catch {
@@ -178,10 +190,13 @@ function useModalSize(key: string | undefined, ref: React.RefObject<HTMLDivEleme
     // La fenêtre est centrée : elle grandit des deux côtés, d'où le double du déplacement.
     const sizeAt = (ev: PointerEvent): ModalSize => ({
       width: Math.round(
-        Math.min(window.innerWidth - 32, Math.max(560, start.w + (ev.clientX - start.x) * 2)),
+        Math.min(window.innerWidth - 32, Math.max(MIN_WIDTH, start.w + (ev.clientX - start.x) * 2)),
       ),
       height: Math.round(
-        Math.min(window.innerHeight - 32, Math.max(420, start.h + (ev.clientY - start.y) * 2)),
+        Math.min(
+          window.innerHeight - 32,
+          Math.max(MIN_HEIGHT, start.h + (ev.clientY - start.y) * 2),
+        ),
       ),
     });
     const move = (ev: PointerEvent) => {
@@ -203,7 +218,7 @@ function useModalSize(key: string | undefined, ref: React.RefObject<HTMLDivEleme
     size: state.size,
     maximized: state.maximized,
     height,
-    toggle: () => save({ ...state, maximized: !state.maximized }),
+    toggle: () => save({ size: state.size, maximized: !state.maximized }),
     reset: () => save({ size: null, maximized: false }),
     startResize,
   };
@@ -234,16 +249,14 @@ export function Modal({
   className?: string;
   /**
    * Fenêtre redimensionnable (poignée en bas à droite) et agrandissable (bouton, ou
-   * double-clic sur le titre) ; la taille est mémorisée sous cette clé. Par défaut : les
-   * fenêtres d'au moins 600 px, sous leur première classe ; `false` pour s'en passer.
+   * double-clic sur le titre) ; la taille est mémorisée sous cette clé. Par défaut : toute
+   * fenêtre, sous sa première classe ; `false` pour s'en passer. Sa zone principale suit la
+   * taille avec `.modal-grow` (styles de `.modal`).
    */
   resizable?: string | false;
 }) {
   const t = useT();
-  const key =
-    resizable === false
-      ? undefined
-      : (resizable ?? (width >= 600 ? className.split(' ').find(Boolean) : undefined));
+  const key = resizable === false ? undefined : (resizable ?? className.split(' ').find(Boolean));
   const box = useRef<HTMLDivElement>(null);
   const sizing = useModalSize(key, box);
   useEffect(() => {

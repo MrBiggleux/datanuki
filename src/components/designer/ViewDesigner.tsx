@@ -170,7 +170,7 @@ export function ViewDesigner({
             </label>
           )}
           <div className="designer-section-title">{t('designer.view.query')}</div>
-          <div className="designer-query">
+          <div className="designer-query modal-grow">
             <SqlEditor
               sheetId={`designer-view-query-${tabId}`}
               sql={query}

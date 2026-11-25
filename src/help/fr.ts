@@ -354,7 +354,7 @@ export const fr: HelpContent = {
           type: 'list',
           items: [
             '**Glissez l’onglet** d’un panneau : des guides apparaissent (bords de la fenêtre, boussole au centre, et au centre de chaque groupe) pour l’ancrer ailleurs ou l’ouvrir à côté d’un autre.',
-            '**Fenêtres** (visionneuses, conception, comparaison…) : agrandies par le bouton de leur titre ou un double-clic sur celui-ci, redimensionnées par leur coin inférieur droit ; la taille choisie est gardée.',
+            '**Fenêtres** (toutes : visionneuses, conception, snippets, imports, confirmations…) : agrandies par le bouton de leur titre ou un double-clic sur celui-ci, redimensionnées par leur coin inférieur droit (double-clic sur le coin : taille d’origine) ; la taille choisie est gardée. Leur zone principale — champ SQL, liste, aperçu, script — suit la hauteur de la fenêtre.',
             'Une zone contient un ou plusieurs **groupes d’onglets** ; la poignée entre deux groupes partage la place.',
             '**Clic droit** sur un onglet : l’ancrer, l’ouvrir à côté, le fermer ou replier sa zone.',
             'Raccourcis : {key:toggleObjects} (objets), {key:toggleResults} (résultats), {key:toggleConsole} (console).',
