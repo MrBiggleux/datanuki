@@ -935,7 +935,8 @@ export interface AiOptions {
 
 /** Ce qui est demandé au modèle (voir `SqlTask` dans src-tauri/src/ai.rs). */
 export type AiSqlTask =
-  | { kind: 'write'; instruction: string; current: string }
+  /** `snippet` : requête d'un snippet, avec des champs `${nom}` pour les valeurs à saisir. */
+  | { kind: 'write'; instruction: string; current: string; snippet?: boolean }
   /**
    * Discussion libre (panneau « Assistant IA », vue « Discussion ») : la question, les échanges
    * précédents de la discussion, et l'instruction jointe (`sql`, vide sinon). `thread` et

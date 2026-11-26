@@ -58,9 +58,29 @@ export const snippets = {
   },
   description: 'Description',
   sql: 'Requête',
-  fields:
-    '{example} : champ à remplir après l’insertion (Tab passe au suivant, les champs du même nom sont modifiés ensemble).',
-  fieldsFound: 'Champs : {names}',
+  home: {
+    title: 'Enregistrer dans',
+    personal: 'Mes snippets',
+    team: 'Bibliothèque d’équipe',
+  },
+  params: {
+    title: 'Paramètres.',
+    how: 'Écrivez {field} là où une valeur change d’une fois sur l’autre, par exemple',
+    more: ': à l’insertion, chaque paramètre est sélectionné à son tour pour être saisi (Tab passe au suivant), et un même nom se remplit partout à la fois. {ordered} fixe l’ordre de passage.',
+    found: { one: '{count} paramètre :', other: '{count} paramètres :' },
+    insert: 'Insérer un paramètre',
+    insertHint: 'Insère {param} au curseur, nom sélectionné pour le renommer',
+  },
+  ai: {
+    open: 'Écrire avec l’IA',
+    title: 'Que doit faire le snippet ?',
+    titleEdit: 'Que changer dans la requête du snippet ?',
+    placeholder: 'Ex. : les commandes d’un client sur une période, avec leur montant total',
+    proposed: 'Requête proposée par l’IA, avec ses paramètres : relisez-la avant d’enregistrer.',
+    desc: 'La structure du schéma de l’onglet, la requête actuelle et votre demande sont envoyées au modèle choisi, jamais de données. L’IA écrit des paramètres {field} pour les valeurs à saisir.',
+    descNoSchema:
+      'Votre demande, la requête actuelle et le type de base visé sont envoyés au modèle choisi (aucune structure : ouvrez le snippet depuis un onglet de cette base pour qu’elle la connaisse). L’IA écrit des paramètres {field} pour les valeurs à saisir.',
+  },
   team: {
     title: 'Équipe',
     choose: 'Bibliothèque d’équipe…',
@@ -87,6 +107,8 @@ export const snippets = {
     'Les snippets de la base sont aussi proposés par l’auto-complétion de l’éditeur, par leur nom.',
   look: {
     title: 'Apparence',
+    change: 'Modifier',
+    hide: 'Replier',
     icon: 'Icône',
     emoji: 'Emoji',
     emojiHint: 'Tapez ou collez un emoji (Win+. sous Windows, ⌃⌘Espace sous macOS)',

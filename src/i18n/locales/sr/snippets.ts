@@ -62,9 +62,29 @@ export const snippets: Messages['snippets'] = {
   },
   description: 'Opis',
   sql: 'Upit',
-  fields:
-    '{example}: polje koje se popunjava posle umetanja (Tab prelazi na sledeće, polja istog naziva menjaju se zajedno).',
-  fieldsFound: 'Polja: {names}',
+  home: {
+    title: 'Sačuvaj u',
+    personal: 'Moji isečci',
+    team: 'Timska biblioteka',
+  },
+  params: {
+    title: 'Parametri.',
+    how: 'Napišite {field} tamo gde se vrednost menja od jedne upotrebe do druge, na primer',
+    more: ': pri umetanju se svaki parametar redom izdvaja za unos (Tab prelazi na sledeći), a isti naziv se popunjava svuda odjednom. {ordered} određuje redosled.',
+    found: { one: '{count} parametar:', few: '{count} parametra:', other: '{count} parametara:' },
+    insert: 'Umetni parametar',
+    insertHint: 'Umeće {param} na mestu kursora, naziv je izdvojen da biste ga preimenovali',
+  },
+  ai: {
+    open: 'Napiši uz AI',
+    title: 'Šta isečak treba da radi?',
+    titleEdit: 'Šta promeniti u upitu isečka?',
+    placeholder: 'Npr.: porudžbine jednog kupca u periodu, sa ukupnim iznosom',
+    proposed: 'Upit koji je predložio AI, sa parametrima: proverite ga pre čuvanja.',
+    desc: 'Struktura šeme kartice, trenutni upit i vaš zahtev šalju se izabranom modelu, nikada podaci. AI piše parametre {field} za vrednosti koje se unose.',
+    descNoSchema:
+      'Vaš zahtev, trenutni upit i ciljani tip baze šalju se izabranom modelu (bez strukture: otvorite isečak iz kartice te baze da bi je AI poznavao). AI piše parametre {field} za vrednosti koje se unose.',
+  },
   team: {
     title: 'Tim',
     choose: 'Timska biblioteka…',
@@ -89,6 +109,8 @@ export const snippets: Messages['snippets'] = {
   completion: 'Isečci baze nude se i u automatskom dovršavanju editora, po nazivu.',
   look: {
     title: 'Izgled',
+    change: 'Izmeni',
+    hide: 'Skupi',
     icon: 'Ikona',
     emoji: 'Emodži',
     emojiHint: 'Otkucajte ili nalepite emodži (Win+. na Windows-u, ⌃⌘Razmak na macOS-u)',

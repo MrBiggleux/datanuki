@@ -37,3 +37,31 @@ export const toPersonal = (snippet: Snippet): Snippet => ({
   id: '',
   library: undefined,
 });
+
+/** Où vit un snippet : les snippets personnels du poste, ou la bibliothèque d'équipe. */
+export type SnippetHome = 'personal' | 'team';
+
+export const snippetHome = (snippet: Pick<Snippet, 'id' | 'library'>): SnippetHome =>
+  isTeamSnippet(snippet) ? 'team' : 'personal';
+
+/**
+ * Brouillon (sans identifiant) placé dans les snippets personnels ou la bibliothèque d'équipe :
+ * déjà là, inchangé ; sinon converti (`toTeam`, `toPersonal`).
+ */
+export function draftIn(
+  draft: Snippet,
+  home: SnippetHome,
+  connections: SavedConnection[],
+): Snippet {
+  if (snippetHome(draft) === home) return draft;
+  return home === 'team' ? toTeam(draft, connections) : toPersonal(draft);
+}
+
+/**
+ * Copie d'un snippet, à enregistrer : brouillon sans identifiant, nommé `name`, au même endroit
+ * que l'original (la fenêtre propose de la ranger ailleurs).
+ */
+export function duplicateSnippet(snippet: Snippet, name: string): Snippet {
+  const home = snippetHome(snippet);
+  return { ...snippet, id: '', name, library: home === 'team' ? true : undefined };
+}

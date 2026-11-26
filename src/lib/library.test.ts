@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isTeamSnippet, teamPath, toPersonal, toTeam } from './library';
+import {
+  draftIn,
+  duplicateSnippet,
+  isTeamSnippet,
+  snippetHome,
+  teamPath,
+  toPersonal,
+  toTeam,
+} from './library';
 import type { SavedConnection, Snippet } from './types';
 
 const snippet = (patch: Partial<Snippet>): Snippet => ({
@@ -33,5 +41,23 @@ describe('bibliothèque d’équipe', () => {
       id: '',
       library: undefined,
     });
+  });
+
+  it('duplique un snippet au même endroit, sans identifiant', () => {
+    const team = duplicateSnippet(snippet({ id: 'team:Oracle/a.sql' }), 'Copie');
+    expect(team).toMatchObject({ id: '', name: 'Copie', library: true, sql: 'SELECT 1' });
+    expect(snippetHome(team)).toBe('team');
+    const mine = duplicateSnippet(snippet({ connectionId: 'c1' }), 'Copie');
+    expect(mine).toMatchObject({ id: '', library: undefined, connectionId: 'c1' });
+    expect(snippetHome(mine)).toBe('personal');
+  });
+
+  it('range un brouillon dans les snippets personnels ou l’équipe', () => {
+    const connections = [{ id: 'c1', provider: 'oracle' } as SavedConnection];
+    const draft = duplicateSnippet(snippet({ connectionId: 'c1' }), 'Copie');
+    const shared = draftIn(draft, 'team', connections);
+    expect(shared).toMatchObject({ library: true, connectionId: '', provider: 'oracle' });
+    expect(draftIn(shared, 'team', connections)).toBe(shared);
+    expect(snippetHome(draftIn(shared, 'personal', connections))).toBe('personal');
   });
 });
