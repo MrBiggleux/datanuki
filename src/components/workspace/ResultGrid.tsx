@@ -68,6 +68,7 @@ import {
   type CellEditor,
 } from '../../lib/cellEditors';
 import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
+import { horizontalScrollFor } from '../../lib/gridScroll';
 import {
   aggregate,
   aggregatesFor,
@@ -422,18 +423,23 @@ export const ResultGrid = memo(function ResultGrid({
     requestAnimationFrame(() => scrollToRow(visual, 'auto'));
   };
 
+  /**
+   * Fait voir la colonne `col` entière, à droite des numéros de ligne figés (navigation au
+   * clavier, recherche) : le pendant horizontal de `scrollToRow`.
+   */
+  const scrollToColumn = (col: number) => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const next = horizontalScrollFor(widths, col, scroller, NUMBER_WIDTH);
+    if (next !== null) scroller.scrollLeft = next;
+  };
+
   /** Sélectionne une correspondance et la fait voir (ligne et colonne). */
   const reveal = (match: GridMatch | undefined) => {
     if (!match) return;
     setSelected({ row: match.visual, col: match.col });
     scrollToRow(match.visual, 'center');
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const left = NUMBER_WIDTH + widths.slice(0, match.col).reduce((a, b) => a + b, 0);
-    const right = left + widths[match.col];
-    if (left < scroller.scrollLeft + NUMBER_WIDTH) scroller.scrollLeft = left - NUMBER_WIDTH;
-    else if (right > scroller.scrollLeft + scroller.clientWidth)
-      scroller.scrollLeft = right - scroller.clientWidth;
+    scrollToColumn(match.col);
   };
   const step = (direction: 1 | -1) => {
     const from = selected ? { visual: selected.row, col: selected.col } : null;
@@ -730,6 +736,7 @@ export const ResultGrid = memo(function ResultGrid({
       };
       setSelected(next);
       scrollToRow(next.row, 'auto');
+      scrollToColumn(next.col);
       e.preventDefault();
     };
     const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 300) / rowHeight) - 1);

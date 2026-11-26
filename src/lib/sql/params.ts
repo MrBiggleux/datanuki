@@ -53,7 +53,9 @@ export function findParams(
       continue;
     }
     const prev = sql[i - 1] ?? '';
-    if (c === ':' && next !== ':' && prev !== ':' && !WORD.test(prev)) {
+    // Pas après une chaîne ni un crochet : clé d'un struct DuckDB (`{'a':1}`), tranche d'un
+    // tableau PostgreSQL (`arr[:3]`).
+    if (c === ':' && next !== ':' && prev !== ':' && !WORD.test(prev) && !/['"[]/.test(prev)) {
       const m = /^:([\p{L}_][\p{L}\p{N}_$#]*|\d+)/u.exec(sql.slice(i));
       if (m) {
         const name = m[1];
@@ -69,9 +71,10 @@ export function findParams(
     if (c === '@' && dialect !== 'mysql' && next !== '@' && prev !== '@') {
       const m = /^@[\p{L}_][\p{L}\p{N}_$#@]*/u.exec(sql.slice(i));
       if (m && !WORD.test(prev)) {
-        if (!declared.has(m[0].toLowerCase()))
-          out.push({ name: m[0], from: i, to: i + m[0].length });
-        i += m[0].length;
+        const end = i + m[0].length;
+        if (!declared.has(m[0].toLowerCase()) && !namedArgument(sql, i, end, dialect))
+          out.push({ name: m[0], from: i, to: end });
+        i = end;
         continue;
       }
     }
@@ -92,6 +95,20 @@ export function findParams(
     i++;
   }
   return out;
+}
+
+/**
+ * Argument nommé d'un appel de procédure SQL Server (`EXEC proc @GUID = '…'`, ou les journaux
+ * d'Entity Framework : `exec sp_executesql N'…', N'@p0 int', @p0=5`) : le nom d'un paramètre de
+ * la procédure, jamais une marque à remplacer (la remplacer donnerait `EXEC proc 'x' = 'x'`).
+ * Reconnu au `=` qui le suit, dans une instruction commencée par EXEC ou EXECUTE.
+ */
+function namedArgument(sql: string, from: number, to: number, dialect: Dialect): boolean {
+  if (dialect !== 'tsql' || !/^\s*=(?!=)/.test(sql.slice(to))) return false;
+  // Début de l'instruction : après le dernier `;` (ou le début du texte).
+  const start = sql.lastIndexOf(';', from) + 1;
+  const before = sql.slice(start, from).replace(/'(?:[^']|'')*'/g, "''");
+  return /^\s*(?:(?:--[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*exec(?:ute)?\b/i.test(before);
 }
 
 /** Fin d'une chaîne, d'un identifiant entre délimiteurs ou d'un commentaire qui commence en `i`. */

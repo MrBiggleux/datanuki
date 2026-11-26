@@ -13,6 +13,12 @@ visible.
 * Snippets : « Dupliquer » aussi sur un snippet d’équipe, et la copie (comme tout nouveau snippet) se range au choix dans « Mes snippets » ou la bibliothèque d’équipe quand elle est configurée
 * Snippets : aide sur les paramètres `${nom}` dans la fenêtre (exemple, ordre de passage, paramètres trouvés dans la requête) et bouton « Insérer un paramètre » ; apparence repliée sur son aperçu, pour laisser la place à la requête, dont le champ suit la taille de la fenêtre sans descendre sous 200 px
 
+### 🐛 Corrections
+
+* PostgreSQL et DuckDB : une tranche de tableau (`arr[:3]`) ou la clé d’un struct DuckDB (`{'a':1}`) n’est plus prise pour un paramètre de requête à saisir
+* SQL Server : exécuter une procédure (« Exécuter… » de l’arborescence, ou `EXEC proc @Param = valeur` dans une feuille) ne redemande plus ses paramètres comme s’ils étaient ceux de la requête, et ne la casse plus en remplaçant leurs noms par les valeurs (« Incorrect syntax near '=' ») ; les arguments nommés d’un EXEC, comme ceux des journaux d’Entity Framework (`exec sp_executesql …, @p0=5`), ne sont plus pris pour des paramètres
+* Grille de résultats : en se déplaçant au clavier vers la droite ou la gauche (flèches, Tab, Début, Fin), la grille défile maintenant pour garder la cellule choisie visible, entière et jamais cachée sous les numéros de ligne, comme elle le faisait déjà en descendant ou en remontant
+
 ## 0.4.0 (2026-11-25)
 
 ### ✨ Nouveautés
