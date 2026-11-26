@@ -60,9 +60,29 @@ export const snippets: Messages['snippets'] = {
   },
   description: 'Description',
   sql: 'Query',
-  fields:
-    '{example}: a field filled in after insertion (Tab moves to the next one, fields with the same name are edited together).',
-  fieldsFound: 'Fields: {names}',
+  home: {
+    title: 'Save in',
+    personal: 'My snippets',
+    team: 'Team library',
+  },
+  params: {
+    title: 'Parameters.',
+    how: 'Write {field} wherever a value changes from one use to the next, for example',
+    more: ': on insertion, each parameter is selected in turn to be typed (Tab moves to the next one), and the same name is filled in everywhere at once. {ordered} sets the order.',
+    found: { one: '{count} parameter:', other: '{count} parameters:' },
+    insert: 'Insert a parameter',
+    insertHint: 'Inserts {param} at the cursor, its name selected to rename it',
+  },
+  ai: {
+    open: 'Write with AI',
+    title: 'What should the snippet do?',
+    titleEdit: 'What should change in the snippet’s query?',
+    placeholder: 'E.g. a customer’s orders over a period, with their total amount',
+    proposed: 'Query proposed by AI, with its parameters: review it before saving.',
+    desc: 'The structure of the tab’s schema, the current query and your request are sent to the chosen model, never data. The AI writes {field} parameters for the values to type.',
+    descNoSchema:
+      'Your request, the current query and the targeted database type are sent to the chosen model (no structure: open the snippet from a tab of that database for the AI to know it). The AI writes {field} parameters for the values to type.',
+  },
   team: {
     title: 'Team',
     choose: 'Team library…',
@@ -87,6 +107,8 @@ export const snippets: Messages['snippets'] = {
   completion: 'The database’s snippets are also offered by the editor’s autocompletion, by name.',
   look: {
     title: 'Appearance',
+    change: 'Change',
+    hide: 'Collapse',
     icon: 'Icon',
     emoji: 'Emoji',
     emojiHint: 'Type or paste an emoji (Win+. on Windows, ⌃⌘Space on macOS)',

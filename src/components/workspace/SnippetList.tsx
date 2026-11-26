@@ -25,7 +25,7 @@ import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../../i18n';
 import { backend } from '../../lib/backend';
-import { toPersonal, toTeam } from '../../lib/library';
+import { duplicateSnippet, toPersonal, toTeam } from '../../lib/library';
 import { editorOf, insertSnippet, statementsToRun } from '../../lib/editors';
 import {
   deleteSnippetFolder,
@@ -264,7 +264,7 @@ export function SnippetList({
         label: t('snippets.duplicate'),
         icon: <CopyPlus size={15} />,
         onClick: () =>
-          open({ ...snippet, id: '', name: t('snippets.copyName', { name: snippet.name }) }),
+          open(duplicateSnippet(snippet, t('snippets.copyName', { name: snippet.name }))),
       },
       {
         label: t('snippets.move'),
@@ -322,6 +322,12 @@ export function SnippetList({
         onClick: () => insertSnippet(tab.id, snippet.sql),
       },
       { label: t('snippets.edit'), icon: <Pencil size={15} />, onClick: () => open(snippet) },
+      {
+        label: t('snippets.duplicate'),
+        icon: <CopyPlus size={15} />,
+        onClick: () =>
+          open(duplicateSnippet(snippet, t('snippets.copyName', { name: snippet.name }))),
+      },
       {
         label: t('snippets.team.copy'),
         icon: <CopyPlus size={15} />,

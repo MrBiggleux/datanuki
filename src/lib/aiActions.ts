@@ -236,6 +236,32 @@ export async function writeRequest(
   };
 }
 
+/** Base d'un snippet proposé partout : le modèle écrit du SQL standard (consigne en anglais). */
+const ANY_DATABASE = 'standard SQL, portable across databases';
+
+/**
+ * Demande de la fenêtre d'un snippet (« Écrire avec l'IA ») : sa requête, avec des champs
+ * `${nom}` pour les valeurs à saisir. `tabId` : onglet dont la base correspond au snippet (la
+ * structure de son schéma est jointe) ; sinon seul le type de base visé est donné.
+ */
+export async function snippetRequest(
+  tabId: string | undefined,
+  provider: Provider | null,
+  instruction: string,
+  current: string,
+): Promise<AiSqlRequest> {
+  const task: AiSqlTask = { kind: 'write', instruction, current, snippet: true };
+  const context = tabId ? await sqlContext(tabId, current, instruction, false) : null;
+  if (context) return { ...aiOptions(), ...forEngine(context), task };
+  return {
+    ...aiOptions(),
+    database: provider ? t(`common.providers.${provider}`) : ANY_DATABASE,
+    schema: '',
+    tables: '',
+    task,
+  };
+}
+
 /**
  * Pose une question au modèle (erreur, requête, plan, optimisation) : la réponse arrive au
  * fil de l'eau dans le panneau « Assistant IA » de la feuille.

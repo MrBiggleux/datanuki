@@ -1,20 +1,25 @@
-import { Braces } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { Braces, ChevronDown, Info, Sparkles, SquarePlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useT } from '../../i18n';
-import { isTeamSnippet } from '../../lib/library';
+import { draftIn, isTeamSnippet, snippetHome, type SnippetHome } from '../../lib/library';
+import { editorOf } from '../../lib/editors';
 import { snippetFields } from '../../lib/snippets';
 import { PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import { PROVIDERS, type Provider, type Snippet } from '../../lib/types';
 import { cleanFolder } from '../../lib/worksheetGroups';
 import { useConnections } from '../../store/connections';
 import { useSessions } from '../../store/sessions';
+import { useAiEnabled } from '../../store/assist';
 import { useSettings } from '../../store/settings';
 import { useSnippets } from '../../store/snippets';
 import { useTabs } from '../../store/tabs';
 import { notify } from '../../store/toasts';
 import { ProviderBadge } from '../objectIcons';
+import { SnippetIcon } from '../snippetIcons';
 import { Combobox, Select } from '../Select';
-import { Field, Modal } from '../ui';
+import { Field, Modal, Segmented } from '../ui';
+import { SnippetAi } from './SnippetAi';
 import { SnippetLook } from './SnippetLook';
 import { SqlEditor, type EditorActions } from '../workspace/SqlEditor';
 
@@ -24,6 +29,8 @@ const NO_ACTIONS: EditorActions = {
   cancel: () => undefined,
 };
 const NO_TABLES: never[] = [];
+/** Exemples de paramètres dans les textes d'aide (du code : les mêmes dans toutes les langues). */
+const PARAMS = { field: '${name}', ordered: '${1:name}' };
 
 /** Portée choisie dans la liste : « all », « provider:oracle » ou « connection ». */
 type ScopeValue = string;
@@ -51,12 +58,22 @@ export function SnippetDialog({
   const connections = useConnections((s) => s.list);
   const personal = useSnippets((s) => s.list);
   const teamList = useSnippets((s) => s.team);
-  // Snippet d'équipe : un fichier du dépôt partagé, ses dossiers, jamais une connexion du poste.
-  const team = isTeamSnippet(snippet);
-  const teamSource = useSettings((s) => s.teamLibrarySource);
-  const all = team ? teamList : personal;
   const [draft, setDraft] = useState(snippet);
   const [saving, setSaving] = useState(false);
+  // « Écrire avec l'IA » ouvert, et rédaction en cours (éditeur en lecture seule).
+  const aiEnabled = useAiEnabled();
+  const [aiOpen, setAiOpen] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
+  // Snippet d'équipe : un fichier du dépôt partagé, ses dossiers, jamais une connexion du poste.
+  // Un nouveau snippet (ou une copie) se range dans l'un ou l'autre, au choix.
+  const team = isTeamSnippet(draft);
+  const teamSource = useSettings((s) => s.teamLibrarySource);
+  const teamActive = useSettings((s) =>
+    s.teamLibrarySource === 'database' ? !!s.teamLibraryConnection : !!s.teamLibrary.trim(),
+  );
+  const all = team ? teamList : personal;
+  const sheetId = `snippet-${snippet.id || 'new'}`;
   const bound = draft.connectionId || connectionId;
   const connection = connections.find((c) => c.id === bound);
   const folders = useMemo(
@@ -92,6 +109,22 @@ export function SnippetDialog({
       : 'sql';
   const fields = snippetFields(draft.sql);
   const valid = draft.name.trim() !== '' && draft.sql.trim() !== '';
+
+  const setHome = (home: SnippetHome) => setDraft((d) => draftIn(d, home, connections));
+
+  /** Insère un paramètre `${param}` au curseur, « param » sélectionné pour le renommer. */
+  const insertParameter = () => {
+    const view = editorOf(sheetId);
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    const name = 'param';
+    view.dispatch({
+      changes: { from, to, insert: `\${${name}}` },
+      selection: { anchor: from + 2, head: from + 2 + name.length },
+      scrollIntoView: true,
+    });
+    view.focus();
+  };
 
   const save = async () => {
     if (!valid) return;
@@ -138,6 +171,19 @@ export function SnippetDialog({
         </>
       }
     >
+      {!snippet.id && teamActive && (
+        <div className="snippet-home">
+          <span className="field-label">{t('snippets.home.title')}</span>
+          <Segmented<SnippetHome>
+            value={snippetHome(draft)}
+            options={[
+              { value: 'personal', label: t('snippets.home.personal') },
+              { value: 'team', label: t('snippets.home.team') },
+            ]}
+            onChange={setHome}
+          />
+        </div>
+      )}
       <div className="form-grid snippet-form">
         <Field label={t('snippets.name')}>
           <input
@@ -186,45 +232,120 @@ export function SnippetDialog({
             onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
           />
         </Field>
+        {/* Apparence repliée sur son aperçu : la place revient à la requête. */}
         <div className="field snippet-look-field">
-          <span className="field-label">{t('snippets.look.title')}</span>
-          <SnippetLook
-            value={{ icon: draft.icon ?? null, color: draft.color ?? null }}
-            onChange={(look) => setDraft((d) => ({ ...d, ...look }))}
-          />
+          <button
+            type="button"
+            className="snippet-look-toggle"
+            aria-expanded={lookOpen}
+            onClick={() => setLookOpen((o) => !o)}
+          >
+            <span className="field-label">{t('snippets.look.title')}</span>
+            <SnippetIcon
+              snippet={{ icon: draft.icon ?? null, color: draft.color ?? null }}
+              size={15}
+            />
+            <span className="faint">
+              {t(lookOpen ? 'snippets.look.hide' : 'snippets.look.change')}
+            </span>
+            <ChevronDown size={13} className={`chevron${lookOpen ? ' open' : ''}`} />
+          </button>
+          {lookOpen && (
+            <SnippetLook
+              value={{ icon: draft.icon ?? null, color: draft.color ?? null }}
+              onChange={(look) => setDraft((d) => ({ ...d, ...look }))}
+            />
+          )}
         </div>
       </div>
-      <div className="designer-section-title">{t('snippets.sql')}</div>
+      <div className="designer-section-title snippet-sql-head">
+        <span className="grow">{t('snippets.sql')}</span>
+        <button
+          type="button"
+          className="btn small ghost"
+          title={t('snippets.params.insertHint', { param: '${param}' })}
+          disabled={writing}
+          onClick={insertParameter}
+        >
+          <SquarePlus size={13} /> {t('snippets.params.insert')}
+        </button>
+        {aiEnabled && (
+          <button
+            type="button"
+            className={`btn small ghost${aiOpen ? ' active' : ''}`}
+            aria-pressed={aiOpen}
+            onClick={() => setAiOpen((o) => !o)}
+          >
+            <Sparkles size={13} /> {t('snippets.ai.open')}
+          </button>
+        )}
+      </div>
+      <AnimatePresence initial={false}>
+        {aiOpen && (
+          <SnippetAi
+            tabId={useTab ? tabId : undefined}
+            provider={draft.provider ?? null}
+            sql={draft.sql}
+            onSql={(sql) => setDraft((d) => ({ ...d, sql }))}
+            onWriting={setWriting}
+            onDone={(instruction) =>
+              setDraft((d) =>
+                d.name.trim()
+                  ? d
+                  : {
+                      ...d,
+                      name: snippetName(instruction),
+                      description: d.description?.trim() ? d.description : instruction,
+                    },
+              )
+            }
+            onClose={() => setAiOpen(false)}
+          />
+        )}
+      </AnimatePresence>
       <div className="designer-script snippet-sql modal-grow">
         <SqlEditor
-          sheetId={`snippet-${snippet.id || 'new'}`}
+          sheetId={sheetId}
           sql={draft.sql}
           dialect={dialect}
           tables={session?.completion[schema] ?? NO_TABLES}
           relations={session?.relations?.[schema]}
           routines={session?.routines?.[schema]}
           defaultSchema={useTab ? tab?.schema : undefined}
+          readOnly={writing}
           actions={NO_ACTIONS}
           onChange={(sql) => setDraft((d) => ({ ...d, sql }))}
         />
       </div>
-      <p className="faint snippet-help">
-        {team && (
-          <>
-            <strong>
-              {t(teamSource === 'database' ? 'snippets.team.dbHint' : 'snippets.team.gitHint')}
-            </strong>
-            <br />
-          </>
-        )}
-        {t('snippets.fields', { example: '${table}' })}
-        {fields.length > 0 && (
-          <>
-            <br />
-            <strong>{t('snippets.fieldsFound', { names: fields.join(', ') })}</strong>
-          </>
-        )}
-      </p>
+      {team && (
+        <p className="faint snippet-help">
+          <strong>
+            {t(teamSource === 'database' ? 'snippets.team.dbHint' : 'snippets.team.gitHint')}
+          </strong>
+        </p>
+      )}
+      <div className="snippet-params">
+        <Info size={14} />
+        <div>
+          <strong>{t('snippets.params.title')}</strong> {t('snippets.params.how', PARAMS)}{' '}
+          <code>{'WHERE client_id = ${client_id}'}</code> {t('snippets.params.more', PARAMS)}
+          {fields.length > 0 && (
+            <div className="snippet-params-found">
+              {t('snippets.params.found', { count: fields.length })}{' '}
+              {fields.map((f) => (
+                <code key={f}>{f}</code>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </Modal>
   );
+}
+
+/** Nom d'un snippet tiré de la demande faite à l'IA : sa première ligne, bornée. */
+function snippetName(instruction: string): string {
+  const line = instruction.trim().split('\n')[0].trim();
+  const name = line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }

@@ -230,7 +230,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `dropInSnippetFolder`), drag and drop `store/snippetDrag.ts` (pointer events, `acceptsDrop`
   rules tested), panel `SnippetList` (dock `snippets`), `SnippetDialog` (appearance:
   `SnippetLook`, icons `lib/snippetIcons.ts`, `SnippetIcon`; row order `snippetRows`, sorting
-  `sort` of `useSnippetFolders`), `insertSnippet` in `lib/editors.ts`, autocompletion
+  `sort` of `useSnippetFolders`; duplicate and destination of a new snippet: `duplicateSnippet`,
+  `draftIn` in `lib/library.ts`, tested; "Write with AI": `SnippetAi`, `snippetRequest` in
+  `lib/aiActions.ts`, `snippet` of the `write` task, `snippet_rules` in `ai.rs`; `${name}`
+  parameters helper and "Insert a parameter"), `insertSnippet` in `lib/editors.ts`, autocompletion
   (`snippetSource` of `SqlEditor`); demo `demoSnippets.ts`. Team library (setting
   `teamLibrary`, a folder, usually a Git clone; no Git embedded): engine
   `src-tauri/src/library.rs` (tested: one `.sql` file per snippet, `-- name:` / `-- provider:`

@@ -105,12 +105,20 @@ function tablesOf(schema: string) {
   return tables;
 }
 
-/** Requête de démonstration : la table nommée dans la demande (sinon la première). */
 /** Tables de l'échantillon joint (une par bloc, séparés par une ligne vide). */
 const sampledTables = (request: AiSqlRequest) =>
   request.samples?.trim() ? request.samples.trim().split(/\n\s*\n/).length : 0;
 
-function demoWrite(request: AiSqlRequest, instruction: string, current: string): string {
+/**
+ * Requête de démonstration : la table nommée dans la demande (sinon la première) ; pour un
+ * snippet, avec un champ `${…}` à remplir après l'insertion.
+ */
+function demoWrite(
+  request: AiSqlRequest,
+  instruction: string,
+  current: string,
+  snippet = false,
+): string {
   // Écriture pour plusieurs bases : dit pour combien, comme la consigne du moteur.
   const sampled = sampledTables(request);
   const note = [
@@ -122,9 +130,13 @@ function demoWrite(request: AiSqlRequest, instruction: string, current: string):
   const tables = tablesOf(request.tables);
   const words = wordsOf(instruction);
   const table = tables.find((tb) => words.some((w) => sameStart(tb.name, w))) ?? tables[0];
-  if (!table) return `-- ${note}\nSELECT 1;\n`;
+  if (!table)
+    return snippet
+      ? `-- ${note}\nSELECT *\nFROM \${table}\nWHERE \${column} = \${value};\n`
+      : `-- ${note}\nSELECT 1;\n`;
   const columns = table.columns.slice(0, 5);
-  return `-- ${instruction.trim()}\n-- ${note}\nSELECT ${columns.join(',\n       ') || '*'}\nFROM ${table.name}\nORDER BY ${columns[0] ?? 1};\n`;
+  const filter = snippet && columns[0] ? `\nWHERE ${columns[0]} = \${${columns[0]}}` : '';
+  return `-- ${instruction.trim()}\n-- ${note}\nSELECT ${columns.join(',\n       ') || '*'}\nFROM ${table.name}${filter}\nORDER BY ${columns[0] ?? 1};\n`;
 }
 
 /** Mots d'une demande sans accents (« employés » désigne EMPLOYEES) : même début de mot. */
@@ -279,7 +291,7 @@ function demoAnswer(request: AiSqlRequest): string {
   const task = request.task;
   switch (task.kind) {
     case 'write':
-      return demoWrite(request, task.instruction, task.current);
+      return demoWrite(request, task.instruction, task.current, task.snippet);
     case 'chat': {
       const table = tablesOf(request.tables)[0];
       const sampled = sampledTables(request);

@@ -750,12 +750,15 @@ pub enum SqlTask {
         #[serde(default)]
         sql: String,
     },
-    /// Requête à écrire (`current` vide) ou instruction à modifier.
+    /// Requête à écrire (`current` vide) ou instruction à modifier. `snippet` : requête d'un
+    /// snippet, réutilisable, avec des champs `${nom}` pour les valeurs à saisir.
     #[serde(rename_all = "camelCase")]
     Write {
         instruction: String,
         #[serde(default)]
         current: String,
+        #[serde(default)]
+        snippet: bool,
     },
     /// Instruction en échec et message d'erreur de la base.
     #[serde(rename_all = "camelCase")]
@@ -906,6 +909,21 @@ fn targets_rules(targets: Option<&SqlTargets>) -> String {
     )
 }
 
+/// Consigne d'une requête de snippet : réutilisable, avec des champs `${nom}` (syntaxe des
+/// snippets de CodeMirror, `snippetFields` de `lib/snippets.ts`) pour ce qui change d'une fois
+/// sur l'autre.
+fn snippet_rules(snippet: bool) -> &'static str {
+    if !snippet {
+        return "";
+    }
+    "\n- This is a reusable snippet, inserted later into other worksheets: write a field \
+     `${name}` (letters, digits, underscores; `${1:name}` to set the Tab order) for each value \
+     the developer will type after inserting it (a value to filter on, a date, a limit, an id…), \
+     never a hard-coded example value. The same name means the same value. When no schema is \
+     given, also use fields for the tables and columns (`${table}`, `${column}`). Keep the \
+     fields few and their names short and explicit."
+}
+
 /// Règles communes aux réponses en Markdown.
 fn markdown_rules(language: &str) -> String {
     format!(
@@ -1016,6 +1034,7 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
         SqlTask::Write {
             instruction,
             current,
+            snippet,
         } if soql => {
             let system = format!(
                 "{intro}\nYou write SOQL.\n\
@@ -1026,7 +1045,8 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
                  their relationship name, as the schema gives it.\n\
                  - Readable SOQL: one clause per line.\n\
                  - If the current SOQL is not empty, apply the request to it and keep the rest \
-                 unchanged; otherwise write a new query."
+                 unchanged; otherwise write a new query.{}",
+                snippet_rules(*snippet)
             );
             let user = format!(
                 "{schema}Current SOQL:\n<sql>\n{}\n</sql>\n\nRequest:\n<request>\n{}\n</request>",
@@ -1038,6 +1058,7 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
         SqlTask::Write {
             instruction,
             current,
+            snippet,
         } => {
             let system = format!(
                 "{intro}\nYou write SQL.\n\
@@ -1055,8 +1076,9 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
                  for it.\n\
                  - `--` comments in {language}, only for assumptions.\n\
                  - If the current SQL is not empty, apply the request to it and keep the rest \
-                 unchanged; otherwise write a new statement.{}",
-                targets_rules(request.targets.as_ref())
+                 unchanged; otherwise write a new statement.{}{}",
+                targets_rules(request.targets.as_ref()),
+                snippet_rules(*snippet)
             );
             let user = format!(
                 "{schema}Current SQL:\n<sql>\n{}\n</sql>\n\nRequest:\n<request>\n{}\n</request>",
@@ -1978,6 +2000,7 @@ mod tests {
         request.task = SqlTask::Write {
             instruction: "les commandes annulées".into(),
             current: String::new(),
+            snippet: false,
         };
         assert!(sql_prompt(&request).user.contains("<samples>"));
         request.samples = "  ".into();
@@ -1991,10 +2014,33 @@ mod tests {
     }
 
     #[test]
+    fn requete_de_snippet() {
+        let task = |snippet| SqlTask::Write {
+            instruction: "commandes d'un client sur une période".into(),
+            current: String::new(),
+            snippet,
+        };
+        let prompt = sql_prompt(&sql_request(Provider::Anthropic, task(true)));
+        assert!(prompt.system.contains("reusable snippet"));
+        assert!(prompt.system.contains("`${name}`"));
+        assert!(!sql_prompt(&sql_request(Provider::Anthropic, task(false)))
+            .system
+            .contains("reusable snippet"));
+        // Sans l'indicateur (interface plus ancienne) : une écriture ordinaire.
+        let parsed: SqlTask =
+            serde_json::from_str(r#"{"kind":"write","instruction":"x"}"#).unwrap();
+        assert!(matches!(parsed, SqlTask::Write { snippet: false, .. }));
+        let mut soql = sql_request(Provider::Anthropic, task(true));
+        soql.database = "Salesforce · API v62.0".into();
+        assert!(sql_prompt(&soql).system.contains("reusable snippet"));
+    }
+
+    #[test]
     fn ecriture_pour_plusieurs_bases() {
         let write = || SqlTask::Write {
             instruction: "mettre à jour l'URL du serveur SMTP".into(),
             current: String::new(),
+            snippet: false,
         };
         // Une seule base : consigne habituelle.
         let single = sql_prompt(&sql_request(Provider::Anthropic, write()));
@@ -2033,6 +2079,7 @@ mod tests {
             SqlTask::Write {
                 instruction: "les comptes et leurs contacts".into(),
                 current: String::new(),
+                snippet: false,
             },
         );
         request.database = "Salesforce · API v62.0".into();
@@ -2076,6 +2123,7 @@ mod tests {
             SqlTask::Write {
                 instruction: "  les clients sans commande ".into(),
                 current: String::new(),
+                snippet: false,
             },
         ));
         assert!(prompt.system.contains("SQL for PostgreSQL 17.2"));
