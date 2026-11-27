@@ -250,6 +250,7 @@ export const sr: HelpContent = {
             '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',
             '**Uslovno formatiranje**: meni zaglavlja › boje prema vrednosti, trake podataka, skale.',
             '**Grafikon i mapa**: dugmad na vrhu rezultata; mapa čita geografsku širinu / dužinu ili geometrije (WKT, GeoJSON, WKB).',
+            '**Ponovi upit**: dugme ↻ na traci rezultata ponovo izvršava naredbu koja ga je dala, čak i ako se editor u međuvremenu promenio (tekst u opisu, parametri iz radnog lista); novi rezultat zamenjuje stari.',
             '**Poređenje dva rezultata**: zadržite jedan rezultat (A), ponovo izvršite upit ili promenite bazu, pa uporedite (B).',
             '**Putovanje kroz vreme** (Oracle Flashback, temporalne tabele SQL Servera, verzionisane tabele MariaDB-a): „Istorija reda” u meniju ćelije (uzastopne verzije, izmenjene vrednosti istaknute); „Uporedi sa prošlošću…” u meniju Uporedi (upit ponovo pročitan pre 15 min, 1 h… ili na datum, poređen sa trenutnim rezultatom). Oracle: pravo FLASHBACK, istorija ograničena UNDO zadržavanjem.',
             '**Dugački tekstovi** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), tekstovi u više redova): dugme levo od vrednosti ili dvostruki klik otvaraju preglednik, obojen prema prepoznatom (JSON, XML, HTML, SQL, Markdown) ili izabranom jeziku; „Formatiraj” uvlači tekst, „Pregled” prikazuje formatiran Markdown tekst. U izmenjivoj mreži tekst se tu menja i primenjuje na ćeliju, zajedno sa ostalim izmenama.',

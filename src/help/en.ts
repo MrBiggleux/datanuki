@@ -250,6 +250,7 @@ export const en: HelpContent = {
             '**Formulas in the grid footer**: click a column’s footer (count, sum, average, minimum, maximum…).',
             '**Conditional formatting**: the header’s menu › colours by value, data bars, colour scales.',
             '**Chart and map**: buttons at the top of the result; the map reads latitude / longitude or geometries (WKT, GeoJSON, WKB).',
+            '**Replay**: the ↻ button of the result bar runs again the statement that produced it, even if the editor changed since (text in the tooltip, parameters taken from the worksheet); the new result replaces the old one.',
             '**Compare two results**: keep a result (A), run again or switch database, then compare (B).',
             '**Time travel** (Oracle Flashback, SQL Server temporal tables, MariaDB system-versioned tables): “Row history” in a cell’s menu (successive versions, changed values highlighted); “Compare with the past…” in the Compare menu (the query read again 15 min, 1 h… ago or at a date, compared with the current result). Oracle: FLASHBACK privilege, history limited by the UNDO retention.',
             '**Long texts** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), multi-line texts): the button left of the value or a double-click open the viewer, highlighted for the recognised (JSON, XML, HTML, SQL, Markdown) or chosen language; “Format” indents the text, “Preview” shows Markdown text formatted. In an editable grid, the text is edited there and applied to the cell, along with the other changes.',

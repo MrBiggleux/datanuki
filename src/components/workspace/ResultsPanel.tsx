@@ -26,10 +26,11 @@ import {
   Table2,
   Pin,
   PinOff,
+  RotateCw,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useT, type Translate } from '../../i18n';
-import { cancelRun, closeRuns, currentRun, fetchAllRows } from '../../lib/actions';
+import { cancelRun, closeRuns, currentRun, fetchAllRows, runStatements } from '../../lib/actions';
 import { explainError } from '../../lib/aiActions';
 import { blobFileName } from '../../lib/blob';
 import { downloadCell } from '../../lib/blobActions';
@@ -132,7 +133,8 @@ export function ResultsView({ tabId, sheetId }: { tabId: string; sheetId: string
 /** Onglets des résultats : clic pour afficher, × ou clic du milieu pour fermer, menu. */
 function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; active?: number }) {
   const t = useT();
-  const close = (run: Run) => closeRuns(sheetId, (r) => r.id === run.id);
+  const close = (run: Run) =>
+    closeRuns(sheetId, (r) => r.batch === run.batch && r.index === run.index);
   const menu = (e: React.MouseEvent, run: Run) =>
     openMenu(e, [
       {
@@ -283,6 +285,7 @@ function RunInfo({
         </button>
       )}
       <span className="faint mono">{formatDuration(outcome.elapsedMs)}</span>
+      {outcome.resultId && <ReplayButton run={run} tabId={tabId} sheetId={sheetId} />}
       {outcome.resultId && outcome.columns.length > 0 && (
         <button
           type="button"
@@ -365,6 +368,45 @@ function comparedOf(run: Run, tabId: string): ComparedResult | null {
  * « Comparer » : retenir ce résultat (A), puis le comparer à un autre (avant / après une
  * modification, ou d'une base à l'autre).
  */
+/** Texte d'une instruction raccourci pour une infobulle. */
+const sqlHint = (sql: string) => {
+  const text = sql.trim();
+  return text.length > 400 ? `${text.slice(0, 399)}…` : text;
+};
+
+/**
+ * « Rejouer » : exécute de nouveau, dans la feuille, l'instruction qui a donné le résultat
+ * affiché — même si l'éditeur a changé depuis. Ses paramètres reprennent les valeurs gardées
+ * avec la feuille. Une instruction dont une valeur secrète a été masquée ne peut pas l'être.
+ */
+function ReplayButton({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: string }) {
+  const t = useT();
+  const busy = useResults((s) => !!s.bySheet[sheetId]?.running);
+  const secret = run.sql.includes('********');
+  const label = secret
+    ? t('workspace.results.replaySecret')
+    : t('workspace.results.replayHint', { sql: sqlHint(run.sql) });
+  const replay = async () => {
+    const done = await runStatements(tabId, sheetId, [run.sql]);
+    // Rejoué sans erreur : le nouveau résultat (ses jeux de résultats) remplace l'ancien
+    // plutôt que de s'y ajouter.
+    if (done && done.ok === done.count)
+      closeRuns(sheetId, (r) => r.batch === run.batch && r.index === run.index);
+  };
+  return (
+    <button
+      type="button"
+      className="icon-btn small"
+      disabled={busy || secret}
+      title={label}
+      aria-label={t('workspace.results.replay')}
+      onClick={() => void replay()}
+    >
+      <RotateCw size={14} />
+    </button>
+  );
+}
+
 function CompareButton({ run, tabId }: { run: Run; tabId: string }) {
   const t = useT();
   const retained = useResultCompare((s) => s.retained);

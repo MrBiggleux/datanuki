@@ -13,6 +13,7 @@ visible.
 * Snippets : « Dupliquer » aussi sur un snippet d’équipe, et la copie (comme tout nouveau snippet) se range au choix dans « Mes snippets » ou la bibliothèque d’équipe quand elle est configurée
 * Snippets : aide sur les paramètres `${nom}` dans la fenêtre (exemple, ordre de passage, paramètres trouvés dans la requête) et bouton « Insérer un paramètre » ; apparence repliée sur son aperçu, pour laisser la place à la requête, dont le champ suit la taille de la fenêtre sans descendre sous 200 px
 * Grille de résultats : libellés des codes — quand une colonne (Oracle, mais aussi les autres bases) décrit ses valeurs dans son commentaire (`1 = CDI, 2 = CDD`) ou dans sa contrainte CHECK (`IN (0 /* Brouillon */, 1 /* Validé */)`), le libellé s’affiche à côté du code dans chaque cellule, la liste complète dans l’infobulle de l’en-tête
+* Résultats : bouton « Rejouer la requête » (↻) dans la barre du résultat affiché — il exécute de nouveau l’instruction qui l’a produit, même après avoir changé l’éditeur (texte en infobulle, paramètres repris de la feuille), et le nouveau résultat remplace l’ancien
 
 ### 🐛 Corrections
 
