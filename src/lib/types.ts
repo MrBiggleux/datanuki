@@ -527,6 +527,53 @@ export interface CheckInfo {
   expression: string;
 }
 
+/* Débogueur PL/SQL (Oracle, moteur : `drivers/oracle_debug.rs`) */
+
+/** Unité PL/SQL stockée : type d'ALL_SOURCE (`PROCEDURE`, `FUNCTION`, `PACKAGE BODY`…). */
+export interface DebugUnit {
+  owner: string;
+  name: string;
+  kind: string;
+}
+
+export interface DebugBreakpoint {
+  unit: DebugUnit;
+  line: number;
+}
+
+export interface DebugRequest {
+  sessionId: string;
+  block: string;
+  breakpoints: DebugBreakpoint[];
+}
+
+export type DebugAction = 'continue' | 'step-over' | 'step-into' | 'step-out';
+
+/** Niveau de la pile (`unit` absent : le bloc anonyme lancé). */
+export interface DebugFrame {
+  unit: DebugUnit | null;
+  line: number;
+}
+
+export interface DebugState {
+  terminated: boolean;
+  /** `breakpoint`, `line`, `starting`, `exception`, `exit`, `abort`… */
+  reason: string;
+  /** Pile, la plus récente d'abord. */
+  frames: DebugFrame[];
+  output?: string[];
+  error?: string;
+  /** Points d'arrêt refusés (ligne non exécutable, unité compilée sans DEBUG). */
+  rejected?: DebugBreakpoint[];
+}
+
+export interface DebugValue {
+  name: string;
+  value: string | null;
+  /** `ok`, `null`, `no-debug-info`, `unknown`, `bad-frame` ou un code de DBMS_DEBUG. */
+  status: string;
+}
+
 /**
  * Statistiques de l'optimiseur d'une table (moteur : `Driver::table_stats`) : date de leur
  * dernier calcul, lignes estimées ; dates en heure du serveur, `AAAA-MM-JJ HH:MM:SS`.

@@ -68,6 +68,14 @@ import {
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
+import {
+  demoDebugBreakpoints,
+  demoDebugStart,
+  demoDebugStep,
+  demoDebugStop,
+  demoDebugValues,
+  demoUnitLines,
+} from './demoDebug';
 import { fold } from '../sql/values';
 
 /**
@@ -772,6 +780,10 @@ function plsqlOutput(sql: string): string[] {
     m[1].replace(/''/g, "'"),
   );
 }
+
+/** Débogages simulés : session de chacun, code de l'unité et du bloc par session. */
+const demoDebugSessions = new Map<string, string>();
+const demoDebugContext = new Map<string, { lines: string[]; block: string[] }>();
 
 function tableCount(db: Database, table: string): number {
   try {
@@ -2173,6 +2185,57 @@ export const demoBackend: Backend = {
     if (provider === 'sqlite') return null;
     if ((provider === 'mysql' || provider === 'mariadb') && object.kind !== 'table') return null;
     return demoComment(demo.connection.id, object.name);
+  },
+  // Débogueur PL/SQL simulé (demoDebug.ts) : l'unité ouverte et le bloc sont gardés pour
+  // suivre les lignes.
+  async unitSource(sessionId, unit) {
+    const { demo } = session(sessionId);
+    await latency(30);
+    const kind = /BODY/i.test(unit.kind) ? 'package' : unit.kind.toLowerCase();
+    const extra = demo.extra.find(
+      (o) => o.name.toUpperCase() === unit.name.toUpperCase() && o.kind === kind,
+    );
+    if (!extra) throw engineError('objectNotFound', undefined, unit.name);
+    return demoUnitLines(extra.source, unit.kind);
+  },
+  async debugStart(request) {
+    const { demo } = session(request.sessionId);
+    if (demo.connection.provider !== 'oracle')
+      throw engineError('unsupported', undefined, 'debugger');
+    await latency(300);
+    // Unité appelée : celle des points d'arrêt, sinon la première citée par le bloc.
+    const unit =
+      request.breakpoints[0]?.unit ??
+      demo.extra
+        .filter((o) => ['procedure', 'function', 'package'].includes(o.kind))
+        .map((o) => ({
+          owner: o.schema,
+          name: o.name,
+          kind: o.kind === 'package' ? 'PACKAGE BODY' : o.kind.toUpperCase(),
+        }))
+        .find((u) => new RegExp(String.raw`\b${u.name}\b`, 'i').test(request.block)) ??
+      null;
+    const lines = unit ? await demoBackend.unitSource(request.sessionId, unit).catch(() => []) : [];
+    demoDebugContext.set(request.sessionId, { lines, block: request.block.split('\n') });
+    const started = demoDebugStart(request.block, request.breakpoints, unit, lines);
+    demoDebugSessions.set(started.id, request.sessionId);
+    return started;
+  },
+  async debugStep(id, action) {
+    await latency(120);
+    const context = demoDebugContext.get(demoDebugSessions.get(id) ?? '');
+    return demoDebugStep(id, action, context?.lines ?? [], context?.block ?? []);
+  },
+  async debugValues(id, frame, names) {
+    await latency(40);
+    return demoDebugValues(id, frame, names);
+  },
+  async debugBreakpoints(id, breakpoints) {
+    return demoDebugBreakpoints(id, breakpoints);
+  },
+  async debugStop(id) {
+    await latency(60);
+    return demoDebugStop(id);
   },
   async tableStats(sessionId, _schema, table) {
     const { demo, db } = session(sessionId);

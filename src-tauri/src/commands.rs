@@ -1418,6 +1418,65 @@ pub async fn table_design_part(
         .await
 }
 
+/// Débogage PL/SQL lancé : son identifiant et l'état au démarrage.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugStarted {
+    id: String,
+    state: DebugState,
+}
+
+#[tauri::command]
+pub async fn debug_start(
+    state: State<'_, AppState>,
+    request: DebugRequest,
+) -> CmdResult<DebugStarted> {
+    let (id, debug) = state.sessions.debug_start(&request).await?;
+    Ok(DebugStarted { id, state: debug })
+}
+
+#[tauri::command]
+pub async fn debug_step(
+    state: State<'_, AppState>,
+    id: String,
+    action: DebugAction,
+) -> CmdResult<DebugState> {
+    state.sessions.debug_step(&id, action).await
+}
+
+#[tauri::command]
+pub async fn debug_values(
+    state: State<'_, AppState>,
+    id: String,
+    frame: u32,
+    names: Vec<String>,
+) -> CmdResult<Vec<DebugValue>> {
+    state.sessions.debug_values(&id, frame, names).await
+}
+
+#[tauri::command]
+pub async fn debug_breakpoints(
+    state: State<'_, AppState>,
+    id: String,
+    breakpoints: Vec<DebugBreakpoint>,
+) -> CmdResult<Vec<DebugBreakpoint>> {
+    state.sessions.debug_breakpoints(&id, breakpoints).await
+}
+
+#[tauri::command]
+pub async fn debug_stop(state: State<'_, AppState>, id: String) -> CmdResult<DebugState> {
+    state.sessions.debug_stop(&id).await
+}
+
+#[tauri::command]
+pub async fn unit_source(
+    state: State<'_, AppState>,
+    session_id: String,
+    unit: DebugUnit,
+) -> CmdResult<Vec<String>> {
+    state.sessions.unit_source(&session_id, &unit).await
+}
+
 #[tauri::command]
 pub async fn table_stats(
     state: State<'_, AppState>,

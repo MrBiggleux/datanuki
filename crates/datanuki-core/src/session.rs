@@ -452,6 +452,8 @@ struct StoredResult {
 pub struct Sessions {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     results: Mutex<HashMap<String, Arc<StoredResult>>>,
+    /// Débogages PL/SQL en cours (Oracle), avec leurs propres connexions.
+    debuggers: Mutex<HashMap<String, Arc<drivers::oracle_debug::OracleDebugger>>>,
 }
 
 /// Relâche `value` hors du fil appelant : la fermeture d'une connexion peut attendre le
@@ -1031,6 +1033,83 @@ impl Sessions {
         let session = self.session(session_id)?;
         let mut reader = session.reader().await;
         let result = reader.driver().table_design_part(schema, table, part).await;
+        reader.done(result)
+    }
+
+    /// Lance le débogage d'un bloc PL/SQL (Oracle) sur deux connexions ouvertes pour lui ;
+    /// renvoie son identifiant et l'état au démarrage.
+    pub async fn debug_start(&self, request: &DebugRequest) -> Result<(String, DebugState)> {
+        let session = self.session(&request.session_id)?;
+        if session.provider != Provider::Oracle {
+            return Err(err!(Unsupported).subject("debugger"));
+        }
+        let Some(catalog) = &session.catalog else {
+            return Err(err!(Unsupported).subject("debugger"));
+        };
+        let (debugger, state) = drivers::oracle_debug::OracleDebugger::start(
+            &catalog.config,
+            catalog.password.as_deref(),
+            request.block.clone(),
+            request.breakpoints.clone(),
+        )
+        .await?;
+        let id = uuid::Uuid::new_v4().to_string();
+        if !state.terminated {
+            lock(&self.debuggers).insert(id.clone(), debugger);
+        }
+        Ok((id, state))
+    }
+
+    fn debugger(&self, id: &str) -> Result<Arc<drivers::oracle_debug::OracleDebugger>> {
+        lock(&self.debuggers)
+            .get(id)
+            .cloned()
+            .ok_or_else(|| err!(SessionNotFound).subject(id))
+    }
+
+    /// Pas à pas ; un programme terminé libère son débogueur.
+    pub async fn debug_step(&self, id: &str, action: DebugAction) -> Result<DebugState> {
+        let state = self.debugger(id)?.step(action).await?;
+        if state.terminated {
+            lock(&self.debuggers).remove(id);
+        }
+        Ok(state)
+    }
+
+    pub async fn debug_values(
+        &self,
+        id: &str,
+        frame: u32,
+        names: Vec<String>,
+    ) -> Result<Vec<DebugValue>> {
+        self.debugger(id)?.values(frame, names).await
+    }
+
+    pub async fn debug_breakpoints(
+        &self,
+        id: &str,
+        breakpoints: Vec<DebugBreakpoint>,
+    ) -> Result<Vec<DebugBreakpoint>> {
+        self.debugger(id)?.add_breakpoints(breakpoints).await
+    }
+
+    /// Arrête le programme débogué et ferme ses connexions.
+    pub async fn debug_stop(&self, id: &str) -> Result<DebugState> {
+        let debugger = lock(&self.debuggers).remove(id);
+        match debugger {
+            Some(debugger) => debugger.stop().await,
+            None => Ok(DebugState {
+                terminated: true,
+                ..DebugState::default()
+            }),
+        }
+    }
+
+    /// Texte d'une unité stockée, ligne par ligne (numérotation d'ALL_SOURCE).
+    pub async fn unit_source(&self, session_id: &str, unit: &DebugUnit) -> Result<Vec<String>> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().unit_source(unit).await;
         reader.done(result)
     }
 

@@ -1,5 +1,11 @@
 import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
+  DebugAction,
+  DebugBreakpoint,
+  DebugRequest,
+  DebugState,
+  DebugUnit,
+  DebugValue,
   TableStats,
   Activity,
   DisplayInfo,
@@ -494,6 +500,19 @@ export interface Backend {
   listenStop(opId: string): Promise<void>;
   /** Envoie une notification d'essai (validée aussitôt, sur une connexion à part). */
   notifySend(message: NotifyMessage): Promise<void>;
+  /**
+   * Débogueur PL/SQL (Oracle) : lance le bloc sur deux connexions ouvertes pour lui, renvoie
+   * l'identifiant du débogage et l'état au démarrage (programme pas encore commencé).
+   */
+  debugStart(request: DebugRequest): Promise<{ id: string; state: DebugState }>;
+  debugStep(id: string, action: DebugAction): Promise<DebugState>;
+  /** Valeurs de variables d'un niveau de la pile (0 : là où le programme est arrêté). */
+  debugValues(id: string, frame: number, names: string[]): Promise<DebugValue[]>;
+  /** Points d'arrêt ajoutés en cours de route ; renvoie ceux refusés. */
+  debugBreakpoints(id: string, breakpoints: DebugBreakpoint[]): Promise<DebugBreakpoint[]>;
+  debugStop(id: string): Promise<DebugState>;
+  /** Code d'une unité stockée, ligne par ligne (numéros d'ALL_SOURCE). */
+  unitSource(sessionId: string, unit: DebugUnit): Promise<string[]>;
   /**
    * Statistiques de l'optimiseur d'une table (dernier calcul, lignes estimées) ; `null` pour une
    * base qui n'en date pas (SQLite, DuckDB) ou une table sans statistiques.

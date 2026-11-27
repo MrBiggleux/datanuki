@@ -146,6 +146,7 @@ import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
 import { RunbookSheet } from './RunbookSheet';
+import { DebugSheet } from './DebugSheet';
 import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
@@ -277,6 +278,15 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                       tabId={tab.id}
                       provider={connection.provider}
                       object={s.dependencies.object}
+                    />
+                  </div>
+                ) : s.debug ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <DebugSheet
+                      tabId={tab.id}
+                      sheetId={s.id}
+                      object={s.debug.object}
+                      unit={s.debug.unit}
                     />
                   </div>
                 ) : s.runbook ? (

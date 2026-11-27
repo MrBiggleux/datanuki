@@ -162,7 +162,7 @@ impl Link {
 }
 
 /// Ouvre une connexion (fil bloquant).
-fn open(login: &Login) -> Result<Connection> {
+pub(crate) fn open(login: &Login) -> Result<Connection> {
     // Client Oracle chargé depuis le dossier des réglages, s'il y en a un.
     crate::oracle_client::load()?;
     let mut connector = Connector::new(&login.user, &login.password, &login.connect_string);
@@ -1469,7 +1469,7 @@ fn zoned_as_text(sql: &str, columns: &Columns) -> Option<String> {
 }
 
 /// Lignes écrites par DBMS_OUTPUT.PUT_LINE depuis le dernier relevé.
-fn output_lines(conn: &Connection) -> Vec<String> {
+pub(crate) fn output_lines(conn: &Connection) -> Vec<String> {
     let mut lines = Vec::new();
     let Ok(mut stmt) = conn
         .statement("BEGIN DBMS_OUTPUT.GET_LINE(:1, :2); END;")
@@ -2179,6 +2179,26 @@ impl Driver for OracleDriver {
                 .next()
                 .and_then(|r| r.into_iter().next().flatten()),
         ))
+    }
+
+    async fn unit_source(&mut self, unit: &DebugUnit) -> Result<Vec<String>> {
+        let rows = self
+            .rows(
+                "SELECT text FROM all_source WHERE owner = :1 AND name = :2 AND type = :3 ORDER BY line",
+                vec![unit.owner.clone(), unit.name.clone(), unit.kind.to_uppercase()],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                r.into_iter()
+                    .next()
+                    .flatten()
+                    .unwrap_or_default()
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string()
+            })
+            .collect())
     }
 
     async fn table_stats(&mut self, schema: &str, table: &str) -> Result<Option<TableStats>> {

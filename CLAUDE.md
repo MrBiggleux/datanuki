@@ -284,6 +284,13 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   classic); commands `listen`, `listen_stop`, `notify_send`; `lib/listen.ts` (tested: mechanisms
   per database, sources, sending scripts), `lib/listenActions.ts`, `store/listeners.ts`,
   `ListenerPanel`; demo `demoListen.ts` (tests, CQN on changes, queues being filled).
+- PL/SQL debugger (Oracle, #35, experimental): engine `drivers/oracle_debug.rs` (DBMS_DEBUG: target
+  session on its own thread, debug session attached; PL/SQL wrappers name the package constants, never
+  their values; `parse_backtrace`, `unit_constants` tested; not yet tried on a real server),
+  `Sessions::debug_*` and `unit_source`, commands `debug_start`, `debug_step`, `debug_values`,
+  `debug_breakpoints`, `debug_stop`, `unit_source`; UI `lib/plsqlDebug.ts` (tested: variables around a
+  line, call block, compile statement), `Sheet.debug`, `DebugSheet`, `openDebugger` (tree menu); demo
+  `demoDebug.ts` (simulated interpreter).
 - utPLSQL unit tests (Oracle, dock panel `tests`): `lib/utplsql.ts` (tested on the real
   output in `lib/utplsqlSamples.ts`: `get_suites_info` tree, `ut.run` with
   `ut_realtime_reporter`, one XML event per row; installation found in ALL_OBJECTS,

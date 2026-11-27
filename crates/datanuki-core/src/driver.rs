@@ -171,6 +171,10 @@ pub trait Driver: Send {
     async fn comment(&mut self, _object: &DbObject) -> Result<Option<String>> {
         Ok(None)
     }
+    /// Texte d'une unité PL/SQL stockée, ligne par ligne (débogueur Oracle).
+    async fn unit_source(&mut self, _unit: &DebugUnit) -> Result<Vec<String>> {
+        Err(err!(Unsupported).subject("debugger"))
+    }
     /// Statistiques de l'optimiseur d'une table (date du dernier calcul, lignes estimées) ;
     /// `None` pour une base qui n'en date pas (SQLite, DuckDB).
     async fn table_stats(&mut self, _schema: &str, _table: &str) -> Result<Option<TableStats>> {

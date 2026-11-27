@@ -294,6 +294,12 @@ export const tauriBackend: Backend = {
     call<never>('table_design')({ sessionId, schema, table }),
   tableDesignPart: (sessionId, schema, table, part) =>
     call<never>('table_design_part')({ sessionId, schema, table, part }),
+  debugStart: (request) => call<never>('debug_start')({ request }),
+  debugStep: (id, action) => call<never>('debug_step')({ id, action }),
+  debugValues: (id, frame, names) => call<never>('debug_values')({ id, frame, names }),
+  debugBreakpoints: (id, breakpoints) => call<never>('debug_breakpoints')({ id, breakpoints }),
+  debugStop: (id) => call<never>('debug_stop')({ id }),
+  unitSource: (sessionId, unit) => call<never>('unit_source')({ sessionId, unit }),
   tableStats: (sessionId, schema, table) =>
     call<never>('table_stats')({ sessionId, schema, table }),
   objectComment: (sessionId, object) => call<never>('object_comment')({ sessionId, object }),

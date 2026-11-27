@@ -35,6 +35,7 @@ import { invalid } from './invalid';
 import { listen } from './listen';
 import { watches } from './watches';
 import { runbooks } from './runbooks';
+import { debugger_ } from './debugger';
 import { timeTravel } from './timeTravel';
 import { unitTests } from './unitTests';
 import { utplsqlSetup } from './utplsqlSetup';
@@ -84,6 +85,7 @@ export const sr: Messages = {
   listen,
   watches,
   runbooks,
+  debugger: debugger_,
   timeTravel,
   unitTests,
   utplsqlSetup,
