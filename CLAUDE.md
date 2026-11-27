@@ -352,7 +352,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `fileNotAllowed`. A new command reading or writing a file for the UI checks
   `state.file_access` first.
 - Fluid without a GPU (virtual machines, servers, Remote Desktop): light display
-  (`lib/renderMode.ts`, `display.rs`, `data-lite`; taken from Gitsune: fix them together) and the
+  (`lib/renderMode.ts`, `display.rs`, `data-lite`; taken from Gitsune: fix them together;
+  Linux: WebKitGTK masks the WebGL renderer, `DisplayInfo.softwareRendering` from `/dev/dri`,
+  `prepare_webview` sets `WEBKIT_DISABLE_DMABUF_RENDERER` for NVIDIA or no GPU) and the
   render budget of docs/ARCHITECTURE.md: never subscribe to the whole `useTabs` store (the text
   of a sheet changes on every keystroke): `useTabShape`, `useSheetValue`, `useSheet`; grid cells
   memoized with `cellHandlers`. Check with Chromium without GPU and a 4× CPU slowdown.

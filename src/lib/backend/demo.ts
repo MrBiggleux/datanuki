@@ -1566,7 +1566,7 @@ export const demoBackend: Backend = {
   },
   // Navigateur : pas de session à distance détectable, seul le moteur WebGL compte.
   async displayInfo() {
-    return { remoteSession: false };
+    return { remoteSession: false, softwareRendering: false };
   },
   // utPLSQL s'installe sur un vrai Oracle : rien à préparer dans la démo (SQLite).
   async utplsqlDownload() {

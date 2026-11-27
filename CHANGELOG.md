@@ -22,6 +22,10 @@ visible.
 * SQL Server : exécuter une procédure (« Exécuter… » de l’arborescence, ou `EXEC proc @Param = valeur` dans une feuille) ne redemande plus ses paramètres comme s’ils étaient ceux de la requête, et ne la casse plus en remplaçant leurs noms par les valeurs (« Incorrect syntax near '=' ») ; les arguments nommés d’un EXEC, comme ceux des journaux d’Entity Framework (`exec sp_executesql …, @p0=5`), ne sont plus pris pour des paramètres
 * Grille de résultats : en se déplaçant au clavier vers la droite ou la gauche (flèches, Tab, Début, Fin), la grille défile maintenant pour garder la cellule choisie visible, entière et jamais cachée sous les numéros de ligne, comme elle le faisait déjà en descendant ou en remontant
 
+### ⚡ Performances
+
+* Linux : l’affichage allégé « Automatique » s’active enfin sans carte graphique (WebKitGTK masque le nom du moteur WebGL : c’est désormais le système qui le dit), et le rendu DMABUF de WebKitGTK, très lent avec le pilote propriétaire NVIDIA ou sans carte graphique, est désactivé dans ces cas (sauf si `WEBKIT_DISABLE_DMABUF_RENDERER` est déjà définie)
+
 ## 0.4.0 (2026-11-25)
 
 ### ✨ Nouveautés

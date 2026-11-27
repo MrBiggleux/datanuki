@@ -365,7 +365,7 @@ export const sr: HelpContent = {
             '**Desni klik** na karticu: usidrite je, otvorite pored, zatvorite ili skupite njenu zonu.',
             'Prečice: {key:toggleObjects} (objekti), {key:toggleResults} (rezultati), {key:toggleConsole} (konzola).',
             'Dugme „Paneli” na traci sa alatkama: ponovo otvorite zatvoreni panel ili se vratite na prvobitni raspored.',
-            '**Lakši prikaz** (Podešavanja › Izgled › Pristupačnost): bez zamućenja, velikih senki i animacija, da sve ostane glatko kada sve iscrtava procesor. **Automatski** ga uključuje bez grafičke kartice (virtuelna mašina, server) ili u sesiji udaljene radne površine; **Uključen** i **Isključen** ga nameću. Opis podešavanja kaže šta je otkriveno.',
+            '**Lakši prikaz** (Podešavanja › Izgled › Pristupačnost): bez zamućenja, velikih senki i animacija, da sve ostane glatko kada sve iscrtava procesor. **Automatski** ga uključuje bez grafičke kartice (virtuelna mašina, server) ili u sesiji udaljene radne površine; **Uključen** i **Isključen** ga nameću. Opis podešavanja kaže šta je otkriveno. Na Linuxu, bez grafičke kartice ili sa vlasničkim NVIDIA drajverom, Datanuki isključuje i DMABUF iscrtavanje WebKitGTK-a, izvor velikih usporenja (osim ako je `WEBKIT_DISABLE_DMABUF_RENDERER` već postavljena).',
           ],
         },
         { type: 'h', text: 'Paleta komandi i „Idi na…”' },

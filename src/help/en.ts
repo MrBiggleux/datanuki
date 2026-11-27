@@ -364,7 +364,7 @@ export const en: HelpContent = {
             '**Right-click** a tab: dock it, open it alongside, close it or collapse its zone.',
             'Shortcuts: {key:toggleObjects} (objects), {key:toggleResults} (results), {key:toggleConsole} (console).',
             '“Panels” button on the toolbar: reopen a closed panel, or go back to the original layout.',
-            '**Light display** (Settings › Appearance › Accessibility): no blur, large shadows or animations, to stay smooth when everything is drawn by the processor. **Automatic** turns it on without a graphics card (virtual machine, server) or in a Remote Desktop session; **On** and **Off** force it. The setting’s description says what was detected.',
+            '**Light display** (Settings › Appearance › Accessibility): no blur, large shadows or animations, to stay smooth when everything is drawn by the processor. **Automatic** turns it on without a graphics card (virtual machine, server) or in a Remote Desktop session; **On** and **Off** force it. The setting’s description says what was detected. On Linux, without a graphics card or with the proprietary NVIDIA driver, Datanuki also turns off WebKitGTK’s DMABUF renderer, a source of heavy slowness (unless `WEBKIT_DISABLE_DMABUF_RENDERER` is already set).',
           ],
         },
         { type: 'h', text: 'Command palette and “Go to…”' },

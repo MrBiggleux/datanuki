@@ -57,6 +57,12 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+/// Linux : réglages de WebKitGTK selon la machine, avant la création de la fenêtre (voir
+/// `display.rs`) ; sans effet ailleurs.
+pub fn prepare_webview() {
+    display::prepare_webview();
+}
+
 /// Linux : relance unique avec le dossier d'Oracle Instant Client des réglages dans
 /// `LD_LIBRARY_PATH` (sans effet ailleurs).
 pub fn relaunch_for_oracle_client() {

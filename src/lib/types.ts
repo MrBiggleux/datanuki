@@ -862,7 +862,29 @@ export interface PlanNode {
   warnings?: PlanWarning[];
   /** Plan retenu par la base parmi des plans candidats (Salesforce). */
   chosen?: boolean;
+  /**
+   * Lectures du sous-arbre, plan réel : blocs lus en mémoire (`hit` : lectures logiques,
+   * PostgreSQL shared hit, Oracle buffer gets, SQL Server logical reads) et sur disque (`read`).
+   */
+  buffers?: PlanBuffers;
   children?: PlanNode[];
+}
+
+export interface PlanBuffers {
+  hit: number;
+  read: number;
+}
+
+/** Index manquant signalé par la base (SQL Server : `MissingIndexGroup` du plan). */
+export interface MissingIndex {
+  schema: string;
+  table: string;
+  /** Colonnes comparées par égalité, puis par inégalité, puis à inclure (INCLUDE). */
+  equality: string[];
+  inequality: string[];
+  include: string[];
+  /** Gain estimé par la base (%). */
+  impact?: number;
 }
 
 export interface Plan {
@@ -872,6 +894,8 @@ export interface Plan {
   analyzed: boolean;
   planningMs?: number;
   executionMs?: number;
+  /** Index manquants signalés par la base (SQL Server). */
+  missingIndexes?: MissingIndex[];
 }
 
 /* Aides IA (application : src-tauri/src/ai.rs, assist.rs ; reprises de Makeneko) */
@@ -1221,4 +1245,9 @@ export interface UtplsqlSource {
 export interface DisplayInfo {
   /** Session Windows ouverte à distance (Bureau à distance, RDP). */
   remoteSession: boolean;
+  /**
+   * Rendu sans carte graphique d'après le système (Linux : WebKitGTK masque le nom du moteur
+   * WebGL, « Apple GPU »).
+   */
+  softwareRendering: boolean;
 }
