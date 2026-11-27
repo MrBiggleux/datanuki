@@ -80,7 +80,7 @@ import { shortcutText, withShortcut } from '../../lib/shortcuts';
 import { applyRename, closeSheet, saveSheet } from '../../lib/worksheetActions';
 import { confirmCommit, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
 import { allowChanges, restoreReadOnly, untilText } from '../../lib/safeguards';
-import type { Relation, SavedConnection } from '../../lib/types';
+import type { Provider, Relation, SavedConnection } from '../../lib/types';
 import { connectionById, useConnections } from '../../store/connections';
 import { SQL_PANELS } from '../../lib/docking';
 import { PANELS } from '../../store/layout';
@@ -344,7 +344,7 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
         case 'plan':
           return (
             <div className="results-body">
-              <SheetPlan sheetId={sheet.id} />
+              <SheetPlan tabId={tab.id} sheetId={sheet.id} provider={connection.provider} />
             </div>
           );
         case 'history':
@@ -449,9 +449,21 @@ function ObjectsPanel({ tab, connection }: { tab: TabShape; connection: SavedCon
 }
 
 /** Plan d'exécution de la feuille affichée. */
-function SheetPlan({ sheetId }: { sheetId: string }) {
+function SheetPlan({
+  tabId,
+  sheetId,
+  provider,
+}: {
+  tabId: string;
+  sheetId: string;
+  provider: Provider;
+}) {
   const plan = useResults((s) => s.bySheet[sheetId]?.plan);
-  return <PlanView state={plan} />;
+  const plans = useResults((s) => s.bySheet[sheetId]?.plans);
+  const defaultSchema = useSessions(
+    (s) => tabById(tabId)?.schema ?? s.byTab[tabId]?.info?.server.defaultSchema ?? '',
+  );
+  return <PlanView state={plan} context={{ plans, tabId, provider, defaultSchema }} />;
 }
 
 /** Nombre de feuilles et de diagrammes enregistrés de la connexion (onglets des panneaux). */

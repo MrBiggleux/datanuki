@@ -6,8 +6,11 @@ import {
   ChevronRight,
   Circle,
   Copy,
+  FileCode2,
   Filter,
   Flame,
+  GitCompareArrows,
+  Lightbulb,
   Gauge,
   HardDrive,
   Merge,
@@ -18,12 +21,16 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { shortcutText } from '../../lib/shortcuts';
-import { formatCompact, formatDuration } from '../../lib/format';
-import type { Plan, PlanNode, WarningKind } from '../../lib/types';
-import type { PlanState } from '../../store/results';
+import { formatCompact, formatDuration, relativeTime } from '../../lib/format';
+import { planIndexSuggestions } from '../../lib/indexAdvice';
+import type { Plan, PlanNode, Provider, WarningKind } from '../../lib/types';
+import type { PlanRecord, PlanState } from '../../store/results';
+import { useTabs } from '../../store/tabs';
+import { openMenuBelow } from '../Menu';
+import { PlanCompare } from './PlanCompare';
 import { errorText, notify } from '../../store/toasts';
 import { useAnimations } from '../../hooks/useTheme';
 import { Empty, Spinner } from '../ui';
@@ -80,7 +87,15 @@ function advice(t: Translate, node: PlanNode, kind: WarningKind, value?: number)
   });
 }
 
-export function PlanView({ state }: { state?: PlanState }) {
+/** Contexte de la feuille : historique des plans, base (index suggérés), onglet (scripts). */
+export interface PlanContext {
+  plans?: PlanRecord[];
+  tabId?: string;
+  provider?: Provider;
+  defaultSchema?: string;
+}
+
+export function PlanView({ state, context = {} }: { state?: PlanState; context?: PlanContext }) {
   const t = useT();
   if (!state)
     return (
@@ -102,14 +117,52 @@ export function PlanView({ state }: { state?: PlanState }) {
         <pre>{errorText(state.error)}</pre>
       </div>
     );
-  return <PlanDetails plan={state.plan} wantedActual={state.analyze} />;
+  const current = context.plans?.find((p) => p.id === state.id);
+  return (
+    <PlanDetails
+      key={state.id}
+      plan={state.plan}
+      wantedActual={state.analyze}
+      current={current}
+      context={context}
+    />
+  );
 }
 
-function PlanDetails({ plan, wantedActual }: { plan: Plan; wantedActual: boolean }) {
+function PlanDetails({
+  plan,
+  wantedActual,
+  current,
+  context,
+}: {
+  plan: Plan;
+  wantedActual: boolean;
+  current?: PlanRecord;
+  context: PlanContext;
+}) {
   const t = useT();
   const animations = useAnimations();
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [showRaw, setShowRaw] = useState(false);
+  // Plan de l'historique comparé à celui affiché (« Comparer avec… »).
+  const [compareId, setCompareId] = useState<number | null>(null);
+  const others = (context.plans ?? []).filter((p) => p.id !== current?.id);
+  const baseline = others.find((p) => p.id === compareId);
+  const suggestions = useMemo(
+    () =>
+      context.provider
+        ? planIndexSuggestions(plan, context.provider, context.defaultSchema ?? '', current?.sql)
+        : [],
+    [plan, context.provider, context.defaultSchema, current?.sql],
+  );
+  const withBuffers = useMemo(() => allNodes(plan.root).some((n) => n.buffers), [plan]);
+  const openScripts = () => {
+    if (!context.tabId) return;
+    useTabs.getState().addSheet(context.tabId, {
+      title: t('plan.indexes.sheetTitle'),
+      sql: `-- ${t('plan.indexes.scriptNote')}\n${suggestions.map((s) => s.script).join('\n')}\n`,
+    });
+  };
   const nodes = useMemo(() => allNodes(plan.root), [plan]);
   const rows = useMemo(() => flatten(plan.root, collapsed), [plan, collapsed]);
   const issues = nodes.flatMap((node) => (node.warnings ?? []).map((w) => ({ node, warning: w })));
@@ -152,7 +205,35 @@ function PlanDetails({ plan, wantedActual }: { plan: Plan; wantedActual: boolean
         <div className="plan-stat">
           <span>{t('plan.summary.nodes', { count: nodes.length })}</span>
         </div>
+        {plan.root.buffers && (
+          <div className="plan-stat" title={t('plan.buffersHint')}>
+            <span>{t('plan.summary.buffers')}</span>
+            <strong className="mono">
+              {formatCompact(plan.root.buffers.hit)}
+              {plan.root.buffers.read > 0 && ` / ${formatCompact(plan.root.buffers.read)}`}
+            </strong>
+          </div>
+        )}
         <span className="grow" />
+        {current && others.length > 0 && (
+          <button
+            type="button"
+            className={`btn small ghost${baseline ? ' active' : ''}`}
+            title={t('plan.compare.hint')}
+            onClick={(e) =>
+              openMenuBelow(
+                e.currentTarget,
+                others.map((p) => ({
+                  label: `${relativeTime(p.at, current.at)} · ${t(p.plan.analyzed ? 'plan.actual' : 'plan.estimated')} · ${p.sql.replace(/\s+/g, ' ').slice(0, 60)}`,
+                  title: p.sql,
+                  onClick: () => setCompareId(p.id),
+                })),
+              )
+            }
+          >
+            <GitCompareArrows size={14} /> {t('plan.compare.button')}
+          </button>
+        )}
         <button
           type="button"
           className={`btn small ghost${showRaw ? ' active' : ''}`}
@@ -173,6 +254,9 @@ function PlanDetails({ plan, wantedActual }: { plan: Plan; wantedActual: boolean
         </button>
       </div>
 
+      {baseline && current && (
+        <PlanCompare before={baseline} after={current} onClose={() => setCompareId(null)} />
+      )}
       {wantedActual && !plan.analyzed && (
         <div className="plan-note">
           <Gauge size={13} />
@@ -200,17 +284,56 @@ function PlanDetails({ plan, wantedActual }: { plan: Plan; wantedActual: boolean
       ) : (
         <div className="plan-ok">{t('plan.summary.noIssue')}</div>
       )}
+      {suggestions.length > 0 && (
+        <div className="plan-indexes">
+          <Lightbulb size={14} />
+          <span className="plan-indexes-title">{t('plan.indexes.title')}</span>
+          {suggestions.map((s) => (
+            <span
+              key={s.script}
+              className="plan-index mono"
+              title={`${t(s.source === 'database' ? 'plan.indexes.database' : 'plan.indexes.filter')}\n${s.script}`}
+            >
+              {s.table}({s.columns.join(', ')})
+              {s.impact !== undefined && <span className="faint"> · {Math.round(s.impact)} %</span>}
+            </span>
+          ))}
+          {context.tabId && (
+            <button
+              type="button"
+              className="btn small ghost"
+              title={t('plan.indexes.openHint')}
+              onClick={openScripts}
+            >
+              <FileCode2 size={13} /> {t('plan.indexes.open')}
+            </button>
+          )}
+        </div>
+      )}
 
       {showRaw ? (
         <pre className="plan-raw">{plan.raw}</pre>
       ) : (
-        <div className="plan-table" role="treegrid">
+        <div
+          className="plan-table"
+          role="treegrid"
+          style={
+            {
+              '--plan-cols': `minmax(320px, 1fr) 110px 100px${plan.analyzed ? ' 110px 110px' : ''}${withBuffers ? ' 100px' : ''} 64px`,
+            } as CSSProperties
+          }
+        >
           <div className="plan-row plan-head">
             <span className="plan-op">{t('plan.columns.operation')}</span>
             <span className="plan-num">{t('plan.columns.cost')}</span>
             <span className="plan-num">{t('plan.columns.rows')}</span>
             {plan.analyzed && <span className="plan-num">{t('plan.columns.actualRows')}</span>}
             {plan.analyzed && <span className="plan-num">{t('plan.columns.time')}</span>}
+            {withBuffers && (
+              <span className="plan-num" title={t('plan.buffersHint')}>
+                {t('plan.columns.buffers')}
+              </span>
+            )}
             <span className="plan-share">{t('plan.columns.share')}</span>
           </div>
           {rows.map(({ node, depth, hasChildren }, i) => {
@@ -295,6 +418,21 @@ function PlanDetails({ plan, wantedActual }: { plan: Plan; wantedActual: boolean
                         />
                       </span>
                     )}
+                  </span>
+                )}
+                {withBuffers && (
+                  <span
+                    className="plan-num mono"
+                    title={
+                      node.buffers
+                        ? t('plan.buffersValue', {
+                            hit: formatCompact(node.buffers.hit),
+                            read: formatCompact(node.buffers.read),
+                          })
+                        : undefined
+                    }
+                  >
+                    {node.buffers ? formatCompact(node.buffers.hit) : ''}
                   </span>
                 )}
                 <span className={`plan-share ${heat}`}>

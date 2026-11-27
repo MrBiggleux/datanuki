@@ -587,6 +587,9 @@ export const en: HelpContent = {
             'Tree of operations with costs, estimated and actual rows, time and the share of each operation.',
             '**Warnings explained**: full scans, hot spots, estimates far from reality, spills to disk.',
             '“Raw plan”: the plan as the database returned it, ready to copy.',
+            '**Reads** (actual plan): blocks read from memory by each operation and those below it (PostgreSQL BUFFERS, SQL Server logical reads, Oracle buffer gets), disk reads in the tooltip. Oracle: the actual plan runs the query with `STATISTICS_LEVEL = ALL` and reads `V$SQL_PLAN_STATISTICS_ALL`, like SQL Developer’s autotrace (read access to these views, otherwise an estimated plan).',
+            '**Compare** two plans of the worksheet (before / after an index, a rewrite, refreshed statistics): time, cost, reads, full scans, verdict, and the operations that appeared, disappeared or changed. The worksheet’s last 10 plans are kept.',
+            '**Suggested indexes**: reported by the database (SQL Server missing indexes, with their estimated gain) or inferred from the filter of a full scan; “Index script” opens the CREATE INDEX statements in a worksheet, to review before running them.',
           ],
         },
         {

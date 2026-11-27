@@ -590,6 +590,9 @@ export const sr: HelpContent = {
             'Stablo operacija sa cenama, procenjenim i stvarnim brojem redova, vremenom i udelom svake operacije.',
             '**Objašnjene kritične tačke**: potpuna skeniranja, vruće tačke, procene veoma daleko od stvarnosti, prelivanje na disk.',
             '„Sirovi plan”: plan onakav kakav je baza vratila, za kopiranje.',
+            '**Čitanja** (stvarni plan): blokovi pročitani iz memorije za svaku operaciju i one ispod nje (PostgreSQL BUFFERS, SQL Server logička čitanja, Oracle buffer gets), čitanja sa diska u opisu. Oracle: stvarni plan izvršava upit sa `STATISTICS_LEVEL = ALL` i čita `V$SQL_PLAN_STATISTICS_ALL`, kao autotrace u SQL Developeru (potrebno pravo čitanja tih pogleda, inače procenjeni plan).',
+            '**Uporedi** dva plana radnog lista (pre / posle indeksa, prepravke, osveženih statistika): vreme, trošak, čitanja, potpuna skeniranja, ocena, i operacije koje su se pojavile, nestale ili promenile. Čuva se poslednjih 10 planova radnog lista.',
+            '**Predloženi indeksi**: prijavljeni od baze (nedostajući indeksi SQL Servera, sa procenjenim dobitkom) ili izvedeni iz filtera potpunog skeniranja; „Skripta indeksa” otvara CREATE INDEX naredbe u radnom listu, da ih pregledate pre izvršavanja.',
           ],
         },
         {

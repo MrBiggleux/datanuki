@@ -16,7 +16,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   per worksheet `execute_run` / `cancel_run`, extra connection `Worker::Extra` when the
   worksheet's own one is busy, in auto-commit; catalog read on separate connections,
   `Catalog` / `reader()`: every new catalog-reading method goes through it), normalized and
-  analyzed execution plans (`plan.rs`), CSV / Excel export (`export.rs`). Tauri commands, saved
+  analyzed execution plans (`plan.rs`; reads `PlanBuffers`, SQL Server `MissingIndex`, Oracle real plan
+  `real_plan` through V$SQL_PLAN_STATISTICS_ALL; UI `lib/planCompare.ts`, `lib/indexAdvice.ts` tested,
+  `PlanCompare`, plan history `plans` of `store/results.ts`), CSV / Excel export (`export.rs`). Tauri commands, saved
   connections and keyring: `src-tauri/src/`.
 - Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
   `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef` and `@bestiaire/diagram` (TypeScript

@@ -77,8 +77,48 @@ pub struct PlanNode {
     /// Plan retenu par la base parmi des plans candidats (Salesforce).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chosen: bool,
+    /// Lectures du sous-arbre (plan réel) : en mémoire et sur disque.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buffers: Option<PlanBuffers>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<PlanNode>,
+}
+
+/// Lectures d'un sous-arbre du plan réel : blocs (ou pages) lus en mémoire — lectures
+/// logiques : PostgreSQL « shared hit », Oracle « buffer gets », SQL Server « logical reads » —
+/// et sur disque (lectures physiques).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanBuffers {
+    pub hit: f64,
+    pub read: f64,
+}
+
+impl std::ops::Add for PlanBuffers {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        Self {
+            hit: self.hit + other.hit,
+            read: self.read + other.read,
+        }
+    }
+}
+
+/// Index manquant signalé par la base (SQL Server : `MissingIndexGroup` du plan).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingIndex {
+    pub schema: String,
+    pub table: String,
+    /// Colonnes comparées par égalité.
+    pub equality: Vec<String>,
+    /// Colonnes comparées par inégalité (plage).
+    pub inequality: Vec<String>,
+    /// Colonnes à inclure (INCLUDE).
+    pub include: Vec<String>,
+    /// Gain estimé par la base (%).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impact: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,6 +134,9 @@ pub struct Plan {
     pub planning_ms: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_ms: Option<f64>,
+    /// Index manquants signalés par la base (SQL Server).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_indexes: Vec<MissingIndex>,
 }
 
 impl Plan {
@@ -105,6 +148,7 @@ impl Plan {
             analyzed,
             planning_ms: None,
             execution_ms: None,
+            missing_indexes: Vec::new(),
         };
         analyze(&mut plan);
         plan
@@ -213,6 +257,7 @@ pub fn parse_postgres(raw: &str) -> Result<Plan> {
         analyzed,
         planning_ms: top.get("Planning Time").and_then(Json::as_f64),
         execution_ms: top.get("Execution Time").and_then(Json::as_f64),
+        missing_indexes: Vec::new(),
     };
     analyze(&mut plan);
     Ok(plan)
@@ -284,6 +329,13 @@ fn pg_node(node: &Json) -> PlanNode {
         actual_ms: number("Actual Total Time").map(|t| t * loops.unwrap_or(1.0)),
         loops,
         warnings,
+        // BUFFERS : blocs partagés du sous-arbre (déjà cumulés par PostgreSQL).
+        buffers: (node.get("Shared Hit Blocks").is_some()
+            || node.get("Shared Read Blocks").is_some())
+        .then(|| PlanBuffers {
+            hit: number("Shared Hit Blocks").unwrap_or(0.0),
+            read: number("Shared Read Blocks").unwrap_or(0.0),
+        }),
         children: node
             .get("Plans")
             .and_then(Json::as_array)
@@ -343,7 +395,12 @@ pub fn parse_sqlserver(raw: &str) -> Result<Plan> {
         }
     }
     let analyzed = root.actual_rows.is_some();
-    Ok(Plan::new(root, raw.to_string(), PlanFormat::Xml, analyzed))
+    accumulate_buffers(&mut root);
+    let mut plan = Plan::new(root, raw.to_string(), PlanFormat::Xml, analyzed);
+    if let Some(qp) = query_plan {
+        plan.missing_indexes = ss_missing_indexes(qp);
+    }
+    Ok(plan)
 }
 
 fn ss_node(op: roxmltree::Node) -> PlanNode {
@@ -462,9 +519,73 @@ fn ss_node(op: roxmltree::Node) -> PlanNode {
         actual_ms: max("ActualElapsedms"),
         loops: executions,
         warnings,
+        // Lectures propres à l'opérateur, cumulées ensuite avec celles de ses enfants.
+        buffers: sum("ActualLogicalReads").map(|hit| PlanBuffers {
+            hit,
+            read: sum("ActualPhysicalReads").unwrap_or(0.0)
+                + sum("ActualReadAheads").unwrap_or(0.0),
+        }),
         children,
         ..PlanNode::default()
     }
+}
+
+/// Lectures d'un sous-arbre : celles du nœud et de ses descendants (SQL Server donne celles de
+/// chaque opérateur seul).
+fn accumulate_buffers(node: &mut PlanNode) -> Option<PlanBuffers> {
+    let mut total = node.buffers;
+    for child in &mut node.children {
+        if let Some(b) = accumulate_buffers(child) {
+            total = Some(total.unwrap_or_default() + b);
+        }
+    }
+    node.buffers = total;
+    total
+}
+
+/// Nom SQL Server sans crochets (`[dbo]` → `dbo`).
+fn unbracket(name: &str) -> String {
+    name.trim()
+        .strip_prefix('[')
+        .and_then(|n| n.strip_suffix(']'))
+        .unwrap_or(name.trim())
+        .replace("]]", "]")
+}
+
+/// Index manquants d'un plan SQL Server (`MissingIndexGroup` › `MissingIndex` › `ColumnGroup`).
+fn ss_missing_indexes(query_plan: roxmltree::Node) -> Vec<MissingIndex> {
+    let mut out = Vec::new();
+    for group in query_plan
+        .descendants()
+        .filter(|n| n.has_tag_name("MissingIndexGroup"))
+    {
+        let impact = group.attribute("Impact").and_then(|v| v.parse().ok());
+        for index in group.children().filter(|n| n.has_tag_name("MissingIndex")) {
+            let mut missing = MissingIndex {
+                schema: index.attribute("Schema").map(unbracket).unwrap_or_default(),
+                table: index.attribute("Table").map(unbracket).unwrap_or_default(),
+                impact,
+                ..MissingIndex::default()
+            };
+            for columns in index.children().filter(|n| n.has_tag_name("ColumnGroup")) {
+                let names: Vec<String> = columns
+                    .children()
+                    .filter(|n| n.has_tag_name("Column"))
+                    .filter_map(|c| c.attribute("Name").map(unbracket))
+                    .collect();
+                match columns.attribute("Usage") {
+                    Some("EQUALITY") => missing.equality.extend(names),
+                    Some("INEQUALITY") => missing.inequality.extend(names),
+                    Some("INCLUDE") => missing.include.extend(names),
+                    _ => {}
+                }
+            }
+            if !missing.table.is_empty() {
+                out.push(missing);
+            }
+        }
+    }
+    out
 }
 
 /* ── Oracle : PLAN_TABLE ─────────────────────────────────────────────────── */
@@ -482,6 +603,15 @@ pub struct OraclePlanRow {
     pub cardinality: Option<f64>,
     pub access_predicates: Option<String>,
     pub filter_predicates: Option<String>,
+    /// Plan réel (V$SQL_PLAN_STATISTICS_ALL, dernière exécution) : exécutions du nœud.
+    pub starts: Option<f64>,
+    /// Lignes produites, toutes exécutions comprises.
+    pub output_rows: Option<f64>,
+    /// Temps du sous-arbre (microsecondes).
+    pub elapsed_us: Option<f64>,
+    /// Lectures logiques (consistent + current gets) et physiques du sous-arbre.
+    pub buffer_gets: Option<f64>,
+    pub disk_reads: Option<f64>,
 }
 
 pub fn from_oracle_rows(rows: &[OraclePlanRow], raw: String) -> Result<Plan> {
@@ -504,12 +634,21 @@ pub fn from_oracle_rows(rows: &[OraclePlanRow], raw: String) -> Result<Plan> {
         if let Some(filter) = &row.filter_predicates {
             details.push(format!("Filter: {filter}"));
         }
+        // Plan réel : lignes par exécution, comme les autres bases (estimation comparable).
+        let starts = row.starts.filter(|s| *s > 0.0);
         PlanNode {
             operation,
             object,
             details,
             cost: row.cost,
             rows: row.cardinality,
+            actual_rows: row.output_rows.map(|r| r / starts.unwrap_or(1.0)),
+            actual_ms: row.elapsed_us.map(|us| us / 1000.0),
+            loops: starts,
+            buffers: row.buffer_gets.map(|hit| PlanBuffers {
+                hit,
+                read: row.disk_reads.unwrap_or(0.0),
+            }),
             children: rows
                 .iter()
                 .filter(|r| r.parent_id == Some(row.id))
@@ -522,7 +661,12 @@ pub fn from_oracle_rows(rows: &[OraclePlanRow], raw: String) -> Result<Plan> {
         .iter()
         .find(|r| r.parent_id.is_none())
         .ok_or_else(|| err!(PlanParse).detail("PLAN_TABLE vide"))?;
-    Ok(Plan::new(build(rows, root), raw, PlanFormat::Text, false))
+    let analyzed = rows.iter().any(|r| r.output_rows.is_some());
+    let mut plan = Plan::new(build(rows, root), raw, PlanFormat::Text, analyzed);
+    if analyzed {
+        plan.execution_ms = plan.root.actual_ms;
+    }
+    Ok(plan)
 }
 
 /* ── SQLite : EXPLAIN QUERY PLAN ─────────────────────────────────────────── */
@@ -1307,6 +1451,49 @@ mod tests {
     }
 
     #[test]
+    fn oracle_plan_reel() {
+        let rows = vec![
+            OraclePlanRow {
+                id: 0,
+                operation: "SELECT STATEMENT".into(),
+                starts: Some(1.0),
+                output_rows: Some(40.0),
+                elapsed_us: Some(2500.0),
+                buffer_gets: Some(120.0),
+                disk_reads: Some(4.0),
+                ..OraclePlanRow::default()
+            },
+            OraclePlanRow {
+                id: 1,
+                parent_id: Some(0),
+                operation: "INDEX".into(),
+                options: Some("RANGE SCAN".into()),
+                cardinality: Some(5.0),
+                starts: Some(4.0),
+                output_rows: Some(40.0),
+                elapsed_us: Some(800.0),
+                buffer_gets: Some(12.0),
+                ..OraclePlanRow::default()
+            },
+        ];
+        let plan = from_oracle_rows(&rows, String::new()).unwrap();
+        assert!(plan.analyzed);
+        assert_eq!(plan.execution_ms, Some(2.5));
+        let index = &plan.root.children[0];
+        // Lignes par exécution : 40 lignes sur 4 exécutions.
+        assert_eq!(index.actual_rows, Some(10.0));
+        assert_eq!(index.loops, Some(4.0));
+        assert_eq!(index.actual_ms, Some(0.8));
+        assert_eq!(
+            plan.root.buffers,
+            Some(PlanBuffers {
+                hit: 120.0,
+                read: 4.0
+            })
+        );
+    }
+
+    #[test]
     fn sqlite_query_plan() {
         let rows = vec![
             (2, 0, "SCAN o".to_string()),
@@ -1374,5 +1561,85 @@ mod tests {
         // Plan candidat non retenu : rien à signaler.
         assert!(index.warnings.is_empty());
         assert!(parse_salesforce(r#"{"plans":[]}"#).is_err());
+    }
+
+    #[test]
+    fn lectures_postgres_par_sous_arbre() {
+        let raw = r#"[{"Plan": {"Node Type": "Seq Scan", "Relation Name": "orders", "Total Cost": 10,
+            "Plan Rows": 5, "Actual Rows": 5, "Actual Total Time": 0.5, "Actual Loops": 1,
+            "Shared Hit Blocks": 12, "Shared Read Blocks": 3}, "Execution Time": 0.6}]"#;
+        let plan = parse_postgres(raw).unwrap();
+        assert_eq!(
+            plan.root.buffers,
+            Some(PlanBuffers {
+                hit: 12.0,
+                read: 3.0
+            })
+        );
+        let json = serde_json::to_string(&plan.root).unwrap();
+        assert!(json.contains(r#""buffers":{"hit":12.0,"read":3.0}"#));
+    }
+
+    #[test]
+    fn sqlserver_index_manquants_et_lectures() {
+        let raw = r#"<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+ <BatchSequence><Batch><Statements>
+  <StmtSimple StatementType="SELECT" StatementSubTreeCost="0.5" StatementEstRows="3">
+   <QueryPlan>
+    <MissingIndexes>
+     <MissingIndexGroup Impact="91.2">
+      <MissingIndex Database="[Shop]" Schema="[dbo]" Table="[Orders]">
+       <ColumnGroup Usage="EQUALITY"><Column Name="[Status]" ColumnId="3"/></ColumnGroup>
+       <ColumnGroup Usage="INEQUALITY"><Column Name="[Total]" ColumnId="4"/></ColumnGroup>
+       <ColumnGroup Usage="INCLUDE"><Column Name="[CustomerId]" ColumnId="2"/></ColumnGroup>
+      </MissingIndex>
+     </MissingIndexGroup>
+    </MissingIndexes>
+    <RelOp NodeId="0" PhysicalOp="Nested Loops" LogicalOp="Inner Join" EstimateRows="3"
+           EstimatedTotalSubtreeCost="0.5">
+     <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualRows="3" ActualExecutions="1"
+       ActualLogicalReads="0" ActualPhysicalReads="0"/></RunTimeInformation>
+     <NestedLoops Optimized="0">
+      <RelOp NodeId="1" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan"
+             EstimateRows="3" EstimatedTotalSubtreeCost="0.4">
+       <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualRows="3" ActualExecutions="1"
+         ActualLogicalReads="40" ActualPhysicalReads="2" ActualReadAheads="5"/></RunTimeInformation>
+       <IndexScan><Object Schema="[dbo]" Table="[Orders]"/></IndexScan>
+      </RelOp>
+      <RelOp NodeId="2" PhysicalOp="Index Seek" LogicalOp="Index Seek" EstimateRows="1"
+             EstimatedTotalSubtreeCost="0.05">
+       <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualRows="1" ActualExecutions="3"
+         ActualLogicalReads="6" ActualPhysicalReads="0"/></RunTimeInformation>
+       <IndexScan><Object Schema="[dbo]" Table="[Customers]"/></IndexScan>
+      </RelOp>
+     </NestedLoops>
+    </RelOp>
+   </QueryPlan>
+  </StmtSimple>
+ </Statements></Batch></BatchSequence>
+</ShowPlanXML>"#;
+        let plan = parse_sqlserver(raw).unwrap();
+        assert_eq!(
+            plan.missing_indexes,
+            vec![MissingIndex {
+                schema: "dbo".into(),
+                table: "Orders".into(),
+                equality: vec!["Status".into()],
+                inequality: vec!["Total".into()],
+                include: vec!["CustomerId".into()],
+                impact: Some(91.2),
+            }]
+        );
+        let join = &plan.root.children[0];
+        assert_eq!(
+            join.buffers,
+            Some(PlanBuffers {
+                hit: 46.0,
+                read: 7.0
+            })
+        );
+        assert_eq!(join.children[0].buffers.unwrap().hit, 40.0);
+        assert_eq!(plan.root.buffers.unwrap().hit, 46.0);
+        assert_eq!(unbracket("[a]]b]"), "a]b");
     }
 }

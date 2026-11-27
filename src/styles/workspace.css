@@ -1116,13 +1116,11 @@
 }
 .plan-row {
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) 110px 100px 110px 110px 64px;
+  /* Colonnes selon le plan (réel, lectures) : `--plan-cols` posée par PlanView. */
+  grid-template-columns: var(--plan-cols, minmax(320px, 1fr) 110px 100px 64px);
   align-items: center;
   min-height: calc(var(--row-height) + 2px);
   border-bottom: 1px solid var(--border);
-}
-.plan-table:not(:has(.plan-head > :nth-child(6))) .plan-row {
-  grid-template-columns: minmax(320px, 1fr) 110px 100px 64px;
 }
 .plan-row:hover {
   background: var(--bg-hover);
@@ -4610,4 +4608,124 @@
 .assistant-chat-options svg,
 .ai-sample-switch svg {
   flex: none;
+}
+
+/* ── Plan : index suggérés, comparaison de deux plans ────────────────────── */
+.plan-indexes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--accent-strong);
+  border-bottom: 1px solid var(--border);
+}
+.plan-indexes-title {
+  font-weight: 600;
+}
+.plan-index {
+  padding: 1px 7px;
+  font-size: 11.5px;
+  color: var(--text);
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+.plan-compare {
+  margin: 8px 12px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.plan-compare-head,
+.plan-compare-plans {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-compare-plans {
+  margin: 4px 0 8px;
+}
+.plan-verdict {
+  padding: 1px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+.plan-verdict.better {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.plan-verdict.worse {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+.plan-verdict.same {
+  color: var(--text-muted);
+  background: var(--bg-hover);
+}
+.plan-compare-table {
+  border-collapse: collapse;
+}
+.plan-compare-table th {
+  padding: 2px 16px 2px 0;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-align: left;
+}
+.plan-compare-table td {
+  padding: 2px 14px 2px 0;
+  text-align: right;
+}
+.plan-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11.5px;
+}
+.plan-delta.better {
+  color: var(--ok);
+}
+.plan-delta.worse {
+  color: var(--error);
+}
+.plan-delta.same {
+  color: var(--text-muted);
+}
+.plan-compare-note {
+  margin: 6px 0 0;
+}
+.plan-compare-ops {
+  margin-top: 8px;
+}
+.plan-compare-ops ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-op-change {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+.plan-op-status {
+  min-width: 74px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.plan-op-change.added .plan-op-status {
+  color: var(--ok);
+}
+.plan-op-change.removed .plan-op-status {
+  color: var(--error);
+}
+.plan-op-change.changed .plan-op-status {
+  color: var(--warn);
+}
+.plan-op-numbers {
+  font-size: 11.5px;
 }

@@ -1160,6 +1160,82 @@ fn execute_bound(
 }
 
 /// Bloc PL/SQL (gardé tel quel) ou instruction SQL (sans `;` final, refusé par Oracle).
+/// Plan réel d'une requête : exécutée avec STATISTICS_LEVEL = ALL (toutes ses lignes lues,
+/// puis ignorées), puis lecture de V$SQL_PLAN_STATISTICS_ALL pour son curseur (V$SESSION :
+/// dernier curseur de la session). `None` pour une instruction qui n'est pas une requête, ou
+/// sans droit de lecture sur ces vues (SELECT_CATALOG_ROLE, ou grants sur V_$…).
+fn real_plan(conn: &Connection, sql: &str) -> Option<Plan> {
+    let stmt = conn.statement(sql).build().ok()?;
+    if !stmt.is_query() {
+        return None;
+    }
+    drop(stmt);
+    conn.execute("ALTER SESSION SET STATISTICS_LEVEL = ALL", &[])
+        .ok()?;
+    let run = || -> std::result::Result<(String, i64), oracle::Error> {
+        let mut stmt = conn.statement(sql).fetch_array_size(1000).build()?;
+        for row in stmt.query(&[])? {
+            row?;
+        }
+        let row = conn.query_row(
+            "SELECT prev_sql_id, prev_child_number FROM v$session \
+             WHERE sid = SYS_CONTEXT('USERENV', 'SID')",
+            &[],
+        )?;
+        Ok((row.get(0)?, row.get(1)?))
+    };
+    let cursor = run();
+    let _ = conn.execute("ALTER SESSION SET STATISTICS_LEVEL = TYPICAL", &[]);
+    let (sql_id, child) = cursor.ok()?;
+    let rows = conn
+        .query(
+            "SELECT id, parent_id, operation, options, object_owner, object_name, cost,
+                    cardinality, access_predicates, filter_predicates, last_starts,
+                    last_output_rows, last_elapsed_time,
+                    NVL(last_cr_buffer_gets, 0) + NVL(last_cu_buffer_gets, 0), last_disk_reads
+             FROM v$sql_plan_statistics_all
+             WHERE sql_id = :1 AND child_number = :2 ORDER BY id",
+            &[&sql_id, &child],
+        )
+        .ok()?;
+    let mut plan_rows = Vec::new();
+    for row in rows {
+        let row = row.ok()?;
+        plan_rows.push(OraclePlanRow {
+            id: row.get(0).ok()?,
+            parent_id: row.get(1).ok()?,
+            operation: row.get::<_, Option<String>>(2).ok()?.unwrap_or_default(),
+            options: row.get(3).ok()?,
+            object_owner: row.get(4).ok()?,
+            object_name: row.get(5).ok()?,
+            cost: row.get(6).ok()?,
+            cardinality: row.get(7).ok()?,
+            access_predicates: row.get(8).ok()?,
+            filter_predicates: row.get(9).ok()?,
+            starts: row.get(10).ok()?,
+            output_rows: row.get(11).ok()?,
+            elapsed_us: row.get(12).ok()?,
+            buffer_gets: row.get(13).ok()?,
+            disk_reads: row.get(14).ok()?,
+        });
+    }
+    if plan_rows.is_empty() {
+        return None;
+    }
+    let raw = conn
+        .query(
+            "SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR(:1, :2, 'ALLSTATS LAST'))",
+            &[&sql_id, &child],
+        )
+        .map(|rows| {
+            rows.filter_map(|r| r.ok().and_then(|r| r.get::<_, Option<String>>(0).ok().flatten()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default();
+    plan::from_oracle_rows(&plan_rows, raw).ok()
+}
+
 fn normalize(sql: &str) -> String {
     let trimmed = sql.trim().trim_end_matches('/').trim_end();
     let keyword = first_keyword(trimmed);
@@ -1511,11 +1587,19 @@ impl Driver for OracleDriver {
         .await
     }
 
-    async fn explain(&mut self, sql: &str, _analyze: bool) -> Result<Plan> {
+    async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
         let sql = normalize(sql);
         let id = format!("dnk-{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
         let auto = !self.manual;
         self.with(move |conn| {
+            // Plan réel d'une requête (comme l'autotrace de SQL Developer) : exécutée, lignes
+            // lues puis ignorées, statistiques relues dans V$SQL_PLAN_STATISTICS_ALL. Faute de
+            // droits sur ces vues (ou pour une modification) : plan estimé.
+            if analyze {
+                if let Some(plan) = real_plan(conn, &sql) {
+                    return Ok(plan);
+                }
+            }
             // EXPLAIN PLAN écrit dans PLAN_TABLE : validé ensuite, sauf dans une transaction
             // ouverte par l'utilisateur en validation manuelle (lignes supprimées à la fin).
             let commit = auto || !transaction_open(conn)?;
@@ -1543,6 +1627,7 @@ impl Driver for OracleDriver {
                     cardinality: row.get(7).map_err(sql_error)?,
                     access_predicates: row.get(8).map_err(sql_error)?,
                     filter_predicates: row.get(9).map_err(sql_error)?,
+                    ..OraclePlanRow::default()
                 });
             }
             // Plan au format texte de DBMS_XPLAN, pour copie.

@@ -83,8 +83,22 @@ export interface PlanState {
   sql: string;
   analyze: boolean;
   plan?: Plan;
+  /** Plan de l'historique (`plans`) affiché. */
+  id?: number;
   error?: unknown;
 }
+
+/** Plan calculé gardé dans l'historique de la feuille (comparaison de deux plans). */
+export interface PlanRecord {
+  id: number;
+  sql: string;
+  analyze: boolean;
+  plan: Plan;
+  at: number;
+}
+
+/** Plans gardés au plus par feuille. */
+export const MAX_PLANS = 10;
 
 export interface SheetResults {
   runs: Run[];
@@ -92,6 +106,8 @@ export interface SheetResults {
   running: boolean;
   console: ConsoleLine[];
   plan?: PlanState;
+  /** Plans calculés, du plus récent au plus ancien (le premier est celui affiché). */
+  plans?: PlanRecord[];
 }
 
 const EMPTY: SheetResults = {
