@@ -391,5 +391,5 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `publication/historique.json` + `publication/<version>/notes.md` + installers (format of the
   site: `historiqueDepuisReleases` in Bestiaire); `--release` publishes the GitHub release (the
   `verifier` job of `release.yml` then skips the build) and notifies the site. Script shared by
-  the six applications of the suite (own settings: `publication` in package.json): fix it in all
+  the applications of the suite (byte-for-byte identical) (own settings: `publication` in package.json): fix it in all
   of them.

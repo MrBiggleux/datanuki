@@ -511,7 +511,7 @@ the installers on this machine and prepares the folder expected by the Bestiaire
 
 ```sh
 npm run publication                                  # version from package.json
-npm run publication -- --version 0.2.0-beta.1        # pre-release (package.json unchanged)
+npm run publication -- --version 0.2.0-beta.1        # pre-release
 npm run publication -- --release                     # + GitHub release, then the site republishes itself
 npm run publication -- --sortie ../bestiaire/public/telechargements/datanuki
 npm run publication -- --notes-seules --depuis v0.1.0
@@ -524,6 +524,12 @@ npm run publication -- --notes-seules --depuis v0.1.0
 - **Notes**: the version's section in `CHANGELOG.md` if there is one, otherwise the commits
   (Conventional Commits) since the previous tag, grouped like the other
   applications' changelogs (✨ Nouveautés, 🐛 Corrections…).
+- **Version**: `--version` is written into `package.json` and `Cargo.toml` for the duration of
+  the build (the version seen by the interface and the engine), then these files are restored,
+  even after an error or Ctrl+C.
+- **Signatures**: with the update private key (`TAURI_SIGNING_PRIVATE_KEY_PATH`, its path, or
+  `TAURI_SIGNING_PRIVATE_KEY`, its content, plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), each
+  installer gets its `.sig`, published next to it; without a key, just a warning.
 - **Systems**: each machine only produces its own installers; build on each system
   then merge the folders (an existing folder is completed). A non-numeric pre-release
   (`-beta.1`) has no MSI installer: WiX rejects it, only the NSIS installer is produced.
