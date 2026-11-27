@@ -382,6 +382,7 @@ export const workspace: Messages['workspace'] = {
     addRow: 'Add row',
     default: '(default)',
     count: { one: '{count} change', other: '{count} changes' },
+    pasted: 'Pasted: {updated} row(s) changed, {added} added, to apply',
     discard: 'Discard changes',
     apply: 'Apply',
     applyTitle: 'Apply the changes?',

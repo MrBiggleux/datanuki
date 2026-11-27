@@ -200,7 +200,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Editing data in the grid: `lib/gridEdit.ts` (tested: table of a simple query, literals per
   database, UPDATE / INSERT / DELETE by primary key), `lib/gridEditActions.ts`,
   `store/gridEdits.ts`, `ResultGrid` (`edit`); editor by column type (`lib/cellEditors.ts`,
-  tested: checkbox, date, datetime, time, number).
+  tested: checkbox, date, datetime, time, number); paste from a spreadsheet (`lib/gridPaste.ts`,
+  tested: clipboard parsing, header mapping, values, overwrite then extra rows inserted; `onPaste`
+  of `ResultGrid`).
 - Parameterized queries: `lib/sql/params.ts` (tested: markers, literals, values from logs),
   `withParams` in `lib/actions.ts`, `Sheet.params`, panel `ParametersView`, input
   `ParamFields` / `askParameters`; pick list of a foreign or primary key:

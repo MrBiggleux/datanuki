@@ -246,6 +246,7 @@ export const en: HelpContent = {
           items: [
             '**All rows**: the result is limited by the settings; “All rows” runs the query again with no limit ({key:runAll}). For a long query, the “1,000 rows” button of the worksheet bar switches to “All rows”: every run of that worksheet then fetches everything at once.',
             '**Edit the data** of a table that includes its primary key: double-click a cell, add or delete rows from the menu, and the script is shown before “Apply”.',
+            '**Paste from a spreadsheet** (Excel, LibreOffice, CSV) into an editable grid: from the selected cell, the values replace the existing cells and the extra lines become as many new rows; a first line of headers carrying the column names matches them by name. Numbers like “1 234,56”, dd/mm/yyyy dates, true / yes are recognized; nothing is written before “Apply”.',
             '**Editor by type**: a checkbox for a boolean (one click checks or unchecks it), a calendar for a date (with or without time), a time picker, a checked number (an unreadable input is refused); a date with a time zone stays as text.',
             '**Sections**: a column header’s menu › “Group by…”; rows are gathered under expandable bands, without touching the query.',
             '**Formulas in the grid footer**: click a column’s footer (count, sum, average, minimum, maximum…).',

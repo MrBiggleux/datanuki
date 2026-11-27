@@ -70,6 +70,7 @@ import {
 } from '../../lib/cellEditors';
 import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
 import { horizontalScrollFor } from '../../lib/gridScroll';
+import { applyPaste, parseClipboard } from '../../lib/gridPaste';
 import { enumLabel, enumSummary, type EnumLabels } from '../../lib/enumLabels';
 import {
   aggregate,
@@ -750,7 +751,38 @@ export const ResultGrid = memo(function ResultGrid({
               : null,
         );
 
+  /** Collage de lignes venues d'un tableur (grille modifiable) : modifiées puis ajoutées. */
+  const pasted = useRef(false);
+  const paste = (text: string) => {
+    if (!edit || !text) return;
+    const cells = parseClipboard(text);
+    if (!cells.length) return;
+    const start = selected ? { row: order[selected.row], col: selected.col } : null;
+    const result = applyPaste(edit.target, columns, rows, edit.changes, cells, start);
+    edit.onChange(result.changes);
+    notify.flash(t('workspace.edit.pasted', { updated: result.updated, added: result.added }));
+  };
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (!edit || (e.target as HTMLElement).closest('input, textarea')) return;
+    pasted.current = true;
+    e.preventDefault();
+    paste(e.clipboardData.getData('text/plain'));
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Coller : l'évènement `paste` suit d'ordinaire ; sinon (WebView qui ne l'envoie pas à une
+    // zone non modifiable), le presse-papiers est lu directement.
+    if (
+      edit &&
+      hasMod(e) &&
+      e.key.toLowerCase() === 'v' &&
+      !(e.target as HTMLElement).closest('input, textarea')
+    ) {
+      pasted.current = false;
+      setTimeout(() => {
+        if (!pasted.current) void navigator.clipboard?.readText().then(paste, () => undefined);
+      }, 80);
+    }
     if (hasMod(e) && e.key.toLowerCase() === 'f') {
       e.preventDefault();
       return openSearch();
@@ -942,7 +974,13 @@ export const ResultGrid = memo(function ResultGrid({
           </button>
         </div>
       )}
-      <div className="result-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKeyDown}>
+      <div
+        className="result-grid"
+        ref={scrollRef}
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+      >
         <div className="grid-header" style={{ width: totalWidth, height: headerHeight }}>
           <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
             {t('workspace.results.rowNumber')}

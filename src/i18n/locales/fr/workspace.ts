@@ -393,6 +393,7 @@ export const workspace = {
     addRow: 'Ajouter une ligne',
     default: '(par défaut)',
     count: { one: '{count} modification', other: '{count} modifications' },
+    pasted: 'Collé : {updated} ligne(s) modifiée(s), {added} ajoutée(s), à appliquer',
     discard: 'Annuler les modifications',
     apply: 'Appliquer',
     applyTitle: 'Appliquer les modifications ?',

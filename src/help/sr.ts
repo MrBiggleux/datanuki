@@ -246,6 +246,7 @@ export const sr: HelpContent = {
           items: [
             '**Svi redovi**: rezultat je ograničen podešavanjima; „Svi redovi” ponovo izvršava upit bez ograničenja ({key:runAll}). Za dug upit, dugme „1.000 redova” na traci radnog lista prelazi na „Svi redovi”: svako izvršavanje tog radnog lista tada odmah čita sve.',
             '**Izmena podataka** tabele koja sadrži svoj primarni ključ: dvoklik u ćeliju, redovi se dodaju ili brišu iz menija, skripta se prikazuje pre „Primeni”.',
+            '**Lepljenje iz tabele** (Excel, LibreOffice, CSV) u mrežu za izmenu: od izabrane ćelije, vrednosti zamenjuju postojeće ćelije, a višak redova postaje isto toliko novih redova; prvi red zaglavlja sa imenima kolona povezuje ih po imenu. Prepoznaju se brojevi „1 234,56”, datumi dd/mm/gggg, tačno / da; ništa se ne upisuje pre „Primeni”.',
             '**Uređivač prema tipu**: polje za potvrdu za logičku vrednost (jedan klik ga čekira ili odčekira), kalendar za datum (sa vremenom ili bez), vreme, provereni broj (nečitljiv unos se odbija); datum sa vremenskom zonom ostaje tekst.',
             '**Odeljci**: meni zaglavlja kolone › „Grupiši po…”; redovi su okupljeni pod trakama koje se rašire, bez diranja upita.',
             '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',

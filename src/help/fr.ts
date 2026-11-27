@@ -246,6 +246,7 @@ export const fr: HelpContent = {
           items: [
             '**Toutes les lignes** : le résultat est limité par les réglages ; « Toutes les lignes » relit la requête sans limite ({key:runAll}). Pour une requête longue, le bouton « 1 000 lignes » de la barre de la feuille passe à « Toutes les lignes » : chaque exécution de cette feuille lit alors tout d’emblée.',
             '**Modifier les données** d’une table qui contient sa clé primaire : double-clic dans une cellule, lignes ajoutées ou supprimées par le menu, script affiché avant « Appliquer ».',
+            '**Coller depuis un tableur** (Excel, LibreOffice, CSV) dans une grille modifiable : à partir de la cellule choisie, les valeurs remplacent les cellules existantes et les lignes en trop deviennent autant de nouvelles lignes ; une première ligne d’en-têtes portant les noms des colonnes les associe par nom. Nombres « 1 234,56 », dates jj/mm/aaaa, vrai / oui reconnus ; rien n’est écrit avant « Appliquer ».',
             '**Éditeur selon le type** : case à cocher pour un booléen (un clic la coche ou la décoche), calendrier pour une date (avec ou sans heure), heure, nombre vérifié (une saisie illisible est refusée) ; une date avec fuseau reste en texte.',
             '**Sections** : menu de l’en-tête d’une colonne › « Grouper par… » ; lignes rassemblées sous des bandeaux dépliables, sans toucher à la requête.',
             '**Formules en pied de grille** : clic sur le pied d’une colonne (nombre, somme, moyenne, minimum, maximum…).',

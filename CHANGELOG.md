@@ -24,6 +24,7 @@ visible.
 * Modifier les données (menu d’une table ou d’une vue) : une feuille dédiée, la grille modifiable sur toute la hauteur, avec une condition libre, des filtres par colonne (désactivables), le tri fait par la base, « Filtrer sur cette valeur » / « Exclure cette valeur » depuis une cellule et, pour une table datée, une frise du nombre de lignes par période où l’on choisit une plage en glissant
 * Masquage des données (onglet Sécurité d’une connexion) : activable connexion par connexion, pour une démonstration ou une base de client, il est appliqué par le moteur avant tout affichage, copie, export, comparaison ou envoi à l’IA — détection automatique des données personnelles ou secrètes par le nom des colonnes et la forme des valeurs (e-mails, téléphones, IBAN, cartes), règles par colonne (masquer, garder la fin, jeton stable) ; colonnes masquées non modifiables ; imposé sur un poste par `DATANUKI_MASK=force`
 * Fenêtre d’une connexion en onglets verticaux — Connexion, Réseau, Sécurité, Organisation —, réordonnables au glisser-déposer (ou Alt+↑ / Alt+↓), un point signalant l’onglet d’un champ à corriger
+* Coller des lignes depuis un tableur (Excel, LibreOffice, CSV) dans une grille modifiable : les valeurs remplacent les cellules à partir de celle choisie et les lignes en trop sont ajoutées, autant que nécessaire ; en-têtes reconnus par nom de colonne, nombres et dates à la française convertis, à vérifier avant « Appliquer »
 
 ### 🐛 Corrections
 

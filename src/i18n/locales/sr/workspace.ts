@@ -411,6 +411,7 @@ export const workspace: Messages['workspace'] = {
     addRow: 'Dodaj red',
     default: '(podrazumevano)',
     count: { one: '{count} izmena', other: '{count} izmena' },
+    pasted: 'Nalepljeno: {updated} red(ova) izmenjeno, {added} dodato, za primenu',
     discard: 'Odbaci izmene',
     apply: 'Primeni',
     applyTitle: 'Primeniti izmene?',
