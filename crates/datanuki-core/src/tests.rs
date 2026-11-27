@@ -27,6 +27,7 @@ fn sqlite_config(file: &str) -> ConnectionConfig {
         sid: false,
         environment: None,
         read_only: false,
+        masking: None,
         ssh: None,
         entra: None,
     }
@@ -253,6 +254,7 @@ async fn check_read_only(config: &ConnectionConfig, password: Option<&str>, ddl:
         .unwrap();
     let read_only = ConnectionConfig {
         read_only: true,
+        masking: None,
         ..config.clone()
     };
     let info = sessions.open(&read_only, password).await.unwrap();

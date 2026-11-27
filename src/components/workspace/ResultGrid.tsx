@@ -8,6 +8,7 @@ import {
   Columns3,
   Copy,
   History,
+  EyeOff,
   ListFilter,
   Pencil,
   Plus,
@@ -951,7 +952,7 @@ export const ResultGrid = memo(function ResultGrid({
               key={col}
               className={`grid-cell grid-head kind-${column.kind}`}
               style={{ width: widths[col] }}
-              title={`${column.name} · ${column.typeName}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
+              title={`${column.name} · ${column.typeName}${column.masked ? `\n${t('masking.column_masked')}` : ''}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
               onClick={() => toggleSort(col)}
               onContextMenu={(e) =>
                 openMenu(e, [
@@ -1055,6 +1056,13 @@ export const ResultGrid = memo(function ResultGrid({
                   size={11}
                   className="grid-format-mark"
                   aria-label={t('gridFormat.marked')}
+                />
+              )}
+              {column.masked && (
+                <EyeOff
+                  size={11}
+                  className="grid-masked-mark"
+                  aria-label={t('masking.column_masked')}
                 />
               )}
               <span className="grid-type">{column.typeName.toLowerCase()}</span>
@@ -1167,6 +1175,7 @@ export const ResultGrid = memo(function ResultGrid({
                       key={col}
                       value={value}
                       kind={columns[col]?.kind ?? 'other'}
+                      masked={columns[col]?.masked}
                       zoned={zoned[col]}
                       width={widths[col]}
                       selected={selected?.row === visual && selected.col === col}
@@ -1375,6 +1384,8 @@ interface CellProps {
   toggle?: boolean;
   /** Libellé du code (énumération décrite par un commentaire ou un CHECK). */
   enumLabel?: string;
+  /** Valeur masquée par le moteur (masquage des données). */
+  masked?: boolean;
 }
 
 /** Même mise en forme (objets recréés à chaque calcul : comparés champ par champ). */
@@ -1419,6 +1430,7 @@ function CellView({
   toggle,
   bareHex = false,
   enumLabel,
+  masked,
 }: CellProps) {
   const t = useT();
   const text = fallback
@@ -1457,7 +1469,7 @@ function CellView({
   const content = ranges.length ? <Marked text={shown} ranges={ranges} /> : shown;
   return (
     <div
-      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${formatClass(format)}`}
+      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${masked ? ' masked' : ''}${formatClass(format)}`}
       style={formatStyle(width, format)}
       title={
         (enumLabel ? `${text} = ${enumLabel}` : undefined) ??

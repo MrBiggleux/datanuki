@@ -14,6 +14,7 @@ pub mod entra;
 mod error;
 pub mod export;
 pub mod import;
+pub mod masking;
 pub mod notifications;
 pub mod oracle_client;
 pub mod plan;

@@ -2,6 +2,13 @@ import type { Messages } from '../../index';
 
 export const connection: Messages['connection'] = {
   titleNew: 'Nova veza',
+  tabs: {
+    connection: 'Veza',
+    network: 'Mreža',
+    security: 'Bezbednost',
+    organisation: 'Organizacija',
+    dragHint: 'Prevucite da promenite redosled kartica (Alt+↑ / Alt+↓ na tastaturi)',
+  },
   titleEdit: 'Izmeni vezu',
   provider: 'Baza podataka',
   name: 'Naziv',

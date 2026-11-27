@@ -1,5 +1,12 @@
 export const connection = {
   titleNew: 'Nouvelle connexion',
+  tabs: {
+    connection: 'Connexion',
+    network: 'Réseau',
+    security: 'Sécurité',
+    organisation: 'Organisation',
+    dragHint: 'Glisser pour réordonner les onglets (Alt+↑ / Alt+↓ au clavier)',
+  },
   titleEdit: 'Modifier la connexion',
   provider: 'Base de données',
   name: 'Nom',

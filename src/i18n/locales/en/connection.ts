@@ -2,6 +2,13 @@ import type { Messages } from '../../index';
 
 export const connection: Messages['connection'] = {
   titleNew: 'New connection',
+  tabs: {
+    connection: 'Connection',
+    network: 'Network',
+    security: 'Security',
+    organisation: 'Organisation',
+    dragHint: 'Drag to reorder the tabs (Alt+↑ / Alt+↓ with the keyboard)',
+  },
   titleEdit: 'Edit connection',
   provider: 'Database',
   name: 'Name',

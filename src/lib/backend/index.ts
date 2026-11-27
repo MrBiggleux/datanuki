@@ -100,6 +100,8 @@ export interface Backend {
   pickDirectory(title: string): Promise<string | null>;
   /** Choisit une archive .zip (sources d'utPLSQL d'un environnement fermé). */
   pickZipFile(title: string): Promise<string | null>;
+  /** Masquage des données imposé sur ce poste (`DATANUKI_MASK=force`). */
+  maskingForced(): Promise<boolean>;
   /**
    * Oracle Instant Client téléchargeable pour ce poste (taille en octets, version) ; `null` :
    * installation manuelle (macOS, processeur sans archive).

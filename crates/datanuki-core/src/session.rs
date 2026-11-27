@@ -97,6 +97,8 @@ struct Session {
     pending_changes: AtomicBool,
     /// Connexion en lecture seule (`ConnectionConfig::read_only`).
     read_only: bool,
+    /// Masquage des données de la connexion (`masking.rs`) : appliqué à tout résultat.
+    masker: Option<crate::masking::Masker>,
     /// Lecture seule levée pour cette session (`Sessions::set_writable`) : la connexion de la
     /// feuille et les connexions de plus ouvertes ensuite acceptent les modifications.
     writable: AtomicBool,
@@ -537,6 +539,10 @@ impl Sessions {
             running: Mutex::new(HashMap::new()),
             pending_changes: AtomicBool::new(false),
             read_only: config.read_only,
+            masker: crate::masking::Masker::for_config(
+                config.masking.as_ref(),
+                crate::masking::forced(),
+            ),
             writable: AtomicBool::new(false),
         });
         lock(&self.sessions).insert(session_id.clone(), session.clone());
@@ -670,11 +676,18 @@ impl Sessions {
     fn outcome(
         &self,
         session_id: &str,
-        columns: Vec<ColumnMeta>,
+        mut columns: Vec<ColumnMeta>,
         mut rows: Vec<Row>,
         truncated: bool,
         elapsed_ms: f64,
     ) -> ExecOutcome {
+        // Masquage avant tout le reste : rien de ce qui est gardé ou renvoyé n'est en clair.
+        let masker = lock(&self.sessions)
+            .get(session_id)
+            .and_then(|s| s.masker.clone());
+        if let Some(masker) = masker {
+            masker.apply(&mut columns, &mut rows);
+        }
         retain_blobs(&mut rows);
         let row_count = rows.len();
         let first_rows = rows.iter().take(FIRST_PAGE).cloned().collect();
@@ -1232,12 +1245,16 @@ impl Sessions {
         if Arc::ptr_eq(&a, &b) {
             return Err(err!(Unsupported).subject(&request.session_b));
         }
+        // Masquage de l'un ou l'autre côté : les différences montrées sont masquées (le
+        // rapprochement, lui, compare les vraies valeurs).
+        let masker = a.masker.clone().or_else(|| b.masker.clone());
         let mut driver_a = a.driver.lock().await;
         let mut driver_b = b.driver.lock().await;
         guarded(compare::compare_rows(
             driver_a.as_mut(),
             driver_b.as_mut(),
             request,
+            masker.as_ref(),
             cancel,
             progress,
         ))
@@ -1373,6 +1390,7 @@ impl Sessions {
             sql,
             path,
             options,
+            session.masker.as_ref(),
             cancel,
             progress,
         ))

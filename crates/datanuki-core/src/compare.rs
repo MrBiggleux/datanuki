@@ -565,9 +565,11 @@ pub async fn compare_rows(
     driver_a: &mut dyn Driver,
     driver_b: &mut dyn Driver,
     request: &DataRequest,
+    masker: Option<&crate::masking::Masker>,
     cancel: &AtomicBool,
     progress: &mut (dyn FnMut(u64, u64) + Send),
 ) -> Result<DataDiff> {
+    let mut columns: Vec<ColumnMeta> = Vec::new();
     let started = Instant::now();
     let (tx_a, mut rx_a) = tokio::sync::mpsc::channel(2);
     let (tx_b, mut rx_b) = tokio::sync::mpsc::channel(2);
@@ -595,7 +597,7 @@ pub async fn compare_rows(
             if a_open {
                 match rx_a.recv().await {
                     Some(ScanItem::Rows(rows)) => rows.into_iter().for_each(|r| matcher.push_a(r)),
-                    Some(ScanItem::Columns(_)) => {}
+                    Some(ScanItem::Columns(cols)) => columns = cols,
                     None => a_open = false,
                 }
             }
@@ -620,7 +622,30 @@ pub async fn compare_rows(
     read_b?;
     let mut diff = outcome?.ok_or_else(|| err!(Cancelled))?;
     diff.elapsed = started.elapsed().as_millis() as u64;
+    if let Some(masker) = masker {
+        mask_differences(masker, &mut columns, &mut diff);
+    }
     Ok(diff)
+}
+
+/// Différences masquées (connexion à données masquées) : plan établi sur les noms des colonnes
+/// et les valeurs des lignes gardées.
+fn mask_differences(
+    masker: &crate::masking::Masker,
+    columns: &mut [ColumnMeta],
+    diff: &mut DataDiff,
+) {
+    let sample: Vec<Row> = diff
+        .differences
+        .iter()
+        .filter_map(|d| d.a.clone().or_else(|| d.b.clone()))
+        .collect();
+    let plan = masker.plan(columns, &sample);
+    for d in &mut diff.differences {
+        for row in [d.a.as_mut(), d.b.as_mut()].into_iter().flatten() {
+            crate::masking::apply_plan(&plan, columns, std::slice::from_mut(row));
+        }
+    }
 }
 
 /* ── Annulation ───────────────────────────────────────────────────────────── */

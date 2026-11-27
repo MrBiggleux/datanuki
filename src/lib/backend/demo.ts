@@ -15,6 +15,7 @@ import type {
   ConnectionConfig,
   DbObject,
   ExecOutcome,
+  MaskingConfig,
   ExportOptions,
   ObjectKind,
   Provider,
@@ -68,6 +69,7 @@ import {
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
+import { maskResult } from './demoMasking';
 import {
   demoDebugBreakpoints,
   demoDebugStart,
@@ -511,6 +513,7 @@ function runQuery(
   sql: string,
   maxRows: number,
   started: number,
+  masking?: MaskingConfig | null,
 ): ExecOutcome {
   let stmt;
   try {
@@ -575,6 +578,8 @@ function runQuery(
         kind: zoned ? 'date' : kind,
       };
     });
+    // Masquage des données de la connexion, comme le moteur : avant de garder le résultat.
+    maskResult(masking, columns, rows);
     const resultId = `r${++counter}`;
     results.set(resultId, { columns, rows, raw });
     return {
@@ -1743,7 +1748,7 @@ export const demoBackend: Backend = {
       const sets: ExecOutcome[] = [];
       for (const statement of run.sql) {
         const text = toSqlite(substitute(call.routine, statement, call.values));
-        last = runQuery(db, provider, text, maxRows, started);
+        last = runQuery(db, provider, text, maxRows, started, demo.connection.masking);
         if (last.resultId) sets.push(last);
       }
       // Résultat : les jeux de lignes renvoyés (le premier, puis les suivants), sinon la
@@ -1879,6 +1884,7 @@ export const demoBackend: Backend = {
       toSqlite(withFunctionCalls(sql, demo.extra).trim().replace(/;\s*$/, '')),
       maxRows,
       started,
+      demo.connection.masking,
     );
     // Écoutes CQN de la connexion : la modification leur est signalée.
     demoDataChanged(demo.connection.id, sql, outcome.affected);
@@ -2216,6 +2222,9 @@ export const demoBackend: Backend = {
   // Débogueur PL/SQL simulé (demoDebug.ts) : l'unité ouverte et le bloc sont gardés pour
   // suivre les lignes.
   // Instant Client : téléchargement simulé (rien n'est installé dans le navigateur).
+  async maskingForced() {
+    return false;
+  },
   async oracleClientPackage() {
     return { size: 76_612_271, version: '23.26' };
   },

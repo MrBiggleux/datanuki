@@ -300,6 +300,7 @@ export const tauriBackend: Backend = {
   debugBreakpoints: (id, breakpoints) => call<never>('debug_breakpoints')({ id, breakpoints }),
   debugStop: (id) => call<never>('debug_stop')({ id }),
   unitSource: (sessionId, unit) => call<never>('unit_source')({ sessionId, unit }),
+  maskingForced: () => call<never>('masking_forced')(),
   oracleClientPackage: () => call<never>('oracle_client_package')(),
   oracleClientInstall(path, onProgress) {
     const channel = new Channel<{ received: number; total: number }>();

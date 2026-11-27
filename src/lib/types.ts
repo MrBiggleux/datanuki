@@ -97,6 +97,23 @@ export function splitOracleAccount(username: string): {
     : { username: username.trim(), privilege: null };
 }
 
+/** Manière de masquer une valeur : remplacée, derniers caractères gardés, ou jeton stable. */
+export type MaskMethod = 'hide' | 'partial' | 'hash';
+
+/** Règle de masquage d'une colonne (nom, `*` joker ; préfixe de table ignoré). */
+export interface MaskRule {
+  column: string;
+  method: MaskMethod;
+}
+
+/** Masquage des données d'une connexion (démonstrations, bases de clients). */
+export interface MaskingConfig {
+  enabled: boolean;
+  /** Détection automatique (noms et forme des valeurs) en plus des règles. */
+  auto: boolean;
+  rules?: MaskRule[];
+}
+
 export interface ConnectionConfig {
   id: string;
   name: string;
@@ -154,6 +171,8 @@ export interface ConnectionConfig {
    * session (`Driver::set_read_only`) ; levée le temps d'une session (`setSessionWritable`).
    */
   readOnly?: boolean;
+  /** Masquage des données, appliqué par le moteur (`masking.rs`). */
+  masking?: MaskingConfig | null;
   /**
    * SQL Server / Azure SQL : authentification Microsoft Entra ID (session d'Azure CLI, ou
    * principal de service : application dans `username`, secret client comme mot de passe).
@@ -779,6 +798,8 @@ export interface ColumnMeta {
   name: string;
   typeName: string;
   kind: ValueKind;
+  /** Valeurs masquées par le moteur (masquage des données de la connexion) : non modifiables. */
+  masked?: boolean;
 }
 
 /** Valeur d'une cellule : décimaux exacts et dates en texte. */

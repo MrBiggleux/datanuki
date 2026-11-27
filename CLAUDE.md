@@ -372,6 +372,13 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `RecordStore::import`; `lib/environmentActions.ts` (local-storage settings),
   `TransferSettings`; demo `demoEnvironment.ts` (same format, WebCrypto). Any new engine store:
   add it to `Environment`.
+- Data masking (per connection, `ConnectionConfig.masking`): engine `masking.rs` (tested: rules with `*`,
+  sensitive names, value shapes, hide / partial / salted hash), applied in `Sessions::outcome` (every result,
+  pages), `export_query` and the data comparison's differences; `ColumnMeta.masked` (grid: read-only cells,
+  `key-masked` when a key column is masked); `DATANUKI_MASK=force` (`masking_forced` command);
+  `MaskingFields` in the connection dialog; demo mirror `demoMasking.ts`. A new path that returns rows to
+  the UI must go through the session's masker. Connection dialog in vertical tabs: `ConnectionTabs`
+  (order kept in `datanuki.connectionTabs`, pointer drag).
 - Secrets: passwords only in the system keyring (crate `keyring`), never in `connections.json`
   nor sent to the UI.
 - File reads and writes for the UI are limited (`src-tauri/src/file_access.rs`): a path is

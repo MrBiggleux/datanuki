@@ -5411,3 +5411,13 @@
   padding: 2px 8px;
   border-bottom: 1px solid var(--border);
 }
+
+/* Valeurs masquées (masquage des données de la connexion). */
+.grid-cell.masked {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.grid-masked-mark {
+  flex: none;
+  color: var(--warn);
+}

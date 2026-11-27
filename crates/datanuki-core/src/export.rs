@@ -46,24 +46,34 @@ pub async fn export_query(
     sql: &str,
     path: &Path,
     options: &ExportOptions,
+    masker: Option<&crate::masking::Masker>,
     cancel: &AtomicBool,
     progress: &mut (dyn FnMut(usize) + Send),
 ) -> Result<ExportSummary> {
     let (tx, mut rx) = tokio::sync::mpsc::channel(2);
     let write = async move {
         let mut writer: Option<ExportWriter> = None;
+        // Masquage : plan établi sur le premier lot (noms et forme des valeurs), puis appliqué
+        // à chaque lot.
+        let mut columns: Vec<ColumnMeta> = Vec::new();
+        let mut plan: Option<Vec<Option<crate::masking::MaskMethod>>> = None;
         while let Some(item) = rx.recv().await {
             if cancel.load(Ordering::Relaxed) {
                 return Err(err!(Cancelled));
             }
             match item {
-                ScanItem::Columns(columns) => {
-                    writer = Some(ExportWriter::create(path, &columns, options)?);
+                ScanItem::Columns(cols) => {
+                    writer = Some(ExportWriter::create(path, &cols, options)?);
+                    columns = cols;
                 }
-                ScanItem::Rows(rows) => {
+                ScanItem::Rows(mut rows) => {
                     let Some(writer) = writer.as_mut() else {
                         continue;
                     };
+                    if let Some(masker) = masker {
+                        let plan = plan.get_or_insert_with(|| masker.plan(&columns, &rows));
+                        crate::masking::apply_plan(plan, &mut columns, &mut rows);
+                    }
                     writer.write(&rows)?;
                     progress(writer.rows());
                     // Limite d'Excel : la lecture s'arrête (le canal fermé l'interrompt).

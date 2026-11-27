@@ -188,6 +188,10 @@ pub struct ConnectionConfig {
     /// session au choix de l'utilisateur (`Sessions::set_writable`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,
+    /// Masquage des données (bases de clients, démonstrations) : appliqué par le moteur à
+    /// tout ce qui sort des résultats (`masking.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masking: Option<crate::masking::MaskingConfig>,
     /// SQL Server / Azure SQL : authentification Microsoft Entra ID (session d'Azure CLI, ou
     /// principal de service : application dans `username`, secret client au trousseau).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -673,6 +677,9 @@ pub struct ColumnMeta {
     /// Type de la base (int4, NVARCHAR, NUMBER…).
     pub type_name: String,
     pub kind: ValueKind,
+    /// Valeurs masquées par le moteur (`masking.rs`) : non modifiables.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub masked: bool,
 }
 
 impl ColumnMeta {
@@ -681,6 +688,7 @@ impl ColumnMeta {
             name: name.into(),
             type_name: type_name.into(),
             kind,
+            masked: false,
         }
     }
 }

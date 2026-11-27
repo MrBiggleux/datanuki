@@ -265,6 +265,7 @@ pub fn run() {
             commands::forget_import_secrets,
             commands::object_comment,
             commands::table_stats,
+            commands::masking_forced,
             commands::oracle_client_package,
             commands::oracle_client_install,
             commands::debug_start,
