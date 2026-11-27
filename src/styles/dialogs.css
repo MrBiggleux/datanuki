@@ -3657,6 +3657,34 @@ button.dep-node:focus-visible {
 .dependencies-sheet .dependencies-head {
   margin-bottom: 0;
 }
+/* Feuille : diagramme à hauteur réglable, listes sur toute la hauteur restante. */
+.dependencies-sheet .designer-sheet-body {
+  overflow: hidden;
+}
+.dep-split-graph {
+  min-height: 120px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.dep-splitter {
+  margin: -6px 0 !important;
+}
+.dependencies-sheet .designer-sheet-body > .dependencies-lists.fill {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 120px;
+  margin-top: 0;
+}
+.dependencies-lists.fill .dependencies-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dependencies-lists.fill .dependencies-list ul {
+  flex: 1;
+  max-height: none;
+}
 
 /* Assistant « Préparer les tests » (utPLSQL) : formulaire en sections, puis étapes suivies. */
 .utplsql-setup .setup-intro {

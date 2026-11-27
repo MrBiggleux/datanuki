@@ -23,6 +23,7 @@ visible.
 
 ### 🐛 Corrections
 
+* Dépendances d’un objet (feuille) : la hauteur du diagramme se règle en glissant la poignée qui le sépare des listes (double-clic : hauteur d’origine, gardée ensuite), et les listes « Emploie » / « Employé par » occupent toute la hauteur restante
 * PostgreSQL et DuckDB : une tranche de tableau (`arr[:3]`) ou la clé d’un struct DuckDB (`{'a':1}`) n’est plus prise pour un paramètre de requête à saisir
 * SQL Server : exécuter une procédure (« Exécuter… » de l’arborescence, ou `EXEC proc @Param = valeur` dans une feuille) ne redemande plus ses paramètres comme s’ils étaient ceux de la requête, et ne la casse plus en remplaçant leurs noms par les valeurs (« Incorrect syntax near '=' ») ; les arguments nommés d’un EXEC, comme ceux des journaux d’Entity Framework (`exec sp_executesql …, @p0=5`), ne sont plus pris pour des paramètres
 * Grille de résultats : en se déplaçant au clavier vers la droite ou la gauche (flèches, Tab, Début, Fin), la grille défile maintenant pour garder la cellule choisie visible, entière et jamais cachée sous les numéros de ligne, comme elle le faisait déjà en descendant ou en remontant

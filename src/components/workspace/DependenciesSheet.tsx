@@ -94,6 +94,7 @@ export function DependenciesSheet({
           result={result}
           label={name}
           onPick={recenter}
+          split
         />
       </div>
     </div>
