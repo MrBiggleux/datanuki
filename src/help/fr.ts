@@ -452,6 +452,27 @@ export const fr: HelpContent = {
         },
       ],
     },
+    watches: {
+      title: 'Requêtes surveillées',
+      summary: 'Une requête relancée à intervalle régulier, avec une alerte.',
+      keywords:
+        'surveillance surveiller alerte seuil intervalle minutes supervision exploitation monitoring tâche planifiée',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Le panneau **Surveillance** (menu des panneaux) relance des requêtes de lecture toutes les N minutes, chacune sur sa propre connexion : la feuille et sa transaction ne sont jamais touchées. Placez le curseur sur un SELECT de la feuille, puis « Surveiller la requête… ».',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Alerter quand** le nombre de lignes, ou la première valeur (première colonne de la première ligne), franchit un seuil (`> 0` : dès qu’il y a des lignes), ou quand **le résultat change** d’une fois sur l’autre.',
+            'Une alerte arrive dans le centre de notifications (un clic ramène à la connexion), la fenêtre clignote dans la barre des tâches si elle n’est pas au premier plan ; un seuil n’alerte qu’au moment où il est franchi, puis « revenu à la normale ».',
+            'Intervalle d’une minute à un jour, délai maximal par exécution (annulée au-delà), une seule exécution à la fois par surveillance ; « Essayer » l’exécute aussitôt.',
+            'La liste est gardée entre deux lancements (et reprise par le transfert d’environnement) ; une surveillance se met en pause, se modifie ou s’ouvre dans une feuille. Seules les requêtes de lecture sont acceptées ; une connexion dont le mot de passe n’est pas enregistré ne peut pas être surveillée.',
+          ],
+        },
+      ],
+    },
     shortcuts: {
       title: 'Raccourcis clavier',
       summary: 'Tous les raccourcis, avec les touches de votre système.',

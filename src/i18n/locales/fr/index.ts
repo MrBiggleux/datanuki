@@ -32,6 +32,7 @@ import { gridFormat } from './gridFormat';
 import { share } from './share';
 import { invalid } from './invalid';
 import { listen } from './listen';
+import { watches } from './watches';
 import { timeTravel } from './timeTravel';
 import { unitTests } from './unitTests';
 import { utplsqlSetup } from './utplsqlSetup';
@@ -79,6 +80,7 @@ export const fr = {
   share,
   invalid,
   listen,
+  watches,
   timeTravel,
   unitTests,
   utplsqlSetup,

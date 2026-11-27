@@ -122,6 +122,7 @@ import { dockMenu } from './dockMenu';
 import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from './AssistantPanel';
 import { SqlAiPanel } from './SqlAiPanel';
 import { ListenerBadge, ListenerPanel } from './ListenerPanel';
+import { WatchesBadge, WatchesPanel } from './WatchesPanel';
 import { ParametersView } from './ParametersView';
 import { UnitTestsPanel } from './UnitTestsPanel';
 import { runPackageTests } from '../../lib/utplsqlActions';
@@ -375,6 +376,8 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
           );
         case 'tests':
           return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
+        case 'watches':
+          return <WatchesPanel tabId={tab.id} connection={connection} />;
         case 'assistant':
           return (
             <AssistantView
@@ -406,6 +409,8 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
         <AssistantBadge connectionId={connection.id} sheetId={sheet.id} />
       ) : panel === 'listener' ? (
         <ListenerBadge tabId={tab.id} />
+      ) : panel === 'watches' ? (
+        <WatchesBadge />
       ) : null,
   };
 }

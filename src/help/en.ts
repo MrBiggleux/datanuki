@@ -451,6 +451,26 @@ export const en: HelpContent = {
         },
       ],
     },
+    watches: {
+      title: 'Watched queries',
+      summary: 'A query run again at a regular interval, with an alert.',
+      keywords: 'watch alert threshold interval minutes monitoring operations scheduled task',
+      blocks: [
+        {
+          type: 'p',
+          text: 'The **Watch** panel (panels menu) runs read queries again every N minutes, each on its own connection: the worksheet and its transaction are never touched. Put the cursor on a SELECT of the worksheet, then “Watch the query…”.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Alert when** the number of rows, or the first value (first column of the first row), crosses a threshold (`> 0`: as soon as there are rows), or when **the result changes** from one run to the next.',
+            'An alert lands in the notification center (a click leads back to the connection), the window flashes in the taskbar when it is not in front; a threshold only alerts when it is crossed, then “back to normal”.',
+            'Interval from one minute to one day, maximum duration per run (cancelled beyond it), one run at a time per watch; “Try” runs it right away.',
+            'The list is kept between launches (and carried by the environment transfer); a watch can be paused, edited or opened in a worksheet. Only read queries are accepted; a connection whose password is not saved cannot be watched.',
+          ],
+        },
+      ],
+    },
     shortcuts: {
       title: 'Keyboard shortcuts',
       summary: 'Every shortcut, with your system’s keys.',

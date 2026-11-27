@@ -267,6 +267,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   never the worksheet's one in manual commit), commands `invalid_objects` and `recompile`;
   `lib/invalidObjects.ts` (tested: passes of "Recompile all"), `lib/invalidActions.ts` (object
   menu), `InvalidObjectsDialog` (schema menu).
+- Watched queries (dockable panel `watches`, #36): `lib/watches.ts` (tested: conditions rows / first
+  value / change, digest, due times, read-only check), `lib/watchActions.ts` (own session per run, opened
+  then closed, timeout, `startWatches` in `main.tsx`, `requestUserAttention` capability),
+  `store/watches.ts` (persisted `datanuki.watches`), `WatchesPanel`, `WatchDialog`; `notify.warning`.
 - Notification listener (dockable panel `listener`): engine `notifications.rs` (`ListenKind`,
   `for_provider`, tested), `Driver::listen` / `Driver::notify` on a separate connection
   (`Sessions::listen` / `notify`, stopped through `Jobs`): PostgreSQL through the connection's

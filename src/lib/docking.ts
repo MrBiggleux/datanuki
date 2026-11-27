@@ -21,6 +21,7 @@ export const TOOL_PANELS = [
   'parameters',
   'listener',
   'tests',
+  'watches',
 ] as const;
 export type ToolPanel = (typeof TOOL_PANELS)[number];
 
@@ -64,11 +65,11 @@ const group = (id: string, panels: ToolPanel[], weight = 1): DockGroup => ({
 export const DEFAULT_DOCKING: Docking = {
   zones: {
     left: [group('left', ['objects', 'worksheets', 'snippets', 'diagrams'])],
-    right: [group('right', ['assistant', 'parameters', 'listener'])],
+    right: [group('right', ['assistant', 'parameters', 'listener', 'watches'])],
     bottom: [group('bottom', ['results', 'console', 'plan', 'history', 'tests'])],
     footer: [],
   },
-  hidden: ['assistant', 'parameters', 'listener', 'tests'],
+  hidden: ['assistant', 'parameters', 'listener', 'tests', 'watches'],
   collapsed: [],
 };
 

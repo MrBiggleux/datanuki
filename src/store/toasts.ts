@@ -82,6 +82,11 @@ export const notify = {
     record('success', title, detail, undefined, source);
     return useToasts.getState().push({ kind: 'success', title, detail }, 3000);
   },
+  /** Alerte à remarquer (requête surveillée…) : gardée comme avertissement. */
+  warning: (title: string, detail?: string, source?: NotificationSource) => {
+    record('warning', title, detail, undefined, source);
+    return useToasts.getState().push({ kind: 'error', title, detail }, 8000);
+  },
   error: (title: string, error?: unknown, source?: NotificationSource) => {
     const detail = error === undefined ? undefined : errorText(error);
     record('error', title, detail, error, source);

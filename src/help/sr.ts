@@ -453,6 +453,26 @@ export const sr: HelpContent = {
         },
       ],
     },
+    watches: {
+      title: 'Nadzirani upiti',
+      summary: 'Upit koji se ponovo izvršava u redovnim razmacima, uz upozorenje.',
+      keywords: 'nadzor upozorenje prag interval minuti praćenje održavanje zakazani zadatak',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Panel **Nadzor** (meni panela) ponovo izvršava upite za čitanje svakih N minuta, svaki na sopstvenoj vezi: radni list i njegova transakcija se nikad ne diraju. Postavite kursor na SELECT radnog lista, pa „Nadziri upit…”.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Upozori kada** broj redova, ili prva vrednost (prva kolona prvog reda), pređe prag (`> 0`: čim ima redova), ili kada se **rezultat promeni** od jednog izvršavanja do drugog.',
+            'Upozorenje stiže u centar obaveštenja (klik vodi nazad na vezu), prozor treperi na traci zadataka ako nije u prvom planu; prag upozorava samo kada se pređe, a zatim „vraćeno u normalu”.',
+            'Interval od jednog minuta do jednog dana, najduže trajanje po izvršavanju (otkazuje se posle toga), jedno izvršavanje istovremeno po nadzoru; „Probaj” ga odmah izvršava.',
+            'Spisak se čuva između dva pokretanja (i prenosi prenosom okruženja); nadzor se može pauzirati, izmeniti ili otvoriti u radnom listu. Prihvataju se samo upiti za čitanje; veza čija lozinka nije sačuvana ne može se nadzirati.',
+          ],
+        },
+      ],
+    },
     shortcuts: {
       title: 'Prečice na tastaturi',
       summary: 'Sve prečice, sa tasterima vašeg sistema.',

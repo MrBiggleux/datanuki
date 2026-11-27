@@ -6,6 +6,7 @@ import {
   Columns2,
   Database,
   FileCode2,
+  BellRing,
   FlaskConical,
   Gauge,
   History,
@@ -58,6 +59,7 @@ export const PANEL_INFO: Record<
   parameters: { icon: Variable, label: 'params.panel' },
   listener: { icon: Radio, label: 'listen.panel' },
   tests: { icon: FlaskConical, label: 'unitTests.panel' },
+  watches: { icon: BellRing, label: 'watches.panel' },
 };
 
 export const ZONE_ICONS: Record<Zone, LucideIcon> = {

@@ -1,5 +1,6 @@
 import {
   Activity,
+  BellRing,
   ArrowLeft,
   ArrowRight,
   ArrowRightLeft,
@@ -62,6 +63,7 @@ const ICONS: Record<HelpTopicId, LucideIcon> = {
   transactions: Undo2,
   safeguards: ShieldAlert,
   multiRun: Layers,
+  watches: BellRing,
   shortcuts: Keyboard,
   releases: ScrollText,
   constants: Pi,

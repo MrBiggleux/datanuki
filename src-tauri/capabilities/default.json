@@ -3,5 +3,10 @@
   "identifier": "default",
   "description": "Permissions de la fenêtre principale (destroy : fermeture confirmée par l'interface ; pas de dialog:allow-open ni allow-save : les fichiers s'ouvrent et s'enregistrent par pick_files / pick_folder / pick_save_path du moteur, qui les autorise, file_access.rs)",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-destroy", "opener:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-destroy",
+    "core:window:allow-request-user-attention",
+    "opener:default"
+  ]
 }

@@ -4,6 +4,7 @@ import { App } from './App';
 import { installErrorLogging } from './lib/appLog';
 import { backend } from './lib/backend';
 import { useSettings } from './store/settings';
+import { startWatches } from './lib/watchActions';
 import { initRenderEnv } from './lib/renderMode';
 import './styles/themes.css';
 import './styles/app.css';
@@ -25,6 +26,9 @@ void backend
 // Rendu sans carte graphique ou session à distance : affichage allégé en automatique
 // (lib/renderMode.ts), détecté avant le premier rendu.
 initRenderEnv();
+
+// Requêtes surveillées : vérification des échéances en arrière-plan (lib/watchActions.ts).
+startWatches();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
