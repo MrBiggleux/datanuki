@@ -1376,6 +1376,38 @@ impl Driver for PostgresDriver {
         Ok(super::comment(rows.first().and_then(|r| r.get(0))))
     }
 
+    async fn table_stats(&mut self, schema: &str, table: &str) -> Result<Option<TableStats>> {
+        // reltuples vaut -1 pour une table jamais analysée (PostgreSQL 14 et plus).
+        let rows = self
+            .rows(
+                "SELECT to_char(s.last_analyze, 'YYYY-MM-DD HH24:MI:SS'),
+                        to_char(s.last_autoanalyze, 'YYYY-MM-DD HH24:MI:SS'),
+                        c.reltuples::bigint::text, s.n_mod_since_analyze::text
+                 FROM pg_class c
+                 JOIN pg_namespace n ON n.oid = c.relnamespace
+                 LEFT JOIN pg_stat_all_tables s ON s.relid = c.oid
+                 WHERE n.nspname = $1 AND c.relname = $2",
+                &[&schema, &table],
+            )
+            .await?;
+        Ok(rows.first().map(|r| {
+            let at = |i: usize| r.get::<_, Option<String>>(i);
+            let analyzed = at(0);
+            let auto_analyzed = at(1);
+            let never = analyzed.is_none() && auto_analyzed.is_none();
+            TableStats {
+                analyzed,
+                auto_analyzed,
+                rows: at(2)
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .filter(|&n| n >= 0 && !(never && n == 0)),
+                modified: at(3).and_then(|v| v.parse().ok()),
+                stale: None,
+                locked: None,
+            }
+        }))
+    }
+
     async fn dependencies(&mut self, object: &DbObject) -> Result<Dependencies> {
         let target = match object.kind {
             ObjectKind::Table

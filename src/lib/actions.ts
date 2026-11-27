@@ -9,10 +9,12 @@ import { useHistory, type HistoryEntry } from '../store/history';
 import { useLayout } from '../store/layout';
 import {
   keptRuns,
+  MAX_PLANS,
   nextId,
   resultsOf,
   useResults,
   type ConsoleLine,
+  type PlanRecord,
   type Run,
 } from '../store/results';
 import { sessionOf, setLost, sheetTitle, useSessions } from '../store/sessions';
@@ -1065,7 +1067,10 @@ export async function explain(tabId: string, sheetId: string, sql: string, analy
   useLayout.getState().show('plan');
   try {
     const plan = await backend.explain(info.sessionId, sql, analyze);
-    store.patch(sheetId, { plan: { status: 'done', sql, analyze, plan } });
+    // Historique de la feuille : le plan précédent reste disponible pour la comparaison.
+    const record: PlanRecord = { id: nextId(), sql, analyze, plan, at: Date.now() };
+    const plans = [record, ...(resultsOf(sheetId).plans ?? [])].slice(0, MAX_PLANS);
+    store.patch(sheetId, { plan: { status: 'done', sql, analyze, plan, id: record.id }, plans });
   } catch (error) {
     store.patch(sheetId, { plan: { status: 'error', sql, analyze, error } });
   }

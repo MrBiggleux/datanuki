@@ -3,6 +3,7 @@
 pub mod duckdb;
 pub mod mysql;
 pub mod oracle;
+pub mod oracle_debug;
 pub mod oracle_notify;
 pub mod postgres;
 pub mod salesforce;

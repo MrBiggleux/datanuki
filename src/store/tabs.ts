@@ -5,7 +5,7 @@ import { t } from '../i18n';
 import { backend } from '../lib/backend';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
-import type { DbObject, FileEncoding } from '../lib/types';
+import type { DbObject, DebugBreakpoint, DebugUnit, FileEncoding } from '../lib/types';
 import { contiguous, liveGroups, type TabGroup } from '../lib/tabGroups';
 import { notify } from './toasts';
 import type { NewForeignKey, TableDesignerTab } from './ui';
@@ -60,11 +60,27 @@ export interface Sheet {
   params?: Record<string, ParamValue>;
   /** Toutes les lignes des résultats à chaque exécution, sans la limite des réglages. */
   allRows?: boolean;
+  /**
+   * Feuille « runbook » (`lib/runbook.ts`) : son texte est un document Markdown dont les blocs
+   * ```sql s'exécutent cellule par cellule (`RunbookSheet`), à la place de l'éditeur SQL.
+   */
+  runbook?: boolean;
+  /**
+   * Feuille du débogueur PL/SQL (Oracle) : l'objet débogué, son unité (corps d'un package),
+   * le bloc d'appel et les points d'arrêt, gardés avec l'espace de travail (`DebugSheet`).
+   */
+  debug?: {
+    object: DbObject;
+    unit: DebugUnit;
+    block: string;
+    breakpoints: DebugBreakpoint[];
+  };
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
-export const isEditorSheet = (sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies'>) =>
-  !sheet.diagramId && !sheet.design && !sheet.dependencies;
+export const isEditorSheet = (
+  sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies' | 'debug'>,
+) => !sheet.diagramId && !sheet.design && !sheet.dependencies && !sheet.debug;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

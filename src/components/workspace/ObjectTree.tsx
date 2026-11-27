@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Boxes,
+  Bug,
   ChevronRight,
   ChevronsDownUp,
   CircleAlert,
@@ -36,7 +37,8 @@ import {
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { openSource, showData } from '../../lib/actions';
-import { openDependencies, openTableDesign } from '../../lib/worksheetActions';
+import { openDebugger, openDependencies, openTableDesign } from '../../lib/worksheetActions';
+import { DEBUGGABLE } from '../../lib/plsqlDebug';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
 import { insertIntoSheet } from '../../lib/editors';
 import { COMMENTS } from '../../lib/ddl/comment';
@@ -860,6 +862,13 @@ function TreeRowView({
           icon: <Play size={15} />,
           onClick: () => useUi.getState().open({ kind: 'routine', tabId, routine: object }),
         },
+        provider === 'oracle' &&
+          DEBUGGABLE.includes(object.kind) && {
+            label: t('debugger.menu'),
+            title: t('debugger.menuHint'),
+            icon: <Bug size={15} />,
+            onClick: () => void openDebugger(tabId, object),
+          },
         {
           label: t(marked ? 'workspace.tree.menu.unbookmark' : 'workspace.tree.menu.bookmark'),
           icon: marked ? <StarOff size={15} /> : <Star size={15} />,

@@ -18,6 +18,28 @@ export const designer = {
     'identity-change':
       'Cette base ne change pas l’auto-incrément d’une colonne existante : il faut recréer la table, ou ajouter une nouvelle colonne.',
   },
+  stats: {
+    label: 'Statistiques :',
+    hint: 'Dernier calcul des statistiques de l’optimiseur (heure du serveur)',
+    autoHint: 'Dernier calcul automatique des statistiques (autovacuum, heure du serveur)',
+    auto: 'automatique',
+    never: 'jamais calculées',
+    rows: { one: '≈ {rows} ligne', other: '≈ {rows} lignes' },
+    modified: {
+      one: '{rows} modifiée depuis',
+      other: '{rows} modifiées depuis',
+    },
+    stale: 'Périmées',
+    staleHint:
+      'La base les signale périmées, ou plus de 10 % des lignes ont changé depuis : l’optimiseur peut choisir un mauvais plan',
+    old: 'Anciennes',
+    oldHint: 'Calculées il y a plus de 30 jours',
+    locked: 'Verrouillées',
+    lockedHint: 'Statistiques verrouillées : jamais recalculées par la tâche automatique',
+    script: 'Script de recalcul',
+    scriptHint: 'Ouvrir dans une feuille la commande qui recalcule les statistiques de la table',
+    sheetTitle: 'Statistiques {name}',
+  },
   table: {
     ddl: 'Script DDL',
     ddlHint: 'Ouvrir le CREATE TABLE de la table dans une feuille',

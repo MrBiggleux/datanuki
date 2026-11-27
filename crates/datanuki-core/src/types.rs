@@ -370,6 +370,109 @@ pub struct CheckInfo {
     pub expression: String,
 }
 
+/// Unité PL/SQL stockée (débogueur Oracle) : propriétaire, nom et type d'ALL_SOURCE
+/// (`PROCEDURE`, `FUNCTION`, `PACKAGE`, `PACKAGE BODY`, `TRIGGER`, `TYPE BODY`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugUnit {
+    pub owner: String,
+    pub name: String,
+    pub kind: String,
+}
+
+/// Point d'arrêt : une ligne d'une unité stockée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugBreakpoint {
+    pub unit: DebugUnit,
+    pub line: u32,
+}
+
+/// Lancement d'un débogage : le bloc PL/SQL à exécuter et les points d'arrêt posés.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugRequest {
+    pub session_id: String,
+    pub block: String,
+    pub breakpoints: Vec<DebugBreakpoint>,
+}
+
+/// Commande de pas à pas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DebugAction {
+    /// Jusqu'au prochain point d'arrêt (ou la fin).
+    Continue,
+    /// Ligne suivante, sans entrer dans les appels.
+    StepOver,
+    /// Ligne suivante, en entrant dans les appels.
+    StepInto,
+    /// Jusqu'à la sortie de l'unité en cours.
+    StepOut,
+}
+
+/// Niveau de la pile d'appels (0 : là où l'exécution est arrêtée).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugFrame {
+    /// Unité stockée ; `None` pour le bloc anonyme lancé.
+    pub unit: Option<DebugUnit>,
+    pub line: u32,
+}
+
+/// État du programme débogué après une commande.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugState {
+    /// Exécution terminée (fin du bloc, erreur ou arrêt demandé).
+    pub terminated: bool,
+    /// Raison de l'arrêt (`breakpoint`, `line`, `starting`, `exception`, `exit`…).
+    pub reason: String,
+    /// Pile d'appels, la plus récente d'abord.
+    pub frames: Vec<DebugFrame>,
+    /// Lignes de DBMS_OUTPUT, à la fin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output: Vec<String>,
+    /// Erreur du programme (ou du lancement), à la fin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Points d'arrêt refusés (ligne non exécutable, unité sans information de débogage).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rejected: Vec<DebugBreakpoint>,
+}
+
+/// Valeur d'une variable dans un niveau de la pile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugValue {
+    pub name: String,
+    /// Valeur en texte ; `None` : NULL (ou illisible, voir `status`).
+    pub value: Option<String>,
+    /// `ok`, `null`, `no-debug-info` (unité compilée sans DEBUG), `unknown` (pas dans ce
+    /// niveau), `bad-frame`, ou le code de DBMS_DEBUG.
+    pub status: String,
+}
+
+/// Statistiques de l'optimiseur d'une table (fenêtre de conception) : date de leur dernier
+/// calcul, lignes estimées. Dates en heure du serveur, `AAAA-MM-JJ HH:MM:SS`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableStats {
+    /// Dernier calcul (DBMS_STATS, ANALYZE, UPDATE STATISTICS) ; SQL Server : la plus
+    /// récente des statistiques de la table.
+    pub analyzed: Option<String>,
+    /// Dernier calcul automatique, quand la base le distingue (autovacuum de PostgreSQL).
+    pub auto_analyzed: Option<String>,
+    /// Lignes estimées par les statistiques.
+    pub rows: Option<i64>,
+    /// Lignes modifiées depuis le dernier calcul (suivi de la base, approximatif).
+    pub modified: Option<i64>,
+    /// Statistiques périmées d'après la base (Oracle STALE_STATS).
+    pub stale: Option<bool>,
+    /// Statistiques verrouillées (Oracle STATTYPE_LOCKED) : jamais recalculées d'office.
+    pub locked: Option<bool>,
+}
+
 /// Index, clés étrangères et contraintes CHECK d'une table (fenêtre de conception).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

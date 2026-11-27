@@ -21,6 +21,7 @@ mod imports;
 mod library;
 mod library_db;
 mod menu;
+mod oracle_client_kit;
 mod oracle_env;
 mod prerequisites;
 mod secrets;
@@ -55,6 +56,12 @@ fn show_main(app: &tauri::AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+/// Linux : réglages de WebKitGTK selon la machine, avant la création de la fenêtre (voir
+/// `display.rs`) ; sans effet ailleurs.
+pub fn prepare_webview() {
+    display::prepare_webview();
 }
 
 /// Linux : relance unique avec le dossier d'Oracle Instant Client des réglages dans
@@ -257,6 +264,15 @@ pub fn run() {
             commands::pick_save_path,
             commands::forget_import_secrets,
             commands::object_comment,
+            commands::table_stats,
+            commands::oracle_client_package,
+            commands::oracle_client_install,
+            commands::debug_start,
+            commands::debug_step,
+            commands::debug_values,
+            commands::debug_breakpoints,
+            commands::debug_stop,
+            commands::unit_source,
             commands::read_sql_file,
             commands::write_sql_file,
             commands::write_binary_file,

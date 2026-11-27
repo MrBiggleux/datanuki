@@ -59,6 +59,7 @@ export const tauriBackend: Backend = {
       title,
       [
         { name: 'SQL', extensions: SQL_EXTENSIONS },
+        { name: 'Runbook (Markdown)', extensions: ['md'] },
         { name: '*', extensions: ['*'] },
       ],
       true,
@@ -293,6 +294,20 @@ export const tauriBackend: Backend = {
     call<never>('table_design')({ sessionId, schema, table }),
   tableDesignPart: (sessionId, schema, table, part) =>
     call<never>('table_design_part')({ sessionId, schema, table, part }),
+  debugStart: (request) => call<never>('debug_start')({ request }),
+  debugStep: (id, action) => call<never>('debug_step')({ id, action }),
+  debugValues: (id, frame, names) => call<never>('debug_values')({ id, frame, names }),
+  debugBreakpoints: (id, breakpoints) => call<never>('debug_breakpoints')({ id, breakpoints }),
+  debugStop: (id) => call<never>('debug_stop')({ id }),
+  unitSource: (sessionId, unit) => call<never>('unit_source')({ sessionId, unit }),
+  oracleClientPackage: () => call<never>('oracle_client_package')(),
+  oracleClientInstall(path, onProgress) {
+    const channel = new Channel<{ received: number; total: number }>();
+    channel.onmessage = onProgress;
+    return call<never>('oracle_client_install')({ path, onProgress: channel });
+  },
+  tableStats: (sessionId, schema, table) =>
+    call<never>('table_stats')({ sessionId, schema, table }),
   objectComment: (sessionId, object) => call<never>('object_comment')({ sessionId, object }),
   objectSource: (sessionId, object) => call<string>('object_source')({ sessionId, object }),
   openUrl: (url) => invoke('open_url', { url }),

@@ -32,6 +32,7 @@ import {
   type SchemaParts,
 } from './aiContext';
 import { forgetSchemaIndex, schemaIndex } from './schemaIndex';
+import { forgetEnumSources } from './enumLabelActions';
 import { SAMPLE_TABLES, sampleStatement, sampleText, samplesWanted } from './aiSamples';
 import { backend } from './backend';
 import { writeTarget } from './aiInsert';
@@ -59,7 +60,10 @@ import type {
 } from './types';
 
 /** Structure relue à la prochaine demande (commentaires ou tables changés). */
-export const forgetStructures = () => forgetSchemaIndex();
+export const forgetStructures = () => {
+  forgetSchemaIndex();
+  forgetEnumSources();
+};
 
 /** Structure d'un schéma pour l'IA : son index, lu en arrière-plan (`lib/schemaIndex.ts`). */
 async function structure(tabId: string, sessionId: string, schema: string): Promise<SchemaParts> {

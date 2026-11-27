@@ -121,7 +121,7 @@ export const en: HelpContent = {
         { type: 'h', text: 'Computer prerequisites' },
         {
           type: 'p',
-          text: 'Home page **Tools › Computer prerequisites…** menu (or Settings, or under the “Oracle client not found” error): Datanuki really loads **Oracle Instant Client** and shows its version, or why it fails (library not found, libaio missing…); it also checks libaio and the keychain on Linux, and Azure CLI. The steps follow the system, processor and distribution (deb or rpm packages, dmg on macOS, zip on Windows), with links and commands to copy. The **Instant Client folder** can be chosen there: on Linux, Datanuki then relaunches itself once at startup with that folder.',
+          text: 'Home page **Tools › Computer prerequisites…** menu (or Settings, or under the “Oracle client not found” error): Datanuki really loads **Oracle Instant Client** and shows its version, or why it fails (library not found, libaio missing…); it also checks libaio and the keychain on Linux, and Azure CLI. The steps follow the system, processor and distribution (deb or rpm packages, dmg on macOS, zip on Windows), with links and commands to copy. The **Instant Client folder** can be chosen there: on Linux, Datanuki then relaunches itself once at startup with that folder. Without Instant Client, “**Download and install Instant Client**” fetches it from Oracle (Basic Light 23.26, size and SHA-256 checksum verified) and keeps it in Datanuki’s folder, without administrator rights (on Ubuntu 24.04 and later, the expected libaio.so.1 link is created in that folder); closed network: “From a .zip archive…” with the archive downloaded elsewhere. macOS: manual install (dmg).',
         },
         { type: 'h', text: 'Tabs' },
         {
@@ -250,11 +250,13 @@ export const en: HelpContent = {
             '**Formulas in the grid footer**: click a column’s footer (count, sum, average, minimum, maximum…).',
             '**Conditional formatting**: the header’s menu › colours by value, data bars, colour scales.',
             '**Chart and map**: buttons at the top of the result; the map reads latitude / longitude or geometries (WKT, GeoJSON, WKB).',
+            '**Replay**: the ↻ button of the result bar runs again the statement that produced it, even if the editor changed since (text in the tooltip, parameters taken from the worksheet); the new result replaces the old one.',
             '**Compare two results**: keep a result (A), run again or switch database, then compare (B).',
             '**Time travel** (Oracle Flashback, SQL Server temporal tables, MariaDB system-versioned tables): “Row history” in a cell’s menu (successive versions, changed values highlighted); “Compare with the past…” in the Compare menu (the query read again 15 min, 1 h… ago or at a date, compared with the current result). Oracle: FLASHBACK privilege, history limited by the UNDO retention.',
             '**Long texts** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), multi-line texts): the button left of the value or a double-click open the viewer, highlighted for the recognised (JSON, XML, HTML, SQL, Markdown) or chosen language; “Format” indents the text, “Preview” shows Markdown text formatted. In an editable grid, the text is edited there and applied to the cell, along with the other changes.',
             '**Zoned dates** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset): shown in this computer’s time with its offset, the stored value in the tooltip; the “Zoned dates in this computer’s time zone” setting shows them as stored.',
             "**Binary values** (BLOB, RAW, bytea, varbinary): the cell shows the kind of content and its size (PNG image, PDF document, Word document, Excel workbook, text…); a short value (64 bytes at most: a hash, a GUID in RAW(16)…) is shown in hexadecimal, as in SQL Developer or SSMS (without `0x` on Oracle), its kind and size in a tooltip; “Copy value” ({key:copy}) copies it as shown, and “Copy as INSERT” or as a list writes it as the database’s binary literal (`HEXTORAW('…')`, `0x…`, `X'…'`). The button on the left, a double-click or “View content…” in the menu open the viewer: image (zoom and rotation with the sliders, zoom also with Ctrl and the mouse wheel); document (PDF drawn in the application, Word and OpenDocument as formatted text, Excel and Calc workbooks as tables, presentations slide by slide, older .doc, .xls and .ppt files read too, the files of a ZIP archive, formatted Markdown); .eml or .msg email (headers, message shown without scripts or remote images, attachments to save); text in the chosen encoding; hexadecimal. The content can be copied, saved to a file or opened with the system’s application. The cell’s second button saves the file directly, named after a neighbouring column (`FILE_NAME`, `FILENAME`…) when there is one.",
+            '**Code labels**: when a numeric or short-code column describes its values, in its comment (`1 = Permanent, 2 = Fixed-term`) or in its CHECK constraint (`IN (0 /* Draft */, 1 /* Approved */)`), each cell shows the label next to the code; the full list is in the header tooltip.',
             '**Linked record**: a foreign key column is marked in the header; the button left of the value opens the referenced record, read only at that moment, and its own keys lead further.',
             '**Search** the grid: {key:find}.',
           ],
@@ -362,7 +364,7 @@ export const en: HelpContent = {
             '**Right-click** a tab: dock it, open it alongside, close it or collapse its zone.',
             'Shortcuts: {key:toggleObjects} (objects), {key:toggleResults} (results), {key:toggleConsole} (console).',
             '“Panels” button on the toolbar: reopen a closed panel, or go back to the original layout.',
-            '**Light display** (Settings › Appearance › Accessibility): no blur, large shadows or animations, to stay smooth when everything is drawn by the processor. **Automatic** turns it on without a graphics card (virtual machine, server) or in a Remote Desktop session; **On** and **Off** force it. The setting’s description says what was detected.',
+            '**Light display** (Settings › Appearance › Accessibility): no blur, large shadows or animations, to stay smooth when everything is drawn by the processor. **Automatic** turns it on without a graphics card (virtual machine, server) or in a Remote Desktop session; **On** and **Off** force it. The setting’s description says what was detected. On Linux, without a graphics card or with the proprietary NVIDIA driver, Datanuki also turns off WebKitGTK’s DMABUF renderer, a source of heavy slowness (unless `WEBKIT_DISABLE_DMABUF_RENDERER` is already set).',
           ],
         },
         { type: 'h', text: 'Command palette and “Go to…”' },
@@ -446,6 +448,46 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: 'With the [AI helpers](#ai): in “Write with AI” ({key:aiWrite}), turn on **For several databases** and choose the folder or tag, then describe the change (“set the SMTP server URL to smtp.new.com in GlobalSetting…”). The AI writes a script valid for all of them, from the structure of the tab’s database; review it, then **Run on N databases…**. The AI only receives the number and kind of databases, neither their names nor their data, and runs nothing.',
+        },
+      ],
+    },
+    watches: {
+      title: 'Watched queries',
+      summary: 'A query run again at a regular interval, with an alert.',
+      keywords: 'watch alert threshold interval minutes monitoring operations scheduled task',
+      blocks: [
+        {
+          type: 'p',
+          text: 'The **Watch** panel (panels menu) runs read queries again every N minutes, each on its own connection: the worksheet and its transaction are never touched. Put the cursor on a SELECT of the worksheet, then “Watch the query…”.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Alert when** the number of rows, or the first value (first column of the first row), crosses a threshold (`> 0`: as soon as there are rows), or when **the result changes** from one run to the next.',
+            'An alert lands in the notification center (a click leads back to the connection), the window flashes in the taskbar when it is not in front; a threshold only alerts when it is crossed, then “back to normal”.',
+            'Interval from one minute to one day, maximum duration per run (cancelled beyond it), one run at a time per watch; “Try” runs it right away.',
+            'The list is kept between launches (and carried by the environment transfer); a watch can be paused, edited or opened in a worksheet. Only read queries are accepted; a connection whose password is not saved cannot be watched.',
+          ],
+        },
+      ],
+    },
+    runbooks: {
+      title: 'Runbooks',
+      summary: 'Operations documents with SQL cells, run step by step.',
+      keywords: 'runbook procedure operations notebook cell markdown document check fix team',
+      blocks: [
+        {
+          type: 'p',
+          text: 'A **runbook** is a Markdown document whose ```sql blocks are cells to run: “check, fix, verify”, explained and repeatable. “New runbook” button next to “+” in the worksheets of a connection tab.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Run through**: the formatted text, and “Run” for each SQL cell; “Run all” chains them and stops at the first error. A cell runs in the tab’s session, like a worksheet: parameters (`:id` asked once), production safeguards, transaction (commit or roll back from the bar).',
+            'Under each cell: its state (statements succeeded, duration) and a preview of the first rows; the full result is in the Results panel (sorting, chart, export).',
+            '**Edit**: the document’s text, in Markdown; a ```sql block (or plsql, tsql…) becomes a cell.',
+            'Saved as a worksheet ({key:save}), or “Save as .md…” to a file readable everywhere (GitHub, text editor): to keep in the team’s Git repository. A `.runbook.md` file, or a .md with SQL blocks, opens as a runbook.',
+          ],
         },
       ],
     },
@@ -567,6 +609,7 @@ export const en: HelpContent = {
           items: [
             'A function’s or procedure’s menu › **Run**: enter the parameters (in, out), passed by name; a returned cursor (`SYS_REFCURSOR`, a package’s `REF CURSOR`) is shown in the results grid.',
             '**Wrapped** code (Oracle 10g and later): unwrapped into a new sheet from the object’s menu.',
+            '**PL/SQL debugger** (experimental): “Debug…” in the menu of a procedure, a function, a package or a trigger opens a worksheet with its code. A click on a line number sets a breakpoint; complete the proposed call block (parameter values), then “Start”: Continue (up to the next breakpoint), next line, step into the call, step out of the unit, Stop. The call stack (a click shows a level and its variables), the variables (parameters and declarations of the routine) and, at the end, the DBMS_OUTPUT output are shown beside it. Through DBMS_DEBUG, on two connections opened for it (what the program does not commit is rolled back); DEBUG CONNECT SESSION and DEBUG rights on the object; “Compile for debugging” (ALTER … COMPILE DEBUG) makes its variables readable.',
             '**Invalid objects**: schema menu › “Invalid objects…” lists the packages, views, procedures and triggers to recompile with their errors (like SHOW ERRORS); “Recompile” one by one or “Recompile all” in several passes. An object marked invalid in the tree can also be recompiled from its menu. Recompiling uses a separate connection: the sheet’s transaction is not committed.',
             'Constants packages: see [Constants packages](#constants).',
           ],
@@ -585,6 +628,9 @@ export const en: HelpContent = {
             'Tree of operations with costs, estimated and actual rows, time and the share of each operation.',
             '**Warnings explained**: full scans, hot spots, estimates far from reality, spills to disk.',
             '“Raw plan”: the plan as the database returned it, ready to copy.',
+            '**Reads** (actual plan): blocks read from memory by each operation and those below it (PostgreSQL BUFFERS, SQL Server logical reads, Oracle buffer gets), disk reads in the tooltip. Oracle: the actual plan runs the query with `STATISTICS_LEVEL = ALL` and reads `V$SQL_PLAN_STATISTICS_ALL`, like SQL Developer’s autotrace (read access to these views, otherwise an estimated plan).',
+            '**Compare** two plans of the worksheet (before / after an index, a rewrite, refreshed statistics): time, cost, reads, full scans, verdict, and the operations that appeared, disappeared or changed. The worksheet’s last 10 plans are kept.',
+            '**Suggested indexes**: reported by the database (SQL Server missing indexes, with their estimated gain) or inferred from the filter of a full scan; “Index script” opens the CREATE INDEX statements in a worksheet, to review before running them.',
           ],
         },
         {
@@ -602,6 +648,7 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             '**Design windows** for tables (columns, primary key, auto-increment, default values — and their automatic update `ON UPDATE CURRENT_TIMESTAMP` on MySQL and MariaDB —, indexes, foreign keys, CHECK, comments) and views: the SQL script is shown in the database’s dialect, then run or copied into the sheet. A table always opens in a sheet of the tab, like a worksheet (one per table); columns show right away, indexes, foreign keys and CHECKs as soon as they arrive.',
+            '**Table statistics** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB): under its name, when the optimizer statistics were last gathered (server time, and how long ago), the estimated rows and those modified since; “Stale” when the database flags them or more than 10% of the rows changed, “Old” after 30 days, “Locked” on Oracle. “Gathering script” opens the command (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) in a worksheet, to review before running it.',
             '**Diagrams**: tables dragged from the object tree, relationships drawn with the mouse, alignment, undo / redo, export to PNG, SVG or SQL script.',
             '**Entity Framework 6**: EDMX model generated from a diagram or a schema, updated from the database while keeping the renames made in Visual Studio.',
             '**EF Core**: classes and context like `dotnet ef dbcontext scaffold`.',

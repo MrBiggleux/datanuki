@@ -16,6 +16,7 @@ export const plan: Messages['plan'] = {
     actualRows: 'Stvarni redovi',
     time: 'Vreme',
     share: 'Udeo',
+    buffers: 'Čitanja',
   },
   summary: {
     cost: 'Ukupna cena',
@@ -28,6 +29,7 @@ export const plan: Messages['plan'] = {
       other: '{count} upozorenja',
     },
     noIssue: 'Nema upozorenja',
+    buffers: 'Čitanja',
   },
   warnings: {
     'full-scan': 'Potpuno skeniranje',
@@ -51,8 +53,49 @@ export const plan: Messages['plan'] = {
   raw: 'Sirovi plan',
   copyRaw: 'Kopiraj sirovi plan',
   details: 'Detalji',
-  estimatedOnly: 'Stvarni plan nije dostupan za ovu bazu: prikazani plan je procenjen.',
+  estimatedOnly:
+    'Stvarni plan nije dostupan (baza ga ne pruža, naredba nije upit, ili nedostaju prava — Oracle: čitanje V$SESSION i V$SQL_PLAN_STATISTICS_ALL): prikazani plan je procenjen.',
   chosen: 'Izabran',
   chosenHelp:
     'Plan koji je optimizator izabrao; sledeći su ostali razmatrani planovi, od najjeftinijeg do najskupljeg.',
+  buffersHint:
+    'Blokovi pročitani iz memorije (logička čitanja) operacije i onih ispod nje; čitanja sa diska su u opisu.',
+  buffersValue: '{hit} iz memorije, {read} sa diska',
+  compare: {
+    button: 'Uporedi',
+    hint: 'Uporedi ovaj plan sa planom izračunatim ranije u ovom radnom listu',
+    title: 'Poređenje planova',
+    close: 'Zatvori poređenje',
+    before: 'Pre:',
+    after: 'Posle:',
+    otherSql: 'Različiti upiti',
+    verdict: { better: 'Brže', worse: 'Sporije', same: 'Jednako' },
+    costOnly:
+      'Bez stvarnog plana sa obe strane, poređenje se oslanja na procenjeni trošak, samo okvirno.',
+    scansOnly:
+      'Bez poznatog vremena i troška, poređenje se oslanja na operacije: manje ili više potpunih skeniranja.',
+    operations: 'Operacije koje se menjaju',
+    noChange: 'Iste operacije, bez značajne razlike.',
+    status: { added: 'Nova', removed: 'Nestala', changed: 'Promenjena', same: 'Ista' },
+    metrics: {
+      execution: 'Vreme',
+      cost: 'Trošak',
+      rows: 'Redovi',
+      hit: 'Čitanja iz memorije',
+      read: 'Čitanja sa diska',
+      fullScans: 'Potpuna skeniranja',
+      warnings: 'Upozorenja',
+      nodes: 'Operacije',
+    },
+  },
+  indexes: {
+    title: 'Predloženi indeksi:',
+    database: 'Nedostajući indeks koji prijavljuje baza',
+    filter: 'Izveden iz filtera potpunog skeniranja: proveriti (selektivnost, postojeći indeksi)',
+    open: 'Skripta indeksa',
+    openHint: 'Otvori CREATE INDEX naredbe u radnom listu, da ih pregledate pre izvršavanja',
+    sheetTitle: 'Predloženi indeksi',
+    scriptNote:
+      'Indeksi koje predlaže plan izvršavanja: proverite selektivnost i postojeće indekse pre kreiranja.',
+  },
 };

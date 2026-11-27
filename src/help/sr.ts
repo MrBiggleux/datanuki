@@ -121,7 +121,7 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Preduslovi računara' },
         {
           type: 'p',
-          text: 'Meni **Alati › Preduslovi računara…** na početnoj strani (ili Podešavanja, ili ispod greške „Oracle klijent nije pronađen”): Datanuki zaista učitava **Oracle Instant Client** i prikazuje njegovu verziju, ili zašto ne uspeva (biblioteka nije pronađena, nedostaje libaio…); proverava i libaio i privezak ključeva na Linuxu, kao i Azure CLI. Uputstva prate sistem, procesor i distribuciju (deb ili rpm paketi, dmg na macOS-u, zip na Windowsu), sa linkovima i komandama za kopiranje. Tu se može izabrati **fascikla Instant Clienta**: na Linuxu se Datanuki tada jednom ponovo pokreće pri startovanju sa tom fasciklom.',
+          text: 'Meni **Alati › Preduslovi računara…** na početnoj strani (ili Podešavanja, ili ispod greške „Oracle klijent nije pronađen”): Datanuki zaista učitava **Oracle Instant Client** i prikazuje njegovu verziju, ili zašto ne uspeva (biblioteka nije pronađena, nedostaje libaio…); proverava i libaio i privezak ključeva na Linuxu, kao i Azure CLI. Uputstva prate sistem, procesor i distribuciju (deb ili rpm paketi, dmg na macOS-u, zip na Windowsu), sa linkovima i komandama za kopiranje. Tu se može izabrati **fascikla Instant Clienta**: na Linuxu se Datanuki tada jednom ponovo pokreće pri startovanju sa tom fasciklom. Bez Instant Client-a, „**Preuzmi i instaliraj Instant Client**” ga preuzima od Oracle-a (Basic Light 23.26, provereni veličina i SHA-256 otisak) i čuva u fascikli Datanuki-ja, bez administratorskih prava (na Ubuntu 24.04 i novijim, očekivana veza libaio.so.1 pravi se u toj fascikli); zatvorena mreža: „Iz .zip arhive…” sa arhivom preuzetom negde drugde. macOS: ručna instalacija (dmg).',
         },
         { type: 'h', text: 'Kartice' },
         {
@@ -250,11 +250,13 @@ export const sr: HelpContent = {
             '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',
             '**Uslovno formatiranje**: meni zaglavlja › boje prema vrednosti, trake podataka, skale.',
             '**Grafikon i mapa**: dugmad na vrhu rezultata; mapa čita geografsku širinu / dužinu ili geometrije (WKT, GeoJSON, WKB).',
+            '**Ponovi upit**: dugme ↻ na traci rezultata ponovo izvršava naredbu koja ga je dala, čak i ako se editor u međuvremenu promenio (tekst u opisu, parametri iz radnog lista); novi rezultat zamenjuje stari.',
             '**Poređenje dva rezultata**: zadržite jedan rezultat (A), ponovo izvršite upit ili promenite bazu, pa uporedite (B).',
             '**Putovanje kroz vreme** (Oracle Flashback, temporalne tabele SQL Servera, verzionisane tabele MariaDB-a): „Istorija reda” u meniju ćelije (uzastopne verzije, izmenjene vrednosti istaknute); „Uporedi sa prošlošću…” u meniju Uporedi (upit ponovo pročitan pre 15 min, 1 h… ili na datum, poređen sa trenutnim rezultatom). Oracle: pravo FLASHBACK, istorija ograničena UNDO zadržavanjem.',
             '**Dugački tekstovi** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), tekstovi u više redova): dugme levo od vrednosti ili dvostruki klik otvaraju preglednik, obojen prema prepoznatom (JSON, XML, HTML, SQL, Markdown) ili izabranom jeziku; „Formatiraj” uvlači tekst, „Pregled” prikazuje formatiran Markdown tekst. U izmenjivoj mreži tekst se tu menja i primenjuje na ćeliju, zajedno sa ostalim izmenama.',
             '**Datumi sa zonom** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset): prikazani po vremenu računara sa njegovim pomakom, sačuvana vrednost u opisu; podešavanje „Datumi sa zonom u vremenskoj zoni računara” ih prikazuje kako su sačuvani.',
             "**Binarne vrednosti** (BLOB, RAW, bytea, varbinary): ćelija pokazuje vrstu sadržaja i veličinu (PNG slika, PDF dokument, Word dokument, Excel radna sveska, tekst…); kratka vrednost (najviše 64 bajta: heš, GUID u RAW(16)…) prikazuje se heksadecimalno, kao u SQL Developeru ili SSMS-u (bez `0x` za Oracle), a vrsta i veličina u opisu alatke; „Kopiraj vrednost” ({key:copy}) je kopira kako je prikazana, a „Kopiraj kao INSERT” ili kao listu je upisuje kao binarni literal baze (`HEXTORAW('…')`, `0x…`, `X'…'`). Dugme levo, dvostruki klik ili „Prikaži sadržaj…” u meniju otvaraju preglednik: slika (uvećanje i rotacija klizačima, uvećanje i točkićem miša uz Ctrl); dokument (PDF iscrtan u aplikaciji, Word i OpenDocument kao formatiran tekst, Excel i Calc radne sveske kao tabele, prezentacije po slajdovima, čitaju se i stari formati .doc, .xls i .ppt, datoteke ZIP arhive, formatiran Markdown); imejl .eml ili .msg (zaglavlja, poruka prikazana bez skripti i spoljnih slika, prilozi za čuvanje); tekst u izabranom kodiranju; heksadecimalno. Sadržaj se kopira, čuva u datoteku ili otvara aplikacijom sistema. Drugo dugme ćelije odmah čuva datoteku, pod imenom iz susedne kolone (`FILE_NAME`, `FILENAME`…) kada postoji.",
+            '**Oznake kodova**: kada numerička kolona ili kolona kratkih kodova opisuje svoje vrednosti, u komentaru (`1 = Stalni, 2 = Na određeno`) ili u CHECK ograničenju (`IN (0 /* Nacrt */, 1 /* Odobreno */)`), svaka ćelija prikazuje oznaku pored koda; ceo spisak je u opisu zaglavlja.',
             '**Povezani zapis**: kolona stranog ključa je označena u zaglavlju; dugme levo od vrednosti otvara referencirani zapis, koji se čita tek tada, a njegovi ključevi vode dalje.',
             '**Pretraga** u mreži: {key:find}.',
           ],
@@ -363,7 +365,7 @@ export const sr: HelpContent = {
             '**Desni klik** na karticu: usidrite je, otvorite pored, zatvorite ili skupite njenu zonu.',
             'Prečice: {key:toggleObjects} (objekti), {key:toggleResults} (rezultati), {key:toggleConsole} (konzola).',
             'Dugme „Paneli” na traci sa alatkama: ponovo otvorite zatvoreni panel ili se vratite na prvobitni raspored.',
-            '**Lakši prikaz** (Podešavanja › Izgled › Pristupačnost): bez zamućenja, velikih senki i animacija, da sve ostane glatko kada sve iscrtava procesor. **Automatski** ga uključuje bez grafičke kartice (virtuelna mašina, server) ili u sesiji udaljene radne površine; **Uključen** i **Isključen** ga nameću. Opis podešavanja kaže šta je otkriveno.',
+            '**Lakši prikaz** (Podešavanja › Izgled › Pristupačnost): bez zamućenja, velikih senki i animacija, da sve ostane glatko kada sve iscrtava procesor. **Automatski** ga uključuje bez grafičke kartice (virtuelna mašina, server) ili u sesiji udaljene radne površine; **Uključen** i **Isključen** ga nameću. Opis podešavanja kaže šta je otkriveno. Na Linuxu, bez grafičke kartice ili sa vlasničkim NVIDIA drajverom, Datanuki isključuje i DMABUF iscrtavanje WebKitGTK-a, izvor velikih usporenja (osim ako je `WEBKIT_DISABLE_DMABUF_RENDERER` već postavljena).',
           ],
         },
         { type: 'h', text: 'Paleta komandi i „Idi na…”' },
@@ -448,6 +450,47 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: 'Uz [AI pomoć](#ai): u „Napiši uz AI” ({key:aiWrite}) uključite **Za više baza** i izaberite fasciklu ili oznaku, pa opišite izmenu („postavi URL SMTP servera na smtp.new.com u GlobalSetting…”). AI piše skript koji važi za sve, na osnovu strukture baze iz kartice; pregledajte ga, pa **Izvrši na N baza…**. AI dobija samo broj i vrstu baza, ni njihova imena ni podatke, i ništa ne izvršava.',
+        },
+      ],
+    },
+    watches: {
+      title: 'Nadzirani upiti',
+      summary: 'Upit koji se ponovo izvršava u redovnim razmacima, uz upozorenje.',
+      keywords: 'nadzor upozorenje prag interval minuti praćenje održavanje zakazani zadatak',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Panel **Nadzor** (meni panela) ponovo izvršava upite za čitanje svakih N minuta, svaki na sopstvenoj vezi: radni list i njegova transakcija se nikad ne diraju. Postavite kursor na SELECT radnog lista, pa „Nadziri upit…”.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Upozori kada** broj redova, ili prva vrednost (prva kolona prvog reda), pređe prag (`> 0`: čim ima redova), ili kada se **rezultat promeni** od jednog izvršavanja do drugog.',
+            'Upozorenje stiže u centar obaveštenja (klik vodi nazad na vezu), prozor treperi na traci zadataka ako nije u prvom planu; prag upozorava samo kada se pređe, a zatim „vraćeno u normalu”.',
+            'Interval od jednog minuta do jednog dana, najduže trajanje po izvršavanju (otkazuje se posle toga), jedno izvršavanje istovremeno po nadzoru; „Probaj” ga odmah izvršava.',
+            'Spisak se čuva između dva pokretanja (i prenosi prenosom okruženja); nadzor se može pauzirati, izmeniti ili otvoriti u radnom listu. Prihvataju se samo upiti za čitanje; veza čija lozinka nije sačuvana ne može se nadzirati.',
+          ],
+        },
+      ],
+    },
+    runbooks: {
+      title: 'Runbook-ovi',
+      summary: 'Operativni dokumenti sa SQL ćelijama, korak po korak.',
+      keywords:
+        'runbook procedura održavanje notebook ćelija markdown dokument provera ispravka tim',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Runbook** je Markdown dokument čiji su ```sql blokovi ćelije za izvršavanje: „proveri, ispravi, kontroliši”, objašnjeno i ponovljivo. Dugme „Novi runbook” pored „+” u radnim listovima kartice veze.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Prođi**: formatiran tekst, i „Izvrši” za svaku SQL ćeliju; „Izvrši sve” ih nadovezuje i zaustavlja se na prvoj grešci. Ćelija se izvršava u sesiji kartice, kao radni list: parametri (`:id` traženi jednom), zaštite produkcionih baza, transakcija (potvrdi ili poništi sa trake).',
+            'Ispod svake ćelije: njeno stanje (uspešne naredbe, trajanje) i pregled prvih redova; ceo rezultat je u panelu Rezultati (sortiranje, grafikon, izvoz).',
+            '**Izmeni**: tekst dokumenta, u Markdown-u; blok ```sql (ili plsql, tsql…) postaje ćelija.',
+            'Čuva se kao radni list ({key:save}), ili „Sačuvaj kao .md…” u datoteku čitljivu svuda (GitHub, uređivač teksta): za Git repozitorijum tima. Datoteka `.runbook.md`, ili .md sa SQL blokovima, otvara se kao runbook.',
+          ],
         },
       ],
     },
@@ -570,6 +613,7 @@ export const sr: HelpContent = {
           items: [
             'Meni funkcije ili procedure › **Izvrši**: unos parametara (ulaznih, izlaznih), prosleđenih po nazivu; vraćeni kursor (`SYS_REFCURSOR`, `REF CURSOR` iz paketa) prikazuje se u mreži rezultata.',
             '**Wrapovan** kod (Oracle 10g i noviji): dešifruje se u novi radni list iz menija objekta.',
+            '**PL/SQL debager** (eksperimentalno): „Otkloni greške…” u meniju procedure, funkcije, paketa ili okidača otvara radni list sa njenim kodom. Klik na broj reda postavlja tačku prekida; dopunite predloženi blok poziva (vrednosti parametara), pa „Pokreni”: Nastavi (do sledeće tačke prekida), sledeći red, uđi u poziv, izađi iz jedinice, Zaustavi. Stek poziva (klik prikazuje nivo i njegove promenljive), promenljive (parametri i deklaracije rutine) i, na kraju, izlaz DBMS_OUTPUT prikazuju se pored. Preko DBMS_DEBUG, na dve veze otvorene za njega (ono što program ne potvrdi poništava se); prava DEBUG CONNECT SESSION i DEBUG nad objektom; „Kompajliraj za debagovanje” (ALTER … COMPILE DEBUG) čini njegove promenljive čitljivim.',
             '**Neispravni objekti**: meni šeme › „Neispravni objekti…” prikazuje pakete, poglede, procedure i okidače za ponovno kompajliranje sa njihovim greškama (kao SHOW ERRORS); „Ponovo kompajliraj” jedan po jedan ili „Kompajliraj sve” u više prolaza. Objekat označen kao neispravan u stablu može se kompajlirati i iz svog menija. Kompajliranje ide preko posebne veze: transakcija lista se ne potvrđuje.',
             'Paketi konstanti: pogledajte [Paketi konstanti](#constants).',
           ],
@@ -588,6 +632,9 @@ export const sr: HelpContent = {
             'Stablo operacija sa cenama, procenjenim i stvarnim brojem redova, vremenom i udelom svake operacije.',
             '**Objašnjene kritične tačke**: potpuna skeniranja, vruće tačke, procene veoma daleko od stvarnosti, prelivanje na disk.',
             '„Sirovi plan”: plan onakav kakav je baza vratila, za kopiranje.',
+            '**Čitanja** (stvarni plan): blokovi pročitani iz memorije za svaku operaciju i one ispod nje (PostgreSQL BUFFERS, SQL Server logička čitanja, Oracle buffer gets), čitanja sa diska u opisu. Oracle: stvarni plan izvršava upit sa `STATISTICS_LEVEL = ALL` i čita `V$SQL_PLAN_STATISTICS_ALL`, kao autotrace u SQL Developeru (potrebno pravo čitanja tih pogleda, inače procenjeni plan).',
+            '**Uporedi** dva plana radnog lista (pre / posle indeksa, prepravke, osveženih statistika): vreme, trošak, čitanja, potpuna skeniranja, ocena, i operacije koje su se pojavile, nestale ili promenile. Čuva se poslednjih 10 planova radnog lista.',
+            '**Predloženi indeksi**: prijavljeni od baze (nedostajući indeksi SQL Servera, sa procenjenim dobitkom) ili izvedeni iz filtera potpunog skeniranja; „Skripta indeksa” otvara CREATE INDEX naredbe u radnom listu, da ih pregledate pre izvršavanja.',
           ],
         },
         {
@@ -606,6 +653,7 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             '**Prozori za dizajn** tabela (kolone, primarni ključ, automatsko povećanje, podrazumevane vrednosti — i njihovo automatsko ažuriranje `ON UPDATE CURRENT_TIMESTAMP` u MySQL-u i MariaDB-u —, indeksi, strani ključevi, CHECK, komentari) i pogleda: SQL skripta se prikazuje u dijalektu baze, izvršava ili kopira u radni list. Tabela se uvek otvara u radnom listu kartice, kao radni list (jedan po tabeli); kolone se prikazuju odmah, indeksi, strani ključevi i CHECK čim stignu.',
+            '**Statistike tabele** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB): ispod njenog naziva, kada su statistike optimizatora poslednji put prikupljene (vreme servera, i pre koliko vremena), procenjeni broj redova i redovi izmenjeni od tada; „Zastarele” kada ih baza tako označi ili se promenilo više od 10% redova, „Stare” posle 30 dana, „Zaključane” pod Oracle-om. „Skripta za prikupljanje” otvara komandu (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) u radnom listu, da je pregledate pre izvršavanja.',
             '**Dijagrami**: tabele prevučene iz stabla, veze iscrtane mišem, poravnavanje, opoziv / ponavljanje, izvoz u PNG, SVG ili SQL skriptu.',
             '**Entity Framework 6**: EDMX model generisan iz dijagrama ili šeme, ažuriran iz baze uz čuvanje preimenovanja iz Visual Studija.',
             '**EF Core**: klase i kontekst kao `dotnet ef dbcontext scaffold`.',

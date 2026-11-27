@@ -4,8 +4,10 @@
 import { t } from '../i18n';
 import { saveSheetToFile } from './fileActions';
 import { shortcutText } from './shortcuts';
-import { sheetTitle } from '../store/sessions';
+import { sessionOf, sheetTitle } from '../store/sessions';
 import { isEditorSheet, tabById, useTabs, type Sheet } from '../store/tabs';
+import { isRunbookText, newRunbook } from './runbook';
+import { debugBlock, debugUnitOf, sameUnit } from './plsqlDebug';
 import { notify } from '../store/toasts';
 import { askText, confirm, type NewForeignKey, type TableDesignerTab } from '../store/ui';
 import { useWorksheets } from '../store/worksheets';
@@ -173,6 +175,7 @@ export function openWorksheet(worksheet: SavedWorksheet) {
     savedId: worksheet.id,
     savedSql: worksheet.sql,
     selection: [0, 0],
+    ...(isRunbookText(worksheet.sql) ? { runbook: true } : {}),
   });
   if (worksheet.schema && !tab.schema) tabs.setSchema(tabId, worksheet.schema);
 }
@@ -329,5 +332,45 @@ export function closeSheet(tabId: string, sheetId: string) {
     confirm: t('worksheets.closeAnyway'),
     danger: true,
     onConfirm: () => useTabs.getState().closeSheet(tabId, sheetId),
+  });
+}
+
+/** Nouveau runbook dans l'onglet (modèle à compléter, ouvert en modification). */
+export function newRunbookSheet(tabId: string) {
+  showInSheet(tabId, {
+    title: t('runbooks.newTitle'),
+    sql: newRunbook({
+      title: t('runbooks.newTitle'),
+      intro: t('runbooks.template.intro'),
+      check: t('runbooks.template.check'),
+      fix: t('runbooks.template.fix'),
+    }),
+    runbook: true,
+    selection: [0, 0],
+  });
+}
+
+/**
+ * Débogueur PL/SQL d'un objet (Oracle) dans une feuille de l'onglet ; une feuille déjà ouverte
+ * sur le même objet est affichée. Le bloc d'appel est proposé d'après ses paramètres.
+ */
+export async function openDebugger(tabId: string, object: DbObject) {
+  const tab = tabById(tabId);
+  if (!tab) return;
+  const unit = debugUnitOf(object);
+  const open = tab.sheets.find((s) => s.debug && sameUnit(s.debug.unit, unit));
+  if (open) {
+    useTabs.getState().activateSheet(tabId, open.id);
+    return;
+  }
+  const sessionId = sessionOf(tabId)?.info?.sessionId;
+  const parameters =
+    sessionId && (object.kind === 'procedure' || object.kind === 'function')
+      ? await backend.parameters(sessionId, object).catch(() => [])
+      : [];
+  showInSheet(tabId, {
+    title: object.name,
+    sql: '',
+    debug: { object, unit, block: debugBlock(object, parameters), breakpoints: [] },
   });
 }

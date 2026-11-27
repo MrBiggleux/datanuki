@@ -68,6 +68,14 @@ import {
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
+import {
+  demoDebugBreakpoints,
+  demoDebugStart,
+  demoDebugStep,
+  demoDebugStop,
+  demoDebugValues,
+  demoUnitLines,
+} from './demoDebug';
 import { fold } from '../sql/values';
 
 /**
@@ -772,6 +780,10 @@ function plsqlOutput(sql: string): string[] {
     m[1].replace(/''/g, "'"),
   );
 }
+
+/** Débogages simulés : session de chacun, code de l'unité et du bloc par session. */
+const demoDebugSessions = new Map<string, string>();
+const demoDebugContext = new Map<string, { lines: string[]; block: string[] }>();
 
 function tableCount(db: Database, table: string): number {
   try {
@@ -1566,7 +1578,7 @@ export const demoBackend: Backend = {
   },
   // Navigateur : pas de session à distance détectable, seul le moteur WebGL compte.
   async displayInfo() {
-    return { remoteSession: false };
+    return { remoteSession: false, softwareRendering: false };
   },
   // utPLSQL s'installe sur un vrai Oracle : rien à préparer dans la démo (SQLite).
   async utplsqlDownload() {
@@ -2173,6 +2185,105 @@ export const demoBackend: Backend = {
     if (provider === 'sqlite') return null;
     if ((provider === 'mysql' || provider === 'mariadb') && object.kind !== 'table') return null;
     return demoComment(demo.connection.id, object.name);
+  },
+  // Débogueur PL/SQL simulé (demoDebug.ts) : l'unité ouverte et le bloc sont gardés pour
+  // suivre les lignes.
+  // Instant Client : téléchargement simulé (rien n'est installé dans le navigateur).
+  async oracleClientPackage() {
+    return { size: 76_612_271, version: '23.26' };
+  },
+  async oracleClientInstall(path, onProgress) {
+    const total = 76_612_271;
+    for (let i = 1; i <= 10; i++) {
+      await latency(120);
+      if (!path) onProgress({ received: Math.round((total * i) / 10), total });
+    }
+    return { dir: '/demo/oracle-client/instantclient_23_26', version: '23.26' };
+  },
+  async unitSource(sessionId, unit) {
+    const { demo } = session(sessionId);
+    await latency(30);
+    const kind = /BODY/i.test(unit.kind) ? 'package' : unit.kind.toLowerCase();
+    const extra = demo.extra.find(
+      (o) => o.name.toUpperCase() === unit.name.toUpperCase() && o.kind === kind,
+    );
+    if (!extra) throw engineError('objectNotFound', undefined, unit.name);
+    return demoUnitLines(extra.source, unit.kind);
+  },
+  async debugStart(request) {
+    const { demo } = session(request.sessionId);
+    if (demo.connection.provider !== 'oracle')
+      throw engineError('unsupported', undefined, 'debugger');
+    await latency(300);
+    // Unité appelée : celle des points d'arrêt, sinon la première citée par le bloc.
+    const unit =
+      request.breakpoints[0]?.unit ??
+      demo.extra
+        .filter((o) => ['procedure', 'function', 'package'].includes(o.kind))
+        .map((o) => ({
+          owner: o.schema,
+          name: o.name,
+          kind: o.kind === 'package' ? 'PACKAGE BODY' : o.kind.toUpperCase(),
+        }))
+        .find((u) => new RegExp(String.raw`\b${u.name}\b`, 'i').test(request.block)) ??
+      null;
+    const lines = unit ? await demoBackend.unitSource(request.sessionId, unit).catch(() => []) : [];
+    demoDebugContext.set(request.sessionId, { lines, block: request.block.split('\n') });
+    const started = demoDebugStart(request.block, request.breakpoints, unit, lines);
+    demoDebugSessions.set(started.id, request.sessionId);
+    return started;
+  },
+  async debugStep(id, action) {
+    await latency(120);
+    const context = demoDebugContext.get(demoDebugSessions.get(id) ?? '');
+    return demoDebugStep(id, action, context?.lines ?? [], context?.block ?? []);
+  },
+  async debugValues(id, frame, names) {
+    await latency(40);
+    return demoDebugValues(id, frame, names);
+  },
+  async debugBreakpoints(id, breakpoints) {
+    return demoDebugBreakpoints(id, breakpoints);
+  },
+  async debugStop(id) {
+    await latency(60);
+    return demoDebugStop(id);
+  },
+  async tableStats(sessionId, _schema, table) {
+    const { demo, db } = session(sessionId);
+    await latency(60);
+    const provider = demo.connection.provider;
+    if (provider === 'sqlite' || provider === 'duckdb') return null;
+    // Dates fixes selon la table (heure du serveur), une table jamais analysée sous Oracle.
+    const seed = [...table.toLowerCase()].reduce((n, c) => n + c.charCodeAt(0), 0);
+    if (provider === 'oracle' && seed % 5 === 0) {
+      return {
+        analyzed: null,
+        autoAnalyzed: null,
+        rows: null,
+        modified: null,
+        stale: null,
+        locked: false,
+      };
+    }
+    const at = new Date(Date.now() - ((seed % 9) * 86_400_000 + (seed % 7) * 3_600_000));
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const text = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
+    const rows = tableCount(db, table.toLowerCase());
+    return {
+      // PostgreSQL : le plus souvent, l'autovacuum seul.
+      analyzed: provider === 'postgres' ? null : text,
+      autoAnalyzed: provider === 'postgres' ? text : null,
+      rows,
+      modified:
+        provider === 'oracle' || provider === 'postgres'
+          ? seed % 4 === 0
+            ? Math.ceil(rows / 3)
+            : 0
+          : null,
+      stale: provider === 'oracle' ? seed % 4 === 0 : null,
+      locked: provider === 'oracle' ? false : null,
+    };
   },
   async tableDesignPart(sessionId, schema, table, part) {
     // Lectures plus ou moins longues, comme sur un serveur : chaque partie arrive à son tour.

@@ -12,6 +12,18 @@ export const prerequisites: Messages['prerequisites'] = {
   copy: 'Kopiraj komandu',
   copied: 'Komanda je kopirana',
   copyFailed: 'Kopiranje nije uspelo',
+  client: {
+    intro:
+      'Bez instaliranog Instant Client-a, Datanuki može da ga preuzme za vas od Oracle-a i čuva u sopstvenoj fascikli: ništa se ne instalira u sistem.',
+    download: 'Preuzmi i instaliraj Instant Client {version} ({size} MB)',
+    zip: 'Iz .zip arhive…',
+    zipTitle: 'Arhiva Oracle Instant Client-a (Basic ili Basic Light)',
+    note: 'Preuzima se sa download.oracle.com (Basic Light, fiksirana verzija, provereni veličina i SHA-256 otisak); njegova upotreba podleže Oracle licenci. Zatvorena mreža: preuzmite .zip arhivu negde drugde, pa „Iz .zip arhive…”.',
+    manual:
+      'Nema arhive za automatsko preuzimanje za ovaj računar: instalirajte Instant Client (videti ispod), ili izaberite njegovu .zip arhivu.',
+    installed: 'Instant Client {version} instaliran',
+    failed: 'Instalacija Instant Client-a nije uspela',
+  },
   oracle: {
     title: 'Oracle Instant Client',
     found: 'Učitan: verzija {version}',

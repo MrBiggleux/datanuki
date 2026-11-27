@@ -16,7 +16,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   per worksheet `execute_run` / `cancel_run`, extra connection `Worker::Extra` when the
   worksheet's own one is busy, in auto-commit; catalog read on separate connections,
   `Catalog` / `reader()`: every new catalog-reading method goes through it), normalized and
-  analyzed execution plans (`plan.rs`), CSV / Excel export (`export.rs`). Tauri commands, saved
+  analyzed execution plans (`plan.rs`; reads `PlanBuffers`, SQL Server `MissingIndex`, Oracle real plan
+  `real_plan` through V$SQL_PLAN_STATISTICS_ALL; UI `lib/planCompare.ts`, `lib/indexAdvice.ts` tested,
+  `PlanCompare`, plan history `plans` of `store/results.ts`), CSV / Excel export (`export.rs`). Tauri commands, saved
   connections and keyring: `src-tauri/src/`.
 - Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
   `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef` and `@bestiaire/diagram` (TypeScript
@@ -67,7 +69,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `DesignPart`: indexes, foreign keys, CHECK, each on its own reading connection; network
   drivers: `design(parts)`), columns shown first; `TableDesigner` always in a worksheet,
   never a modal (`Sheet.design`, with the diagram's `foreignKey` / `tab`; `openTableDesign` in
-  `lib/worksheetActions.ts` for every entry point, `isEditorSheet`). Column defaults are SQL
+  `lib/worksheetActions.ts` for every entry point, `isEditorSheet`). Optimizer statistics of a table (last
+  gathered, rows, stale): `Driver::table_stats` (`TableStats`), command `table_stats`,
+  `lib/tableStats.ts` (tested: latest date, warning, gathering script per database),
+  `TableStatsBar`. Column defaults are SQL
   expressions (Oracle `data_default` without virtual columns, `mysql_default`,
   `unwrap_parens` for SQL Server in `drivers/mod.rs`); MySQL / MariaDB `ON UPDATE`:
   `ColumnInfo.onUpdate` (`mysql_on_update`), `ColumnDraft.onUpdate`, `onUpdateFor`.
@@ -153,6 +158,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   columns carrying a key of the query's tables, record query), `hooks/useResultLinks.ts`
   (relations read with autocompletion), card `workspace/LinkedRecord.tsx` (read on demand in the
   tab's session, step-by-step navigation).
+- Code labels in the grid (enum-like columns): `lib/enumLabels.ts` (tested: `code = label` pairs
+  of a column comment, `IN (0 /* label */ …)` of a CHECK, result columns), `lib/enumLabelActions.ts`
+  (columns + checks cached 5 min, cleared by `forgetStructures`), `useResultEnums` in
+  `hooks/useResultLinks.ts`, `enums` of `ResultGrid` (`.cell-enum`); demo: `employees.contract_type`.
 - Binary values (BLOB, RAW, bytea, varbinary): `Value::Bytes` (only a hex preview sent to the
   UI, content kept by the result within `BLOB_BUDGET`, `session.rs`; preview `blob_preview` in
   `blob.rs`: kind of a Word / Excel / OpenDocument archive after the size, mirrored by `zipKind`
@@ -258,6 +267,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   never the worksheet's one in manual commit), commands `invalid_objects` and `recompile`;
   `lib/invalidObjects.ts` (tested: passes of "Recompile all"), `lib/invalidActions.ts` (object
   menu), `InvalidObjectsDialog` (schema menu).
+- Runbooks (#38): `Sheet.runbook` (Markdown text in `sql`, `RUNBOOK_MARK`), `lib/runbook.ts` (tested: cells,
+  file detection, template), `RunbookSheet` (cells run by `runStatements` in the tab's session, preview from
+  the last run of `store/results`), `newRunbookSheet` in `lib/worksheetActions.ts`, `.md` save in
+  `lib/fileActions.ts`.
+- Watched queries (dockable panel `watches`, #36): `lib/watches.ts` (tested: conditions rows / first
+  value / change, digest, due times, read-only check), `lib/watchActions.ts` (own session per run, opened
+  then closed, timeout, `startWatches` in `main.tsx`, `requestUserAttention` capability),
+  `store/watches.ts` (persisted `datanuki.watches`), `WatchesPanel`, `WatchDialog`; `notify.warning`.
 - Notification listener (dockable panel `listener`): engine `notifications.rs` (`ListenKind`,
   `for_provider`, tested), `Driver::listen` / `Driver::notify` on a separate connection
   (`Sessions::listen` / `notify`, stopped through `Jobs`): PostgreSQL through the connection's
@@ -267,6 +284,13 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   classic); commands `listen`, `listen_stop`, `notify_send`; `lib/listen.ts` (tested: mechanisms
   per database, sources, sending scripts), `lib/listenActions.ts`, `store/listeners.ts`,
   `ListenerPanel`; demo `demoListen.ts` (tests, CQN on changes, queues being filled).
+- PL/SQL debugger (Oracle, #35, experimental): engine `drivers/oracle_debug.rs` (DBMS_DEBUG: target
+  session on its own thread, debug session attached; PL/SQL wrappers name the package constants, never
+  their values; `parse_backtrace`, `unit_constants` tested; not yet tried on a real server),
+  `Sessions::debug_*` and `unit_source`, commands `debug_start`, `debug_step`, `debug_values`,
+  `debug_breakpoints`, `debug_stop`, `unit_source`; UI `lib/plsqlDebug.ts` (tested: variables around a
+  line, call block, compile statement), `Sheet.debug`, `DebugSheet`, `openDebugger` (tree menu); demo
+  `demoDebug.ts` (simulated interpreter).
 - utPLSQL unit tests (Oracle, dock panel `tests`): `lib/utplsql.ts` (tested on the real
   output in `lib/utplsqlSamples.ts`: `get_suites_info` tree, `ut.run` with
   `ut_realtime_reporter`, one XML event per row; installation found in ALL_OBJECTS,
@@ -281,6 +305,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `lib/utplsqlSetupActions.ts` (`prepareTests`), `UtplsqlSetupDialog`; passwords only through
   `RunOptions.defines` + `secrets` of `runStatements` (masked everywhere). Next steps in issue
   #37.
+- Oracle without a prior install (#14, docs/ORACLE_CLIENT.md): `src-tauri/src/oracle_client_kit.rs`
+  (Instant Client Basic Light pinned in `PACKAGES`: URL, size, SHA-256 from Oracle's pages; streamed,
+  hashed, unpacked with links and modes, `libaio.so.1` link for Ubuntu 24.04+; tested, real download
+  in an ignored test), commands `oracle_client_package` / `oracle_client_install` (progress channel),
+  `ClientInstaller` in `PrerequisitesDialog`. New version: update `PACKAGES`.
 - Computer prerequisites: engine `oracle_client.rs` (Instant Client folder of the settings,
   `load` before every Oracle connection, `status`), `src-tauri/src/prerequisites.rs`
   (libaio, keychain, Azure CLI, distribution; tested), Linux relaunch with the folder in
@@ -345,7 +374,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `fileNotAllowed`. A new command reading or writing a file for the UI checks
   `state.file_access` first.
 - Fluid without a GPU (virtual machines, servers, Remote Desktop): light display
-  (`lib/renderMode.ts`, `display.rs`, `data-lite`; taken from Gitsune: fix them together) and the
+  (`lib/renderMode.ts`, `display.rs`, `data-lite`; taken from Gitsune: fix them together;
+  Linux: WebKitGTK masks the WebGL renderer, `DisplayInfo.softwareRendering` from `/dev/dri`,
+  `prepare_webview` sets `WEBKIT_DISABLE_DMABUF_RENDERER` for NVIDIA or no GPU) and the
   render budget of docs/ARCHITECTURE.md: never subscribe to the whole `useTabs` store (the text
   of a sheet changes on every keystroke): `useTabShape`, `useSheetValue`, `useSheet`; grid cells
   memoized with `cellHandlers`. Check with Chromium without GPU and a 4× CPU slowdown.

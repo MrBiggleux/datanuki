@@ -1,0 +1,52 @@
+export const debugger_ = {
+  menu: 'Déboguer…',
+  menuHint:
+    'Ouvrir le débogueur PL/SQL : points d’arrêt, pas à pas, pile d’appels et variables (DBMS_DEBUG)',
+  start: 'Démarrer',
+  continue: 'Continuer',
+  continueHint: 'Jusqu’au prochain point d’arrêt, ou la fin',
+  stepOver: 'Ligne suivante (sans entrer dans les appels)',
+  stepInto: 'Entrer dans l’appel',
+  stepOut: 'Sortir de l’unité',
+  stop: 'Arrêter',
+  compile: 'Compiler pour le débogage',
+  compileHint:
+    'Recompiler l’unité avec les informations de débogage (ALTER … COMPILE DEBUG) : nécessaire pour lire ses variables',
+  compileConfirm:
+    'Recompiler {name} avec les informations de débogage ? (instruction DDL, sans effet sur ses données ; elle reste invalide si elle ne compile pas)',
+  compiled: '{name} compilée pour le débogage',
+  ready:
+    'Complétez le bloc d’appel, posez des points d’arrêt (clic sur un numéro de ligne), puis Démarrer.',
+  ended: 'Exécution terminée.',
+  block: 'Bloc lancé',
+  blockTitle: 'Bloc d’appel',
+  line: 'ligne {line}',
+  stack: 'Pile d’appels',
+  variables: 'Variables',
+  noVariables: 'Aucune variable déclarée à cet endroit.',
+  noDebugInfo: 'compilée sans DEBUG',
+  valueStatus: 'Valeur illisible ({status})',
+  output: 'Sortie (DBMS_OUTPUT)',
+  noSource: 'Code de l’unité illisible (droits sur ALL_SOURCE ?).',
+  toggleBreakpoint: 'Poser ou retirer un point d’arrêt',
+  blockNoBreakpoint: 'Les points d’arrêt se posent dans les unités stockées',
+  rejected: {
+    one: '{count} point d’arrêt refusé (ligne non exécutable, ou unité compilée sans DEBUG)',
+    other:
+      '{count} points d’arrêt refusés (lignes non exécutables, ou unités compilées sans DEBUG)',
+  },
+  startFailed: 'Débogage impossible',
+  stepFailed: 'Débogueur',
+  reasons: {
+    starting: 'Prêt : le programme n’a pas commencé',
+    breakpoint: 'Point d’arrêt',
+    line: 'Arrêté',
+    enter: 'Entrée dans une unité',
+    return: 'Retour d’une unité',
+    exception: 'Exception levée',
+    handler: 'Dans un gestionnaire d’exception',
+    finish: 'Fin d’une unité',
+    other: 'Arrêté ({reason})',
+  },
+  note: 'Expérimental. Le programme tourne sur deux connexions ouvertes pour lui ; ce qu’il ne valide pas est annulé à la fin. Droits nécessaires : DEBUG CONNECT SESSION, et DEBUG (ou propriétaire) sur {object}.',
+};

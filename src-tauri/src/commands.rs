@@ -150,6 +150,57 @@ pub async fn utplsql_download(
     Ok(source)
 }
 
+/// Instant Client téléchargeable pour ce poste (taille, version), `None` : installation
+/// manuelle (macOS, processeur sans archive).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OracleClientPackage {
+    size: u64,
+    version: String,
+}
+
+#[tauri::command]
+pub fn oracle_client_package() -> Option<OracleClientPackage> {
+    crate::oracle_client_kit::current_package().map(|p| OracleClientPackage {
+        size: p.size,
+        version: "23.26".into(),
+    })
+}
+
+/// Installe Oracle Instant Client : téléchargé depuis le site d'Oracle (`path` absent), ou
+/// depuis une archive .zip choisie ; décompressé dans le dossier des données de Datanuki.
+#[tauri::command]
+pub async fn oracle_client_install(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: Option<String>,
+    on_progress: Channel<crate::oracle_client_kit::Progress>,
+) -> CmdResult<crate::oracle_client_kit::ClientInstall> {
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?
+        .join("oracle-client");
+    match path {
+        Some(path) => {
+            // Archive choisie par l'utilisateur seulement.
+            state.file_access.check(Path::new(&path))?;
+            let archive = PathBuf::from(path);
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::oracle_client_kit::install_zip(&root, &archive)
+            })
+            .await
+            .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))?
+        }
+        None => {
+            crate::oracle_client_kit::download(&root, move |p| {
+                let _ = on_progress.send(p);
+            })
+            .await
+        }
+    }
+}
+
 /// Sources d'utPLSQL recopiées dans le cache : lisibles par les scripts d'installation
 /// (`@@` de fichiers de toutes extensions, fichiers écrits par `spool`).
 fn grant_kit(state: &AppState, source: &crate::utplsql_kit::UtplsqlSource) {
@@ -1415,6 +1466,78 @@ pub async fn table_design_part(
     state
         .sessions
         .table_design_part(&session_id, &schema, &table, part)
+        .await
+}
+
+/// Débogage PL/SQL lancé : son identifiant et l'état au démarrage.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugStarted {
+    id: String,
+    state: DebugState,
+}
+
+#[tauri::command]
+pub async fn debug_start(
+    state: State<'_, AppState>,
+    request: DebugRequest,
+) -> CmdResult<DebugStarted> {
+    let (id, debug) = state.sessions.debug_start(&request).await?;
+    Ok(DebugStarted { id, state: debug })
+}
+
+#[tauri::command]
+pub async fn debug_step(
+    state: State<'_, AppState>,
+    id: String,
+    action: DebugAction,
+) -> CmdResult<DebugState> {
+    state.sessions.debug_step(&id, action).await
+}
+
+#[tauri::command]
+pub async fn debug_values(
+    state: State<'_, AppState>,
+    id: String,
+    frame: u32,
+    names: Vec<String>,
+) -> CmdResult<Vec<DebugValue>> {
+    state.sessions.debug_values(&id, frame, names).await
+}
+
+#[tauri::command]
+pub async fn debug_breakpoints(
+    state: State<'_, AppState>,
+    id: String,
+    breakpoints: Vec<DebugBreakpoint>,
+) -> CmdResult<Vec<DebugBreakpoint>> {
+    state.sessions.debug_breakpoints(&id, breakpoints).await
+}
+
+#[tauri::command]
+pub async fn debug_stop(state: State<'_, AppState>, id: String) -> CmdResult<DebugState> {
+    state.sessions.debug_stop(&id).await
+}
+
+#[tauri::command]
+pub async fn unit_source(
+    state: State<'_, AppState>,
+    session_id: String,
+    unit: DebugUnit,
+) -> CmdResult<Vec<String>> {
+    state.sessions.unit_source(&session_id, &unit).await
+}
+
+#[tauri::command]
+pub async fn table_stats(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+    table: String,
+) -> CmdResult<Option<TableStats>> {
+    state
+        .sessions
+        .table_stats(&session_id, &schema, &table)
         .await
 }
 

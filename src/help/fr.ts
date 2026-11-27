@@ -121,7 +121,7 @@ export const fr: HelpContent = {
         { type: 'h', text: 'Prérequis du poste' },
         {
           type: 'p',
-          text: 'Menu **Outils › Prérequis du poste…** de l’accueil (ou Réglages, ou sous l’erreur « client Oracle introuvable ») : Datanuki charge réellement **Oracle Instant Client** et dit sa version, ou pourquoi il échoue (bibliothèque introuvable, libaio absente…) ; il vérifie aussi libaio et le trousseau sous Linux, et Azure CLI. Les instructions suivent le système, le processeur et la distribution (paquets deb ou rpm, dmg sous macOS, zip sous Windows), avec les liens et les commandes à copier. Le **dossier d’Instant Client** peut y être choisi : sous Linux, Datanuki se relance alors une fois au démarrage avec ce dossier.',
+          text: 'Menu **Outils › Prérequis du poste…** de l’accueil (ou Réglages, ou sous l’erreur « client Oracle introuvable ») : Datanuki charge réellement **Oracle Instant Client** et dit sa version, ou pourquoi il échoue (bibliothèque introuvable, libaio absente…) ; il vérifie aussi libaio et le trousseau sous Linux, et Azure CLI. Les instructions suivent le système, le processeur et la distribution (paquets deb ou rpm, dmg sous macOS, zip sous Windows), avec les liens et les commandes à copier. Le **dossier d’Instant Client** peut y être choisi : sous Linux, Datanuki se relance alors une fois au démarrage avec ce dossier. Sans Instant Client, « **Télécharger et installer Instant Client** » le récupère auprès d’Oracle (Basic Light 23.26, taille et empreinte SHA-256 vérifiées) et le range dans le dossier de Datanuki, sans droits d’administrateur (sous Ubuntu 24.04 et suivantes, le lien libaio.so.1 attendu est créé dans ce dossier) ; réseau fermé : « Depuis une archive .zip… » avec l’archive téléchargée ailleurs. macOS : installation manuelle (dmg).',
         },
         { type: 'h', text: 'Onglets' },
         {
@@ -250,11 +250,13 @@ export const fr: HelpContent = {
             '**Formules en pied de grille** : clic sur le pied d’une colonne (nombre, somme, moyenne, minimum, maximum…).',
             '**Mise en forme conditionnelle** : menu de l’en-tête › couleurs selon la valeur, barres de données, échelles.',
             '**Graphique et carte** : boutons en haut du résultat ; la carte lit latitude / longitude ou les géométries (WKT, GeoJSON, WKB).',
+            '**Rejouer** : le bouton ↻ de la barre du résultat exécute de nouveau l’instruction qui l’a produit, même si l’éditeur a changé depuis (texte en infobulle, paramètres repris de la feuille) ; le nouveau résultat remplace l’ancien.',
             '**Comparer deux résultats** : retenir un résultat (A), réexécuter ou changer de base, puis comparer (B).',
             '**Voyage dans le temps** (Oracle Flashback, tables temporelles de SQL Server, tables versionnées de MariaDB) : « Historique de la ligne » dans le menu d’une cellule (versions successives, valeurs changées en évidence) ; « Comparer avec le passé… » dans le menu Comparer (la requête relue il y a 15 min, 1 h… ou à une date, comparée au résultat actuel). Oracle : droit FLASHBACK, historique limité par la rétention UNDO.',
             '**Textes longs** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), textes sur plusieurs lignes) : le bouton à gauche de la valeur ou un double-clic ouvrent la visionneuse, colorée selon le langage reconnu (JSON, XML, HTML, SQL, Markdown) ou choisi ; « Mettre en forme » indente le texte, « Aperçu » montre un texte Markdown mis en forme. Dans une grille modifiable, le texte se modifie là et s’applique à la cellule, avec les autres modifications.',
             '**Dates avec fuseau** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset) : montrées à l’heure du poste avec son décalage, la valeur stockée en infobulle ; réglage « Dates avec fuseau dans le fuseau du poste » pour les voir telles que stockées.',
             "**Valeurs binaires** (BLOB, RAW, bytea, varbinary) : la cellule indique la nature du contenu et sa taille (image PNG, document PDF, document Word, classeur Excel, texte…) ; une valeur courte (64 octets au plus : empreinte, GUID en RAW(16)…) s’affiche en hexadécimal, comme dans SQL Developer ou SSMS (sans `0x` sous Oracle), sa nature et sa taille en infobulle ; « Copier la valeur » ({key:copy}) la copie telle qu’affichée, et « Copier en INSERT » ou en liste l’écrit en littéral binaire de la base (`HEXTORAW('…')`, `0x…`, `X'…'`). Le bouton à gauche, un double-clic ou « Voir le contenu… » du menu ouvrent la visionneuse : image (zoom et rotation par les curseurs, zoom aussi à la molette avec Ctrl) ; document (PDF dessiné dans l’application, Word et OpenDocument en texte mis en forme, classeurs Excel et Calc en tableaux, présentations par diapositive, anciens formats .doc, .xls et .ppt lus aussi, contenu d’une archive ZIP, Markdown mis en forme) ; courriel .eml ou .msg (en-têtes, message affiché sans script ni image extérieure, pièces jointes à enregistrer) ; texte dans l’encodage choisi ; hexadécimal. Le contenu se copie, s’enregistre dans un fichier ou s’ouvre avec l’application du système. Le second bouton de la cellule enregistre directement le fichier, sous le nom d’une colonne voisine (`FILE_NAME`, `NOM_FICHIER`…) quand il y en a une.",
+            '**Libellés des codes** : quand une colonne numérique ou à codes courts décrit ses valeurs, dans son commentaire (`1 = CDI, 2 = CDD`) ou dans sa contrainte CHECK (`IN (0 /* Brouillon */, 1 /* Validé */)`), chaque cellule montre le libellé à côté du code ; la liste complète est dans l’infobulle de l’en-tête.',
             '**Enregistrement lié** : une colonne clé étrangère est repérée dans l’en-tête ; le bouton à gauche de la valeur ouvre la fiche de l’enregistrement référencé, lue seulement à ce moment, et ses propres clés mènent plus loin.',
             '**Rechercher** dans la grille : {key:find}.',
           ],
@@ -362,7 +364,7 @@ export const fr: HelpContent = {
             '**Clic droit** sur un onglet : l’ancrer, l’ouvrir à côté, le fermer ou replier sa zone.',
             'Raccourcis : {key:toggleObjects} (objets), {key:toggleResults} (résultats), {key:toggleConsole} (console).',
             'Bouton « Panneaux » de la barre d’outils : rouvrir un panneau fermé, ou revenir à la disposition d’origine.',
-            '**Affichage allégé** (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide quand tout est dessiné par le processeur. **Automatique** l’active sans carte graphique (machine virtuelle, serveur) ou dans une session Bureau à distance ; **Activé** et **Désactivé** le forcent. La description du réglage dit ce qui a été détecté.',
+            '**Affichage allégé** (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide quand tout est dessiné par le processeur. **Automatique** l’active sans carte graphique (machine virtuelle, serveur) ou dans une session Bureau à distance ; **Activé** et **Désactivé** le forcent. La description du réglage dit ce qui a été détecté. Sous Linux, sans carte graphique ou avec le pilote propriétaire NVIDIA, Datanuki désactive aussi le rendu DMABUF de WebKitGTK, source de grosses lenteurs (sauf si `WEBKIT_DISABLE_DMABUF_RENDERER` est déjà définie).',
           ],
         },
         { type: 'h', text: 'Palette de commandes et « Aller à… »' },
@@ -447,6 +449,48 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: 'Avec les [Aides IA](#ai) : dans « Écrire avec l’IA » ({key:aiWrite}), activez **Pour plusieurs bases** et choisissez le dossier ou l’étiquette, puis décrivez le changement (« mettre l’URL du serveur SMTP à smtp.new.com dans GlobalSetting… »). L’IA écrit un script valable pour toutes, d’après la structure de la base de l’onglet ; relisez-le, puis **Exécuter sur N bases…**. L’IA ne reçoit que le nombre et le type des bases, ni leurs noms ni leurs données, et n’exécute rien.',
+        },
+      ],
+    },
+    watches: {
+      title: 'Requêtes surveillées',
+      summary: 'Une requête relancée à intervalle régulier, avec une alerte.',
+      keywords:
+        'surveillance surveiller alerte seuil intervalle minutes supervision exploitation monitoring tâche planifiée',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Le panneau **Surveillance** (menu des panneaux) relance des requêtes de lecture toutes les N minutes, chacune sur sa propre connexion : la feuille et sa transaction ne sont jamais touchées. Placez le curseur sur un SELECT de la feuille, puis « Surveiller la requête… ».',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Alerter quand** le nombre de lignes, ou la première valeur (première colonne de la première ligne), franchit un seuil (`> 0` : dès qu’il y a des lignes), ou quand **le résultat change** d’une fois sur l’autre.',
+            'Une alerte arrive dans le centre de notifications (un clic ramène à la connexion), la fenêtre clignote dans la barre des tâches si elle n’est pas au premier plan ; un seuil n’alerte qu’au moment où il est franchi, puis « revenu à la normale ».',
+            'Intervalle d’une minute à un jour, délai maximal par exécution (annulée au-delà), une seule exécution à la fois par surveillance ; « Essayer » l’exécute aussitôt.',
+            'La liste est gardée entre deux lancements (et reprise par le transfert d’environnement) ; une surveillance se met en pause, se modifie ou s’ouvre dans une feuille. Seules les requêtes de lecture sont acceptées ; une connexion dont le mot de passe n’est pas enregistré ne peut pas être surveillée.',
+          ],
+        },
+      ],
+    },
+    runbooks: {
+      title: 'Runbooks',
+      summary: 'Documents d’exploitation à cellules SQL, déroulés pas à pas.',
+      keywords:
+        'runbook procédure exploitation notebook cellule markdown document clôture vérification correction équipe',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Un **runbook** est un document Markdown dont les blocs ```sql sont des cellules à exécuter : « vérifier, corriger, contrôler », expliqué et rejouable. Bouton « Nouveau runbook » à côté de « + » dans les feuilles d’un onglet de connexion.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Dérouler** : le texte mis en forme, et pour chaque cellule SQL « Exécuter » ; « Tout exécuter » les enchaîne et s’arrête à la première erreur. Une cellule s’exécute dans la session de l’onglet, comme une feuille : paramètres (`:id` demandés une fois), garde-fous des bases de production, transaction (valider ou annuler depuis la barre).',
+            'Sous chaque cellule : son état (instructions réussies, durée) et un aperçu des premières lignes ; le résultat complet est dans le panneau Résultats (tri, graphique, export).',
+            '**Modifier** : le texte du document, en Markdown ; un bloc ```sql (ou plsql, tsql…) devient une cellule.',
+            'Enregistré comme une feuille ({key:save}), ou « Enregistrer en .md… » dans un fichier lisible partout (GitHub, éditeur de texte) : à ranger dans le dépôt Git de l’équipe. Un fichier `.runbook.md`, ou un .md avec des blocs SQL, s’ouvre comme runbook.',
+          ],
         },
       ],
     },
@@ -569,6 +613,7 @@ export const fr: HelpContent = {
           items: [
             'Menu d’une fonction ou procédure › **Exécuter** : saisie des paramètres (entrée, sortie), passés par leur nom ; un curseur renvoyé (`SYS_REFCURSOR`, `REF CURSOR` d’un package) s’affiche dans la grille des résultats.',
             'Code **wrappé** (Oracle 10g et suivants) : déchiffré dans une nouvelle feuille depuis le menu de l’objet.',
+            '**Débogueur PL/SQL** (expérimental) : « Déboguer… » dans le menu d’une procédure, d’une fonction, d’un package ou d’un déclencheur ouvre une feuille avec son code. Un clic sur un numéro de ligne pose un point d’arrêt ; le bloc d’appel proposé se complète (valeurs des paramètres), puis « Démarrer » : Continuer (jusqu’au prochain point d’arrêt), ligne suivante, entrer dans l’appel, sortir de l’unité, Arrêter. La pile d’appels (un clic montre un niveau et ses variables), les variables (paramètres et déclarations de la routine) et, à la fin, la sortie DBMS_OUTPUT s’affichent à côté. Par DBMS_DEBUG, sur deux connexions ouvertes pour lui (ce que le programme ne valide pas est annulé) ; droits DEBUG CONNECT SESSION et DEBUG sur l’objet ; « Compiler pour le débogage » (ALTER … COMPILE DEBUG) rend ses variables lisibles.',
             '**Objets invalides** : menu du schéma › « Objets invalides… » liste les packages, vues, procédures, déclencheurs à recompiler avec leurs erreurs (comme SHOW ERRORS) ; « Recompiler » un à un ou « Tout recompiler » en plusieurs passes. Un objet marqué invalide dans l’arborescence se recompile aussi depuis son menu. La recompilation passe par une connexion à part : la transaction de la feuille n’est pas validée.',
             'Packages de constantes : voir [Packages de constantes](#constants).',
           ],
@@ -587,6 +632,9 @@ export const fr: HelpContent = {
             'Arbre des opérations avec coûts, lignes estimées et réelles, temps et part de chaque opération.',
             '**Points d’attention expliqués** : parcours complets, points chauds, estimations très éloignées de la réalité, débords sur disque.',
             '« Plan brut » : le plan tel que la base l’a renvoyé, à copier.',
+            '**Lectures** (plan réel) : blocs lus en mémoire par chaque opération et celles en dessous (PostgreSQL BUFFERS, SQL Server lectures logiques, Oracle buffer gets), lectures sur disque en infobulle. Oracle : le plan réel exécute la requête avec `STATISTICS_LEVEL = ALL` et lit `V$SQL_PLAN_STATISTICS_ALL`, comme l’autotrace de SQL Developer (droit de lecture sur ces vues, sinon plan estimé).',
+            '**Comparer** deux plans de la feuille (avant / après un index, une réécriture, des statistiques recalculées) : temps, coût, lectures, parcours complets, verdict, et les opérations apparues, disparues ou changées. Les 10 derniers plans de la feuille sont gardés.',
+            '**Index suggérés** : signalés par la base (index manquants de SQL Server, avec leur gain estimé) ou déduits du filtre d’un parcours complet ; « Script des index » ouvre les CREATE INDEX dans une feuille, à relire avant de les exécuter.',
           ],
         },
         {
@@ -605,6 +653,7 @@ export const fr: HelpContent = {
           type: 'list',
           items: [
             '**Fenêtres de conception** des tables (colonnes, clé primaire, auto-incrément, valeurs par défaut — et leur mise à jour automatique `ON UPDATE CURRENT_TIMESTAMP` sous MySQL et MariaDB —, index, clés étrangères, CHECK, commentaires) et des vues : le script SQL est affiché dans le dialecte de la base, exécuté ou copié dans la feuille. Une table s’ouvre toujours dans une feuille de l’onglet, comme une feuille de calcul (une seule par table) ; les colonnes s’affichent tout de suite, index, clés étrangères et CHECK dès qu’ils arrivent.',
+            '**Statistiques de la table** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB) : sous son nom, la date du dernier calcul des statistiques de l’optimiseur (heure du serveur, et son âge), les lignes estimées et celles modifiées depuis ; « Périmées » quand la base les dit périmées ou que plus de 10 % des lignes ont changé, « Anciennes » au-delà de 30 jours, « Verrouillées » sous Oracle. « Script de recalcul » ouvre la commande (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) dans une feuille, à relire avant de l’exécuter.',
             '**Diagrammes** : tables glissées depuis l’arborescence, relations dessinées à la souris, alignement, annuler / rétablir, export PNG, SVG ou script SQL.',
             '**Entity Framework 6** : modèle EDMX généré depuis un diagramme ou un schéma, mis à jour depuis la base en gardant les renommages de Visual Studio.',
             '**EF Core** : classes et contexte comme `dotnet ef dbcontext scaffold`.',

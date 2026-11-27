@@ -12,6 +12,18 @@ export const prerequisites: Messages['prerequisites'] = {
   copy: 'Copy the command',
   copied: 'Command copied',
   copyFailed: 'Could not copy',
+  client: {
+    intro:
+      'Without Instant Client installed, Datanuki can fetch it for you from Oracle and keep it in its own folder: nothing to install in the system.',
+    download: 'Download and install Instant Client {version} ({size} MB)',
+    zip: 'From a .zip archive…',
+    zipTitle: 'Oracle Instant Client archive (Basic or Basic Light)',
+    note: 'Downloaded from download.oracle.com (Basic Light, pinned version, size and SHA-256 checksum verified); its use falls under Oracle’s license. Closed network: download the .zip archive elsewhere, then “From a .zip archive…”.',
+    manual:
+      'No archive to download automatically for this machine: install Instant Client (see below), or choose its .zip archive.',
+    installed: 'Instant Client {version} installed',
+    failed: 'Could not install Instant Client',
+  },
   oracle: {
     title: 'Oracle Instant Client',
     found: 'Loaded: version {version}',

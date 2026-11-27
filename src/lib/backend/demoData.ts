@@ -315,7 +315,8 @@ export function hrScript(): { schema: string; rows: [string, unknown[][]][] } {
     CREATE TABLE employees (employee_id INTEGER PRIMARY KEY, first_name TEXT, last_name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE, hire_date DATE NOT NULL, job_id TEXT REFERENCES jobs(job_id),
       salary NUMBER(8,2), commission_pct NUMBER(2,2), manager_id INTEGER REFERENCES employees(employee_id),
-      department_id INTEGER REFERENCES departments(department_id));
+      department_id INTEGER REFERENCES departments(department_id),
+      contract_type INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE job_history (employee_id INTEGER NOT NULL REFERENCES employees(employee_id),
       start_date DATE NOT NULL, end_date DATE NOT NULL, job_id TEXT, department_id INTEGER,
       PRIMARY KEY (employee_id, start_date));
@@ -401,6 +402,8 @@ export function hrScript(): { schema: string; rows: [string, unknown[][]][] } {
       job[0] === 'SA_REP' ? Math.round(rand() * 30) / 100 : null,
       id === 100 ? null : 100 + Math.floor(rand() * Math.min(id - 100, 25)),
       departments[Math.floor(rand() * departments.length)][0],
+      // Code décrit par le commentaire de la colonne (libellé montré dans la grille).
+      id % 7 === 0 ? 2 : id % 11 === 0 ? 3 : id % 13 === 0 ? 4 : 1,
     ]);
   }
   return {
@@ -410,7 +413,7 @@ export function hrScript(): { schema: string; rows: [string, unknown[][]][] } {
       ['INSERT INTO locations VALUES (?, ?, ?, ?)', locations],
       ['INSERT INTO departments VALUES (?, ?, ?, ?)', departments],
       ['INSERT INTO jobs VALUES (?, ?, ?, ?)', jobs],
-      ['INSERT INTO employees VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', employees],
+      ['INSERT INTO employees VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', employees],
       [
         'INSERT INTO employee_documents VALUES (?, ?, ?, ?)',
         [...employeeDocuments(), ...officeDocuments(), ...legacyDocuments()],
@@ -1066,6 +1069,7 @@ export const DEMO_DATABASES: DemoDatabase[] = [
       'employees.commission_pct':
         'Commission sur les ventes, en pourcentage ; seulement pour les commerciaux.',
       'employees.manager_id': 'Responsable direct (employé) ; vide pour la direction générale.',
+      'employees.contract_type': 'Type de contrat : 1 = CDI, 2 = CDD, 3 = Intérim, 4 = Stage.',
       departments: 'Départements de l’entreprise et leur responsable.',
       jobs: 'Postes et fourchette de salaire de chacun.',
       job_history: 'Postes occupés auparavant par les employés.',

@@ -1,6 +1,7 @@
 import { TableDesigner } from '../designer/TableDesigner';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BookOpenCheck,
   Braces,
   BrickWallShield,
   CheckCheck,
@@ -77,10 +78,10 @@ import {
 import { DIALECTS, PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import { shortcutText, withShortcut } from '../../lib/shortcuts';
-import { applyRename, closeSheet, saveSheet } from '../../lib/worksheetActions';
+import { applyRename, closeSheet, newRunbookSheet, saveSheet } from '../../lib/worksheetActions';
 import { confirmCommit, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
 import { allowChanges, restoreReadOnly, untilText } from '../../lib/safeguards';
-import type { Relation, SavedConnection } from '../../lib/types';
+import type { Provider, Relation, SavedConnection } from '../../lib/types';
 import { connectionById, useConnections } from '../../store/connections';
 import { SQL_PANELS } from '../../lib/docking';
 import { PANELS } from '../../store/layout';
@@ -122,6 +123,7 @@ import { dockMenu } from './dockMenu';
 import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from './AssistantPanel';
 import { SqlAiPanel } from './SqlAiPanel';
 import { ListenerBadge, ListenerPanel } from './ListenerPanel';
+import { WatchesBadge, WatchesPanel } from './WatchesPanel';
 import { ParametersView } from './ParametersView';
 import { UnitTestsPanel } from './UnitTestsPanel';
 import { runPackageTests } from '../../lib/utplsqlActions';
@@ -143,6 +145,8 @@ import { useConstantKeys } from '../../hooks/useConstantPackages';
 import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
+import { RunbookSheet } from './RunbookSheet';
+import { DebugSheet } from './DebugSheet';
 import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
@@ -225,7 +229,7 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
           <SheetBar tab={tab} connection={connection} />
           <DisconnectedBanner tab={tab} connection={connection} />
           <AnimatePresence>
-            {ai && writing && isEditorSheet(sheet) && (
+            {ai && writing && isEditorSheet(sheet) && !sheet.runbook && (
               <SqlAiPanel
                 key={sheet.id}
                 tabId={tab.id}
@@ -275,6 +279,19 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                       provider={connection.provider}
                       object={s.dependencies.object}
                     />
+                  </div>
+                ) : s.debug ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <DebugSheet
+                      tabId={tab.id}
+                      sheetId={s.id}
+                      object={s.debug.object}
+                      unit={s.debug.unit}
+                    />
+                  </div>
+                ) : s.runbook ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <RunbookSheet tabId={tab.id} sheetId={s.id} provider={connection.provider} />
                   </div>
                 ) : s.diagramId ? (
                   // Astuce React : les diagrammes restent montés comme les éditeurs (structure
@@ -344,7 +361,7 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
         case 'plan':
           return (
             <div className="results-body">
-              <SheetPlan sheetId={sheet.id} />
+              <SheetPlan tabId={tab.id} sheetId={sheet.id} provider={connection.provider} />
             </div>
           );
         case 'history':
@@ -375,6 +392,8 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
           );
         case 'tests':
           return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
+        case 'watches':
+          return <WatchesPanel tabId={tab.id} connection={connection} />;
         case 'assistant':
           return (
             <AssistantView
@@ -406,6 +425,8 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
         <AssistantBadge connectionId={connection.id} sheetId={sheet.id} />
       ) : panel === 'listener' ? (
         <ListenerBadge tabId={tab.id} />
+      ) : panel === 'watches' ? (
+        <WatchesBadge />
       ) : null,
   };
 }
@@ -449,9 +470,21 @@ function ObjectsPanel({ tab, connection }: { tab: TabShape; connection: SavedCon
 }
 
 /** Plan d'exécution de la feuille affichée. */
-function SheetPlan({ sheetId }: { sheetId: string }) {
+function SheetPlan({
+  tabId,
+  sheetId,
+  provider,
+}: {
+  tabId: string;
+  sheetId: string;
+  provider: Provider;
+}) {
   const plan = useResults((s) => s.bySheet[sheetId]?.plan);
-  return <PlanView state={plan} />;
+  const plans = useResults((s) => s.bySheet[sheetId]?.plans);
+  const defaultSchema = useSessions(
+    (s) => tabById(tabId)?.schema ?? s.byTab[tabId]?.info?.server.defaultSchema ?? '',
+  );
+  return <PlanView state={plan} context={{ plans, tabId, provider, defaultSchema }} />;
 }
 
 /** Nombre de feuilles et de diagrammes enregistrés de la connexion (onglets des panneaux). */
@@ -635,6 +668,16 @@ function SheetTabs({ tab }: { tab: TabShape }) {
       >
         <Plus size={14} />
       </button>
+      {tab.connectionId && (
+        <button
+          type="button"
+          className="icon-btn small"
+          title={t('runbooks.new')}
+          onClick={() => newRunbookSheet(tab.id)}
+        >
+          <BookOpenCheck size={14} />
+        </button>
+      )}
       <button
         type="button"
         className="icon-btn small"
@@ -703,8 +746,11 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
     <div className={`sheet-bar${connection.environment === 'production' ? ' production' : ''}`}>
       <SheetTabs tab={tab} />
       <div className="sheet-toolbar">
-        {/* Diagramme : ses propres outils, pas d’exécution. */}
-        {isEditorSheet(sheet) && (
+        {/* Diagramme : ses propres outils, pas d’exécution ; runbook : les siens (cellules). */}
+        {sheet.runbook && (
+          <TransactionControls tabId={tab.id} sheetId={sheet.id} running={running} />
+        )}
+        {isEditorSheet(sheet) && !sheet.runbook && (
           <>
             <button
               type="button"

@@ -71,9 +71,11 @@ export function initRenderEnv() {
   const check = () =>
     void backend
       .displayInfo()
-      .then(({ remoteSession }) => {
-        if (useRenderEnv.getState().remote !== remoteSession)
-          useRenderEnv.setState({ remote: remoteSession });
+      .then(({ remoteSession, softwareRendering }) => {
+        const env = useRenderEnv.getState();
+        if (env.remote !== remoteSession) useRenderEnv.setState({ remote: remoteSession });
+        // Linux : le moteur WebGL de WebKitGTK est masqué, le système dit s'il y a un GPU.
+        if (softwareRendering && !env.software) useRenderEnv.setState({ software: true });
       })
       .catch(() => undefined);
   check();

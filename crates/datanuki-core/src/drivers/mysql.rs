@@ -1104,6 +1104,38 @@ impl Driver for MySqlDriver {
         ))
     }
 
+    async fn table_stats(&mut self, schema: &str, table: &str) -> Result<Option<TableStats>> {
+        let params = vec![schema.to_string(), table.to_string()];
+        // Statistiques persistantes d'InnoDB (date du dernier calcul) : lisibles avec le droit
+        // SELECT sur le schéma `mysql` ; sinon, les lignes estimées d'information_schema.
+        let innodb = self
+            .strings(
+                "SELECT DATE_FORMAT(last_update, '%Y-%m-%d %H:%i:%s'), n_rows \
+                 FROM mysql.innodb_table_stats WHERE database_name = ? AND table_name = ?",
+                params.clone(),
+            )
+            .await;
+        let rows = match innodb {
+            Ok(rows) if !rows.is_empty() => rows,
+            _ => {
+                self.strings(
+                    "SELECT '', TABLE_ROWS FROM information_schema.TABLES \
+                     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND TABLE_TYPE <> 'VIEW'",
+                    params,
+                )
+                .await?
+            }
+        };
+        Ok(rows.into_iter().next().map(|r| {
+            let at = |i: usize| r.get(i).filter(|v| !v.is_empty()).cloned();
+            TableStats {
+                analyzed: at(0),
+                rows: at(1).and_then(|v| v.parse().ok()),
+                ..TableStats::default()
+            }
+        }))
+    }
+
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
         let params = vec![schema.to_string(), table.to_string()];
         // Les index des clés étrangères (créés par MySQL) restent visibles : ils sont modifiables.

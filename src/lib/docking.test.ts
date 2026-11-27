@@ -28,7 +28,9 @@ const panelsOf = (d: Docking, zone: Zone) => d.zones[zone].map((g) => g.panels);
 describe('ancrage des panneaux', () => {
   it('déplace un panneau dans une autre zone, au premier plan', () => {
     const d = movePanel(DEFAULT_DOCKING, 'history', { zone: 'right' });
-    expect(panelsOf(d, 'right')).toEqual([['assistant', 'parameters', 'listener', 'history']]);
+    expect(panelsOf(d, 'right')).toEqual([
+      ['assistant', 'parameters', 'listener', 'watches', 'history'],
+    ]);
     expect(panelsOf(d, 'bottom')).toEqual([['results', 'console', 'plan', 'tests']]);
     expect(frontPanel(d, 'history')).toBe('history');
     expect(zoneOf(d, 'history')).toBe('right');
@@ -58,7 +60,10 @@ describe('ancrage des panneaux', () => {
   it('superpose deux groupes sur un côté (snippets en haut, paramètres en bas)', () => {
     let d = showPanel(DEFAULT_DOCKING, 'parameters');
     d = movePanel(d, 'snippets', { group: 'right', split: 'before' });
-    expect(panelsOf(d, 'right')).toEqual([['snippets'], ['assistant', 'parameters', 'listener']]);
+    expect(panelsOf(d, 'right')).toEqual([
+      ['snippets'],
+      ['assistant', 'parameters', 'listener', 'watches'],
+    ]);
     // Parts égales (moyenne de 1).
     expect(d.zones.right.map((g) => g.weight)).toEqual([1, 1]);
     // Les deux sont à l'écran en même temps.
@@ -163,10 +168,17 @@ describe('ancrage des panneaux', () => {
       ['console', 'objects', 'worksheets', 'snippets', 'diagrams'],
     ]);
     // Assistant IA, paramètres, écouteur et tests, ajoutés depuis : à leur place d'origine, fermés.
-    expect(panelsOf(d, 'right')).toEqual([['assistant', 'parameters', 'listener']]);
+    expect(panelsOf(d, 'right')).toEqual([['assistant', 'parameters', 'listener', 'watches']]);
     expect(panelsOf(d, 'bottom')).toEqual([['history', 'plan', 'results', 'tests']]);
     expect(d.zones.bottom[0].active).toBe('plan');
-    expect(d.hidden).toEqual(['objects', 'assistant', 'parameters', 'listener', 'tests']);
+    expect(d.hidden).toEqual([
+      'objects',
+      'assistant',
+      'parameters',
+      'listener',
+      'tests',
+      'watches',
+    ]);
     expect(normalizeDocking(undefined)).toEqual(DEFAULT_DOCKING);
     // Déjà connu de la disposition enregistrée : son état est gardé.
     expect(normalizeDocking({ ...DEFAULT_DOCKING, hidden: [] }).hidden).toEqual([]);

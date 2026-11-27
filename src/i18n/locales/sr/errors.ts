@@ -74,6 +74,8 @@ export const errors: Messages['errors'] = {
   shareExpired: 'Ovo deljenje je isteklo: zatražite novo',
   utplsqlNotFound: 'Nema izvornih fajlova utPLSQL-a (install_headless.sql) u {subject}',
   utplsqlDownload: 'Preuzimanje utPLSQL-a sa {subject} nije uspelo',
+  oracleClientDownload: 'Preuzimanje Oracle Instant Client-a sa {subject} nije uspelo',
+  oracleClientArchive: 'Neispravna ili oštećena arhiva Oracle Instant Client-a: {subject}',
   utplsqlChecksum: 'Preuzeta arhiva utPLSQL-a je oštećena (SHA-256 se ne poklapa)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).
   edmxUnreadable: 'Nečitljiv EDMX',
