@@ -34,6 +34,7 @@ import { share } from './share';
 import { invalid } from './invalid';
 import { listen } from './listen';
 import { watches } from './watches';
+import { runbooks } from './runbooks';
 import { timeTravel } from './timeTravel';
 import { unitTests } from './unitTests';
 import { utplsqlSetup } from './utplsqlSetup';
@@ -82,6 +83,7 @@ export const en: Messages = {
   invalid,
   listen,
   watches,
+  runbooks,
   timeTravel,
   unitTests,
   utplsqlSetup,

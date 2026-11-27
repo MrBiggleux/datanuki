@@ -471,6 +471,26 @@ export const en: HelpContent = {
         },
       ],
     },
+    runbooks: {
+      title: 'Runbooks',
+      summary: 'Operations documents with SQL cells, run step by step.',
+      keywords: 'runbook procedure operations notebook cell markdown document check fix team',
+      blocks: [
+        {
+          type: 'p',
+          text: 'A **runbook** is a Markdown document whose ```sql blocks are cells to run: “check, fix, verify”, explained and repeatable. “New runbook” button next to “+” in the worksheets of a connection tab.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Run through**: the formatted text, and “Run” for each SQL cell; “Run all” chains them and stops at the first error. A cell runs in the tab’s session, like a worksheet: parameters (`:id` asked once), production safeguards, transaction (commit or roll back from the bar).',
+            'Under each cell: its state (statements succeeded, duration) and a preview of the first rows; the full result is in the Results panel (sorting, chart, export).',
+            '**Edit**: the document’s text, in Markdown; a ```sql block (or plsql, tsql…) becomes a cell.',
+            'Saved as a worksheet ({key:save}), or “Save as .md…” to a file readable everywhere (GitHub, text editor): to keep in the team’s Git repository. A `.runbook.md` file, or a .md with SQL blocks, opens as a runbook.',
+          ],
+        },
+      ],
+    },
     shortcuts: {
       title: 'Keyboard shortcuts',
       summary: 'Every shortcut, with your system’s keys.',

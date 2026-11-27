@@ -473,6 +473,27 @@ export const sr: HelpContent = {
         },
       ],
     },
+    runbooks: {
+      title: 'Runbook-ovi',
+      summary: 'Operativni dokumenti sa SQL ćelijama, korak po korak.',
+      keywords:
+        'runbook procedura održavanje notebook ćelija markdown dokument provera ispravka tim',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Runbook** je Markdown dokument čiji su ```sql blokovi ćelije za izvršavanje: „proveri, ispravi, kontroliši”, objašnjeno i ponovljivo. Dugme „Novi runbook” pored „+” u radnim listovima kartice veze.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Prođi**: formatiran tekst, i „Izvrši” za svaku SQL ćeliju; „Izvrši sve” ih nadovezuje i zaustavlja se na prvoj grešci. Ćelija se izvršava u sesiji kartice, kao radni list: parametri (`:id` traženi jednom), zaštite produkcionih baza, transakcija (potvrdi ili poništi sa trake).',
+            'Ispod svake ćelije: njeno stanje (uspešne naredbe, trajanje) i pregled prvih redova; ceo rezultat je u panelu Rezultati (sortiranje, grafikon, izvoz).',
+            '**Izmeni**: tekst dokumenta, u Markdown-u; blok ```sql (ili plsql, tsql…) postaje ćelija.',
+            'Čuva se kao radni list ({key:save}), ili „Sačuvaj kao .md…” u datoteku čitljivu svuda (GitHub, uređivač teksta): za Git repozitorijum tima. Datoteka `.runbook.md`, ili .md sa SQL blokovima, otvara se kao runbook.',
+          ],
+        },
+      ],
+    },
     shortcuts: {
       title: 'Prečice na tastaturi',
       summary: 'Sve prečice, sa tasterima vašeg sistema.',

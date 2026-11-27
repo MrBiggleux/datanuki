@@ -6,6 +6,7 @@
 import { t } from '../i18n';
 import { isEngineError } from '../i18n/errors';
 import { backend } from './backend';
+import { isRunbookFile } from './runbook';
 import { detectDialect, PROVIDER_DIALECTS } from './sql/dialect';
 import type { FileEncoding, SqlFile } from './types';
 import { showInSheet, isDirty } from './worksheetActions';
@@ -58,6 +59,7 @@ export function openFilesInTab(tabId: string, files: SqlFile[]) {
       selection: [0, 0],
       // Sans connexion, le dialecte (coloration, découpage) est deviné : PL/SQL, T-SQL…
       dialect: tab.connectionId ? undefined : detectDialect(file.name, file.text),
+      ...(isRunbookFile(file.name, file.text) ? { runbook: true } : {}),
     });
     if (backend.filesByPath)
       useRecentFiles
@@ -151,8 +153,12 @@ export function detachFromConnection(tabId: string, sheetId: string) {
       .add({ path: sheet.file.path, name: sheet.file.name, connectionId: null });
 }
 
-/** Ajoute l'extension .sql quand le dialogue d'enregistrement ne l'a pas fait (Linux). */
-const withExtension = (path: string) => (/\.[^\\/.]+$/.test(path) ? path : `${path}.sql`);
+/** Extension d'enregistrement : .md pour un runbook, .sql sinon. */
+const extensionOf = (sheet: Pick<Sheet, 'runbook'>) => (sheet.runbook ? 'md' : 'sql');
+
+/** Ajoute l'extension quand le dialogue d'enregistrement ne l'a pas fait (Linux). */
+const withExtension = (path: string, extension = 'sql') =>
+  /\.[^\\/.]+$/.test(path) ? path : `${path}.${extension}`;
 
 /** Nom de fichier proposé pour une feuille : son titre sans caractères interdits. */
 const fileName = (sheet: Sheet) =>
@@ -160,7 +166,7 @@ const fileName = (sheet: Sheet) =>
     sheetTitle(sheet.title)
       .replace(/[\\/:*?"<>|]+/g, '_')
       .trim() || 'requete'
-  }.sql`;
+  }.${extensionOf(sheet)}`;
 
 /**
  * Écrit la feuille dans son fichier (Ctrl+S d'une feuille liée), ou dans un fichier à choisir
@@ -175,10 +181,10 @@ export async function saveSheetToFile(tabId: string, sheetId: string, as = false
     const chosen = await backend.pickSavePath(
       t('files.saveTitle'),
       sheet.file?.path ?? fileName(sheet),
-      'sql',
+      extensionOf(sheet),
     );
     if (!chosen) return;
-    path = withExtension(chosen);
+    path = withExtension(chosen, extensionOf(sheet));
   } else if (backend.filesByPath && sheet.file) {
     // Modifié par une autre application depuis l'ouverture : on demande avant de l'écraser.
     const modified = await backend.fileModified(path).catch(() => null);

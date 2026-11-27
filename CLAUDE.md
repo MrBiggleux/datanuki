@@ -267,6 +267,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   never the worksheet's one in manual commit), commands `invalid_objects` and `recompile`;
   `lib/invalidObjects.ts` (tested: passes of "Recompile all"), `lib/invalidActions.ts` (object
   menu), `InvalidObjectsDialog` (schema menu).
+- Runbooks (#38): `Sheet.runbook` (Markdown text in `sql`, `RUNBOOK_MARK`), `lib/runbook.ts` (tested: cells,
+  file detection, template), `RunbookSheet` (cells run by `runStatements` in the tab's session, preview from
+  the last run of `store/results`), `newRunbookSheet` in `lib/worksheetActions.ts`, `.md` save in
+  `lib/fileActions.ts`.
 - Watched queries (dockable panel `watches`, #36): `lib/watches.ts` (tested: conditions rows / first
   value / change, digest, due times, read-only check), `lib/watchActions.ts` (own session per run, opened
   then closed, timeout, `startWatches` in `main.tsx`, `requestUserAttention` capability),

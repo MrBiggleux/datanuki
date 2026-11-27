@@ -6,6 +6,7 @@ import { saveSheetToFile } from './fileActions';
 import { shortcutText } from './shortcuts';
 import { sheetTitle } from '../store/sessions';
 import { isEditorSheet, tabById, useTabs, type Sheet } from '../store/tabs';
+import { isRunbookText, newRunbook } from './runbook';
 import { notify } from '../store/toasts';
 import { askText, confirm, type NewForeignKey, type TableDesignerTab } from '../store/ui';
 import { useWorksheets } from '../store/worksheets';
@@ -173,6 +174,7 @@ export function openWorksheet(worksheet: SavedWorksheet) {
     savedId: worksheet.id,
     savedSql: worksheet.sql,
     selection: [0, 0],
+    ...(isRunbookText(worksheet.sql) ? { runbook: true } : {}),
   });
   if (worksheet.schema && !tab.schema) tabs.setSchema(tabId, worksheet.schema);
 }
@@ -329,5 +331,20 @@ export function closeSheet(tabId: string, sheetId: string) {
     confirm: t('worksheets.closeAnyway'),
     danger: true,
     onConfirm: () => useTabs.getState().closeSheet(tabId, sheetId),
+  });
+}
+
+/** Nouveau runbook dans l'onglet (modèle à compléter, ouvert en modification). */
+export function newRunbookSheet(tabId: string) {
+  showInSheet(tabId, {
+    title: t('runbooks.newTitle'),
+    sql: newRunbook({
+      title: t('runbooks.newTitle'),
+      intro: t('runbooks.template.intro'),
+      check: t('runbooks.template.check'),
+      fix: t('runbooks.template.fix'),
+    }),
+    runbook: true,
+    selection: [0, 0],
   });
 }

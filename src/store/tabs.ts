@@ -60,6 +60,11 @@ export interface Sheet {
   params?: Record<string, ParamValue>;
   /** Toutes les lignes des résultats à chaque exécution, sans la limite des réglages. */
   allRows?: boolean;
+  /**
+   * Feuille « runbook » (`lib/runbook.ts`) : son texte est un document Markdown dont les blocs
+   * ```sql s'exécutent cellule par cellule (`RunbookSheet`), à la place de l'éditeur SQL.
+   */
+  runbook?: boolean;
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */

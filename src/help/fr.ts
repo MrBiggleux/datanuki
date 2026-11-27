@@ -473,6 +473,27 @@ export const fr: HelpContent = {
         },
       ],
     },
+    runbooks: {
+      title: 'Runbooks',
+      summary: 'Documents d’exploitation à cellules SQL, déroulés pas à pas.',
+      keywords:
+        'runbook procédure exploitation notebook cellule markdown document clôture vérification correction équipe',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Un **runbook** est un document Markdown dont les blocs ```sql sont des cellules à exécuter : « vérifier, corriger, contrôler », expliqué et rejouable. Bouton « Nouveau runbook » à côté de « + » dans les feuilles d’un onglet de connexion.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Dérouler** : le texte mis en forme, et pour chaque cellule SQL « Exécuter » ; « Tout exécuter » les enchaîne et s’arrête à la première erreur. Une cellule s’exécute dans la session de l’onglet, comme une feuille : paramètres (`:id` demandés une fois), garde-fous des bases de production, transaction (valider ou annuler depuis la barre).',
+            'Sous chaque cellule : son état (instructions réussies, durée) et un aperçu des premières lignes ; le résultat complet est dans le panneau Résultats (tri, graphique, export).',
+            '**Modifier** : le texte du document, en Markdown ; un bloc ```sql (ou plsql, tsql…) devient une cellule.',
+            'Enregistré comme une feuille ({key:save}), ou « Enregistrer en .md… » dans un fichier lisible partout (GitHub, éditeur de texte) : à ranger dans le dépôt Git de l’équipe. Un fichier `.runbook.md`, ou un .md avec des blocs SQL, s’ouvre comme runbook.',
+          ],
+        },
+      ],
+    },
     shortcuts: {
       title: 'Raccourcis clavier',
       summary: 'Tous les raccourcis, avec les touches de votre système.',

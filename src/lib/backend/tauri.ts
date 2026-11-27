@@ -59,6 +59,7 @@ export const tauriBackend: Backend = {
       title,
       [
         { name: 'SQL', extensions: SQL_EXTENSIONS },
+        { name: 'Runbook (Markdown)', extensions: ['md'] },
         { name: '*', extensions: ['*'] },
       ],
       true,

@@ -1,6 +1,7 @@
 import { TableDesigner } from '../designer/TableDesigner';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BookOpenCheck,
   Braces,
   BrickWallShield,
   CheckCheck,
@@ -77,7 +78,7 @@ import {
 import { DIALECTS, PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import { shortcutText, withShortcut } from '../../lib/shortcuts';
-import { applyRename, closeSheet, saveSheet } from '../../lib/worksheetActions';
+import { applyRename, closeSheet, newRunbookSheet, saveSheet } from '../../lib/worksheetActions';
 import { confirmCommit, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
 import { allowChanges, restoreReadOnly, untilText } from '../../lib/safeguards';
 import type { Provider, Relation, SavedConnection } from '../../lib/types';
@@ -144,6 +145,7 @@ import { useConstantKeys } from '../../hooks/useConstantPackages';
 import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
+import { RunbookSheet } from './RunbookSheet';
 import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
@@ -226,7 +228,7 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
           <SheetBar tab={tab} connection={connection} />
           <DisconnectedBanner tab={tab} connection={connection} />
           <AnimatePresence>
-            {ai && writing && isEditorSheet(sheet) && (
+            {ai && writing && isEditorSheet(sheet) && !sheet.runbook && (
               <SqlAiPanel
                 key={sheet.id}
                 tabId={tab.id}
@@ -276,6 +278,10 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                       provider={connection.provider}
                       object={s.dependencies.object}
                     />
+                  </div>
+                ) : s.runbook ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <RunbookSheet tabId={tab.id} sheetId={s.id} provider={connection.provider} />
                   </div>
                 ) : s.diagramId ? (
                   // Astuce React : les diagrammes restent montés comme les éditeurs (structure
@@ -652,6 +658,16 @@ function SheetTabs({ tab }: { tab: TabShape }) {
       >
         <Plus size={14} />
       </button>
+      {tab.connectionId && (
+        <button
+          type="button"
+          className="icon-btn small"
+          title={t('runbooks.new')}
+          onClick={() => newRunbookSheet(tab.id)}
+        >
+          <BookOpenCheck size={14} />
+        </button>
+      )}
       <button
         type="button"
         className="icon-btn small"
@@ -720,8 +736,11 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
     <div className={`sheet-bar${connection.environment === 'production' ? ' production' : ''}`}>
       <SheetTabs tab={tab} />
       <div className="sheet-toolbar">
-        {/* Diagramme : ses propres outils, pas d’exécution. */}
-        {isEditorSheet(sheet) && (
+        {/* Diagramme : ses propres outils, pas d’exécution ; runbook : les siens (cellules). */}
+        {sheet.runbook && (
+          <TransactionControls tabId={tab.id} sheetId={sheet.id} running={running} />
+        )}
+        {isEditorSheet(sheet) && !sheet.runbook && (
           <>
             <button
               type="button"
