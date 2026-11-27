@@ -78,7 +78,7 @@ pub(crate) fn libaio_in(ldconfig: &str) -> Libaio {
     }
 }
 
-fn linux_libaio() -> Libaio {
+pub(crate) fn linux_libaio() -> Libaio {
     for program in ["/sbin/ldconfig", "/usr/sbin/ldconfig", "ldconfig"] {
         if let Ok(output) = Command::new(program).arg("-p").output() {
             if output.status.success() {

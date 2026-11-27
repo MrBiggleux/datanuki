@@ -100,6 +100,19 @@ export interface Backend {
   pickDirectory(title: string): Promise<string | null>;
   /** Choisit une archive .zip (sources d'utPLSQL d'un environnement fermé). */
   pickZipFile(title: string): Promise<string | null>;
+  /**
+   * Oracle Instant Client téléchargeable pour ce poste (taille en octets, version) ; `null` :
+   * installation manuelle (macOS, processeur sans archive).
+   */
+  oracleClientPackage(): Promise<{ size: number; version: string } | null>;
+  /**
+   * Installe Instant Client depuis le site d'Oracle (`path` null : taille et SHA-256
+   * vérifiées) ou une archive .zip choisie ; renvoie son dossier, à mettre dans les réglages.
+   */
+  oracleClientInstall(
+    path: string | null,
+    onProgress: (progress: { received: number; total: number }) => void,
+  ): Promise<{ dir: string; version: string | null }>;
   /** Clé privée SSH (fichier sans extension en général : aucun filtre). */
   pickKeyFile(title: string): Promise<string | null>;
   /**

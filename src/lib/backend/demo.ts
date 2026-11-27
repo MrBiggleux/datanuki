@@ -2188,6 +2188,18 @@ export const demoBackend: Backend = {
   },
   // Débogueur PL/SQL simulé (demoDebug.ts) : l'unité ouverte et le bloc sont gardés pour
   // suivre les lignes.
+  // Instant Client : téléchargement simulé (rien n'est installé dans le navigateur).
+  async oracleClientPackage() {
+    return { size: 76_612_271, version: '23.26' };
+  },
+  async oracleClientInstall(path, onProgress) {
+    const total = 76_612_271;
+    for (let i = 1; i <= 10; i++) {
+      await latency(120);
+      if (!path) onProgress({ received: Math.round((total * i) / 10), total });
+    }
+    return { dir: '/demo/oracle-client/instantclient_23_26', version: '23.26' };
+  },
   async unitSource(sessionId, unit) {
     const { demo } = session(sessionId);
     await latency(30);

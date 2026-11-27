@@ -72,6 +72,8 @@ export const errors = {
   shareExpired: 'Ce partage a expiré : demandez-en un nouveau',
   utplsqlNotFound: 'Pas de sources d’utPLSQL (install_headless.sql) dans {subject}',
   utplsqlDownload: 'Téléchargement d’utPLSQL impossible depuis {subject}',
+  oracleClientDownload: 'Téléchargement d’Oracle Instant Client impossible depuis {subject}',
+  oracleClientArchive: 'Archive d’Oracle Instant Client invalide ou abîmée : {subject}',
   utplsqlChecksum: 'Archive d’utPLSQL téléchargée abîmée (somme SHA-256 différente)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).
   edmxUnreadable: 'EDMX illisible',

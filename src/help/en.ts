@@ -121,7 +121,7 @@ export const en: HelpContent = {
         { type: 'h', text: 'Computer prerequisites' },
         {
           type: 'p',
-          text: 'Home page **Tools › Computer prerequisites…** menu (or Settings, or under the “Oracle client not found” error): Datanuki really loads **Oracle Instant Client** and shows its version, or why it fails (library not found, libaio missing…); it also checks libaio and the keychain on Linux, and Azure CLI. The steps follow the system, processor and distribution (deb or rpm packages, dmg on macOS, zip on Windows), with links and commands to copy. The **Instant Client folder** can be chosen there: on Linux, Datanuki then relaunches itself once at startup with that folder.',
+          text: 'Home page **Tools › Computer prerequisites…** menu (or Settings, or under the “Oracle client not found” error): Datanuki really loads **Oracle Instant Client** and shows its version, or why it fails (library not found, libaio missing…); it also checks libaio and the keychain on Linux, and Azure CLI. The steps follow the system, processor and distribution (deb or rpm packages, dmg on macOS, zip on Windows), with links and commands to copy. The **Instant Client folder** can be chosen there: on Linux, Datanuki then relaunches itself once at startup with that folder. Without Instant Client, “**Download and install Instant Client**” fetches it from Oracle (Basic Light 23.26, size and SHA-256 checksum verified) and keeps it in Datanuki’s folder, without administrator rights (on Ubuntu 24.04 and later, the expected libaio.so.1 link is created in that folder); closed network: “From a .zip archive…” with the archive downloaded elsewhere. macOS: manual install (dmg).',
         },
         { type: 'h', text: 'Tabs' },
         {

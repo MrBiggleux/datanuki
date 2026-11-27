@@ -10,6 +10,18 @@ export const prerequisites = {
   copy: 'Copier la commande',
   copied: 'Commande copiée',
   copyFailed: 'Copie impossible',
+  client: {
+    intro:
+      'Sans Instant Client installé, Datanuki peut le récupérer pour vous auprès d’Oracle et le ranger dans son propre dossier : rien à installer dans le système.',
+    download: 'Télécharger et installer Instant Client {version} ({size} Mo)',
+    zip: 'Depuis une archive .zip…',
+    zipTitle: 'Archive d’Oracle Instant Client (Basic ou Basic Light)',
+    note: 'Téléchargé depuis download.oracle.com (Basic Light, version épinglée, taille et empreinte SHA-256 vérifiées) ; son usage relève de la licence d’Oracle. Réseau fermé : téléchargez l’archive .zip ailleurs, puis « Depuis une archive .zip… ».',
+    manual:
+      'Pas d’archive téléchargeable automatiquement pour ce poste : installez Instant Client (voir ci-dessous), ou choisissez son archive .zip.',
+    installed: 'Instant Client {version} installé',
+    failed: 'Installation d’Instant Client impossible',
+  },
   oracle: {
     title: 'Oracle Instant Client',
     found: 'Chargé : version {version}',

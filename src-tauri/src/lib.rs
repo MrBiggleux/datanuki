@@ -21,6 +21,7 @@ mod imports;
 mod library;
 mod library_db;
 mod menu;
+mod oracle_client_kit;
 mod oracle_env;
 mod prerequisites;
 mod secrets;
@@ -264,6 +265,8 @@ pub fn run() {
             commands::forget_import_secrets,
             commands::object_comment,
             commands::table_stats,
+            commands::oracle_client_package,
+            commands::oracle_client_install,
             commands::debug_start,
             commands::debug_step,
             commands::debug_values,

@@ -305,6 +305,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `lib/utplsqlSetupActions.ts` (`prepareTests`), `UtplsqlSetupDialog`; passwords only through
   `RunOptions.defines` + `secrets` of `runStatements` (masked everywhere). Next steps in issue
   #37.
+- Oracle without a prior install (#14, docs/ORACLE_CLIENT.md): `src-tauri/src/oracle_client_kit.rs`
+  (Instant Client Basic Light pinned in `PACKAGES`: URL, size, SHA-256 from Oracle's pages; streamed,
+  hashed, unpacked with links and modes, `libaio.so.1` link for Ubuntu 24.04+; tested, real download
+  in an ignored test), commands `oracle_client_package` / `oracle_client_install` (progress channel),
+  `ClientInstaller` in `PrerequisitesDialog`. New version: update `PACKAGES`.
 - Computer prerequisites: engine `oracle_client.rs` (Instant Client folder of the settings,
   `load` before every Oracle connection, `status`), `src-tauri/src/prerequisites.rs`
   (libaio, keychain, Azure CLI, distribution; tested), Linux relaunch with the folder in

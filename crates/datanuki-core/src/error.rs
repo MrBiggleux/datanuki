@@ -129,6 +129,11 @@ pub enum ErrorCode {
     UtplsqlDownload,
     /// Archive d'utPLSQL téléchargée abîmée : sa somme SHA-256 ne correspond pas.
     UtplsqlChecksum,
+    /// Téléchargement d'Oracle Instant Client impossible (`subject` : le site).
+    OracleClientDownload,
+    /// Archive d'Instant Client abîmée (taille ou somme SHA-256) ou qui n'en est pas une
+    /// (`subject` : le fichier).
+    OracleClientArchive,
     Task,
     Unsupported,
 }

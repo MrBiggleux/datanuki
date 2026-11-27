@@ -1,5 +1,7 @@
 import { motion } from 'motion/react';
 import {
+  Download,
+  FileArchive,
   CircleCheck,
   CircleDashed,
   Copy,
@@ -119,6 +121,7 @@ export function PrerequisitesDialog({ onClose }: { onClose: () => void }) {
                 <TriangleAlert size={13} /> {t('prerequisites.oracle.restart')}
               </p>
             )}
+            {!oracleOk && <ClientInstaller onInstalled={() => void check()} />}
             {!oracleOk && <Steps steps={oracleSteps(info)} />}
             <label className="field prereq-folder">
               <span className="field-label">{t('prerequisites.oracle.folder')}</span>
@@ -264,5 +267,84 @@ function Steps({ steps }: { steps: Step[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * Installation d'Instant Client sans quitter Datanuki (#14) : téléchargé depuis le site
+ * d'Oracle (version épinglée, taille et SHA-256 vérifiées) ou depuis une archive .zip choisie
+ * (réseau fermé) ; son dossier part dans les réglages, puis la vérification est relancée.
+ */
+function ClientInstaller({ onInstalled }: { onInstalled: () => void }) {
+  const t = useT();
+  const [available, setAvailable] = useState<{ size: number; version: string } | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  useEffect(() => {
+    void backend.oracleClientPackage().then(setAvailable, () => undefined);
+  }, []);
+
+  const install = async (path: string | null) => {
+    setProgress(0);
+    try {
+      const installed = await backend.oracleClientInstall(path, ({ received, total }) =>
+        setProgress(total ? received / total : 0),
+      );
+      useSettings.getState().set({ oracleClientDirectory: installed.dir });
+      notify.success(
+        t('prerequisites.client.installed', { version: installed.version ?? '' }),
+        installed.dir,
+      );
+      onInstalled();
+    } catch (error) {
+      notify.error(t('prerequisites.client.failed'), error);
+    } finally {
+      setProgress(null);
+    }
+  };
+  const fromZip = async () => {
+    const path = await backend.pickZipFile(t('prerequisites.client.zipTitle'));
+    if (path) void install(path);
+  };
+
+  return (
+    <div className="prereq-install">
+      <p>{t('prerequisites.client.intro')}</p>
+      <div className="prereq-install-actions">
+        {available && (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={progress !== null}
+            onClick={() => void install(null)}
+          >
+            <Download size={14} />{' '}
+            {t('prerequisites.client.download', {
+              version: available.version,
+              size: Math.round(available.size / 1_000_000),
+            })}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn"
+          disabled={progress !== null}
+          onClick={() => void fromZip()}
+        >
+          <FileArchive size={14} /> {t('prerequisites.client.zip')}
+        </button>
+      </div>
+      {progress !== null && (
+        <div
+          className="prereq-progress"
+          role="progressbar"
+          aria-valuenow={Math.round(progress * 100)}
+        >
+          <span style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
+      <p className="faint prereq-install-note">
+        {t(available ? 'prerequisites.client.note' : 'prerequisites.client.manual')}
+      </p>
+    </div>
   );
 }

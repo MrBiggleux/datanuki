@@ -150,6 +150,57 @@ pub async fn utplsql_download(
     Ok(source)
 }
 
+/// Instant Client téléchargeable pour ce poste (taille, version), `None` : installation
+/// manuelle (macOS, processeur sans archive).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OracleClientPackage {
+    size: u64,
+    version: String,
+}
+
+#[tauri::command]
+pub fn oracle_client_package() -> Option<OracleClientPackage> {
+    crate::oracle_client_kit::current_package().map(|p| OracleClientPackage {
+        size: p.size,
+        version: "23.26".into(),
+    })
+}
+
+/// Installe Oracle Instant Client : téléchargé depuis le site d'Oracle (`path` absent), ou
+/// depuis une archive .zip choisie ; décompressé dans le dossier des données de Datanuki.
+#[tauri::command]
+pub async fn oracle_client_install(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: Option<String>,
+    on_progress: Channel<crate::oracle_client_kit::Progress>,
+) -> CmdResult<crate::oracle_client_kit::ClientInstall> {
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))?
+        .join("oracle-client");
+    match path {
+        Some(path) => {
+            // Archive choisie par l'utilisateur seulement.
+            state.file_access.check(Path::new(&path))?;
+            let archive = PathBuf::from(path);
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::oracle_client_kit::install_zip(&root, &archive)
+            })
+            .await
+            .map_err(|e| Error::new(datanuki_core::ErrorCode::Task).detail(e))?
+        }
+        None => {
+            crate::oracle_client_kit::download(&root, move |p| {
+                let _ = on_progress.send(p);
+            })
+            .await
+        }
+    }
+}
+
 /// Sources d'utPLSQL recopiées dans le cache : lisibles par les scripts d'installation
 /// (`@@` de fichiers de toutes extensions, fichiers écrits par `spool`).
 fn grant_kit(state: &AppState, source: &crate::utplsql_kit::UtplsqlSource) {

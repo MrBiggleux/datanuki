@@ -3921,3 +3921,35 @@ button.dep-node:focus-visible {
 .multi-manual-row:hover {
   background: var(--bg-hover);
 }
+/* Installation d'Instant Client depuis la fenêtre des prérequis. */
+.prereq-install {
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: var(--accent-soft);
+  border-radius: 8px;
+}
+.prereq-install p {
+  margin: 0 0 8px;
+}
+.prereq-install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prereq-install-note {
+  margin: 8px 0 0 !important;
+  font-size: 11.5px;
+}
+.prereq-progress {
+  height: 6px;
+  margin-top: 8px;
+  overflow: hidden;
+  background: var(--bg-elev);
+  border-radius: 3px;
+}
+.prereq-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}

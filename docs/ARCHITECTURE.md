@@ -54,7 +54,8 @@
   - **SQL Server**: tiberius (pure-Rust TDS); named instances through SQL Browser, Azure SQL
     redirection, Windows authentication on Windows.
   - **Oracle**: `oracle` crate (ODPI-C compiled into the application); Oracle Instant Client is
-    loaded on the first connection (clear error if it is missing); DBMS_OUTPUT collected;
+    loaded on the first connection (clear error if it is missing; fetched on demand from Oracle by
+    the prerequisites window, see docs/ORACLE_CLIENT.md); DBMS_OUTPUT collected;
     cancellation through `break_execution`. Administrative role: `ConnectionConfig.privilege`
     (SYSDBA…) or "user as sysdba" in the account (`oracle_account`, mirrored by
     `splitOracleAccount` in `types.ts`), passed to `Connector::privilege`; `integrated`: OS
