@@ -1,7 +1,9 @@
 // Clés étrangères d'un résultat (`lib/foreignKeys.ts`) : relations lues avec
 // l'auto-complétion de la session, colonnes du résultat qui mènent à un enregistrement lié.
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { enumSource } from '../lib/enumLabelActions';
+import { resultEnums, type EnumLabels, type EnumSource } from '../lib/enumLabels';
 import { linkValues, resultLinks, type QueryTable, type ResultLink } from '../lib/foreignKeys';
 import { statementTables } from '../lib/sql/complete';
 import type { CellValue, ColumnMeta, Relation, Row } from '../lib/types';
@@ -78,3 +80,47 @@ export const linkTarget = (
     ? { relation: link.relation, values, metas: link.columns.map((i) => columns[i]) }
     : null;
 };
+
+/**
+ * Libellés des codes du résultat (`lib/enumLabels.ts`) : commentaires et contraintes CHECK des
+ * tables de la requête (`enumSource`, lus une fois), seulement pour une requête qui lit des
+ * tables.
+ */
+export function useResultEnums(tabId: string, run: Run): Record<number, EnumLabels> | undefined {
+  const sessionId = useSessions((s) => s.byTab[tabId]?.info?.sessionId);
+  const defaultSchema = useSessions(
+    (s) => tabById(tabId)?.schema ?? s.byTab[tabId]?.info?.server.defaultSchema ?? '',
+  );
+  const columns = run.outcome?.columns;
+  const tables = useMemo(() => {
+    if (run.set || !/^\s*(select|with)\b/i.test(run.sql)) return [];
+    return statementTables(run.sql).map(({ path }) => ({
+      schema: path.length >= 2 ? unquote(path[path.length - 2]) : defaultSchema,
+      table: unquote(path[path.length - 1]),
+    }));
+  }, [run.sql, run.set, defaultSchema]);
+  // Astuce React : le résultat garde la clé de sa lecture ; une lecture plus ancienne (autre
+  // requête) est ignorée au rendu plutôt que remise à zéro dans l'effet.
+  const key = `${sessionId ?? ''}\n${run.id}\n${tables.map((t) => `${t.schema}.${t.table}`).join(',')}`;
+  const [state, setState] = useState<{ key: string; enums?: Record<number, EnumLabels> }>({
+    key: '',
+  });
+  useEffect(() => {
+    if (!sessionId || !columns?.length || !tables.length) return;
+    let cancelled = false;
+    void Promise.all(tables.map((t) => enumSource(sessionId, t.schema, t.table))).then(
+      (sources) => {
+        if (cancelled) return;
+        const found = resultEnums(
+          columns,
+          sources.filter((s): s is EnumSource => !!s),
+        );
+        setState({ key, enums: Object.keys(found).length ? found : undefined });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [key, sessionId, columns, tables]);
+  return state.key === key ? state.enums : undefined;
+}

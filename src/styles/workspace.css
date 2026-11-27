@@ -3713,6 +3713,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Libellé d'un code (énumération décrite par un commentaire ou un CHECK), après la valeur. */
+.cell-enum {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Bouton de l'enregistrement lié : à gauche de la valeur, à sa place réservée (rien ne bouge
    ni ne se recouvre au survol), discret jusqu'au survol de la ligne ou de la cellule. */
 .cell-link {

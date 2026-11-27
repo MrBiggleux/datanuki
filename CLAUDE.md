@@ -153,6 +153,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   columns carrying a key of the query's tables, record query), `hooks/useResultLinks.ts`
   (relations read with autocompletion), card `workspace/LinkedRecord.tsx` (read on demand in the
   tab's session, step-by-step navigation).
+- Code labels in the grid (enum-like columns): `lib/enumLabels.ts` (tested: `code = label` pairs
+  of a column comment, `IN (0 /* label */ …)` of a CHECK, result columns), `lib/enumLabelActions.ts`
+  (columns + checks cached 5 min, cleared by `forgetStructures`), `useResultEnums` in
+  `hooks/useResultLinks.ts`, `enums` of `ResultGrid` (`.cell-enum`); demo: `employees.contract_type`.
 - Binary values (BLOB, RAW, bytea, varbinary): `Value::Bytes` (only a hex preview sent to the
   UI, content kept by the result within `BLOB_BUDGET`, `session.rs`; preview `blob_preview` in
   `blob.rs`: kind of a Word / Excel / OpenDocument archive after the size, mirrored by `zipKind`

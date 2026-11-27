@@ -48,7 +48,12 @@ import { openMenu, openMenuBelow } from '../Menu';
 import { Empty, Segmented, Spinner } from '../ui';
 import { ResultGrid } from './ResultGrid';
 import { LinkedRecordCard } from './LinkedRecord';
-import { linkTarget, useResultLinks, type LinkTarget } from '../../hooks/useResultLinks';
+import {
+  linkTarget,
+  useResultEnums,
+  useResultLinks,
+  type LinkTarget,
+} from '../../hooks/useResultLinks';
 import type { ResultLink } from '../../lib/foreignKeys';
 import type { Row } from '../../lib/types';
 import {
@@ -568,6 +573,8 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
   const key = editKey(sheetId, run.id);
   // Clés étrangères du résultat ; l'enregistrement lié n'est lu qu'à l'ouverture de sa fiche.
   const links = useResultLinks(tabId, run);
+  // Libellés des codes (statut 0, 1, 2…) décrits par un commentaire ou un CHECK.
+  const enums = useResultEnums(tabId, run);
   const [linked, setLinked] = useState<{ target: LinkTarget; anchor: DOMRect } | null>(null);
   const openLink = useCallback(
     (link: ResultLink, row: Row, anchor: HTMLElement) => {
@@ -656,6 +663,7 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
         edit={edit}
         connectionId={tabById(tabId)?.connectionId ?? null}
         links={links}
+        enums={enums}
         onOpenLink={openLink}
         onViewBytes={viewBytes}
         onDownloadBytes={downloadBytes}

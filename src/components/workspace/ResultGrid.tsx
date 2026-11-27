@@ -69,6 +69,7 @@ import {
 } from '../../lib/cellEditors';
 import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
 import { horizontalScrollFor } from '../../lib/gridScroll';
+import { enumLabel, enumSummary, type EnumLabels } from '../../lib/enumLabels';
 import {
   aggregate,
   aggregatesFor,
@@ -188,6 +189,7 @@ export const ResultGrid = memo(function ResultGrid({
   edit,
   connectionId = null,
   links,
+  enums,
   onOpenLink,
   onViewBytes,
   onDownloadBytes,
@@ -205,6 +207,8 @@ export const ResultGrid = memo(function ResultGrid({
   connectionId?: string | null;
   /** Colonnes clés étrangères (`lib/foreignKeys.ts`) : enregistrement lié à la demande. */
   links?: Record<number, ResultLink>;
+  /** Libellés des codes de colonnes (`lib/enumLabels.ts`), montrés à côté de la valeur. */
+  enums?: Record<number, EnumLabels>;
   /** Ouvre l'enregistrement lié d'une ligne, près de la cellule `anchor`. */
   onOpenLink?: (link: ResultLink, row: Row, anchor: HTMLElement) => void;
   /** Visionneuse d'une valeur binaire (indice de la ligne dans `rows`, colonne). */
@@ -917,7 +921,7 @@ export const ResultGrid = memo(function ResultGrid({
               key={col}
               className={`grid-cell grid-head kind-${column.kind}`}
               style={{ width: widths[col] }}
-              title={`${column.name} · ${column.typeName}`}
+              title={`${column.name} · ${column.typeName}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
               onClick={() => toggleSort(col)}
               onContextMenu={(e) =>
                 openMenu(e, [
@@ -1140,6 +1144,7 @@ export const ResultGrid = memo(function ResultGrid({
                       viewKind={columns[col]?.kind === 'binary' ? 'binary' : 'text'}
                       download={!!onDownloadBytes && viewable(real, col)}
                       bareHex={bareHexFor(provider)}
+                      enumLabel={added ? undefined : enumLabel(enums?.[col], value)}
                     />
                   ),
                 )}
@@ -1327,6 +1332,8 @@ interface CellProps {
   bareHex?: boolean;
   /** Booléen modifiable : la case se coche ou se décoche d'un clic. */
   toggle?: boolean;
+  /** Libellé du code (énumération décrite par un commentaire ou un CHECK). */
+  enumLabel?: string;
 }
 
 /** Même mise en forme (objets recréés à chaque calcul : comparés champ par champ). */
@@ -1370,6 +1377,7 @@ function CellView({
   download,
   toggle,
   bareHex = false,
+  enumLabel,
 }: CellProps) {
   const t = useT();
   const text = fallback
@@ -1411,6 +1419,7 @@ function CellView({
       className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${formatClass(format)}`}
       style={formatStyle(width, format)}
       title={
+        (enumLabel ? `${text} = ${enumLabel}` : undefined) ??
         zonedHint ??
         (blob ? (shortHex !== null ? blobSummary! : text) : long ? text.slice(0, 2000) : undefined)
       }
@@ -1494,11 +1503,12 @@ function CellView({
         >
           {value && <Check size={11} strokeWidth={3} />}
         </span>
-      ) : link || view ? (
+      ) : link || view || enumLabel ? (
         <span className="cell-text">{content}</span>
       ) : (
         content
       )}
+      {enumLabel && <span className="cell-enum">{enumLabel}</span>}
     </div>
   );
 }
