@@ -26,10 +26,10 @@ export const isDirty = (sheet: Sheet) =>
  * Affiche un contenu dans une nouvelle feuille de l'onglet ; la feuille active est réutilisée
  * si elle est vide (onglet tout juste ouvert).
  */
-export function showInSheet(tabId: string, content: Partial<Sheet>) {
+export function showInSheet(tabId: string, content: Partial<Sheet>): string | undefined {
   const tabs = useTabs.getState();
   const tab = tabById(tabId);
-  if (!tab) return;
+  if (!tab) return undefined;
   const active = tab.sheets.find((s) => s.id === tab.activeSheet);
   if (
     active &&
@@ -37,12 +37,13 @@ export function showInSheet(tabId: string, content: Partial<Sheet>) {
     !active.source &&
     !active.savedId &&
     !active.file &&
+    !active.runbook &&
     isEditorSheet(active)
   ) {
     tabs.updateSheet(tabId, active.id, content);
-  } else {
-    tabs.addSheet(tabId, content);
+    return active.id;
   }
+  return tabs.addSheet(tabId, content);
 }
 
 /**

@@ -162,6 +162,12 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   PL/SQL units / members / declarations / blocks / IF, loops, CASE / handlers / queries, query clauses,
   `outlinePath`, `filterOutline`; tolerant of code being typed), `StructurePanel` (deferred parse, click
   selects in the editor through `editorOf`).
+- Edit data sheet (tree menu "Edit data", `Sheet.data`): `lib/dataView.ts` (tested: column kinds, literals,
+  filter conditions, query with limit, server sort, timeline buckets per database, period filter),
+  `lib/dataViewActions.ts` (`openDataEditor`, `refreshData` replacing the sheet's run, `addValueFilter`,
+  `sortData`, `loadTimeline` in the named run `data-timeline`), `DataSheet` (WHERE field, chips, timeline,
+  `ResultsActions` + `ResultsView` inside the sheet); `serverSort` / `onServerSort` / `onFilterValue` of
+  `ResultGrid`; demo: bucket expressions translated in `toSqlite`.
 - Code labels in the grid (enum-like columns): `lib/enumLabels.ts` (tested: `code = label` pairs
   of a column comment, `IN (0 /* label */ …)` of a CHECK, result columns), `lib/enumLabelActions.ts`
   (columns + checks cached 5 min, cleared by `forgetStructures`), `useResultEnums` in

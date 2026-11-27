@@ -3,6 +3,7 @@ import { persist, type PersistStorage, type StorageValue } from 'zustand/middlew
 import { useRef } from 'react';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
+import type { DataView } from '../lib/dataView';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
 import type { DbObject, DebugBreakpoint, DebugUnit, FileEncoding } from '../lib/types';
@@ -75,12 +76,17 @@ export interface Sheet {
     block: string;
     breakpoints: DebugBreakpoint[];
   };
+  /**
+   * Feuille « Données » d'une table (« Modifier les données ») : filtres, tri et frise, la
+   * grille sur toute la hauteur à la place de l'éditeur (`DataSheet`, `lib/dataView.ts`).
+   */
+  data?: DataView;
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
 export const isEditorSheet = (
-  sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies' | 'debug'>,
-) => !sheet.diagramId && !sheet.design && !sheet.dependencies && !sheet.debug;
+  sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies' | 'debug' | 'data'>,
+) => !sheet.diagramId && !sheet.design && !sheet.dependencies && !sheet.debug && !sheet.data;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

@@ -194,6 +194,9 @@ export const ResultGrid = memo(function ResultGrid({
   onViewBytes,
   onDownloadBytes,
   onRowHistory,
+  serverSort,
+  onServerSort,
+  onFilterValue,
 }: {
   columns: ColumnMeta[];
   rows: Row[];
@@ -217,6 +220,14 @@ export const ResultGrid = memo(function ResultGrid({
   onDownloadBytes?: (row: number, col: number) => void;
   /** Versions successives d'une ligne (indice dans `rows`) : voyage dans le temps. */
   onRowHistory?: (row: number) => void;
+  /**
+   * Tri fait par la base (feuille « Données ») : l'en-tête et son menu le demandent au lieu de
+   * trier les lignes déjà lues ; `serverSort` : tri en cours.
+   */
+  serverSort?: { column: string; dir: 'asc' | 'desc' } | null;
+  onServerSort?: (column: string, dir?: 'asc' | 'desc' | null) => void;
+  /** « Filtrer sur cette valeur » / « Exclure cette valeur » (feuille « Données »). */
+  onFilterValue?: (column: string, value: CellValue, exclude: boolean) => void;
 }) {
   const t = useT();
   const density = useSettings((s) => s.density);
@@ -644,7 +655,24 @@ export const ResultGrid = memo(function ResultGrid({
             '-' as const,
           ]
         : [];
+    const value = rowAt(visual)[col];
+    const filterItems = onFilterValue
+      ? [
+          {
+            label: t('dataView.filterValue'),
+            icon: <ListFilter size={15} />,
+            onClick: () => onFilterValue(columns[col].name, value, false),
+          },
+          {
+            label: t('dataView.excludeValue'),
+            icon: <ListX size={15} />,
+            onClick: () => onFilterValue(columns[col].name, value, true),
+          },
+          '-' as const,
+        ]
+      : [];
     openMenu(e, [
+      ...filterItems,
       ...viewItems,
       ...linkItems,
       ...historyItems,
@@ -711,13 +739,15 @@ export const ResultGrid = memo(function ResultGrid({
   };
 
   const toggleSort = (col: number) =>
-    setSort((s) =>
-      s?.column !== col
-        ? { column: col, dir: 'asc' }
-        : s.dir === 'asc'
-          ? { column: col, dir: 'desc' }
-          : null,
-    );
+    onServerSort
+      ? onServerSort(columns[col].name)
+      : setSort((s) =>
+          s?.column !== col
+            ? { column: col, dir: 'asc' }
+            : s.dir === 'asc'
+              ? { column: col, dir: 'desc' }
+              : null,
+        );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (hasMod(e) && e.key.toLowerCase() === 'f') {
@@ -928,14 +958,23 @@ export const ResultGrid = memo(function ResultGrid({
                   {
                     label: t('workspace.results.sortAsc'),
                     icon: <ArrowUp size={15} />,
-                    onClick: () => setSort({ column: col, dir: 'asc' }),
+                    onClick: () =>
+                      onServerSort
+                        ? onServerSort(column.name, 'asc')
+                        : setSort({ column: col, dir: 'asc' }),
                   },
                   {
                     label: t('workspace.results.sortDesc'),
                     icon: <ArrowDown size={15} />,
-                    onClick: () => setSort({ column: col, dir: 'desc' }),
+                    onClick: () =>
+                      onServerSort
+                        ? onServerSort(column.name, 'desc')
+                        : setSort({ column: col, dir: 'desc' }),
                   },
-                  sort && { label: t('workspace.results.sortNone'), onClick: () => setSort(null) },
+                  (onServerSort ? !!serverSort : !!sort) && {
+                    label: t('workspace.results.sortNone'),
+                    onClick: () => (onServerSort ? onServerSort(column.name, null) : setSort(null)),
+                  },
                   '-',
                   groupBy.includes(col)
                     ? {
@@ -1019,8 +1058,10 @@ export const ResultGrid = memo(function ResultGrid({
                 />
               )}
               <span className="grid-type">{column.typeName.toLowerCase()}</span>
-              {sort?.column === col &&
-                (sort.dir === 'asc' ? (
+              {(onServerSort
+                ? serverSort?.column === column.name && serverSort
+                : sort?.column === col && sort) &&
+                ((onServerSort ? serverSort?.dir : sort?.dir) === 'asc' ? (
                   <ArrowUp size={12} className="grid-sort" />
                 ) : (
                   <ArrowDown size={12} className="grid-sort" />

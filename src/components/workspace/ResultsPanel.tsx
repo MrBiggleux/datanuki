@@ -56,7 +56,8 @@ import {
   type LinkTarget,
 } from '../../hooks/useResultLinks';
 import type { ResultLink } from '../../lib/foreignKeys';
-import type { Row } from '../../lib/types';
+import type { CellValue, Row } from '../../lib/types';
+import { addValueFilter, sortData } from '../../lib/dataViewActions';
 import {
   changeCount,
   editableColumn,
@@ -69,7 +70,7 @@ import { applyGridChanges, loadEditTarget, pendingStatements } from '../../lib/g
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import { connectionById } from '../../store/connections';
 import { editKey, useGridEdits } from '../../store/gridEdits';
-import { tabById } from '../../store/tabs';
+import { tabById, useSheetValue } from '../../store/tabs';
 import { confirm, useUi } from '../../store/ui';
 import { useResultCompare, type ComparedResult } from '../../store/resultCompare';
 import { useResultViews, type ResultView } from '../../store/resultViews';
@@ -617,6 +618,9 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
   const links = useResultLinks(tabId, run);
   // Libellés des codes (statut 0, 1, 2…) décrits par un commentaire ou un CHECK.
   const enums = useResultEnums(tabId, run);
+  // Feuille « Données » : tri par la base et filtres depuis une cellule.
+  const dataSheet = useSheetValue(tabId, sheetId, (s) => !!s.data) ?? false;
+  const dataOrder = useSheetValue(tabId, sheetId, (s) => s.data?.order[0]);
   const [linked, setLinked] = useState<{ target: LinkTarget; anchor: DOMRect } | null>(null);
   const openLink = useCallback(
     (link: ResultLink, row: Row, anchor: HTMLElement) => {
@@ -710,6 +714,15 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
         onViewBytes={viewBytes}
         onDownloadBytes={downloadBytes}
         onRowHistory={rowHistory}
+        {...(dataSheet
+          ? {
+              serverSort: dataOrder ?? null,
+              onServerSort: (column: string, dir?: 'asc' | 'desc' | null) =>
+                sortData(tabId, sheetId, column, dir),
+              onFilterValue: (column: string, value: CellValue, exclude: boolean) =>
+                addValueFilter(tabId, sheetId, column, value, exclude),
+            }
+          : {})}
       />
       {linked && (
         <LinkedRecordCard

@@ -34,6 +34,7 @@ import { invalid } from './invalid';
 import { listen } from './listen';
 import { watches } from './watches';
 import { structure } from './structure';
+import { dataView } from './dataView';
 import { runbooks } from './runbooks';
 import { debugger_ } from './debugger';
 import { timeTravel } from './timeTravel';
@@ -85,6 +86,7 @@ export const fr = {
   listen,
   watches,
   structure,
+  dataView,
   runbooks,
   debugger: debugger_,
   timeTravel,

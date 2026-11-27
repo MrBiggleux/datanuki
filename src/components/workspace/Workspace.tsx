@@ -148,6 +148,7 @@ import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
 import { RunbookSheet } from './RunbookSheet';
 import { DebugSheet } from './DebugSheet';
+import { DataSheet } from './DataSheet';
 import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
@@ -280,6 +281,10 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                       provider={connection.provider}
                       object={s.dependencies.object}
                     />
+                  </div>
+                ) : s.data ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <DataSheet tabId={tab.id} sheetId={s.id} provider={connection.provider} />
                   </div>
                 ) : s.debug ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>

@@ -612,9 +612,36 @@ function withRowid(columns: ColumnInfo[]): ColumnInfo[] {
   return columns;
 }
 
+/** Début de période de la frise (`lib/dataView.ts`), en SQLite. */
+const SQLITE_BUCKETS: Record<string, (c: string) => string> = {
+  hour: (c) => `strftime('%Y-%m-%d %H:00:00', ${c})`,
+  day: (c) => `date(${c})`,
+  week: (c) => `date(${c}, 'weekday 1', '-7 days')`,
+  month: (c) => `strftime('%Y-%m-01', ${c})`,
+  year: (c) => `strftime('%Y-01-01', ${c})`,
+};
+const ORACLE_UNITS: Record<string, string> = {
+  HH: 'hour',
+  DD: 'day',
+  IW: 'week',
+  MM: 'month',
+  YYYY: 'year',
+};
+
 function toSqlite(sql: string): string {
   return (
     sql
+      // Frise de la feuille « Données » : TRUNC d'Oracle, date_trunc de PostgreSQL,
+      // DATEADD/DATEDIFF de SQL Server.
+      .replace(/\bTRUNC\(([^(),]+), '(HH|DD|IW|MM|YYYY)'\)/g, (_, c: string, u: string) =>
+        SQLITE_BUCKETS[ORACLE_UNITS[u]](c),
+      )
+      .replace(/\bdate_trunc\('(\w+)', ([^(),]+)\)/g, (_, u: string, c: string) =>
+        (SQLITE_BUCKETS[u] ?? SQLITE_BUCKETS.day)(c),
+      )
+      .replace(/\bDATEADD\((\w+), DATEDIFF\(\1, 0, ([^(),]+)\), 0\)/g, (_, u: string, c: string) =>
+        (SQLITE_BUCKETS[u] ?? SQLITE_BUCKETS.day)(c),
+      )
       .replace(
         /\bselect\s+(distinct\s+)?top\s+(\d+)\s+([\s\S]*)$/i,
         (_, distinct: string | undefined, n: string, rest: string) =>
