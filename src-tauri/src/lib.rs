@@ -257,6 +257,7 @@ pub fn run() {
             commands::pick_save_path,
             commands::forget_import_secrets,
             commands::object_comment,
+            commands::table_stats,
             commands::read_sql_file,
             commands::write_sql_file,
             commands::write_binary_file,

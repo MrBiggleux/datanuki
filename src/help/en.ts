@@ -604,6 +604,7 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             '**Design windows** for tables (columns, primary key, auto-increment, default values — and their automatic update `ON UPDATE CURRENT_TIMESTAMP` on MySQL and MariaDB —, indexes, foreign keys, CHECK, comments) and views: the SQL script is shown in the database’s dialect, then run or copied into the sheet. A table always opens in a sheet of the tab, like a worksheet (one per table); columns show right away, indexes, foreign keys and CHECKs as soon as they arrive.',
+            '**Table statistics** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB): under its name, when the optimizer statistics were last gathered (server time, and how long ago), the estimated rows and those modified since; “Stale” when the database flags them or more than 10% of the rows changed, “Old” after 30 days, “Locked” on Oracle. “Gathering script” opens the command (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) in a worksheet, to review before running it.',
             '**Diagrams**: tables dragged from the object tree, relationships drawn with the mouse, alignment, undo / redo, export to PNG, SVG or SQL script.',
             '**Entity Framework 6**: EDMX model generated from a diagram or a schema, updated from the database while keeping the renames made in Visual Studio.',
             '**EF Core**: classes and context like `dotnet ef dbcontext scaffold`.',

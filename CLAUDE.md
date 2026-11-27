@@ -67,7 +67,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `DesignPart`: indexes, foreign keys, CHECK, each on its own reading connection; network
   drivers: `design(parts)`), columns shown first; `TableDesigner` always in a worksheet,
   never a modal (`Sheet.design`, with the diagram's `foreignKey` / `tab`; `openTableDesign` in
-  `lib/worksheetActions.ts` for every entry point, `isEditorSheet`). Column defaults are SQL
+  `lib/worksheetActions.ts` for every entry point, `isEditorSheet`). Optimizer statistics of a table (last
+  gathered, rows, stale): `Driver::table_stats` (`TableStats`), command `table_stats`,
+  `lib/tableStats.ts` (tested: latest date, warning, gathering script per database),
+  `TableStatsBar`. Column defaults are SQL
   expressions (Oracle `data_default` without virtual columns, `mysql_default`,
   `unwrap_parens` for SQL Server in `drivers/mod.rs`); MySQL / MariaDB `ON UPDATE`:
   `ColumnInfo.onUpdate` (`mysql_on_update`), `ColumnDraft.onUpdate`, `onUpdateFor`.

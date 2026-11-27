@@ -1,5 +1,6 @@
 import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
+  TableStats,
   Activity,
   DisplayInfo,
   UtplsqlSource,
@@ -493,6 +494,11 @@ export interface Backend {
   listenStop(opId: string): Promise<void>;
   /** Envoie une notification d'essai (validée aussitôt, sur une connexion à part). */
   notifySend(message: NotifyMessage): Promise<void>;
+  /**
+   * Statistiques de l'optimiseur d'une table (dernier calcul, lignes estimées) ; `null` pour une
+   * base qui n'en date pas (SQLite, DuckDB) ou une table sans statistiques.
+   */
+  tableStats(sessionId: string, schema: string, table: string): Promise<TableStats | null>;
   /** Commentaire d'une table, d'une vue ou d'une vue matérialisée (`null` : aucun). */
   objectComment(sessionId: string, object: DbObject): Promise<string | null>;
 

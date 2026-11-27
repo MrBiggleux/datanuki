@@ -171,6 +171,11 @@ pub trait Driver: Send {
     async fn comment(&mut self, _object: &DbObject) -> Result<Option<String>> {
         Ok(None)
     }
+    /// Statistiques de l'optimiseur d'une table (date du dernier calcul, lignes estimées) ;
+    /// `None` pour une base qui n'en date pas (SQLite, DuckDB).
+    async fn table_stats(&mut self, _schema: &str, _table: &str) -> Result<Option<TableStats>> {
+        Ok(None)
+    }
     /// Dépendances d'un objet : ce qu'il emploie et ce qui l'emploie. Par défaut relevées par
     /// le texte (clés étrangères, code du schéma) ; les bases qui en gardent la trace les
     /// lisent dans leur catalogue.

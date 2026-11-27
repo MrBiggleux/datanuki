@@ -20,6 +20,29 @@ export const designer: Messages['designer'] = {
     'identity-change':
       'Ova baza ne menja auto-inkrement postojeće kolone: napravite tabelu ponovo ili dodajte novu kolonu.',
   },
+  stats: {
+    label: 'Statistike:',
+    hint: 'Poslednje prikupljanje statistika optimizatora (vreme servera)',
+    autoHint: 'Poslednje automatsko prikupljanje statistika (autovacuum, vreme servera)',
+    auto: 'automatski',
+    never: 'nikad prikupljene',
+    rows: { one: '≈ {rows} red', few: '≈ {rows} reda', other: '≈ {rows} redova' },
+    modified: {
+      one: '{rows} izmenjen od tada',
+      few: '{rows} izmenjena od tada',
+      other: '{rows} izmenjenih od tada',
+    },
+    stale: 'Zastarele',
+    staleHint:
+      'Baza ih označava kao zastarele, ili se od tada promenilo više od 10% redova: optimizator može izabrati loš plan',
+    old: 'Stare',
+    oldHint: 'Prikupljene pre više od 30 dana',
+    locked: 'Zaključane',
+    lockedHint: 'Zaključane statistike: automatski posao ih nikad ponovo ne prikuplja',
+    script: 'Skripta za prikupljanje',
+    scriptHint: 'Otvori u radnom listu komandu koja ponovo prikuplja statistike tabele',
+    sheetTitle: 'Statistike {name}',
+  },
   table: {
     ddl: 'DDL skripta',
     ddlHint: 'Otvori CREATE TABLE tabele u radnom listu',

@@ -370,6 +370,26 @@ pub struct CheckInfo {
     pub expression: String,
 }
 
+/// Statistiques de l'optimiseur d'une table (fenêtre de conception) : date de leur dernier
+/// calcul, lignes estimées. Dates en heure du serveur, `AAAA-MM-JJ HH:MM:SS`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableStats {
+    /// Dernier calcul (DBMS_STATS, ANALYZE, UPDATE STATISTICS) ; SQL Server : la plus
+    /// récente des statistiques de la table.
+    pub analyzed: Option<String>,
+    /// Dernier calcul automatique, quand la base le distingue (autovacuum de PostgreSQL).
+    pub auto_analyzed: Option<String>,
+    /// Lignes estimées par les statistiques.
+    pub rows: Option<i64>,
+    /// Lignes modifiées depuis le dernier calcul (suivi de la base, approximatif).
+    pub modified: Option<i64>,
+    /// Statistiques périmées d'après la base (Oracle STALE_STATS).
+    pub stale: Option<bool>,
+    /// Statistiques verrouillées (Oracle STATTYPE_LOCKED) : jamais recalculées d'office.
+    pub locked: Option<bool>,
+}
+
 /// Index, clés étrangères et contraintes CHECK d'une table (fenêtre de conception).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

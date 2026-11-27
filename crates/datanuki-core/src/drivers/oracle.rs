@@ -210,6 +210,8 @@ const CATALOG_FETCH: u32 = 1_000;
 /// Délai par appel pour les synonymes de l'auto-complétion (ALL_SYNONYMS, lente sur certains
 /// dictionnaires) : passé ce délai, les tables et vues sont proposées sans eux.
 const SYNONYMS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+/// Délai de lecture des statistiques d'une table (vues du dictionnaire parfois lentes).
+const STATS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Lignes DBMS_OUTPUT relevées au plus après une instruction.
 const MAX_OUTPUT_LINES: usize = 10_000;
@@ -2092,6 +2094,36 @@ impl Driver for OracleDriver {
                 .next()
                 .and_then(|r| r.into_iter().next().flatten()),
         ))
+    }
+
+    async fn table_stats(&mut self, schema: &str, table: &str) -> Result<Option<TableStats>> {
+        // ALL_TAB_STATISTICS (10g et plus) : date, lignes, péremption et verrou ; les
+        // modifications suivies par la base (ALL_TAB_MODIFICATIONS) sont vidées vers le
+        // dictionnaire régulièrement : une estimation.
+        let rows = self
+            .rows_within(
+                "SELECT TO_CHAR(s.last_analyzed, 'YYYY-MM-DD HH24:MI:SS'), s.num_rows, \
+                        s.stale_stats, s.stattype_locked, \
+                        (SELECT m.inserts + m.updates + m.deletes FROM all_tab_modifications m \
+                          WHERE m.table_owner = s.owner AND m.table_name = s.table_name \
+                            AND m.partition_name IS NULL AND ROWNUM = 1) \
+                 FROM all_tab_statistics s \
+                 WHERE s.owner = :1 AND s.table_name = :2 AND s.object_type = 'TABLE'",
+                vec![schema.to_string(), table.to_string()],
+                Some(STATS_TIMEOUT),
+            )
+            .await?;
+        Ok(rows.into_iter().next().map(|r| {
+            let at = |i: usize| r.get(i).cloned().flatten();
+            TableStats {
+                analyzed: at(0),
+                auto_analyzed: None,
+                rows: at(1).and_then(|v| v.parse().ok()),
+                modified: at(4).and_then(|v| v.parse().ok()),
+                stale: at(2).map(|v| v == "YES"),
+                locked: Some(at(3).is_some()),
+            }
+        }))
     }
 
     async fn dependencies(&mut self, object: &DbObject) -> Result<Dependencies> {

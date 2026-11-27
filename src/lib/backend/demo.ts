@@ -2174,6 +2174,42 @@ export const demoBackend: Backend = {
     if ((provider === 'mysql' || provider === 'mariadb') && object.kind !== 'table') return null;
     return demoComment(demo.connection.id, object.name);
   },
+  async tableStats(sessionId, _schema, table) {
+    const { demo, db } = session(sessionId);
+    await latency(60);
+    const provider = demo.connection.provider;
+    if (provider === 'sqlite' || provider === 'duckdb') return null;
+    // Dates fixes selon la table (heure du serveur), une table jamais analysée sous Oracle.
+    const seed = [...table.toLowerCase()].reduce((n, c) => n + c.charCodeAt(0), 0);
+    if (provider === 'oracle' && seed % 5 === 0) {
+      return {
+        analyzed: null,
+        autoAnalyzed: null,
+        rows: null,
+        modified: null,
+        stale: null,
+        locked: false,
+      };
+    }
+    const at = new Date(Date.now() - ((seed % 9) * 86_400_000 + (seed % 7) * 3_600_000));
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const text = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
+    const rows = tableCount(db, table.toLowerCase());
+    return {
+      // PostgreSQL : le plus souvent, l'autovacuum seul.
+      analyzed: provider === 'postgres' ? null : text,
+      autoAnalyzed: provider === 'postgres' ? text : null,
+      rows,
+      modified:
+        provider === 'oracle' || provider === 'postgres'
+          ? seed % 4 === 0
+            ? Math.ceil(rows / 3)
+            : 0
+          : null,
+      stale: provider === 'oracle' ? seed % 4 === 0 : null,
+      locked: provider === 'oracle' ? false : null,
+    };
+  },
   async tableDesignPart(sessionId, schema, table, part) {
     // Lectures plus ou moins longues, comme sur un serveur : chaque partie arrive à son tour.
     await latency(part === 'indexes' ? 150 : part === 'foreign-keys' ? 400 : 700);

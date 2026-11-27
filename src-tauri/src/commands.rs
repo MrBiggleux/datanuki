@@ -1419,6 +1419,19 @@ pub async fn table_design_part(
 }
 
 #[tauri::command]
+pub async fn table_stats(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+    table: String,
+) -> CmdResult<Option<TableStats>> {
+    state
+        .sessions
+        .table_stats(&session_id, &schema, &table)
+        .await
+}
+
+#[tauri::command]
 pub async fn object_comment(
     state: State<'_, AppState>,
     session_id: String,

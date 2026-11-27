@@ -293,6 +293,8 @@ export const tauriBackend: Backend = {
     call<never>('table_design')({ sessionId, schema, table }),
   tableDesignPart: (sessionId, schema, table, part) =>
     call<never>('table_design_part')({ sessionId, schema, table, part }),
+  tableStats: (sessionId, schema, table) =>
+    call<never>('table_stats')({ sessionId, schema, table }),
   objectComment: (sessionId, object) => call<never>('object_comment')({ sessionId, object }),
   objectSource: (sessionId, object) => call<string>('object_source')({ sessionId, object }),
   openUrl: (url) => invoke('open_url', { url }),

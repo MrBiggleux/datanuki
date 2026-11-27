@@ -608,6 +608,7 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             '**Prozori za dizajn** tabela (kolone, primarni ključ, automatsko povećanje, podrazumevane vrednosti — i njihovo automatsko ažuriranje `ON UPDATE CURRENT_TIMESTAMP` u MySQL-u i MariaDB-u —, indeksi, strani ključevi, CHECK, komentari) i pogleda: SQL skripta se prikazuje u dijalektu baze, izvršava ili kopira u radni list. Tabela se uvek otvara u radnom listu kartice, kao radni list (jedan po tabeli); kolone se prikazuju odmah, indeksi, strani ključevi i CHECK čim stignu.',
+            '**Statistike tabele** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB): ispod njenog naziva, kada su statistike optimizatora poslednji put prikupljene (vreme servera, i pre koliko vremena), procenjeni broj redova i redovi izmenjeni od tada; „Zastarele” kada ih baza tako označi ili se promenilo više od 10% redova, „Stare” posle 30 dana, „Zaključane” pod Oracle-om. „Skripta za prikupljanje” otvara komandu (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) u radnom listu, da je pregledate pre izvršavanja.',
             '**Dijagrami**: tabele prevučene iz stabla, veze iscrtane mišem, poravnavanje, opoziv / ponavljanje, izvoz u PNG, SVG ili SQL skriptu.',
             '**Entity Framework 6**: EDMX model generisan iz dijagrama ili šeme, ažuriran iz baze uz čuvanje preimenovanja iz Visual Studija.',
             '**EF Core**: klase i kontekst kao `dotnet ef dbcontext scaffold`.',

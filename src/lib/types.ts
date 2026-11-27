@@ -527,6 +527,25 @@ export interface CheckInfo {
   expression: string;
 }
 
+/**
+ * Statistiques de l'optimiseur d'une table (moteur : `Driver::table_stats`) : date de leur
+ * dernier calcul, lignes estimées ; dates en heure du serveur, `AAAA-MM-JJ HH:MM:SS`.
+ */
+export interface TableStats {
+  /** Dernier calcul (DBMS_STATS, ANALYZE, UPDATE STATISTICS). */
+  analyzed: string | null;
+  /** Dernier calcul automatique (autovacuum de PostgreSQL). */
+  autoAnalyzed: string | null;
+  /** Lignes estimées par les statistiques. */
+  rows: number | null;
+  /** Lignes modifiées depuis le dernier calcul (approximatif). */
+  modified: number | null;
+  /** Périmées d'après la base (Oracle). */
+  stale: boolean | null;
+  /** Verrouillées (Oracle) : jamais recalculées d'office. */
+  locked: boolean | null;
+}
+
 /** Index, clés étrangères et contraintes CHECK d'une table (fenêtre de conception). */
 export interface TableDesign {
   indexes: IndexInfo[];

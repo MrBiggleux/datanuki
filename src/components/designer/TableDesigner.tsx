@@ -46,6 +46,7 @@ import { joinStatements } from '../../lib/sql/split';
 import type { DesignPart, Provider, TableDesign } from '../../lib/types';
 import { openSource } from '../../lib/actions';
 import { sessionOf } from '../../store/sessions';
+import { TableStatsBar } from './TableStatsBar';
 import type { NewForeignKey, TableDesignerTab } from '../../store/ui';
 import { errorText, notify } from '../../store/toasts';
 import { Segmented, Spinner } from '../ui';
@@ -384,6 +385,7 @@ export function TableDesigner({
           />
         </label>
       </div>
+      {table && <TableStatsBar tabId={tabId} provider={provider} schema={schema} table={table} />}
       {comments.table && (
         <label className="field designer-comment">
           <span className="field-label">{t('designer.comment')}</span>

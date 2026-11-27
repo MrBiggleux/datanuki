@@ -1034,6 +1034,19 @@ impl Sessions {
         reader.done(result)
     }
 
+    /// Statistiques de l'optimiseur d'une table (connexion de catalogue).
+    pub async fn table_stats(
+        &self,
+        session_id: &str,
+        schema: &str,
+        table: &str,
+    ) -> Result<Option<TableStats>> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().table_stats(schema, table).await;
+        reader.done(result)
+    }
+
     /// Commentaire d'une table, d'une vue ou d'une vue matérialisée.
     pub async fn comment(&self, session_id: &str, object: &DbObject) -> Result<Option<String>> {
         let session = self.session(session_id)?;

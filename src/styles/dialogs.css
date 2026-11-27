@@ -766,6 +766,23 @@
 .designer-head .field:first-child {
   width: 200px;
 }
+/* Statistiques de la table, sous son nom : une ligne discrète. */
+.designer-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.designer-stats .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.designer-stats .btn {
+  margin-left: auto;
+}
 .designer-section-title {
   display: flex;
   align-items: baseline;

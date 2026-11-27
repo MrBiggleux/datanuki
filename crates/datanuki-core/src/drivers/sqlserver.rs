@@ -1404,6 +1404,26 @@ impl Driver for SqlServerDriver {
         self.design(schema, table, &DesignPart::ALL).await
     }
 
+    async fn table_stats(&mut self, schema: &str, table: &str) -> Result<Option<TableStats>> {
+        // STATS_DATE de chaque statistique de la table (index et colonnes) : la plus récente ;
+        // lignes lues dans sys.partitions (tas ou index cluster), sans droit particulier.
+        let sql = format!(
+            "SELECT CONVERT(varchar(19), MAX(STATS_DATE(s.object_id, s.stats_id)), 120),
+                    (SELECT CAST(SUM(p.rows) AS varchar(20)) FROM sys.partitions p
+                      WHERE p.object_id = {OBJECT_ID} AND p.index_id IN (0, 1))
+             FROM sys.stats s WHERE s.object_id = {OBJECT_ID}"
+        );
+        let rows = self.rows(&sql, &[&schema, &table]).await?;
+        Ok(rows.first().map(|r| {
+            let at = |i: usize| r.try_get::<&str, _>(i).ok().flatten().map(String::from);
+            TableStats {
+                analyzed: at(0),
+                rows: at(1).and_then(|v| v.parse().ok()),
+                ..TableStats::default()
+            }
+        }))
+    }
+
     async fn table_design_part(
         &mut self,
         schema: &str,

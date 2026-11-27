@@ -20,6 +20,28 @@ export const designer: Messages['designer'] = {
     'identity-change':
       'This database does not change the auto-increment of an existing column: recreate the table, or add a new column.',
   },
+  stats: {
+    label: 'Statistics:',
+    hint: 'Last time the optimizer statistics were gathered (server time)',
+    autoHint: 'Last automatic statistics gathering (autovacuum, server time)',
+    auto: 'automatic',
+    never: 'never gathered',
+    rows: { one: '≈ {rows} row', other: '≈ {rows} rows' },
+    modified: {
+      one: '{rows} modified since',
+      other: '{rows} modified since',
+    },
+    stale: 'Stale',
+    staleHint:
+      'The database flags them as stale, or more than 10% of the rows changed since: the optimizer may pick a poor plan',
+    old: 'Old',
+    oldHint: 'Gathered more than 30 days ago',
+    locked: 'Locked',
+    lockedHint: 'Locked statistics: never gathered again by the automatic job',
+    script: 'Gathering script',
+    scriptHint: 'Open in a worksheet the command that gathers the table statistics again',
+    sheetTitle: 'Statistics {name}',
+  },
   table: {
     ddl: 'DDL script',
     ddlHint: 'Open the table’s CREATE TABLE in a sheet',
