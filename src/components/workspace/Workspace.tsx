@@ -124,6 +124,7 @@ import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from '
 import { SqlAiPanel } from './SqlAiPanel';
 import { ListenerBadge, ListenerPanel } from './ListenerPanel';
 import { WatchesBadge, WatchesPanel } from './WatchesPanel';
+import { StructurePanel } from './StructurePanel';
 import { ParametersView } from './ParametersView';
 import { UnitTestsPanel } from './UnitTestsPanel';
 import { runPackageTests } from '../../lib/utplsqlActions';
@@ -394,6 +395,15 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
           return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
         case 'watches':
           return <WatchesPanel tabId={tab.id} connection={connection} />;
+        case 'structure':
+          return (
+            <StructurePanel
+              tabId={tab.id}
+              sheetId={sheet.id}
+              dialect={PROVIDER_DIALECTS[connection.provider]}
+              editable={isEditorSheet(sheet) && !sheet.runbook}
+            />
+          );
         case 'assistant':
           return (
             <AssistantView

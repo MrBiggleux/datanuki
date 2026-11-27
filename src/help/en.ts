@@ -215,6 +215,7 @@ export const en: HelpContent = {
             'Oracle: **data dictionary views** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) and their columns, after the schema’s tables.',
             '**Functions, procedures and packages** of the current schema, inserted with their parameters to fill in (Tab).',
             '**Go to definition**: {key:mod} + click on an object’s underlined name, or {key:definition}. A table opens in its designer, in a sheet of the tab (“DDL script” button for its CREATE TABLE); a view or a routine, in its code.',
+            '**Structure** (panels menu, on the right): the worksheet’s structure, like DBeaver’s Outline — for PL/SQL, units, procedures and functions with their parameters, declarations (variables, constants, cursors, types, exceptions), blocks, conditions (IF / ELSIF / ELSE, loops, CASE), exception handlers and the code’s queries; for a query, its clauses (WITH, SELECT columns, FROM and joins with their ON, WHERE conditions, GROUP BY, HAVING, ORDER BY). A click puts the cursor on the element; the element under the cursor is highlighted; search field, expand or collapse all.',
             '**Formatting** of the selection or the statement for the database: {key:format}.',
             '**Uppercase keywords** as you type (Settings › Editor).',
             '**Find** {key:find} and **replace** {key:replace} (match case, whole word, regular expression).',

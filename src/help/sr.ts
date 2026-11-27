@@ -215,6 +215,7 @@ export const sr: HelpContent = {
             'Oracle: **pogledi rečnika podataka** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) i njihove kolone, posle tabela šeme.',
             '**Funkcije, procedure i paketi** tekuće šeme, umetnuti sa parametrima koje treba popuniti (Tab).',
             '**Odlazak na definiciju**: {key:mod} + klik na podvučen naziv objekta, ili {key:definition}. Tabela se otvara u svom dizajneru, u radnom listu kartice (dugme „DDL skripta” za njen CREATE TABLE); pogled ili rutina, u svom kodu.',
+            '**Struktura** (meni panela, desno): struktura radnog lista, kao Outline u DBeaver-u — za PL/SQL, jedinice, procedure i funkcije sa parametrima, deklaracije (promenljive, konstante, kursori, tipovi, izuzeci), blokovi, uslovi (IF / ELSIF / ELSE, petlje, CASE), rukovaoci izuzecima i upiti u kodu; za upit, njegove klauzule (WITH, kolone SELECT-a, FROM i spajanja sa ON, uslovi WHERE-a, GROUP BY, HAVING, ORDER BY). Klik postavlja kursor na element; element pod kursorom je istaknut; polje za pretragu, raširi ili skupi sve.',
             '**Formatiranje** izbora ili naredbe prema bazi: {key:format}.',
             '**Ključne reči velikim slovima** tokom kucanja (Podešavanja › Editor i rezultati).',
             '**Pretraga** {key:find} i **zamena** {key:replace} (velika i mala slova, cela reč, regularni izraz).',

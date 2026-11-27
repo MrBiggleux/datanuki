@@ -34,6 +34,7 @@ import { share } from './share';
 import { invalid } from './invalid';
 import { listen } from './listen';
 import { watches } from './watches';
+import { structure } from './structure';
 import { runbooks } from './runbooks';
 import { debugger_ } from './debugger';
 import { timeTravel } from './timeTravel';
@@ -84,6 +85,7 @@ export const en: Messages = {
   invalid,
   listen,
   watches,
+  structure,
   runbooks,
   debugger: debugger_,
   timeTravel,

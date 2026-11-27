@@ -215,6 +215,7 @@ export const fr: HelpContent = {
             'Oracle : **vues du dictionnaire** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) et leurs colonnes, après les tables du schéma.',
             '**Fonctions, procédures et packages** du schéma courant, insérés avec leurs paramètres à remplir (Tab).',
             '**Aller à la définition** : {key:mod} + clic sur le nom souligné d’un objet, ou {key:definition}. Une table s’ouvre dans son concepteur, dans une feuille de l’onglet (bouton « Script DDL » pour son CREATE TABLE) ; une vue ou une routine, dans son code.',
+            '**Structure** (panneau des panneaux, à droite) : la structure de la feuille, comme l’Outline de DBeaver — pour du PL/SQL, unités, procédures et fonctions avec leurs paramètres, déclarations (variables, constantes, curseurs, types, exceptions), blocs, conditions (IF / ELSIF / ELSE, boucles, CASE), gestionnaires d’exception et requêtes du code ; pour une requête, ses clauses (WITH, colonnes du SELECT, FROM et jointures avec leurs ON, conditions du WHERE, GROUP BY, HAVING, ORDER BY). Un clic place le curseur sur l’élément ; l’élément sous le curseur est surligné ; champ de recherche, tout déplier ou replier.',
             '**Mise en forme** de la sélection ou de l’instruction selon la base : {key:format}.',
             '**Mots-clés en majuscules** pendant la frappe (Réglages › Éditeur).',
             '**Recherche** {key:find} et **remplacement** {key:replace} (casse, mot entier, expression régulière).',

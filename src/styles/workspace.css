@@ -5115,3 +5115,122 @@
   margin: 0;
   font-size: 11.5px;
 }
+
+/* ── Panneau « Structure » (outline de la feuille) ───────────────────────── */
+.structure-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.structure-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.structure-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 8px;
+  color: var(--text-faint);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.structure-search input {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  background: none;
+  border: none;
+  outline: none;
+}
+.structure-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0;
+  overflow: auto;
+  font-size: 12.5px;
+}
+.structure-empty {
+  padding: 8px 12px;
+}
+.structure-row {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding-right: 8px;
+}
+.structure-row:hover {
+  background: var(--bg-hover);
+}
+.structure-row.on-path .structure-label {
+  color: var(--text);
+}
+.structure-row.current {
+  background: var(--accent-soft);
+}
+.structure-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--text-faint);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+.structure-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+.structure-icon {
+  flex: none;
+  color: var(--text-faint);
+}
+.kind-procedure .structure-icon,
+.kind-function .structure-icon,
+.kind-package .structure-icon,
+.kind-package-body .structure-icon,
+.kind-trigger .structure-icon {
+  color: var(--accent);
+}
+.kind-if .structure-icon,
+.kind-elsif .structure-icon,
+.kind-else .structure-icon,
+.kind-loop .structure-icon,
+.kind-case .structure-icon,
+.kind-when .structure-icon {
+  color: var(--warn);
+}
+.kind-exception .structure-icon,
+.kind-handler .structure-icon,
+.kind-exceptions .structure-icon {
+  color: var(--error);
+}
+.structure-detail {
+  flex: 0 1 auto;
+  color: var(--text-faint);
+  font-family: var(--font-code);
+  font-size: 11.5px;
+}
