@@ -15,14 +15,21 @@ const ICONS: Record<ConnectionTab, LucideIcon> = {
   organisation: Tags,
 };
 
-/** Ordre gardé (préférence de ce poste) ; onglets inconnus ignorés, manquants ajoutés. */
+/** Onglet épinglé en tête : base, serveur ou chaîne de connexion, à remplir d'abord. */
+const PINNED: ConnectionTab = 'connection';
+
+/** Ordre avec l'onglet épinglé en tête, onglets inconnus ignorés, manquants ajoutés. */
+export function tabOrder(saved: readonly string[]): ConnectionTab[] {
+  const known = saved.filter(
+    (t): t is ConnectionTab => DEFAULT_ORDER.includes(t as ConnectionTab) && t !== PINNED,
+  );
+  return [...new Set([PINNED, ...known, ...DEFAULT_ORDER])];
+}
+
+/** Ordre gardé (préférence de ce poste). */
 export function storedTabOrder(): ConnectionTab[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]') as string[];
-    const known = saved.filter((t): t is ConnectionTab =>
-      DEFAULT_ORDER.includes(t as ConnectionTab),
-    );
-    return [...new Set([...known, ...DEFAULT_ORDER])];
+    return tabOrder(JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]') as string[]);
   } catch {
     return DEFAULT_ORDER;
   }
@@ -38,6 +45,9 @@ export function saveTabOrder(order: ConnectionTab[]) {
 
 /** Ordre après avoir déplacé `moved` à la place de `target`. */
 export function moveTab(order: ConnectionTab[], moved: ConnectionTab, target: ConnectionTab) {
+  // L'onglet épinglé ne bouge pas et rien ne passe devant lui.
+  if (moved === PINNED) return order;
+  if (target === PINNED) target = order.find((t) => t !== PINNED && t !== moved) ?? moved;
   if (moved === target) return order;
   const rest = order.filter((t) => t !== moved);
   const at = rest.indexOf(target);
@@ -92,10 +102,14 @@ export function ConnectionTabs({
             type="button"
             role="tab"
             aria-selected={active === tab}
-            title={t('connection.tabs.dragHint')}
+            title={tab === PINNED ? undefined : t('connection.tabs.dragHint')}
             className={`connection-tab${active === tab ? ' active' : ''}${over?.target === tab && over.tab !== tab ? ' drop-target' : ''}${over?.tab === tab ? ' dragging' : ''}`}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
+              if (tab === PINNED) {
+                onSelect(tab);
+                return;
+              }
               drag.current = { tab, y: e.clientY, moved: false };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
@@ -122,14 +136,18 @@ export function ConnectionTabs({
             }}
             onKeyDown={(e) => {
               // Clavier : Alt+↑/↓ déplace l'onglet.
-              if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+              if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || tab === PINNED)
+                return;
               e.preventDefault();
               const i = tabs.indexOf(tab);
               const j = e.key === 'ArrowUp' ? i - 1 : i + 1;
               if (j >= 0 && j < tabs.length) onReorder(moveTab(tabs, tab, tabs[j]));
             }}
           >
-            <GripVertical size={12} className="connection-tab-grip" />
+            <GripVertical
+              size={12}
+              className={`connection-tab-grip${tab === PINNED ? ' pinned' : ''}`}
+            />
             <Icon size={15} />
             <span>{t(`connection.tabs.${tab}`)}</span>
             {errors[tab] && (

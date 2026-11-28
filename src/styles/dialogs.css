@@ -4036,6 +4036,10 @@ button.dep-node:focus-visible {
 .connection-tab:hover .connection-tab-grip {
   opacity: 1;
 }
+/* Onglet « Connexion » épinglé en tête : ni poignée ni glissement. */
+.connection-tab:hover .connection-tab-grip.pinned {
+  opacity: 0;
+}
 .connection-tab-error {
   width: 7px;
   height: 7px;
