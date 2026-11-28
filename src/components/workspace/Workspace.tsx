@@ -377,6 +377,7 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
                 connectionId={connection.id}
                 onRerun={(sql) => void runStatements(tab.id, sheet.id, [sql])}
                 onInsert={(sql) => insertIntoSheet(tab.id, sql)}
+                onOpen={(sql) => useTabs.getState().addSheet(tab.id, { sql })}
               />
             </div>
           );

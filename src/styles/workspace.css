@@ -970,8 +970,13 @@
 }
 .history-toolbar {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   padding: 6px 8px;
+}
+.history-toolbar .tree-filter {
+  flex: 1;
+  min-width: 0;
 }
 .history-list {
   flex: 1;
@@ -1007,6 +1012,112 @@
 .history-meta {
   flex: none;
   font-size: 11px;
+}
+
+/* Journal des modifications (Historique › Modifications). */
+.journal-entry {
+  border-bottom: 1px solid var(--border);
+}
+.journal-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+  padding: 0 6px 0 4px;
+}
+.journal-head:hover {
+  background: var(--bg-hover);
+}
+.journal-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.journal-chevron {
+  flex: none;
+  color: var(--text-faint);
+  transition: transform 0.15s ease;
+}
+.journal-entry.open .journal-chevron {
+  transform: rotate(90deg);
+}
+.journal-toggle strong {
+  min-width: 0;
+  font: 600 12px var(--font-code);
+}
+.journal-counts {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.journal-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+.journal-count.updated {
+  color: var(--accent);
+}
+.journal-count.inserted {
+  color: var(--ok);
+}
+.journal-count.deleted {
+  color: var(--error);
+}
+.journal-count.manual,
+.journal-count.partial {
+  color: var(--warn);
+}
+.journal-detail {
+  overflow: hidden;
+}
+.journal-block {
+  padding: 0 10px 8px 28px;
+}
+.journal-block-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.journal-sql {
+  max-height: 180px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font: 12px/1.5 var(--font-code);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.journal-warning,
+.journal-missing {
+  color: var(--text-faint);
+}
+.journal-warning {
+  color: var(--warn);
 }
 
 /* ── Plan d'exécution ────────────────────────────────────────────────────── */

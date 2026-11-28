@@ -202,7 +202,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `store/gridEdits.ts`, `ResultGrid` (`edit`); editor by column type (`lib/cellEditors.ts`,
   tested: checkbox, date, datetime, time, number); paste from a spreadsheet (`lib/gridPaste.ts`,
   tested: clipboard parsing, header mapping, values, overwrite then extra rows inserted; `onPaste`
-  of `ResultGrid`).
+  of `ResultGrid`); edit journal (`lib/editJournal.ts`, tested: undo steps computed before applying,
+  generated keys / masked / long binary values flagged, script; `store/editJournal.ts` persisted
+  `datanuki.editJournal`, recorded by `applyGridChanges`; `EditJournalView` in the History panel).
 - Parameterized queries: `lib/sql/params.ts` (tested: markers, literals, values from logs),
   `withParams` in `lib/actions.ts`, `Sheet.params`, panel `ParametersView`, input
   `ParamFields` / `askParameters`; pick list of a foreign or primary key:

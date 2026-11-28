@@ -33,6 +33,7 @@ import { share } from './share';
 import { invalid } from './invalid';
 import { listen } from './listen';
 import { watches } from './watches';
+import { journal } from './journal';
 import { profile } from './profile';
 import { structure } from './structure';
 import { dataView } from './dataView';
@@ -87,6 +88,7 @@ export const fr = {
   invalid,
   listen,
   watches,
+  journal,
   profile,
   structure,
   dataView,

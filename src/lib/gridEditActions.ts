@@ -4,6 +4,8 @@
 import { t } from '../i18n';
 import { connectionById } from '../store/connections';
 import { editKey, useGridEdits } from '../store/gridEdits';
+import { changeCounts, undoSteps } from './editJournal';
+import { useEditJournal } from '../store/editJournal';
 import { useHistory } from '../store/history';
 import { useResults, type Run } from '../store/results';
 import { sessionOf, useSessions } from '../store/sessions';
@@ -89,6 +91,17 @@ export async function applyGridChanges(tabId: string, sheetId: string, run: Run)
     state.changes,
   );
   if (statements.length === 0) return;
+  // Annulation calculée avant l'envoi, sur les valeurs lues (journal des modifications).
+  const target = state.target as EditTarget;
+  const undo = undoSteps(
+    provider,
+    target,
+    run.outcome!.columns,
+    run.rows,
+    state.changes,
+    statements,
+  );
+  const counts = changeCounts(state.changes);
   // Garde-fous de la connexion (lecture seule, production) avant d'envoyer quoi que ce soit.
   if (!(await allowStatements(tabId, statements))) return;
   const info = await useSessions.getState().ensure(tabId);
@@ -127,6 +140,14 @@ export async function applyGridChanges(tabId: string, sheetId: string, run: Run)
     void refreshTransaction(tabId);
   }
   if (failed) return;
+  useEditJournal.getState().add(tab.connectionId, {
+    table: `${target.schema}.${target.table}`,
+    provider,
+    statements,
+    undo,
+    counts,
+    manual: !auto,
+  });
   notify.flash(t('workspace.edit.done', { count: statements.length }));
   useGridEdits.getState().forget(key);
   // Valeurs relues (valeurs par défaut, colonnes calculées par la base).

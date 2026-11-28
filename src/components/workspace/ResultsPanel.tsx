@@ -48,6 +48,7 @@ import { errorText, notify } from '../../store/toasts';
 import { openMenu, openMenuBelow } from '../Menu';
 import { Empty, Segmented, Spinner } from '../ui';
 import { ResultGrid } from './ResultGrid';
+import { EditJournalView } from './EditJournalView';
 import { LinkedRecordCard } from './LinkedRecord';
 import {
   linkTarget,
@@ -858,12 +859,53 @@ export function ConsoleView({ sheetId }: { sheetId: string }) {
   );
 }
 
+/** Vue du panneau Historique : requêtes exécutées, ou journal des modifications. */
+type HistoryMode = 'queries' | 'edits';
+
 export function HistoryView({
   connectionId,
   onRerun,
   onInsert,
+  onOpen,
 }: {
   connectionId: string;
+  onRerun: (sql: string) => void;
+  onInsert: (sql: string) => void;
+  /** Ouvre un script (annulation du journal) dans une nouvelle feuille. */
+  onOpen: (sql: string) => void;
+}) {
+  const t = useT();
+  const [mode, setMode] = useState<HistoryMode>('queries');
+  const toolbar = (
+    <Segmented<HistoryMode>
+      value={mode}
+      onChange={setMode}
+      options={[
+        { value: 'queries', label: t('journal.queries'), title: t('journal.queriesHint') },
+        { value: 'edits', label: t('journal.edits'), title: t('journal.editsHint') },
+      ]}
+    />
+  );
+  return mode === 'edits' ? (
+    <EditJournalView connectionId={connectionId} toolbar={toolbar} onOpen={onOpen} />
+  ) : (
+    <QueryHistory
+      connectionId={connectionId}
+      toolbar={toolbar}
+      onRerun={onRerun}
+      onInsert={onInsert}
+    />
+  );
+}
+
+function QueryHistory({
+  connectionId,
+  toolbar,
+  onRerun,
+  onInsert,
+}: {
+  connectionId: string;
+  toolbar: React.ReactNode;
   onRerun: (sql: string) => void;
   onInsert: (sql: string) => void;
 }) {
@@ -875,11 +917,10 @@ export function HistoryView({
     return (entries ?? []).filter((e) => !q || e.sql.toLowerCase().includes(q));
   }, [entries, filter]);
   useSettings((s) => s.language);
-  if (!entries?.length)
-    return <Empty icon={<HistoryIcon size={26} />} title={t('workspace.history.empty')} />;
   return (
     <div className="history">
       <div className="history-toolbar">
+        {toolbar}
         <label className="tree-filter">
           <Search size={13} />
           <input
@@ -892,11 +933,15 @@ export function HistoryView({
           type="button"
           className="icon-btn small"
           title={t('workspace.history.clear')}
+          disabled={!entries?.length}
           onClick={() => useHistory.getState().clear(connectionId)}
         >
           <Trash2 size={13} />
         </button>
       </div>
+      {!entries?.length && (
+        <Empty icon={<HistoryIcon size={26} />} title={t('workspace.history.empty')} />
+      )}
       <div className="history-list">
         {shown.map((entry) => (
           <div

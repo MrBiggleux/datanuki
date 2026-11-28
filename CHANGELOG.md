@@ -26,6 +26,7 @@ visible.
 * Fenêtre d’une connexion en onglets verticaux — Connexion, Réseau, Sécurité, Organisation —, « Connexion » toujours en tête et les autres réordonnables au glisser-déposer (ou Alt+↑ / Alt+↓), un point signalant l’onglet d’un champ à corriger
 * Coller des lignes depuis un tableur (Excel, LibreOffice, CSV) dans une grille modifiable : les valeurs remplacent les cellules à partir de celle choisie et les lignes en trop sont ajoutées, autant que nécessaire ; en-têtes reconnus par nom de colonne, nombres et dates à la française convertis, à vérifier avant « Appliquer »
 * Profil d’une colonne (menu de l’en-tête de la grille) : lignes, NULL, valeurs distinctes, minimum, maximum, moyenne, longueurs, valeurs les plus fréquentes et répartition des nombres ou des dates, sur les lignes lues ou, d’un clic, sur tout le résultat calculé par la base ; dans « Modifier les données », un clic sur une valeur filtre dessus
+* Journal des modifications (panneau Historique › Modifications) : chaque modification appliquée depuis la grille, « Modifier les données » ou un collage y est inscrite avec ses instructions et un script d’annulation calculé sur les valeurs lues avant la modification, à ouvrir dans une feuille pour le relire avant de l’exécuter
 
 ### 🐛 Corrections
 
