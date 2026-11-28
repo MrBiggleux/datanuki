@@ -3657,6 +3657,34 @@ button.dep-node:focus-visible {
 .dependencies-sheet .dependencies-head {
   margin-bottom: 0;
 }
+/* Feuille : diagramme à hauteur réglable, listes sur toute la hauteur restante. */
+.dependencies-sheet .designer-sheet-body {
+  overflow: hidden;
+}
+.dep-split-graph {
+  min-height: 120px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.dep-splitter {
+  margin: -6px 0 !important;
+}
+.dependencies-sheet .designer-sheet-body > .dependencies-lists.fill {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 120px;
+  margin-top: 0;
+}
+.dependencies-lists.fill .dependencies-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dependencies-lists.fill .dependencies-list ul {
+  flex: 1;
+  max-height: none;
+}
 
 /* Assistant « Préparer les tests » (utPLSQL) : formulaire en sections, puis étapes suivies. */
 .utplsql-setup .setup-intro {
@@ -3952,4 +3980,112 @@ button.dep-node:focus-visible {
   height: 100%;
   background: var(--accent);
   transition: width 0.2s;
+}
+
+/* Formulaire de connexion en onglets verticaux (ordre réglable au glisser-déposer). */
+.connection-layout {
+  display: flex;
+  gap: 16px;
+  min-height: 420px;
+}
+.connection-tabs {
+  display: flex;
+  flex: 0 0 150px;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 12px;
+  border-right: 1px solid var(--border);
+}
+.connection-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 4px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  touch-action: none;
+}
+.connection-tab:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.connection-tab.active {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.connection-tab.dragging {
+  opacity: 0.6;
+}
+.connection-tab.drop-target {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+.connection-tab-grip {
+  color: var(--text-faint);
+  opacity: 0;
+  cursor: grab;
+}
+.connection-tab:hover .connection-tab-grip {
+  opacity: 1;
+}
+/* Onglet « Connexion » épinglé en tête : ni poignée ni glissement. */
+.connection-tab:hover .connection-tab-grip.pinned {
+  opacity: 0;
+}
+.connection-tab-error {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  background: var(--error);
+  border-radius: 50%;
+}
+.connection-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.masking-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.masking-forced {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  color: var(--warn);
+  font-size: 12.5px;
+}
+.masking-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.masking-rule {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.masking-rule .input {
+  flex: 1;
+}
+.masking-rule .select {
+  width: 230px;
+}
+.masking-note {
+  margin: 0;
 }

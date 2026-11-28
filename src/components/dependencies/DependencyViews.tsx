@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useMemo } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { NODE_HEIGHT, NODE_WIDTH, dependencyLayout, edgePath } from '../../lib/dependencies';
 import type { DbObject, Dependencies, ObjectDependency, Provider } from '../../lib/types';
@@ -25,12 +25,18 @@ export function DependencyOverview({
   result,
   label,
   onPick,
+  split = false,
 }: {
   provider: Provider;
   center: DbObject;
   result: Found | undefined;
   label: (o: { schema: string; name: string }) => string;
   onPick: (dep: ObjectDependency) => void;
+  /**
+   * Feuille des dépendances : diagramme et listes séparés par une poignée (hauteur du
+   * diagramme gardée), les listes prenant toute la hauteur restante.
+   */
+  split?: boolean;
 }) {
   const t = useT();
   // Ce qui est arrivé, l'autre sens vide en attendant.
@@ -50,16 +56,19 @@ export function DependencyOverview({
         <Spinner size={14} /> {t('dependencies.loading')}
       </div>
     );
+  const graph = (
+    <DependencyGraph
+      key={`${center.kind}|${center.schema}|${center.name}`}
+      center={center}
+      deps={deps}
+      label={label}
+      onPick={onPick}
+    />
+  );
   return (
     <>
-      <DependencyGraph
-        key={`${center.kind}|${center.schema}|${center.name}`}
-        center={center}
-        deps={deps}
-        label={label}
-        onPick={onPick}
-      />
-      <div className="dependencies-lists">
+      {split ? <SplitGraph>{graph}</SplitGraph> : graph}
+      <div className={`dependencies-lists${split ? ' fill' : ''}`}>
         <DependencyList
           title={t('dependencies.uses')}
           hint={t('dependencies.usesHint', { name: center.name })}
@@ -80,6 +89,76 @@ export function DependencyOverview({
       {TEXTUAL.includes(provider) && (
         <p className="faint dependencies-note">{t('dependencies.textual')}</p>
       )}
+    </>
+  );
+}
+
+/** Hauteur du diagramme de la feuille, gardée pour ce poste. */
+const GRAPH_KEY = 'datanuki.dependencies.graphHeight';
+const GRAPH_DEFAULT = 320;
+const GRAPH_MIN = 120;
+
+const storedHeight = () => {
+  try {
+    const value = Number(localStorage.getItem(GRAPH_KEY));
+    return value >= GRAPH_MIN ? value : GRAPH_DEFAULT;
+  } catch {
+    return GRAPH_DEFAULT;
+  }
+};
+
+/**
+ * Diagramme à la hauteur réglable : poignée glissée (souris ou tactile), flèches du clavier,
+ * double-clic pour revenir à la hauteur d'origine.
+ */
+function SplitGraph({ children }: { children: ReactNode }) {
+  const t = useT();
+  const [height, setHeight] = useState(storedHeight);
+  // Astuce React : une ref garde le glissement en cours sans redessiner à chaque pixel.
+  const drag = useRef<{ start: number; height: number } | null>(null);
+  const apply = (value: number) => {
+    const next = Math.max(GRAPH_MIN, Math.round(value));
+    setHeight(next);
+    try {
+      localStorage.setItem(GRAPH_KEY, String(next));
+    } catch {
+      // Stockage indisponible : la hauteur vaut pour cette fois.
+    }
+  };
+  return (
+    <>
+      <div className="dep-split-graph" style={{ height }}>
+        {children}
+      </div>
+      <div
+        className="splitter horizontal dep-splitter"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-valuenow={height}
+        tabIndex={0}
+        title={t('app.resize')}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { start: e.clientY, height };
+          document.body.classList.add('resizing-y');
+        }}
+        onPointerMove={(e) => {
+          if (drag.current) apply(drag.current.height + e.clientY - drag.current.start);
+        }}
+        onPointerUp={(e) => {
+          drag.current = null;
+          e.currentTarget.releasePointerCapture(e.pointerId);
+          document.body.classList.remove('resizing-y');
+        }}
+        onDoubleClick={() => apply(GRAPH_DEFAULT)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            apply(height + (e.key === 'ArrowUp' ? -20 : 20));
+          }
+        }}
+      />
     </>
   );
 }

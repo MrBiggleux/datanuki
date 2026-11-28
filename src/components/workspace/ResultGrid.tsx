@@ -8,6 +8,7 @@ import {
   Columns3,
   Copy,
   History,
+  EyeOff,
   ListFilter,
   Pencil,
   Plus,
@@ -23,6 +24,7 @@ import {
   ListX,
   Rows2,
   Sigma,
+  ChartColumnBig,
   X,
   Check,
   Paintbrush,
@@ -36,6 +38,7 @@ import {
   lazy,
   memo,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -69,6 +72,9 @@ import {
 } from '../../lib/cellEditors';
 import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
 import { horizontalScrollFor } from '../../lib/gridScroll';
+import { applyPaste, parseClipboard } from '../../lib/gridPaste';
+import type { ColumnProfile } from '../../lib/columnProfile';
+import { ColumnProfileCard } from './ColumnProfile';
 import { enumLabel, enumSummary, type EnumLabels } from '../../lib/enumLabels';
 import {
   aggregate,
@@ -194,6 +200,11 @@ export const ResultGrid = memo(function ResultGrid({
   onViewBytes,
   onDownloadBytes,
   onRowHistory,
+  serverSort,
+  onServerSort,
+  onFilterValue,
+  truncated = false,
+  onProfileAll,
 }: {
   columns: ColumnMeta[];
   rows: Row[];
@@ -217,6 +228,18 @@ export const ResultGrid = memo(function ResultGrid({
   onDownloadBytes?: (row: number, col: number) => void;
   /** Versions successives d'une ligne (indice dans `rows`) : voyage dans le temps. */
   onRowHistory?: (row: number) => void;
+  /**
+   * Tri fait par la base (feuille « Données ») : l'en-tête et son menu le demandent au lieu de
+   * trier les lignes déjà lues ; `serverSort` : tri en cours.
+   */
+  serverSort?: { column: string; dir: 'asc' | 'desc' } | null;
+  onServerSort?: (column: string, dir?: 'asc' | 'desc' | null) => void;
+  /** « Filtrer sur cette valeur » / « Exclure cette valeur » (feuille « Données »). */
+  onFilterValue?: (column: string, value: CellValue, exclude: boolean) => void;
+  /** Lignes lues limitées (profil d'une colonne : aperçu). */
+  truncated?: boolean;
+  /** Profil d'une colonne sur tout le résultat, calculé par la base (`lib/columnProfileActions.ts`). */
+  onProfileAll?: (column: ColumnMeta) => Promise<ColumnProfile>;
 }) {
   const t = useT();
   const density = useSettings((s) => s.density);
@@ -245,6 +268,9 @@ export const ResultGrid = memo(function ResultGrid({
   const [formulas, setFormulas] = useState<Record<number, Aggregate>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [focusNonce, setFocusNonce] = useState(0);
+  // Profil d'une colonne (menu de l'en-tête), ouvert sous l'en-tête.
+  const [profiled, setProfiled] = useState<{ col: number; anchor: DOMRect } | null>(null);
+  const closeProfile = useCallback(() => setProfiled(null), []);
   // Texte long ouvert dans la visionneuse (ligne de `viewRows`, colonne).
   const [textView, setTextView] = useState<{ row: number; col: number } | null>(null);
   const request = useGridSearch((s) => (searchKey ? (s.requests[searchKey] ?? 0) : 0));
@@ -644,7 +670,24 @@ export const ResultGrid = memo(function ResultGrid({
             '-' as const,
           ]
         : [];
+    const value = rowAt(visual)[col];
+    const filterItems = onFilterValue
+      ? [
+          {
+            label: t('dataView.filterValue'),
+            icon: <ListFilter size={15} />,
+            onClick: () => onFilterValue(columns[col].name, value, false),
+          },
+          {
+            label: t('dataView.excludeValue'),
+            icon: <ListX size={15} />,
+            onClick: () => onFilterValue(columns[col].name, value, true),
+          },
+          '-' as const,
+        ]
+      : [];
     openMenu(e, [
+      ...filterItems,
       ...viewItems,
       ...linkItems,
       ...historyItems,
@@ -711,15 +754,48 @@ export const ResultGrid = memo(function ResultGrid({
   };
 
   const toggleSort = (col: number) =>
-    setSort((s) =>
-      s?.column !== col
-        ? { column: col, dir: 'asc' }
-        : s.dir === 'asc'
-          ? { column: col, dir: 'desc' }
-          : null,
-    );
+    onServerSort
+      ? onServerSort(columns[col].name)
+      : setSort((s) =>
+          s?.column !== col
+            ? { column: col, dir: 'asc' }
+            : s.dir === 'asc'
+              ? { column: col, dir: 'desc' }
+              : null,
+        );
+
+  /** Collage de lignes venues d'un tableur (grille modifiable) : modifiées puis ajoutées. */
+  const pasted = useRef(false);
+  const paste = (text: string) => {
+    if (!edit || !text) return;
+    const cells = parseClipboard(text);
+    if (!cells.length) return;
+    const start = selected ? { row: order[selected.row], col: selected.col } : null;
+    const result = applyPaste(edit.target, columns, rows, edit.changes, cells, start);
+    edit.onChange(result.changes);
+    notify.flash(t('workspace.edit.pasted', { updated: result.updated, added: result.added }));
+  };
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (!edit || (e.target as HTMLElement).closest('input, textarea')) return;
+    pasted.current = true;
+    e.preventDefault();
+    paste(e.clipboardData.getData('text/plain'));
+  };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Coller : l'évènement `paste` suit d'ordinaire ; sinon (WebView qui ne l'envoie pas à une
+    // zone non modifiable), le presse-papiers est lu directement.
+    if (
+      edit &&
+      hasMod(e) &&
+      e.key.toLowerCase() === 'v' &&
+      !(e.target as HTMLElement).closest('input, textarea')
+    ) {
+      pasted.current = false;
+      setTimeout(() => {
+        if (!pasted.current) void navigator.clipboard?.readText().then(paste, () => undefined);
+      }, 80);
+    }
     if (hasMod(e) && e.key.toLowerCase() === 'f') {
       e.preventDefault();
       return openSearch();
@@ -911,7 +987,13 @@ export const ResultGrid = memo(function ResultGrid({
           </button>
         </div>
       )}
-      <div className="result-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKeyDown}>
+      <div
+        className="result-grid"
+        ref={scrollRef}
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+      >
         <div className="grid-header" style={{ width: totalWidth, height: headerHeight }}>
           <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
             {t('workspace.results.rowNumber')}
@@ -921,21 +1003,30 @@ export const ResultGrid = memo(function ResultGrid({
               key={col}
               className={`grid-cell grid-head kind-${column.kind}`}
               style={{ width: widths[col] }}
-              title={`${column.name} · ${column.typeName}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
+              title={`${column.name} · ${column.typeName}${column.masked ? `\n${t('masking.column_masked')}` : ''}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
               onClick={() => toggleSort(col)}
               onContextMenu={(e) =>
                 openMenu(e, [
                   {
                     label: t('workspace.results.sortAsc'),
                     icon: <ArrowUp size={15} />,
-                    onClick: () => setSort({ column: col, dir: 'asc' }),
+                    onClick: () =>
+                      onServerSort
+                        ? onServerSort(column.name, 'asc')
+                        : setSort({ column: col, dir: 'asc' }),
                   },
                   {
                     label: t('workspace.results.sortDesc'),
                     icon: <ArrowDown size={15} />,
-                    onClick: () => setSort({ column: col, dir: 'desc' }),
+                    onClick: () =>
+                      onServerSort
+                        ? onServerSort(column.name, 'desc')
+                        : setSort({ column: col, dir: 'desc' }),
                   },
-                  sort && { label: t('workspace.results.sortNone'), onClick: () => setSort(null) },
+                  (onServerSort ? !!serverSort : !!sort) && {
+                    label: t('workspace.results.sortNone'),
+                    onClick: () => (onServerSort ? onServerSort(column.name, null) : setSort(null)),
+                  },
                   '-',
                   groupBy.includes(col)
                     ? {
@@ -968,6 +1059,16 @@ export const ResultGrid = memo(function ResultGrid({
                         columnKind: column.kind,
                         connectionId,
                       }),
+                  },
+                  {
+                    label: t('profile.menu'),
+                    icon: <ChartColumnBig size={15} />,
+                    // `currentTarget` n'est plus renseigné après l'événement : l'en-tête est
+                    // retrouvé depuis l'élément cliqué.
+                    onClick: () => {
+                      const head = (e.target as HTMLElement).closest('.grid-head');
+                      if (head) setProfiled({ col, anchor: head.getBoundingClientRect() });
+                    },
                   },
                   {
                     label: t('workspace.results.formula'),
@@ -1018,9 +1119,18 @@ export const ResultGrid = memo(function ResultGrid({
                   aria-label={t('gridFormat.marked')}
                 />
               )}
+              {column.masked && (
+                <EyeOff
+                  size={11}
+                  className="grid-masked-mark"
+                  aria-label={t('masking.column_masked')}
+                />
+              )}
               <span className="grid-type">{column.typeName.toLowerCase()}</span>
-              {sort?.column === col &&
-                (sort.dir === 'asc' ? (
+              {(onServerSort
+                ? serverSort?.column === column.name && serverSort
+                : sort?.column === col && sort) &&
+                ((onServerSort ? serverSort?.dir : sort?.dir) === 'asc' ? (
                   <ArrowUp size={12} className="grid-sort" />
                 ) : (
                   <ArrowDown size={12} className="grid-sort" />
@@ -1126,6 +1236,7 @@ export const ResultGrid = memo(function ResultGrid({
                       key={col}
                       value={value}
                       kind={columns[col]?.kind ?? 'other'}
+                      masked={columns[col]?.masked}
                       zoned={zoned[col]}
                       width={widths[col]}
                       selected={selected?.row === visual && selected.col === col}
@@ -1207,6 +1318,24 @@ export const ResultGrid = memo(function ResultGrid({
             }}
           />
         </Suspense>
+      )}
+      {profiled && columns[profiled.col] && (
+        <ColumnProfileCard
+          // Astuce React : la clé repart d'un profil neuf pour une autre colonne.
+          key={profiled.col}
+          column={columns[profiled.col]}
+          index={profiled.col}
+          rows={rows}
+          truncated={truncated}
+          anchor={profiled.anchor}
+          loadAll={onProfileAll}
+          onFilter={
+            onFilterValue
+              ? (value) => onFilterValue(columns[profiled.col].name, value, false)
+              : undefined
+          }
+          onClose={closeProfile}
+        />
       )}
     </div>
   );
@@ -1334,6 +1463,8 @@ interface CellProps {
   toggle?: boolean;
   /** Libellé du code (énumération décrite par un commentaire ou un CHECK). */
   enumLabel?: string;
+  /** Valeur masquée par le moteur (masquage des données). */
+  masked?: boolean;
 }
 
 /** Même mise en forme (objets recréés à chaque calcul : comparés champ par champ). */
@@ -1378,6 +1509,7 @@ function CellView({
   toggle,
   bareHex = false,
   enumLabel,
+  masked,
 }: CellProps) {
   const t = useT();
   const text = fallback
@@ -1416,7 +1548,7 @@ function CellView({
   const content = ranges.length ? <Marked text={shown} ranges={ranges} /> : shown;
   return (
     <div
-      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${formatClass(format)}`}
+      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${masked ? ' masked' : ''}${formatClass(format)}`}
       style={formatStyle(width, format)}
       title={
         (enumLabel ? `${text} = ${enumLabel}` : undefined) ??

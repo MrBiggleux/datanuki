@@ -158,6 +158,16 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   columns carrying a key of the query's tables, record query), `hooks/useResultLinks.ts`
   (relations read with autocompletion), card `workspace/LinkedRecord.tsx` (read on demand in the
   tab's session, step-by-step navigation).
+- Structure panel (dock `structure`, outline of the worksheet): `lib/sql/outline.ts` (tested: own tokenizer,
+  PL/SQL units / members / declarations / blocks / IF, loops, CASE / handlers / queries, query clauses,
+  `outlinePath`, `filterOutline`; tolerant of code being typed), `StructurePanel` (deferred parse, click
+  selects in the editor through `editorOf`).
+- Edit data sheet (tree menu "Edit data", `Sheet.data`): `lib/dataView.ts` (tested: column kinds, literals,
+  filter conditions, query with limit, server sort, timeline buckets per database, period filter),
+  `lib/dataViewActions.ts` (`openDataEditor`, `refreshData` replacing the sheet's run, `addValueFilter`,
+  `sortData`, `loadTimeline` in the named run `data-timeline`), `DataSheet` (WHERE field, chips, timeline,
+  `ResultsActions` + `ResultsView` inside the sheet); `serverSort` / `onServerSort` / `onFilterValue` of
+  `ResultGrid`; demo: bucket expressions translated in `toSqlite`.
 - Code labels in the grid (enum-like columns): `lib/enumLabels.ts` (tested: `code = label` pairs
   of a column comment, `IN (0 /* label */ …)` of a CHECK, result columns), `lib/enumLabelActions.ts`
   (columns + checks cached 5 min, cleared by `forgetStructures`), `useResultEnums` in
@@ -190,7 +200,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Editing data in the grid: `lib/gridEdit.ts` (tested: table of a simple query, literals per
   database, UPDATE / INSERT / DELETE by primary key), `lib/gridEditActions.ts`,
   `store/gridEdits.ts`, `ResultGrid` (`edit`); editor by column type (`lib/cellEditors.ts`,
-  tested: checkbox, date, datetime, time, number).
+  tested: checkbox, date, datetime, time, number); paste from a spreadsheet (`lib/gridPaste.ts`,
+  tested: clipboard parsing, header mapping, values, overwrite then extra rows inserted; `onPaste`
+  of `ResultGrid`); edit journal (`lib/editJournal.ts`, tested: undo steps computed before applying,
+  generated keys / masked / long binary values flagged, script; `store/editJournal.ts` persisted
+  `datanuki.editJournal`, recorded by `applyGridChanges`; `EditJournalView` in the History panel).
 - Parameterized queries: `lib/sql/params.ts` (tested: markers, literals, values from logs),
   `withParams` in `lib/actions.ts`, `Sheet.params`, panel `ParametersView`, input
   `ParamFields` / `askParameters`; pick list of a foreign or primary key:
@@ -256,6 +270,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `db_library_snippets`, `create_db_library`, `save_db_library_snippet`,
   `delete_db_library_snippet` (one connection per call); `librarySource()` of
   `store/snippets.ts` routes both sources.
+- Column profile (grid header menu): `lib/columnProfile.ts` (tested: profile of the rows read,
+  aggregate queries around the sheet's query for the whole result, masked columns counted only and
+  their values returned under the column name so the engine masks them), `lib/columnProfileActions.ts`
+  (named run `column-profile`), `workspace/ColumnProfile.tsx`.
 - Result sections on one or more columns: `lib/gridGroups.ts` (tested: `order` reordered,
   collapsed groups removed with their subgroups, interleaved banners), `ResultGrid` (`groupBy`,
   `GroupRow`, `scrollToRow` to go from a row to its place in the displayed list). Footer
@@ -362,6 +380,13 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `RecordStore::import`; `lib/environmentActions.ts` (local-storage settings),
   `TransferSettings`; demo `demoEnvironment.ts` (same format, WebCrypto). Any new engine store:
   add it to `Environment`.
+- Data masking (per connection, `ConnectionConfig.masking`): engine `masking.rs` (tested: rules with `*`,
+  sensitive names, value shapes, hide / partial / salted hash), applied in `Sessions::outcome` (every result,
+  pages), `export_query` and the data comparison's differences; `ColumnMeta.masked` (grid: read-only cells,
+  `key-masked` when a key column is masked); `DATANUKI_MASK=force` (`masking_forced` command);
+  `MaskingFields` in the connection dialog; demo mirror `demoMasking.ts`. A new path that returns rows to
+  the UI must go through the session's masker. Connection dialog in vertical tabs: `ConnectionTabs`
+  (order kept in `datanuki.connectionTabs`, pointer drag).
 - Secrets: passwords only in the system keyring (crate `keyring`), never in `connections.json`
   nor sent to the UI.
 - File reads and writes for the UI are limited (`src-tauri/src/file_access.rs`): a path is

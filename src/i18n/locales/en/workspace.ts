@@ -382,6 +382,7 @@ export const workspace: Messages['workspace'] = {
     addRow: 'Add row',
     default: '(default)',
     count: { one: '{count} change', other: '{count} changes' },
+    pasted: 'Pasted: {updated} row(s) changed, {added} added, to apply',
     discard: 'Discard changes',
     apply: 'Apply',
     applyTitle: 'Apply the changes?',
@@ -394,6 +395,7 @@ export const workspace: Messages['workspace'] = {
     rowGone: 'Row not found: changed or deleted in the meantime, run the query again',
     readOnly: {
       'no-key': 'Read only: the table has no primary key to identify rows',
+      'key-masked': 'Read only: the primary key is masked (data masking of the connection)',
       'key-missing': 'Read only: add the primary key columns to the query to edit rows',
     },
   },

@@ -15,6 +15,7 @@ import type {
   ConnectionConfig,
   DbObject,
   ExecOutcome,
+  MaskingConfig,
   ExportOptions,
   ObjectKind,
   Provider,
@@ -68,6 +69,7 @@ import {
 import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
+import { maskResult } from './demoMasking';
 import {
   demoDebugBreakpoints,
   demoDebugStart,
@@ -511,6 +513,7 @@ function runQuery(
   sql: string,
   maxRows: number,
   started: number,
+  masking?: MaskingConfig | null,
 ): ExecOutcome {
   let stmt;
   try {
@@ -575,6 +578,8 @@ function runQuery(
         kind: zoned ? 'date' : kind,
       };
     });
+    // Masquage des données de la connexion, comme le moteur : avant de garder le résultat.
+    maskResult(masking, columns, rows);
     const resultId = `r${++counter}`;
     results.set(resultId, { columns, rows, raw });
     return {
@@ -612,9 +617,36 @@ function withRowid(columns: ColumnInfo[]): ColumnInfo[] {
   return columns;
 }
 
+/** Début de période de la frise (`lib/dataView.ts`), en SQLite. */
+const SQLITE_BUCKETS: Record<string, (c: string) => string> = {
+  hour: (c) => `strftime('%Y-%m-%d %H:00:00', ${c})`,
+  day: (c) => `date(${c})`,
+  week: (c) => `date(${c}, 'weekday 1', '-7 days')`,
+  month: (c) => `strftime('%Y-%m-01', ${c})`,
+  year: (c) => `strftime('%Y-01-01', ${c})`,
+};
+const ORACLE_UNITS: Record<string, string> = {
+  HH: 'hour',
+  DD: 'day',
+  IW: 'week',
+  MM: 'month',
+  YYYY: 'year',
+};
+
 function toSqlite(sql: string): string {
   return (
     sql
+      // Frise de la feuille « Données » : TRUNC d'Oracle, date_trunc de PostgreSQL,
+      // DATEADD/DATEDIFF de SQL Server.
+      .replace(/\bTRUNC\(([^(),]+), '(HH|DD|IW|MM|YYYY)'\)/g, (_, c: string, u: string) =>
+        SQLITE_BUCKETS[ORACLE_UNITS[u]](c),
+      )
+      .replace(/\bdate_trunc\('(\w+)', ([^(),]+)\)/g, (_, u: string, c: string) =>
+        (SQLITE_BUCKETS[u] ?? SQLITE_BUCKETS.day)(c),
+      )
+      .replace(/\bDATEADD\((\w+), DATEDIFF\(\1, 0, ([^(),]+)\), 0\)/g, (_, u: string, c: string) =>
+        (SQLITE_BUCKETS[u] ?? SQLITE_BUCKETS.day)(c),
+      )
       .replace(
         /\bselect\s+(distinct\s+)?top\s+(\d+)\s+([\s\S]*)$/i,
         (_, distinct: string | undefined, n: string, rest: string) =>
@@ -1716,7 +1748,7 @@ export const demoBackend: Backend = {
       const sets: ExecOutcome[] = [];
       for (const statement of run.sql) {
         const text = toSqlite(substitute(call.routine, statement, call.values));
-        last = runQuery(db, provider, text, maxRows, started);
+        last = runQuery(db, provider, text, maxRows, started, demo.connection.masking);
         if (last.resultId) sets.push(last);
       }
       // Résultat : les jeux de lignes renvoyés (le premier, puis les suivants), sinon la
@@ -1852,6 +1884,7 @@ export const demoBackend: Backend = {
       toSqlite(withFunctionCalls(sql, demo.extra).trim().replace(/;\s*$/, '')),
       maxRows,
       started,
+      demo.connection.masking,
     );
     // Écoutes CQN de la connexion : la modification leur est signalée.
     demoDataChanged(demo.connection.id, sql, outcome.affected);
@@ -2189,6 +2222,9 @@ export const demoBackend: Backend = {
   // Débogueur PL/SQL simulé (demoDebug.ts) : l'unité ouverte et le bloc sont gardés pour
   // suivre les lignes.
   // Instant Client : téléchargement simulé (rien n'est installé dans le navigateur).
+  async maskingForced() {
+    return false;
+  },
   async oracleClientPackage() {
     return { size: 76_612_271, version: '23.26' };
   },

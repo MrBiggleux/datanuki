@@ -48,6 +48,7 @@ import { errorText, notify } from '../../store/toasts';
 import { openMenu, openMenuBelow } from '../Menu';
 import { Empty, Segmented, Spinner } from '../ui';
 import { ResultGrid } from './ResultGrid';
+import { EditJournalView } from './EditJournalView';
 import { LinkedRecordCard } from './LinkedRecord';
 import {
   linkTarget,
@@ -56,7 +57,9 @@ import {
   type LinkTarget,
 } from '../../hooks/useResultLinks';
 import type { ResultLink } from '../../lib/foreignKeys';
-import type { Row } from '../../lib/types';
+import type { CellValue, Row } from '../../lib/types';
+import { addValueFilter, sortData } from '../../lib/dataViewActions';
+import { profileReader } from '../../lib/columnProfileActions';
 import {
   changeCount,
   editableColumn,
@@ -69,7 +72,7 @@ import { applyGridChanges, loadEditTarget, pendingStatements } from '../../lib/g
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import { connectionById } from '../../store/connections';
 import { editKey, useGridEdits } from '../../store/gridEdits';
-import { tabById } from '../../store/tabs';
+import { tabById, useSheetValue } from '../../store/tabs';
 import { confirm, useUi } from '../../store/ui';
 import { useResultCompare, type ComparedResult } from '../../store/resultCompare';
 import { useResultViews, type ResultView } from '../../store/resultViews';
@@ -617,6 +620,9 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
   const links = useResultLinks(tabId, run);
   // Libellés des codes (statut 0, 1, 2…) décrits par un commentaire ou un CHECK.
   const enums = useResultEnums(tabId, run);
+  // Feuille « Données » : tri par la base et filtres depuis une cellule.
+  const dataSheet = useSheetValue(tabId, sheetId, (s) => !!s.data) ?? false;
+  const dataOrder = useSheetValue(tabId, sheetId, (s) => s.data?.order[0]);
   const [linked, setLinked] = useState<{ target: LinkTarget; anchor: DOMRect } | null>(null);
   const openLink = useCallback(
     (link: ResultLink, row: Row, anchor: HTMLElement) => {
@@ -678,6 +684,11 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
     void loadEditTarget(tabId, sheetId, run);
   }, [tabId, sheetId, run]);
   const outcome = run.outcome!;
+  // Profil d'une colonne sur tout le résultat : requête relue sans limite, s'il y en a une.
+  const profileAll = useMemo(
+    () => (outcome.truncated && run.query ? profileReader(tabId, run.query) : undefined),
+    [outcome.truncated, run.query, tabId],
+  );
   const target = typeof state?.target === 'object' ? state.target : null;
   const editable = useMemo(
     () => (target ? outcome.columns.map((c, i) => editableColumn(target, c, i)) : []),
@@ -710,6 +721,17 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
         onViewBytes={viewBytes}
         onDownloadBytes={downloadBytes}
         onRowHistory={rowHistory}
+        truncated={outcome.truncated}
+        onProfileAll={profileAll}
+        {...(dataSheet
+          ? {
+              serverSort: dataOrder ?? null,
+              onServerSort: (column: string, dir?: 'asc' | 'desc' | null) =>
+                sortData(tabId, sheetId, column, dir),
+              onFilterValue: (column: string, value: CellValue, exclude: boolean) =>
+                addValueFilter(tabId, sheetId, column, value, exclude),
+            }
+          : {})}
       />
       {linked && (
         <LinkedRecordCard
@@ -837,12 +859,53 @@ export function ConsoleView({ sheetId }: { sheetId: string }) {
   );
 }
 
+/** Vue du panneau Historique : requêtes exécutées, ou journal des modifications. */
+type HistoryMode = 'queries' | 'edits';
+
 export function HistoryView({
   connectionId,
   onRerun,
   onInsert,
+  onOpen,
 }: {
   connectionId: string;
+  onRerun: (sql: string) => void;
+  onInsert: (sql: string) => void;
+  /** Ouvre un script (annulation du journal) dans une nouvelle feuille. */
+  onOpen: (sql: string) => void;
+}) {
+  const t = useT();
+  const [mode, setMode] = useState<HistoryMode>('queries');
+  const toolbar = (
+    <Segmented<HistoryMode>
+      value={mode}
+      onChange={setMode}
+      options={[
+        { value: 'queries', label: t('journal.queries'), title: t('journal.queriesHint') },
+        { value: 'edits', label: t('journal.edits'), title: t('journal.editsHint') },
+      ]}
+    />
+  );
+  return mode === 'edits' ? (
+    <EditJournalView connectionId={connectionId} toolbar={toolbar} onOpen={onOpen} />
+  ) : (
+    <QueryHistory
+      connectionId={connectionId}
+      toolbar={toolbar}
+      onRerun={onRerun}
+      onInsert={onInsert}
+    />
+  );
+}
+
+function QueryHistory({
+  connectionId,
+  toolbar,
+  onRerun,
+  onInsert,
+}: {
+  connectionId: string;
+  toolbar: React.ReactNode;
   onRerun: (sql: string) => void;
   onInsert: (sql: string) => void;
 }) {
@@ -854,11 +917,10 @@ export function HistoryView({
     return (entries ?? []).filter((e) => !q || e.sql.toLowerCase().includes(q));
   }, [entries, filter]);
   useSettings((s) => s.language);
-  if (!entries?.length)
-    return <Empty icon={<HistoryIcon size={26} />} title={t('workspace.history.empty')} />;
   return (
     <div className="history">
       <div className="history-toolbar">
+        {toolbar}
         <label className="tree-filter">
           <Search size={13} />
           <input
@@ -871,11 +933,15 @@ export function HistoryView({
           type="button"
           className="icon-btn small"
           title={t('workspace.history.clear')}
+          disabled={!entries?.length}
           onClick={() => useHistory.getState().clear(connectionId)}
         >
           <Trash2 size={13} />
         </button>
       </div>
+      {!entries?.length && (
+        <Empty icon={<HistoryIcon size={26} />} title={t('workspace.history.empty')} />
+      )}
       <div className="history-list">
         {shown.map((entry) => (
           <div

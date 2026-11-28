@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Boxes,
   Bug,
+  TableProperties,
   ChevronRight,
   ChevronsDownUp,
   CircleAlert,
@@ -37,6 +38,7 @@ import {
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
 import { openSource, showData } from '../../lib/actions';
+import { openDataEditor } from '../../lib/dataViewActions';
 import { openDebugger, openDependencies, openTableDesign } from '../../lib/worksheetActions';
 import { DEBUGGABLE } from '../../lib/plsqlDebug';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
@@ -761,6 +763,13 @@ function TreeRowView({
           icon: <Table2 size={15} />,
           onClick: () => void showData(tabId, object),
         },
+        isData &&
+          provider !== 'salesforce' && {
+            label: t('dataView.menu'),
+            title: t('dataView.menuHint'),
+            icon: <TableProperties size={15} />,
+            onClick: () => void openDataEditor(tabId, object),
+          },
         isData && {
           label: t('workspace.tree.menu.count'),
           icon: <Sigma size={15} />,

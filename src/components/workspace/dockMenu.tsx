@@ -7,6 +7,7 @@ import {
   Database,
   FileCode2,
   BellRing,
+  ListTree,
   FlaskConical,
   Gauge,
   History,
@@ -60,6 +61,7 @@ export const PANEL_INFO: Record<
   listener: { icon: Radio, label: 'listen.panel' },
   tests: { icon: FlaskConical, label: 'unitTests.panel' },
   watches: { icon: BellRing, label: 'watches.panel' },
+  structure: { icon: ListTree, label: 'structure.panel' },
 };
 
 export const ZONE_ICONS: Record<Zone, LucideIcon> = {

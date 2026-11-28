@@ -150,6 +150,13 @@ pub async fn utplsql_download(
     Ok(source)
 }
 
+/// Masquage des données imposé sur ce poste (`DATANUKI_MASK=force`) : l'interface ne permet
+/// plus de le désactiver.
+#[tauri::command]
+pub fn masking_forced() -> bool {
+    datanuki_core::masking::forced()
+}
+
 /// Instant Client téléchargeable pour ce poste (taille, version), `None` : installation
 /// manuelle (macOS, processeur sans archive).
 #[derive(serde::Serialize)]

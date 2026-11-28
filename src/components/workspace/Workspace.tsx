@@ -124,6 +124,7 @@ import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from '
 import { SqlAiPanel } from './SqlAiPanel';
 import { ListenerBadge, ListenerPanel } from './ListenerPanel';
 import { WatchesBadge, WatchesPanel } from './WatchesPanel';
+import { StructurePanel } from './StructurePanel';
 import { ParametersView } from './ParametersView';
 import { UnitTestsPanel } from './UnitTestsPanel';
 import { runPackageTests } from '../../lib/utplsqlActions';
@@ -147,6 +148,7 @@ import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
 import { RunbookSheet } from './RunbookSheet';
 import { DebugSheet } from './DebugSheet';
+import { DataSheet } from './DataSheet';
 import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
@@ -280,6 +282,10 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                       object={s.dependencies.object}
                     />
                   </div>
+                ) : s.data ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <DataSheet tabId={tab.id} sheetId={s.id} provider={connection.provider} />
+                  </div>
                 ) : s.debug ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
                     <DebugSheet
@@ -371,6 +377,7 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
                 connectionId={connection.id}
                 onRerun={(sql) => void runStatements(tab.id, sheet.id, [sql])}
                 onInsert={(sql) => insertIntoSheet(tab.id, sql)}
+                onOpen={(sql) => useTabs.getState().addSheet(tab.id, { sql })}
               />
             </div>
           );
@@ -394,6 +401,15 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
           return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
         case 'watches':
           return <WatchesPanel tabId={tab.id} connection={connection} />;
+        case 'structure':
+          return (
+            <StructurePanel
+              tabId={tab.id}
+              sheetId={sheet.id}
+              dialect={PROVIDER_DIALECTS[connection.provider]}
+              editable={isEditorSheet(sheet) && !sheet.runbook}
+            />
+          );
         case 'assistant':
           return (
             <AssistantView

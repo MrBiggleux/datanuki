@@ -687,6 +687,7 @@ async fn pgadmin_servers(path: &Path) -> Result<String, Error> {
         sid: false,
         environment: None,
         read_only: false,
+        masking: None,
         ssh: None,
         entra: None,
     };
@@ -1059,6 +1060,7 @@ mod tests {
             sid: false,
             environment: None,
             read_only: false,
+            masking: None,
             ssh: None,
             entra: None,
         };

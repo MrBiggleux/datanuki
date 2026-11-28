@@ -19,7 +19,7 @@ export interface EditTarget {
 }
 
 /** Pourquoi un résultat n'est pas modifiable (message traduit par l'interface). */
-export type ReadOnlyReason = 'query' | 'no-key' | 'key-missing';
+export type ReadOnlyReason = 'query' | 'no-key' | 'key-missing' | 'key-masked';
 
 /** Changements en attente d'un résultat. */
 export interface GridChanges {
@@ -90,12 +90,14 @@ export function editTarget(
     (seen.get(c.name.toLowerCase()) ?? 0) > 1 ? null : (columnOf(columns, c.name) ?? null),
   );
   if (!key.every((k) => mapping.includes(k))) return 'key-missing';
+  // Clé masquée (données masquées) : elle ne désignerait plus la bonne ligne.
+  if (result.some((c, i) => c.masked && mapping[i]?.primaryKey)) return 'key-masked';
   return { schema, table, columns, mapping };
 }
 
 /** La colonne du résultat se modifie-t-elle ? (pas les valeurs binaires, montrées abrégées) */
 export const editableColumn = (target: EditTarget, meta: ColumnMeta, index: number) =>
-  !!target.mapping[index] && meta.kind !== 'binary';
+  !!target.mapping[index] && meta.kind !== 'binary' && !meta.masked;
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -134,6 +136,34 @@ export function literal(provider: Provider, value: CellValue, meta: ColumnMeta):
   return provider === 'sql-server' ? `N'${quoted}'` : `'${quoted}'`;
 }
 
+/** Nom de la table modifiée dans les instructions (sans `main.` pour SQLite et DuckDB). */
+export function targetTable(provider: Provider, target: EditTarget): string {
+  const q = (name: string) => quoteIdent(provider, name);
+  return (provider === 'sqlite' || provider === 'duckdb') && target.schema === 'main'
+    ? q(target.table)
+    : `${q(target.schema)}.${q(target.table)}`;
+}
+
+/** Condition sur la clé primaire d'une ligne (valeurs du résultat). */
+export function keyCondition(
+  provider: Provider,
+  target: EditTarget,
+  result: ColumnMeta[],
+  row: (CellValue | undefined)[],
+): string {
+  return result
+    .map((_, i) => i)
+    .filter((i) => target.mapping[i]?.primaryKey)
+    .map((i) => {
+      const name = quoteIdent(provider, target.mapping[i]!.name);
+      const value = row[i] ?? null;
+      return value === null
+        ? `${name} IS NULL`
+        : `${name} = ${literal(provider, value, result[i])}`;
+    })
+    .join(' AND ');
+}
+
 /** Instructions qui appliquent les changements, dans l'ordre : suppressions, modifications, ajouts. */
 export function changeStatements(
   provider: Provider,
@@ -143,20 +173,8 @@ export function changeStatements(
   changes: GridChanges,
 ): string[] {
   const q = (name: string) => quoteIdent(provider, name);
-  const table =
-    (provider === 'sqlite' || provider === 'duckdb') && target.schema === 'main'
-      ? q(target.table)
-      : `${q(target.schema)}.${q(target.table)}`;
-  const keyIndexes = result.map((_, i) => i).filter((i) => target.mapping[i]?.primaryKey);
-  const where = (row: Row) =>
-    keyIndexes
-      .map((i) => {
-        const name = q(target.mapping[i]!.name);
-        return row[i] === null
-          ? `${name} IS NULL`
-          : `${name} = ${literal(provider, row[i], result[i])}`;
-      })
-      .join(' AND ');
+  const table = targetTable(provider, target);
+  const where = (row: Row) => keyCondition(provider, target, result, row);
   const out: string[] = [];
   const deleted = new Set(changes.deleted);
   for (const index of [...deleted].sort((a, b) => a - b))

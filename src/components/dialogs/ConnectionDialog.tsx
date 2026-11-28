@@ -54,6 +54,8 @@ import { CONNECTION_COLORS, ProviderBadge } from '../objectIcons';
 import { Field, Modal, Segmented, Spinner } from '../ui';
 import { SalesforceFields } from './SalesforceFields';
 import { StatusIcon } from './ConnectionCheckDialog';
+import { ConnectionTabs, saveTabOrder, storedTabOrder, type ConnectionTab } from './ConnectionTabs';
+import { MaskingFields } from './MaskingFields';
 
 const EMPTY: ConnectionConfig = {
   id: '',
@@ -391,7 +393,16 @@ export function ConnectionDialog({
 
   const save = async () => {
     setTouched(true);
-    if (invalid) return;
+    if (invalid) {
+      // Champ à corriger dans un autre onglet : il s'affiche.
+      const sshMissing = missing.sshHost || missing.sshKey;
+      const connectionMissing = Object.entries(missing).some(
+        ([key, value]) => value && key !== 'sshHost' && key !== 'sshKey',
+      );
+      if (connectionMissing) setPane('connection');
+      else if (sshMissing) setPane('network');
+      return;
+    }
     setSaving(true);
     try {
       const saved = await useConnections.getState().save(
@@ -420,6 +431,30 @@ export function ConnectionDialog({
     }
   };
 
+  // Onglets du formulaire, dans l'ordre choisi par l'utilisateur (glisser-déposer, gardé).
+  const [tabOrder, setTabOrder] = useState<ConnectionTab[]>(storedTabOrder);
+  const [pane, setPane] = useState<ConnectionTab>('connection');
+  const visibleTabs = tabOrder.filter((tab) => tab !== 'network' || tunnelable);
+  const reorderTabs = (next: ConnectionTab[]) => {
+    const full = [...next, ...tabOrder.filter((tab) => !next.includes(tab))];
+    setTabOrder(full);
+    saveTabOrder(full);
+  };
+  const tabErrors: Partial<Record<ConnectionTab, boolean>> = touched
+    ? {
+        connection:
+          missing.name ||
+          missing.host ||
+          missing.file ||
+          missing.string ||
+          missing.tenant ||
+          missing.clientId ||
+          missing.authorization ||
+          missing.database,
+        network: missing.sshHost || missing.sshKey,
+      }
+    : {};
+
   const error = (field: keyof typeof missing) =>
     touched && missing[field] ? (
       <span className="field-error">{t('connection.required')}</span>
@@ -431,7 +466,7 @@ export function ConnectionDialog({
       onClose={onClose}
       title={editing ? t('connection.titleEdit') : t('connection.titleNew')}
       icon={<Plug size={18} />}
-      width={620}
+      width={760}
       className="connection-dialog"
       footer={
         <>
@@ -499,461 +534,504 @@ export function ConnectionDialog({
         </>
       }
     >
-      <Field label={t('connection.provider')}>
-        <ProviderSelect
-          value={config.provider}
-          onChange={(provider) => set({ provider, port: null })}
+      <div className="connection-layout">
+        <ConnectionTabs
+          tabs={visibleTabs}
+          active={pane}
+          errors={tabErrors}
+          onSelect={setPane}
+          onReorder={reorderTabs}
         />
-      </Field>
-
-      <div className="form-grid">
-        <Field label={t('connection.name')}>
-          <input
-            className="input"
-            autoFocus
-            value={config.name}
-            placeholder={t('connection.namePlaceholder')}
-            onChange={(e) => {
-              setAutoName(false);
-              set({ name: e.target.value });
-            }}
-          />
-          {error('name')}
-        </Field>
-        <Field
-          label={t('connection.folder')}
-          help={
-            newFolder
-              ? t('connection.folderNew', { name: normalizeFolder(config.folder) })
-              : undefined
-          }
-        >
-          {/* Dossier existant (liste) ou nouveau (saisie libre, « Clients/Acme »). */}
-          <Combobox
-            value={config.folder ?? ''}
-            suggestions={folders}
-            placeholder={t('connection.folderPlaceholder')}
-            aria-label={t('connection.folder')}
-            onChange={(folder) => set({ folder })}
-          />
-        </Field>
-      </div>
-      <Field label={t('home.tags.label')} help={t('home.tags.help')}>
-        <TagInput
-          tags={config.tags ?? []}
-          suggestions={tags}
-          onChange={(next) => set({ tags: next })}
-        />
-      </Field>
-
-      {isFile ? (
-        <Field
-          label={t('connection.file')}
-          help={
-            config.provider === 'duckdb' ? t('connection.duckdbHelp') : t('connection.sqliteHelp')
-          }
-        >
-          <div className="input-row">
-            <input
-              className="input mono"
-              value={config.file}
-              placeholder={
-                config.provider === 'duckdb' ? 'C:\\data\\ventes.duckdb' : 'C:\\data\\base.db'
-              }
-              onChange={(e) => set({ file: e.target.value })}
-            />
-            <button
-              type="button"
-              className="btn"
-              onClick={async () => {
-                const file = await backend.pickDatabaseFile(
-                  t('connection.pickFile'),
-                  config.provider,
-                );
-                if (file) set({ file, name: config.name || file.split(/[\\/]/).pop() || '' });
-              }}
-            >
-              <FolderOpen size={15} /> {t('connection.browse')}
-            </button>
-          </div>
-          {error('file')}
-        </Field>
-      ) : isSalesforce ? (
-        <SalesforceFields
-          config={config}
-          set={set}
-          grant={password}
-          saved={hasPassword}
-          touched={touched}
-          onAuthorized={(grant, username) => {
-            setPassword(grant);
-            set({ username: username || config.username });
-          }}
-        />
-      ) : (
-        <>
-          <div
-            className="segmented connection-mode"
-            role="radiogroup"
-            aria-label={t('connection.mode.label')}
-          >
-            {(isOracle
-              ? (['fields', 'string', 'tns'] as const)
-              : (['fields', 'string'] as const)
-            ).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={shownMode === value}
-                className={shownMode === value ? 'active' : ''}
-                onClick={() => switchMode(value)}
-              >
-                {t(`connection.mode.${value}`)}
-              </button>
-            ))}
-          </div>
-          {tnsMode ? (
-            <TnsFields
-              file={tns}
-              alias={text}
-              descriptor={descriptor}
-              invalid={touched && missing.string}
-              onChange={changeText}
-              onDirect={toDirect}
-            />
-          ) : stringMode ? (
+        <div className="connection-pane" role="tabpanel">
+          {pane === 'connection' && (
             <>
-              <Field label={t('connection.string.label')} help={t('connection.string.help')}>
-                <textarea
-                  className="textarea mono connection-string"
-                  rows={3}
-                  spellCheck={false}
-                  autoComplete="off"
-                  value={text}
-                  placeholder={t(`connection.string.placeholder.${config.provider}`)}
-                  onChange={(e) => changeText(e.target.value)}
-                />
-                {touched && missing.string && !parsed && (
-                  <span className="field-error">{t('connection.required')}</span>
-                )}
-              </Field>
-              {parsed ? (
-                <StringSummary parsed={parsed} onFill={() => fill(parsed)} />
-              ) : (
-                text.trim() && (
-                  <div className="connection-string-summary warn">
-                    <TriangleAlert size={14} /> {t('connection.string.unknown')}
-                  </div>
-                )
-              )}
-            </>
-          ) : (
-            <>
-              <div className="form-grid host-grid">
-                <Field label={t('connection.host')}>
-                  <input
-                    className="input mono"
-                    value={config.host}
-                    placeholder={t(`connection.hostPlaceholder.${config.provider}`)}
-                    onChange={(e) => set({ host: e.target.value })}
-                    onPaste={(e) => {
-                      const pasted = e.clipboardData.getData('text');
-                      if (!looksLikeString(pasted)) return;
-                      const next = parseConnectionString(pasted, config.provider);
-                      if (!next || isFileProvider(next.provider)) return;
-                      e.preventDefault();
-                      setMode('string');
-                      changeText(pasted.trim());
-                    }}
-                  />
-                  {error('host')}
-                </Field>
-                <Field label={t('connection.port')}>
-                  <input
-                    className="input mono"
-                    inputMode="numeric"
-                    value={config.port ?? ''}
-                    placeholder={String(DEFAULT_PORTS[config.provider] ?? '')}
-                    onChange={(e) => {
-                      const port = Number(e.target.value.replace(/\D/g, ''));
-                      set({ port: port > 0 && port < 65536 ? port : null });
-                    }}
-                  />
-                </Field>
-              </div>
               <div className="form-grid">
-                {isOracle ? (
-                  <OracleTarget
-                    value={config.database}
-                    sid={!!config.sid}
-                    onChange={set}
-                    error={error('database')}
-                  />
-                ) : (
-                  <Field label={t('connection.database')}>
-                    <input
-                      className="input mono"
-                      value={config.database}
-                      onChange={(e) => set({ database: e.target.value })}
-                    />
-                    {error('database')}
-                  </Field>
-                )}
-                <Field label={t('connection.ssl')} help={t('connection.sslHelp')}>
-                  <Select
-                    value={config.ssl}
-                    options={SSL_MODES.map((mode) => ({
-                      value: mode,
-                      label: t(`connection.sslModes.${mode}`),
-                    }))}
-                    disabled={config.provider === 'oracle'}
-                    aria-label={t('connection.ssl')}
-                    onChange={(ssl) => set({ ssl })}
+                <Field label={t('connection.provider')}>
+                  <ProviderSelect
+                    value={config.provider}
+                    onChange={(provider) => set({ provider, port: null })}
                   />
                 </Field>
+                <Field label={t('connection.name')}>
+                  <input
+                    className="input"
+                    autoFocus
+                    value={config.name}
+                    placeholder={t('connection.namePlaceholder')}
+                    onChange={(e) => {
+                      setAutoName(false);
+                      set({ name: e.target.value });
+                    }}
+                  />
+                  {error('name')}
+                </Field>
               </div>
-              {config.provider === 'sql-server' && (
+
+              {isFile ? (
                 <Field
-                  label={t('entra.auth')}
+                  label={t('connection.file')}
                   help={
-                    config.integrated
-                      ? t('connection.integratedHelp')
-                      : config.entra
-                        ? t(`entra.help.${config.entra.method}`)
-                        : undefined
+                    config.provider === 'duckdb'
+                      ? t('connection.duckdbHelp')
+                      : t('connection.sqliteHelp')
                   }
                 >
-                  <Select<SqlServerAuth>
-                    value={config.integrated ? 'windows' : (config.entra?.method ?? 'sql')}
-                    aria-label={t('entra.auth')}
-                    options={(['sql', 'windows', 'azure-cli', 'service-principal'] as const).map(
-                      (value) => ({ value, label: t(`entra.methods.${value}`) }),
-                    )}
-                    onChange={(value) =>
-                      set({
-                        integrated: value === 'windows',
-                        entra:
-                          value === 'azure-cli' || value === 'service-principal'
-                            ? { method: value, tenant: config.entra?.tenant ?? null }
-                            : null,
-                      })
-                    }
+                  <div className="input-row">
+                    <input
+                      className="input mono"
+                      value={config.file}
+                      placeholder={
+                        config.provider === 'duckdb'
+                          ? 'C:\\data\\ventes.duckdb'
+                          : 'C:\\data\\base.db'
+                      }
+                      onChange={(e) => set({ file: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={async () => {
+                        const file = await backend.pickDatabaseFile(
+                          t('connection.pickFile'),
+                          config.provider,
+                        );
+                        if (file)
+                          set({ file, name: config.name || file.split(/[\\/]/).pop() || '' });
+                      }}
+                    >
+                      <FolderOpen size={15} /> {t('connection.browse')}
+                    </button>
+                  </div>
+                  {error('file')}
+                </Field>
+              ) : isSalesforce ? (
+                <SalesforceFields
+                  config={config}
+                  set={set}
+                  grant={password}
+                  saved={hasPassword}
+                  touched={touched}
+                  onAuthorized={(grant, username) => {
+                    setPassword(grant);
+                    set({ username: username || config.username });
+                  }}
+                />
+              ) : (
+                <>
+                  <div
+                    className="segmented connection-mode"
+                    role="radiogroup"
+                    aria-label={t('connection.mode.label')}
+                  >
+                    {(isOracle
+                      ? (['fields', 'string', 'tns'] as const)
+                      : (['fields', 'string'] as const)
+                    ).map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={shownMode === value}
+                        className={shownMode === value ? 'active' : ''}
+                        onClick={() => switchMode(value)}
+                      >
+                        {t(`connection.mode.${value}`)}
+                      </button>
+                    ))}
+                  </div>
+                  {tnsMode ? (
+                    <TnsFields
+                      file={tns}
+                      alias={text}
+                      descriptor={descriptor}
+                      invalid={touched && missing.string}
+                      onChange={changeText}
+                      onDirect={toDirect}
+                    />
+                  ) : stringMode ? (
+                    <>
+                      <Field
+                        label={t('connection.string.label')}
+                        help={t('connection.string.help')}
+                      >
+                        <textarea
+                          className="textarea mono connection-string"
+                          rows={3}
+                          spellCheck={false}
+                          autoComplete="off"
+                          value={text}
+                          placeholder={t(`connection.string.placeholder.${config.provider}`)}
+                          onChange={(e) => changeText(e.target.value)}
+                        />
+                        {touched && missing.string && !parsed && (
+                          <span className="field-error">{t('connection.required')}</span>
+                        )}
+                      </Field>
+                      {parsed ? (
+                        <StringSummary parsed={parsed} onFill={() => fill(parsed)} />
+                      ) : (
+                        text.trim() && (
+                          <div className="connection-string-summary warn">
+                            <TriangleAlert size={14} /> {t('connection.string.unknown')}
+                          </div>
+                        )
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="form-grid host-grid">
+                        <Field label={t('connection.host')}>
+                          <input
+                            className="input mono"
+                            value={config.host}
+                            placeholder={t(`connection.hostPlaceholder.${config.provider}`)}
+                            onChange={(e) => set({ host: e.target.value })}
+                            onPaste={(e) => {
+                              const pasted = e.clipboardData.getData('text');
+                              if (!looksLikeString(pasted)) return;
+                              const next = parseConnectionString(pasted, config.provider);
+                              if (!next || isFileProvider(next.provider)) return;
+                              e.preventDefault();
+                              setMode('string');
+                              changeText(pasted.trim());
+                            }}
+                          />
+                          {error('host')}
+                        </Field>
+                        <Field label={t('connection.port')}>
+                          <input
+                            className="input mono"
+                            inputMode="numeric"
+                            value={config.port ?? ''}
+                            placeholder={String(DEFAULT_PORTS[config.provider] ?? '')}
+                            onChange={(e) => {
+                              const port = Number(e.target.value.replace(/\D/g, ''));
+                              set({ port: port > 0 && port < 65536 ? port : null });
+                            }}
+                          />
+                        </Field>
+                      </div>
+                      <div className="form-grid">
+                        {isOracle ? (
+                          <OracleTarget
+                            value={config.database}
+                            sid={!!config.sid}
+                            onChange={set}
+                            error={error('database')}
+                          />
+                        ) : (
+                          <Field label={t('connection.database')}>
+                            <input
+                              className="input mono"
+                              value={config.database}
+                              onChange={(e) => set({ database: e.target.value })}
+                            />
+                            {error('database')}
+                          </Field>
+                        )}
+                        <Field label={t('connection.ssl')} help={t('connection.sslHelp')}>
+                          <Select
+                            value={config.ssl}
+                            options={SSL_MODES.map((mode) => ({
+                              value: mode,
+                              label: t(`connection.sslModes.${mode}`),
+                            }))}
+                            disabled={config.provider === 'oracle'}
+                            aria-label={t('connection.ssl')}
+                            onChange={(ssl) => set({ ssl })}
+                          />
+                        </Field>
+                      </div>
+                      {config.provider === 'sql-server' && (
+                        <Field
+                          label={t('entra.auth')}
+                          help={
+                            config.integrated
+                              ? t('connection.integratedHelp')
+                              : config.entra
+                                ? t(`entra.help.${config.entra.method}`)
+                                : undefined
+                          }
+                        >
+                          <Select<SqlServerAuth>
+                            value={config.integrated ? 'windows' : (config.entra?.method ?? 'sql')}
+                            aria-label={t('entra.auth')}
+                            options={(
+                              ['sql', 'windows', 'azure-cli', 'service-principal'] as const
+                            ).map((value) => ({ value, label: t(`entra.methods.${value}`) }))}
+                            onChange={(value) =>
+                              set({
+                                integrated: value === 'windows',
+                                entra:
+                                  value === 'azure-cli' || value === 'service-principal'
+                                    ? { method: value, tenant: config.entra?.tenant ?? null }
+                                    : null,
+                              })
+                            }
+                          />
+                        </Field>
+                      )}
+                    </>
+                  )}
+                  {isOracle && (
+                    <div className="form-grid oracle-auth">
+                      <Field
+                        label={t('connection.privilege.label')}
+                        help={t('connection.privilege.help')}
+                      >
+                        <Select<OraclePrivilege | ''>
+                          value={config.privilege ?? ''}
+                          options={[
+                            { value: '', label: t('connection.privilege.none') },
+                            ...ORACLE_PRIVILEGES.map((p) => ({ value: p, label: p.toUpperCase() })),
+                          ]}
+                          aria-label={t('connection.privilege.label')}
+                          onChange={(value) => set({ privilege: value || null })}
+                        />
+                      </Field>
+                      <label className="check integrated">
+                        <input
+                          type="checkbox"
+                          checked={config.integrated}
+                          onChange={(e) => set({ integrated: e.target.checked })}
+                        />
+                        <span>
+                          {t('connection.osAuth')}
+                          <span className="field-help"> — {t('connection.osAuthHelp')}</span>
+                        </span>
+                      </label>
+                    </div>
+                  )}
+                  {entra === 'service-principal' && (
+                    <Field label={t('entra.tenant')} help={t('entra.tenantHelp')}>
+                      <input
+                        className={`input mono${touched && missing.tenant ? ' invalid' : ''}`}
+                        value={config.entra?.tenant ?? ''}
+                        autoComplete="off"
+                        placeholder="contoso.onmicrosoft.com"
+                        onChange={(e) =>
+                          set({ entra: { method: 'service-principal', tenant: e.target.value } })
+                        }
+                      />
+                      {touched && missing.tenant && (
+                        <span className="field-error">{t('connection.required')}</span>
+                      )}
+                    </Field>
+                  )}
+                  {!integrated && entra !== 'azure-cli' && (
+                    <div className="form-grid">
+                      <Field
+                        label={
+                          entra === 'service-principal'
+                            ? t('entra.clientId')
+                            : t('connection.username')
+                        }
+                      >
+                        <input
+                          className="input mono"
+                          value={config.username}
+                          autoComplete="off"
+                          placeholder={stringMode ? (parsed?.fields.username ?? '') : ''}
+                          onChange={(e) => set({ username: e.target.value })}
+                          // « sys as sysdba » tapé comme dans SQL*Plus : privilège choisi à part.
+                          onBlur={() => {
+                            if (!isOracle) return;
+                            const account = splitOracleAccount(config.username);
+                            if (account.privilege) set(account);
+                          }}
+                        />
+                      </Field>
+                      <Field
+                        label={
+                          entra === 'service-principal'
+                            ? t('entra.secret')
+                            : t('connection.password')
+                        }
+                        help={hasPassword ? t('connection.passwordKeep') : undefined}
+                      >
+                        <input
+                          className="input"
+                          type="password"
+                          value={password}
+                          autoComplete="new-password"
+                          placeholder={
+                            stringMode && parsed?.password
+                              ? t('connection.string.passwordFromString')
+                              : hasPassword
+                                ? '••••••••'
+                                : ''
+                          }
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            setTest(null);
+                            setSchemaChoices(NO_CHOICES);
+                          }}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                  {needsPassword && (
+                    <div className="password-options">
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={savePassword}
+                          onChange={(e) => setSavePassword(e.target.checked)}
+                        />
+                        {t('connection.savePassword')}
+                      </label>
+                      {connection?.hasPassword && !password && (
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={forget}
+                            onChange={(e) => setForget(e.target.checked)}
+                          />
+                          {t('connection.forgetPassword')}
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {withSchema && (
+                <Field
+                  label={t('connection.schema.label')}
+                  help={
+                    schemaChoices.status === 'loading'
+                      ? t('connection.schema.loading')
+                      : schemaChoices.status === 'error'
+                        ? t('connection.schema.failed', { message: schemaChoices.message })
+                        : t('connection.schema.help')
+                  }
+                >
+                  {/* Liste lue sur le serveur à la première ouverture ; saisie libre aussi. */}
+                  <Combobox
+                    className="mono"
+                    value={config.schema ?? ''}
+                    suggestions={schemaChoices.names}
+                    placeholder={t('connection.schema.placeholder')}
+                    aria-label={t('connection.schema.label')}
+                    onFocus={() => void loadSchemas()}
+                    onChange={(schema) => set({ schema })}
                   />
                 </Field>
               )}
             </>
           )}
-          {isOracle && (
-            <div className="form-grid oracle-auth">
-              <Field label={t('connection.privilege.label')} help={t('connection.privilege.help')}>
-                <Select<OraclePrivilege | ''>
-                  value={config.privilege ?? ''}
-                  options={[
-                    { value: '', label: t('connection.privilege.none') },
-                    ...ORACLE_PRIVILEGES.map((p) => ({ value: p, label: p.toUpperCase() })),
-                  ]}
-                  aria-label={t('connection.privilege.label')}
-                  onChange={(value) => set({ privilege: value || null })}
-                />
-              </Field>
-              <label className="check integrated">
-                <input
-                  type="checkbox"
-                  checked={config.integrated}
-                  onChange={(e) => set({ integrated: e.target.checked })}
-                />
-                <span>
-                  {t('connection.osAuth')}
-                  <span className="field-help"> — {t('connection.osAuthHelp')}</span>
-                </span>
-              </label>
-            </div>
-          )}
-          {entra === 'service-principal' && (
-            <Field label={t('entra.tenant')} help={t('entra.tenantHelp')}>
-              <input
-                className={`input mono${touched && missing.tenant ? ' invalid' : ''}`}
-                value={config.entra?.tenant ?? ''}
-                autoComplete="off"
-                placeholder="contoso.onmicrosoft.com"
-                onChange={(e) =>
-                  set({ entra: { method: 'service-principal', tenant: e.target.value } })
-                }
-              />
-              {touched && missing.tenant && (
-                <span className="field-error">{t('connection.required')}</span>
-              )}
-            </Field>
-          )}
-          {!integrated && entra !== 'azure-cli' && (
-            <div className="form-grid">
-              <Field
-                label={
-                  entra === 'service-principal' ? t('entra.clientId') : t('connection.username')
-                }
-              >
-                <input
-                  className="input mono"
-                  value={config.username}
-                  autoComplete="off"
-                  placeholder={stringMode ? (parsed?.fields.username ?? '') : ''}
-                  onChange={(e) => set({ username: e.target.value })}
-                  // « sys as sysdba » tapé comme dans SQL*Plus : privilège choisi à part.
-                  onBlur={() => {
-                    if (!isOracle) return;
-                    const account = splitOracleAccount(config.username);
-                    if (account.privilege) set(account);
-                  }}
-                />
-              </Field>
-              <Field
-                label={entra === 'service-principal' ? t('entra.secret') : t('connection.password')}
-                help={hasPassword ? t('connection.passwordKeep') : undefined}
-              >
-                <input
-                  className="input"
-                  type="password"
-                  value={password}
-                  autoComplete="new-password"
-                  placeholder={
-                    stringMode && parsed?.password
-                      ? t('connection.string.passwordFromString')
-                      : hasPassword
-                        ? '••••••••'
-                        : ''
-                  }
-                  onChange={(e) => {
-                    setPassword(e.target.value);
+          {pane === 'network' && (
+            <>
+              {tunnelable && (
+                <SshFields
+                  ssh={config.ssh ?? null}
+                  stringMode={stringMode}
+                  verifyFull={config.ssl === 'verify-full'}
+                  secret={sshSecret}
+                  hasSecret={!!connection?.hasSshSecret}
+                  touched={touched}
+                  onChange={(next) => set({ ssh: next })}
+                  onSecret={(value) => {
+                    setSshSecret(value);
                     setTest(null);
                     setSchemaChoices(NO_CHOICES);
                   }}
                 />
-              </Field>
-            </div>
+              )}
+            </>
           )}
-          {needsPassword && (
-            <div className="password-options">
-              <label className="check">
+          {pane === 'security' && (
+            <>
+              <div className="form-grid safeguards-fields">
+                <Field label={t('safeguards.environment')} help={t('safeguards.environmentDesc')}>
+                  <Select<ConnectionEnvironment | ''>
+                    value={config.environment ?? ''}
+                    aria-label={t('safeguards.environment')}
+                    options={[
+                      { value: '', label: t('safeguards.environmentNone') },
+                      ...CONNECTION_ENVIRONMENTS.map((value) => ({
+                        value,
+                        label: t(`safeguards.environments.${value}`),
+                      })),
+                    ]}
+                    onChange={(environment) =>
+                      set({
+                        environment: environment || null,
+                        // Production sans couleur : rouge, comme le reste de la suite.
+                        ...(environment === 'production' && !config.color ? { color: 'red' } : {}),
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+              <label className="check read-only">
                 <input
                   type="checkbox"
-                  checked={savePassword}
-                  onChange={(e) => setSavePassword(e.target.checked)}
+                  checked={!!config.readOnly}
+                  onChange={(e) => set({ readOnly: e.target.checked })}
                 />
-                {t('connection.savePassword')}
+                <span>
+                  {t('safeguards.readOnly')}
+                  <span className="field-help"> — {t('safeguards.readOnlyDesc')}</span>
+                </span>
               </label>
-              {connection?.hasPassword && !password && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={forget}
-                    onChange={(e) => setForget(e.target.checked)}
-                  />
-                  {t('connection.forgetPassword')}
-                </label>
-              )}
-            </div>
+              <MaskingFields
+                masking={config.masking ?? null}
+                onChange={(masking) => set({ masking })}
+              />
+            </>
           )}
-        </>
-      )}
-
-      {tunnelable && (
-        <SshFields
-          ssh={config.ssh ?? null}
-          stringMode={stringMode}
-          verifyFull={config.ssl === 'verify-full'}
-          secret={sshSecret}
-          hasSecret={!!connection?.hasSshSecret}
-          touched={touched}
-          onChange={(next) => set({ ssh: next })}
-          onSecret={(value) => {
-            setSshSecret(value);
-            setTest(null);
-            setSchemaChoices(NO_CHOICES);
-          }}
-        />
-      )}
-
-      {withSchema && (
-        <Field
-          label={t('connection.schema.label')}
-          help={
-            schemaChoices.status === 'loading'
-              ? t('connection.schema.loading')
-              : schemaChoices.status === 'error'
-                ? t('connection.schema.failed', { message: schemaChoices.message })
-                : t('connection.schema.help')
-          }
-        >
-          {/* Liste lue sur le serveur à la première ouverture ; saisie libre aussi. */}
-          <Combobox
-            className="mono"
-            value={config.schema ?? ''}
-            suggestions={schemaChoices.names}
-            placeholder={t('connection.schema.placeholder')}
-            aria-label={t('connection.schema.label')}
-            onFocus={() => void loadSchemas()}
-            onChange={(schema) => set({ schema })}
-          />
-        </Field>
-      )}
-
-      <Field label={t('connection.color')} help={t('connection.colorHelp')}>
-        <div className="color-picker">
-          <button
-            type="button"
-            className={`color-dot none${!config.color ? ' selected' : ''}`}
-            title={t('connection.noColor')}
-            onClick={() => set({ color: null })}
-          />
-          {CONNECTION_COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              className={`color-dot${config.color === color ? ' selected' : ''}`}
-              style={{ background: `var(--tg-${color})` }}
-              title={t(`common.colors.${color}`)}
-              onClick={() => set({ color })}
-            >
-              {config.color === color && <Check size={12} />}
-            </button>
-          ))}
+          {pane === 'organisation' && (
+            <>
+              <Field
+                label={t('connection.folder')}
+                help={
+                  newFolder
+                    ? t('connection.folderNew', { name: normalizeFolder(config.folder) })
+                    : undefined
+                }
+              >
+                <Combobox
+                  value={config.folder ?? ''}
+                  suggestions={folders}
+                  placeholder={t('connection.folderPlaceholder')}
+                  aria-label={t('connection.folder')}
+                  onChange={(folder) => set({ folder })}
+                />
+              </Field>
+              <Field label={t('home.tags.label')} help={t('home.tags.help')}>
+                <TagInput
+                  tags={config.tags ?? []}
+                  suggestions={tags}
+                  onChange={(next) => set({ tags: next })}
+                />
+              </Field>
+              <Field label={t('connection.color')} help={t('connection.colorHelp')}>
+                <div className="color-picker">
+                  <button
+                    type="button"
+                    className={`color-dot none${!config.color ? ' selected' : ''}`}
+                    title={t('connection.noColor')}
+                    onClick={() => set({ color: null })}
+                  />
+                  {CONNECTION_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className={`color-dot${config.color === color ? ' selected' : ''}`}
+                      style={{ background: `var(--tg-${color})` }}
+                      title={t(`common.colors.${color}`)}
+                      onClick={() => set({ color })}
+                    >
+                      {config.color === color && <Check size={12} />}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            </>
+          )}
         </div>
-      </Field>
-
-      <div className="form-grid safeguards-fields">
-        <Field label={t('safeguards.environment')} help={t('safeguards.environmentDesc')}>
-          <Select<ConnectionEnvironment | ''>
-            value={config.environment ?? ''}
-            aria-label={t('safeguards.environment')}
-            options={[
-              { value: '', label: t('safeguards.environmentNone') },
-              ...CONNECTION_ENVIRONMENTS.map((value) => ({
-                value,
-                label: t(`safeguards.environments.${value}`),
-              })),
-            ]}
-            onChange={(environment) =>
-              set({
-                environment: environment || null,
-                // Production sans couleur : rouge, comme le reste de la suite.
-                ...(environment === 'production' && !config.color ? { color: 'red' } : {}),
-              })
-            }
-          />
-        </Field>
       </div>
-      <label className="check read-only">
-        <input
-          type="checkbox"
-          checked={!!config.readOnly}
-          onChange={(e) => set({ readOnly: e.target.checked })}
-        />
-        <span>
-          {t('safeguards.readOnly')}
-          <span className="field-help"> — {t('safeguards.readOnlyDesc')}</span>
-        </span>
-      </label>
     </Modal>
   );
 }

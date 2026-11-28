@@ -411,6 +411,7 @@ export const workspace: Messages['workspace'] = {
     addRow: 'Dodaj red',
     default: '(podrazumevano)',
     count: { one: '{count} izmena', other: '{count} izmena' },
+    pasted: 'Nalepljeno: {updated} red(ova) izmenjeno, {added} dodato, za primenu',
     discard: 'Odbaci izmene',
     apply: 'Primeni',
     applyTitle: 'Primeniti izmene?',
@@ -423,6 +424,7 @@ export const workspace: Messages['workspace'] = {
     rowGone: 'Red nije pronađen: izmenjen ili obrisan u međuvremenu, ponovo izvršite upit',
     readOnly: {
       'no-key': 'Samo za čitanje: tabela nema primarni ključ za označavanje redova',
+      'key-masked': 'Samo čitanje: primarni ključ je maskiran (maskiranje podataka veze)',
       'key-missing':
         'Samo za čitanje: dodajte kolone primarnog ključa u upit da biste menjali redove',
     },

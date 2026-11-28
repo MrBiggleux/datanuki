@@ -393,6 +393,7 @@ export const workspace = {
     addRow: 'Ajouter une ligne',
     default: '(par défaut)',
     count: { one: '{count} modification', other: '{count} modifications' },
+    pasted: 'Collé : {updated} ligne(s) modifiée(s), {added} ajoutée(s), à appliquer',
     discard: 'Annuler les modifications',
     apply: 'Appliquer',
     applyTitle: 'Appliquer les modifications ?',
@@ -405,6 +406,8 @@ export const workspace = {
     rowGone: 'Ligne introuvable : modifiée ou supprimée entre-temps, relancez la requête',
     readOnly: {
       'no-key': 'Lecture seule : la table n’a pas de clé primaire pour désigner les lignes',
+      'key-masked':
+        'Lecture seule : la clé primaire est masquée (masquage des données de la connexion)',
       'key-missing':
         'Lecture seule : ajoutez les colonnes de la clé primaire à la requête pour modifier les lignes',
     },
