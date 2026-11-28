@@ -24,6 +24,7 @@ import {
   ListX,
   Rows2,
   Sigma,
+  ChartColumnBig,
   X,
   Check,
   Paintbrush,
@@ -37,6 +38,7 @@ import {
   lazy,
   memo,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -71,6 +73,8 @@ import {
 import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
 import { horizontalScrollFor } from '../../lib/gridScroll';
 import { applyPaste, parseClipboard } from '../../lib/gridPaste';
+import type { ColumnProfile } from '../../lib/columnProfile';
+import { ColumnProfileCard } from './ColumnProfile';
 import { enumLabel, enumSummary, type EnumLabels } from '../../lib/enumLabels';
 import {
   aggregate,
@@ -199,6 +203,8 @@ export const ResultGrid = memo(function ResultGrid({
   serverSort,
   onServerSort,
   onFilterValue,
+  truncated = false,
+  onProfileAll,
 }: {
   columns: ColumnMeta[];
   rows: Row[];
@@ -230,6 +236,10 @@ export const ResultGrid = memo(function ResultGrid({
   onServerSort?: (column: string, dir?: 'asc' | 'desc' | null) => void;
   /** « Filtrer sur cette valeur » / « Exclure cette valeur » (feuille « Données »). */
   onFilterValue?: (column: string, value: CellValue, exclude: boolean) => void;
+  /** Lignes lues limitées (profil d'une colonne : aperçu). */
+  truncated?: boolean;
+  /** Profil d'une colonne sur tout le résultat, calculé par la base (`lib/columnProfileActions.ts`). */
+  onProfileAll?: (column: ColumnMeta) => Promise<ColumnProfile>;
 }) {
   const t = useT();
   const density = useSettings((s) => s.density);
@@ -258,6 +268,9 @@ export const ResultGrid = memo(function ResultGrid({
   const [formulas, setFormulas] = useState<Record<number, Aggregate>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [focusNonce, setFocusNonce] = useState(0);
+  // Profil d'une colonne (menu de l'en-tête), ouvert sous l'en-tête.
+  const [profiled, setProfiled] = useState<{ col: number; anchor: DOMRect } | null>(null);
+  const closeProfile = useCallback(() => setProfiled(null), []);
   // Texte long ouvert dans la visionneuse (ligne de `viewRows`, colonne).
   const [textView, setTextView] = useState<{ row: number; col: number } | null>(null);
   const request = useGridSearch((s) => (searchKey ? (s.requests[searchKey] ?? 0) : 0));
@@ -1048,6 +1061,16 @@ export const ResultGrid = memo(function ResultGrid({
                       }),
                   },
                   {
+                    label: t('profile.menu'),
+                    icon: <ChartColumnBig size={15} />,
+                    // `currentTarget` n'est plus renseigné après l'événement : l'en-tête est
+                    // retrouvé depuis l'élément cliqué.
+                    onClick: () => {
+                      const head = (e.target as HTMLElement).closest('.grid-head');
+                      if (head) setProfiled({ col, anchor: head.getBoundingClientRect() });
+                    },
+                  },
+                  {
                     label: t('workspace.results.formula'),
                     icon: <Sigma size={15} />,
                     onClick: () =>
@@ -1295,6 +1318,24 @@ export const ResultGrid = memo(function ResultGrid({
             }}
           />
         </Suspense>
+      )}
+      {profiled && columns[profiled.col] && (
+        <ColumnProfileCard
+          // Astuce React : la clé repart d'un profil neuf pour une autre colonne.
+          key={profiled.col}
+          column={columns[profiled.col]}
+          index={profiled.col}
+          rows={rows}
+          truncated={truncated}
+          anchor={profiled.anchor}
+          loadAll={onProfileAll}
+          onFilter={
+            onFilterValue
+              ? (value) => onFilterValue(columns[profiled.col].name, value, false)
+              : undefined
+          }
+          onClose={closeProfile}
+        />
       )}
     </div>
   );

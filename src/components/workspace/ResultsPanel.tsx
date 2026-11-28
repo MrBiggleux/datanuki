@@ -58,6 +58,7 @@ import {
 import type { ResultLink } from '../../lib/foreignKeys';
 import type { CellValue, Row } from '../../lib/types';
 import { addValueFilter, sortData } from '../../lib/dataViewActions';
+import { profileReader } from '../../lib/columnProfileActions';
 import {
   changeCount,
   editableColumn,
@@ -682,6 +683,11 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
     void loadEditTarget(tabId, sheetId, run);
   }, [tabId, sheetId, run]);
   const outcome = run.outcome!;
+  // Profil d'une colonne sur tout le résultat : requête relue sans limite, s'il y en a une.
+  const profileAll = useMemo(
+    () => (outcome.truncated && run.query ? profileReader(tabId, run.query) : undefined),
+    [outcome.truncated, run.query, tabId],
+  );
   const target = typeof state?.target === 'object' ? state.target : null;
   const editable = useMemo(
     () => (target ? outcome.columns.map((c, i) => editableColumn(target, c, i)) : []),
@@ -714,6 +720,8 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
         onViewBytes={viewBytes}
         onDownloadBytes={downloadBytes}
         onRowHistory={rowHistory}
+        truncated={outcome.truncated}
+        onProfileAll={profileAll}
         {...(dataSheet
           ? {
               serverSort: dataOrder ?? null,

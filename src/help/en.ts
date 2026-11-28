@@ -249,6 +249,7 @@ export const en: HelpContent = {
             '**Paste from a spreadsheet** (Excel, LibreOffice, CSV) into an editable grid: from the selected cell, the values replace the existing cells and the extra lines become as many new rows; a first line of headers carrying the column names matches them by name. Numbers like “1 234,56”, dd/mm/yyyy dates, true / yes are recognized; nothing is written before “Apply”.',
             '**Editor by type**: a checkbox for a boolean (one click checks or unchecks it), a calendar for a date (with or without time), a time picker, a checked number (an unreadable input is refused); a date with a time zone stays as text.',
             '**Sections**: a column header’s menu › “Group by…”; rows are gathered under expandable bands, without touching the query.',
+            '**Column profile** (header menu): rows, NULLs, distinct values (“all unique”), minimum, maximum, average, text lengths, most frequent values and the distribution of numbers or dates, on the rows read; “Whole result” has the database compute it when the result is truncated. In “Edit data”, clicking a value filters on it. Masked column: counts only.',
             '**Formulas in the grid footer**: click a column’s footer (count, sum, average, minimum, maximum…).',
             '**Conditional formatting**: the header’s menu › colours by value, data bars, colour scales.',
             '**Chart and map**: buttons at the top of the result; the map reads latitude / longitude or geometries (WKT, GeoJSON, WKB).',

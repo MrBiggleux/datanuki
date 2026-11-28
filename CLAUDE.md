@@ -268,6 +268,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `db_library_snippets`, `create_db_library`, `save_db_library_snippet`,
   `delete_db_library_snippet` (one connection per call); `librarySource()` of
   `store/snippets.ts` routes both sources.
+- Column profile (grid header menu): `lib/columnProfile.ts` (tested: profile of the rows read,
+  aggregate queries around the sheet's query for the whole result, masked columns counted only and
+  their values returned under the column name so the engine masks them), `lib/columnProfileActions.ts`
+  (named run `column-profile`), `workspace/ColumnProfile.tsx`.
 - Result sections on one or more columns: `lib/gridGroups.ts` (tested: `order` reordered,
   collapsed groups removed with their subgroups, interleaved banners), `ResultGrid` (`groupBy`,
   `GroupRow`, `scrollToRow` to go from a row to its place in the displayed list). Footer

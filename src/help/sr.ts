@@ -249,6 +249,7 @@ export const sr: HelpContent = {
             '**Lepljenje iz tabele** (Excel, LibreOffice, CSV) u mrežu za izmenu: od izabrane ćelije, vrednosti zamenjuju postojeće ćelije, a višak redova postaje isto toliko novih redova; prvi red zaglavlja sa imenima kolona povezuje ih po imenu. Prepoznaju se brojevi „1 234,56”, datumi dd/mm/gggg, tačno / da; ništa se ne upisuje pre „Primeni”.',
             '**Uređivač prema tipu**: polje za potvrdu za logičku vrednost (jedan klik ga čekira ili odčekira), kalendar za datum (sa vremenom ili bez), vreme, provereni broj (nečitljiv unos se odbija); datum sa vremenskom zonom ostaje tekst.',
             '**Odeljci**: meni zaglavlja kolone › „Grupiši po…”; redovi su okupljeni pod trakama koje se rašire, bez diranja upita.',
+            '**Profil kolone** (meni zaglavlja): redovi, NULL, različite vrednosti („sve jedinstvene”), minimum, maksimum, prosek, dužine tekstova, najčešće vrednosti i raspodela brojeva ili datuma, na pročitanim redovima; „Ceo rezultat” ga izračunava u bazi kada je rezultat skraćen. U „Izmeni podatke”, klik na vrednost filtrira po njoj. Maskirana kolona: samo brojanja.',
             '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',
             '**Uslovno formatiranje**: meni zaglavlja › boje prema vrednosti, trake podataka, skale.',
             '**Grafikon i mapa**: dugmad na vrhu rezultata; mapa čita geografsku širinu / dužinu ili geometrije (WKT, GeoJSON, WKB).',
