@@ -42,7 +42,10 @@ fn remote_session() -> bool {
     false
 }
 
+// Les trois fonctions suivantes servent seulement sous Linux ; compilées partout pour leurs
+// tests (clippy -D warnings sous macOS et Windows).
 /// Valeur « vraie » d'une variable d'environnement (`1`, `true`, `yes`, `on`).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn truthy(value: Option<&str>) -> bool {
     value.is_some_and(|v| {
         matches!(
@@ -53,6 +56,7 @@ fn truthy(value: Option<&str>) -> bool {
 }
 
 /// Un périphérique de rendu DRM (`renderD128`…) parmi les noms d'un dossier `/dev/dri`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn has_render_node<I: IntoIterator<Item = String>>(names: I) -> bool {
     names.into_iter().any(|n| n.starts_with("renderD"))
 }
@@ -81,6 +85,7 @@ fn software_rendering() -> bool {
 
 /// Désactiver le rendu DMABUF de WebKitGTK : pilote propriétaire NVIDIA ou pas de rendu
 /// matériel, et l'utilisateur n'a rien choisi (`WEBKIT_DISABLE_DMABUF_RENDERER` absente).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn disable_dmabuf(nvidia: bool, software: bool, chosen: bool) -> bool {
     !chosen && (nvidia || software)
 }

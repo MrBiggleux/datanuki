@@ -449,9 +449,9 @@ pub fn opens_transaction(sql: &str) -> bool {
         | "reindex" | "cluster" | "load" | "install" | "attach" | "detach" | "backup"
         | "restore" | "dbcc" | "listen" | "unlisten" => false,
         "create" | "drop" => {
-            !matches!(word(1), "database" | "tablespace" | "subscription")
-                && !(word(1) == "index" && word(2) == "concurrently")
-                && !(word(1) == "unique" && word(2) == "index" && word(3) == "concurrently")
+            let concurrent_index = (word(1) == "index" && word(2) == "concurrently")
+                || (word(1) == "unique" && word(2) == "index" && word(3) == "concurrently");
+            !(matches!(word(1), "database" | "tablespace" | "subscription") || concurrent_index)
         }
         "alter" => !matches!(word(1), "system" | "database"),
         _ => true,
