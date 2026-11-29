@@ -1713,6 +1713,13 @@ pub async fn pick_folder(
     let dialog = window.dialog().file().set_title(title);
     #[cfg(any(windows, target_os = "macos"))]
     let dialog = dialog.set_parent(&window);
+    // iOS : pas de sélecteur de dossier dans le plugin, comme si l'utilisateur annulait.
+    #[cfg(mobile)]
+    let picked: Option<tauri_plugin_dialog::FilePath> = {
+        drop(dialog);
+        None
+    };
+    #[cfg(desktop)]
     let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
         .await
         .map_err(|e| datanuki_core::err!(Task).detail(e))?;

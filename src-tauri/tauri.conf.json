@@ -39,6 +39,10 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "iOS": {
+      "developmentTeam": "9F7GMZVX4Q",
+      "minimumSystemVersion": "16.0"
+    }
   }
 }

@@ -34,6 +34,8 @@ visible.
 * PostgreSQL et DuckDB : une tranche de tableau (`arr[:3]`) ou la clé d’un struct DuckDB (`{'a':1}`) n’est plus prise pour un paramètre de requête à saisir
 * SQL Server : exécuter une procédure (« Exécuter… » de l’arborescence, ou `EXEC proc @Param = valeur` dans une feuille) ne redemande plus ses paramètres comme s’ils étaient ceux de la requête, et ne la casse plus en remplaçant leurs noms par les valeurs (« Incorrect syntax near '=' ») ; les arguments nommés d’un EXEC, comme ceux des journaux d’Entity Framework (`exec sp_executesql …, @p0=5`), ne sont plus pris pour des paramètres
 * Grille de résultats : en se déplaçant au clavier vers la droite ou la gauche (flèches, Tab, Début, Fin), la grille défile maintenant pour garder la cellule choisie visible, entière et jamais cachée sous les numéros de ligne, comme elle le faisait déjà en descendant ou en remontant
+* Connexion (fenêtre) : le champ « Nom » n’est plus repoussé au bord droit, presque sans largeur, par la description de la base choisie (PostgreSQL…) ; dans une fenêtre étroite, les onglets passent au-dessus du formulaire, qui garde toute la largeur
+* Accueil : dans une fenêtre de largeur moyenne, le sous-titre « Vos bases… » n’est plus réduit à un mot par ligne ; le filtre et les boutons passent ensemble à la ligne suivante
 
 ### ⚡ Performances
 

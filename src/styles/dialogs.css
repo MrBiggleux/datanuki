@@ -4054,6 +4054,24 @@ button.dep-node:focus-visible {
   gap: 12px;
   min-width: 0;
 }
+/* Fenêtre étroite (iPhone) : onglets en ligne au-dessus du formulaire, qui garde toute la
+   largeur. */
+@media (max-width: 560px) {
+  .connection-layout {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .connection-tabs {
+    flex: none;
+    flex-flow: row wrap;
+    padding: 0 0 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .connection-tab-grip {
+    display: none;
+  }
+}
 .masking-fields {
   display: flex;
   flex-direction: column;

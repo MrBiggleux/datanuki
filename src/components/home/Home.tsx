@@ -180,37 +180,40 @@ export function Home() {
             <h1>{t('home.title')}</h1>
             <p className="muted">{t('home.subtitle')}</p>
           </div>
-          <label className="home-search">
-            <Search size={14} />
-            <input
-              value={query}
-              placeholder={t('home.search')}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="btn"
-            aria-haspopup="menu"
-            onClick={(e) => openMenuBelow(e.currentTarget, fileMenu(t))}
-          >
-            <FolderOpen size={15} /> {t('home.fileMenu')} <ChevronDown size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-haspopup="menu"
-            onClick={(e) => openMenuBelow(e.currentTarget, toolsMenu(t))}
-          >
-            <Wrench size={15} /> {t('home.toolsMenu')} <ChevronDown size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => open({ kind: 'connection', open: true })}
-          >
-            <Plus size={15} /> {t('home.new')}
-          </button>
+          {/* Filtre et boutons groupés : ils passent à la ligne ensemble (fenêtre moyenne, iPad). */}
+          <div className="home-actions">
+            <label className="home-search">
+              <Search size={14} />
+              <input
+                value={query}
+                placeholder={t('home.search')}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn"
+              aria-haspopup="menu"
+              onClick={(e) => openMenuBelow(e.currentTarget, fileMenu(t))}
+            >
+              <FolderOpen size={15} /> {t('home.fileMenu')} <ChevronDown size={13} />
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-haspopup="menu"
+              onClick={(e) => openMenuBelow(e.currentTarget, toolsMenu(t))}
+            >
+              <Wrench size={15} /> {t('home.toolsMenu')} <ChevronDown size={13} />
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => open({ kind: 'connection', open: true })}
+            >
+              <Plus size={15} /> {t('home.new')}
+            </button>
+          </div>
         </header>
 
         {backend.kind === 'demo' && (

@@ -20,6 +20,7 @@ mod import_vault;
 mod imports;
 mod library;
 mod library_db;
+#[cfg(desktop)]
 mod menu;
 mod oracle_client_kit;
 mod oracle_env;
@@ -40,6 +41,7 @@ use std::sync::Arc;
 use datanuki_core::compare::Jobs;
 use datanuki_core::Sessions;
 use tauri::Manager;
+#[cfg(desktop)]
 use tauri_plugin_window_state::StateFlags;
 
 use commands::AppState;
@@ -52,6 +54,7 @@ use workspace::WorkspaceFile;
 /// Montre la fenêtre principale au premier plan (réduite : rétablie).
 fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -70,9 +73,14 @@ pub fn relaunch_for_oracle_client() {
     oracle_env::relaunch_if_needed();
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     applog::install_panic_hook();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Bureau seulement : sur iPad, le système garantit déjà une seule instance et place
+    // la fenêtre lui-même.
+    #[cfg(desktop)]
+    let builder = builder
         // Une seule instance (enregistré en premier, comme dans Gitsune) : un second
         // lancement ne crée ni fenêtre ni état (connexions, sessions, workspace.json écrits
         // par deux processus) ; il ramène celle déjà ouverte au premier plan et s'arrête.
@@ -89,7 +97,8 @@ pub fn run() {
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
                 .build(),
-        )
+        );
+    builder
         .plugin(applog::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

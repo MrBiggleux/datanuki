@@ -1522,13 +1522,25 @@
 .connection-string-fields .mono {
   font-size: 11.5px;
 }
+/* `minmax(0, 1fr)` : une colonne ne s'élargit jamais à la largeur de son contenu (la
+   description du moteur, sur une ligne, repoussait le nom de la connexion hors de la
+   fenêtre). */
 .form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 14px;
 }
 .form-grid.host-grid {
-  grid-template-columns: 1fr 110px;
+  grid-template-columns: minmax(0, 1fr) 110px;
+}
+/* Fenêtre étroite (iPhone, iPad en vue partagée) : un champ par ligne. */
+.connection-pane {
+  container-type: inline-size;
+}
+@container (max-width: 420px) {
+  .connection-pane .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .input-row {
   display: flex;

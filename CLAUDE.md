@@ -20,6 +20,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `real_plan` through V$SQL_PLAN_STATISTICS_ALL; UI `lib/planCompare.ts`, `lib/indexAdvice.ts` tested,
   `PlanCompare`, plan history `plans` of `store/results.ts`), CSV / Excel export (`export.rs`). Tauri commands, saved
   connections and keyring: `src-tauri/src/`.
+- iPad version (experimental, docs/IOS.md): Tauri iOS target, Xcode project in
+  `src-tauri/gen/apple` (team in `bundle.iOS` of `tauri.conf.json`), `npm run ios:build`;
+  desktop-only code behind `cfg(desktop)` (single instance, window state, menu, folder picker);
+  no Oracle (no Instant Client for iOS). Built locally only, never in CI.
 - Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
   `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef` and `@bestiaire/diagram` (TypeScript
   alias `@bestiaire/*` in `vite.config.ts` and `tsconfig.app.json`; their dependency

@@ -76,20 +76,28 @@ export function ConnectionTabs({
 }) {
   const t = useT();
   const refs = useRef(new Map<ConnectionTab, HTMLButtonElement>());
+  const nav = useRef<HTMLElement>(null);
   // Astuce React : la ref garde l'état du glissement ; l'état, l'onglet survolé à afficher.
-  const drag = useRef<{ tab: ConnectionTab; y: number; moved: boolean } | null>(null);
+  const drag = useRef<{ tab: ConnectionTab; x: number; y: number; moved: boolean } | null>(null);
   const [over, setOver] = useState<{ tab: ConnectionTab; target: ConnectionTab } | null>(null);
 
-  const targetAt = (y: number): ConnectionTab | null => {
+  // Onglets en colonne, ou en ligne dans une fenêtre étroite (iPhone : `.connection-layout`
+  // dans dialogs.css) : la position compte sur l'axe des onglets seulement.
+  const horizontal = () =>
+    nav.current ? getComputedStyle(nav.current).flexDirection.startsWith('row') : false;
+
+  const targetAt = (x: number, y: number): ConnectionTab | null => {
+    const row = horizontal();
     for (const tab of tabs) {
       const box = refs.current.get(tab)?.getBoundingClientRect();
-      if (box && y >= box.top && y <= box.bottom) return tab;
+      if (!box) continue;
+      if (row ? x >= box.left && x <= box.right : y >= box.top && y <= box.bottom) return tab;
     }
     return null;
   };
 
   return (
-    <nav className="connection-tabs" role="tablist" aria-orientation="vertical">
+    <nav ref={nav} className="connection-tabs" role="tablist" aria-orientation="vertical">
       {tabs.map((tab) => {
         const Icon = ICONS[tab];
         return (
@@ -110,15 +118,15 @@ export function ConnectionTabs({
                 onSelect(tab);
                 return;
               }
-              drag.current = { tab, y: e.clientY, moved: false };
+              drag.current = { tab, x: e.clientX, y: e.clientY, moved: false };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
               const d = drag.current;
               if (!d) return;
-              if (!d.moved && Math.abs(e.clientY - d.y) < 4) return;
+              if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
               d.moved = true;
-              const target = targetAt(e.clientY);
+              const target = targetAt(e.clientX, e.clientY);
               if (target) setOver({ tab: d.tab, target });
             }}
             onPointerUp={(e) => {
@@ -131,7 +139,7 @@ export function ConnectionTabs({
                 onSelect(tab);
                 return;
               }
-              const target = targetAt(e.clientY);
+              const target = targetAt(e.clientX, e.clientY);
               if (target) onReorder(moveTab(tabs, d.tab, target));
             }}
             onKeyDown={(e) => {
