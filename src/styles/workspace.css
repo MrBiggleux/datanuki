@@ -283,6 +283,48 @@
   flex: none;
   color: var(--warn);
 }
+/* Étoile des signets : visible au survol de la ligne, toujours quand l'objet est en signet. */
+.tree-bookmark-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-faint);
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 0.12s ease,
+    color 0.12s ease,
+    transform 0.12s ease;
+}
+.tree-detail ~ .tree-bookmark-btn {
+  margin-left: 0;
+}
+.tree-row:hover .tree-bookmark-btn,
+.tree-bookmark-btn:focus-visible {
+  opacity: 1;
+}
+.tree-bookmark-btn:hover {
+  background: var(--bg-hover);
+  color: var(--warn);
+}
+.tree-bookmark-btn:active {
+  transform: scale(0.85);
+}
+.tree-bookmark-btn.on {
+  color: var(--warn);
+  opacity: 1;
+}
+.tree-bookmark-btn.on svg {
+  fill: currentColor;
+}
 .tree-constants-icon {
   flex: none;
   color: var(--accent);
@@ -1475,6 +1517,16 @@
 }
 
 /* Adresse : champs ou chaîne de connexion. */
+.connection-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+.connection-mode-bar .connection-mode {
+  margin: 0 auto 0 0;
+}
 .connection-mode {
   margin: 4px 0 12px;
 }

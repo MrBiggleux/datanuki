@@ -103,6 +103,18 @@ export const connection: Messages['connection'] = {
     directHint:
       'Host, port and service copied into the fields (or the whole descriptor as a connection string): the connection no longer depends on tnsnames.ora.',
   },
+  copyString: {
+    button: 'Copy string',
+    hint: 'Copy the connection details as a complete connection string (ADO.NET, JDBC, URL…)',
+    title: 'Copy the connection string',
+    withPassword: 'With the password typed',
+    savedPassword: 'Password: type it to include it',
+    copied: '{format} string copied',
+    file: 'File path',
+    fromFields: 'From the fields',
+    fromFieldsHint:
+      'Write the string from the fields entered (without the password, kept apart in the keychain)',
+  },
   string: {
     label: 'Connection string',
     help: 'Paste a whole string (URL, ADO.NET, JDBC, key=value, Oracle): the database and fields are recognized. Kept as is, it is used to connect with all its parameters; its password is removed and stored in the keychain.',

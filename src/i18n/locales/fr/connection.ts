@@ -102,6 +102,18 @@ export const connection = {
     directHint:
       'Hôte, port et service repris dans les champs (ou le descripteur entier en chaîne de connexion) : la connexion ne dépend plus du tnsnames.ora.',
   },
+  copyString: {
+    button: 'Copier la chaîne',
+    hint: 'Copier les informations de connexion sous forme de chaîne complète (ADO.NET, JDBC, URL…)',
+    title: 'Copier la chaîne de connexion',
+    withPassword: 'Avec le mot de passe saisi',
+    savedPassword: 'Mot de passe : à saisir pour l’inclure',
+    copied: 'Chaîne {format} copiée',
+    file: 'Chemin du fichier',
+    fromFields: 'Depuis les champs',
+    fromFieldsHint:
+      'Écrire la chaîne à partir des champs saisis (sans le mot de passe, rangé à part dans le trousseau)',
+  },
   string: {
     label: 'Chaîne de connexion',
     help: 'Collez une chaîne entière (URL, ADO.NET, JDBC, clé=valeur, Oracle) : la base et les champs sont reconnus. Gardée telle quelle, elle sert à la connexion avec tous ses paramètres ; son mot de passe en est retiré et rangé dans le trousseau.',

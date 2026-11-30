@@ -932,7 +932,6 @@ function TreeRowView({
           {row.expandable ? chevron : <span className="tree-chevron-space" />}
           <ObjectIcon kind={object.kind} />
           <span className="ellipsis">{object.name}</span>
-          {marked && !row.bookmark && <Star size={11} className="tree-bookmark-icon" />}
           {constants && (
             <Pi size={11} className="tree-constants-icon" aria-label={t('constants.badge')} />
           )}
@@ -945,6 +944,25 @@ function TreeRowView({
                 : object.detail}
             </span>
           )}
+          {/* Signet en un clic : étoile au survol, pleine quand l'objet est déjà en signet. */}
+          <button
+            type="button"
+            className={`tree-bookmark-btn${marked ? ' on' : ''}`}
+            title={t(marked ? 'workspace.tree.menu.unbookmark' : 'workspace.tree.menu.bookmark')}
+            aria-label={t(
+              marked ? 'workspace.tree.menu.unbookmark' : 'workspace.tree.menu.bookmark',
+            )}
+            aria-pressed={marked}
+            draggable={false}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              useBookmarks.getState().toggle(connectionId, object);
+            }}
+          >
+            <Star size={12} />
+          </button>
         </div>
       );
     }

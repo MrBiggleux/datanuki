@@ -93,6 +93,10 @@ export const en: HelpContent = {
           type: 'p',
           text: 'A connection describes a database: the database type, the address (field by field or through a pasted **connection string**), the account and, if needed, the current schema. Passwords are stored in the **system keychain**, never in a file.',
         },
+        {
+          type: 'p',
+          text: '**Copy string** (connection window): the connection details as a complete string, in ADO.NET, JDBC, URL, libpq, ODP.NET or SQL*Plus form depending on the database; the password only if it was just typed (the one in the keychain never leaves it). Switching to “Connection string” mode writes the string from the fields; “From the fields” writes it again.',
+        },
         { type: 'h', text: 'Organise' },
         {
           type: 'list',
@@ -690,7 +694,7 @@ export const en: HelpContent = {
             '**Dependencies…** (an object’s menu): a worksheet of the tab, like the table designer, with what it uses and what uses it as a mini-diagram (a click recentres on another object, “Back” returns to the previous one; reopened at the next launch); “**Drop…**” shows what dropping it affects, before you confirm.',
             '**Database activity** (button next to the bell): sessions, running queries, blocked and blocking sessions; cancel a query or end a session with one click.',
             '**Import data…** (a table’s menu): CSV file or Excel workbook, preview, columns matched by name, all or nothing.',
-            '**Bookmarks** (an object’s menu): objects kept at the top of the object tree.',
+            '**Bookmarks** (the star shown when hovering an object, or its menu): objects kept at the top of the object tree, across schemas; a click on the filled star removes them.',
           ],
         },
       ],

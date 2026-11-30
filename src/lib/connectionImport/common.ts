@@ -94,11 +94,20 @@ export function providerOf(name: string): Provider | null {
 }
 
 /** Paramètres `clé=valeur` séparés par `sep` (insensible à la casse des clés). */
-function params(textValue: string, sep: RegExp): Map<string, string> {
+function params(textValue: string, sep: RegExp, encoded = false): Map<string, string> {
   const map = new Map<string, string>();
+  // Paramètres d'une URL (`?a=1&b=2`) : valeurs encodées (%40…), décodées comme le pilote JDBC.
+  const decode = (v: string) => {
+    if (!encoded) return v;
+    try {
+      return decodeURIComponent(v);
+    } catch {
+      return v;
+    }
+  };
   for (const part of textValue.split(sep)) {
     const i = part.indexOf('=');
-    if (i > 0) map.set(part.slice(0, i).trim().toLowerCase(), part.slice(i + 1).trim());
+    if (i > 0) map.set(part.slice(0, i).trim().toLowerCase(), decode(part.slice(i + 1).trim()));
   }
   return map;
 }
@@ -113,7 +122,9 @@ function sslOf(values: Map<string, string>): SslMode | null {
   const encrypt = (values.get('encrypt') ?? values.get('ssl') ?? values.get('usessl') ?? '')
     .toLowerCase()
     .trim();
-  if (encrypt === 'false' || encrypt === 'optional' || encrypt === 'no') return null;
+  // Chiffrement refusé (`encrypt=false`), comme `Encrypt=False` d'ADO.NET.
+  if (encrypt === 'false' || encrypt === 'no') return 'disable';
+  if (encrypt === 'optional') return null;
   if (encrypt) {
     const trust = (values.get('trustservercertificate') ?? '').toLowerCase() === 'true';
     return trust ? 'require' : 'verify-full';
@@ -261,7 +272,7 @@ export function parseJdbcUrl(url: string): {
   out.host = net[2];
   out.port = port(net[3]);
   out.database = decodeURIComponent(net[4] ?? '');
-  const values = params(net[5] ?? '', /&/);
+  const values = params(net[5] ?? '', /&/, true);
   out.ssl = sslOf(values);
   out.username ||= values.get('user') ?? '';
   return out;

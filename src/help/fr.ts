@@ -93,6 +93,10 @@ export const fr: HelpContent = {
           type: 'p',
           text: 'Une connexion décrit une base : le type de base, l’adresse (champ par champ ou par une **chaîne de connexion** collée), le compte et, au besoin, le schéma courant. Les mots de passe sont rangés dans le **trousseau du système**, jamais dans un fichier.',
         },
+        {
+          type: 'p',
+          text: '**Copier la chaîne** (fenêtre d’une connexion) : les informations de connexion en chaîne complète, au choix ADO.NET, JDBC, URL, libpq, ODP.NET ou SQL*Plus selon la base ; le mot de passe seulement s’il vient d’être saisi (celui du trousseau n’en sort pas). En passant au mode « Chaîne de connexion », la chaîne est écrite depuis les champs ; « Depuis les champs » la réécrit.',
+        },
         { type: 'h', text: 'Ranger' },
         {
           type: 'list',
@@ -695,7 +699,7 @@ export const fr: HelpContent = {
             '**Dépendances…** (menu d’un objet) : une feuille de l’onglet, comme le concepteur d’une table, avec ce qu’il emploie et ce qui l’emploie en mini-diagramme (un clic recentre sur un autre objet, « Revenir » reprend le précédent ; rouverte au prochain lancement) ; « **Supprimer…** » montre ce que la suppression touche, avant de confirmer.',
             '**Activité des bases** (bouton à côté de la cloche) : sessions, requêtes en cours, sessions bloquées et bloquantes ; requête annulée ou session fermée d’un clic.',
             '**Importer des données…** (menu d’une table) : fichier CSV ou classeur Excel, aperçu, colonnes rapprochées par leur nom, tout ou rien.',
-            '**Signets** (menu d’un objet) : objets gardés en tête de l’arborescence.',
+            '**Signets** (étoile au survol d’un objet, ou son menu) : objets gardés en tête de l’arborescence, tous schémas confondus ; un clic sur l’étoile pleine les retire.',
           ],
         },
       ],

@@ -103,6 +103,18 @@ export const connection: Messages['connection'] = {
     directHint:
       'Host, port i servis prenose se u polja (ili ceo deskriptor kao niz za povezivanje): veza više ne zavisi od tnsnames.ora.',
   },
+  copyString: {
+    button: 'Kopiraj niz',
+    hint: 'Kopiraj podatke o vezi kao potpun niz za povezivanje (ADO.NET, JDBC, URL…)',
+    title: 'Kopiraj niz za povezivanje',
+    withPassword: 'Sa unetom lozinkom',
+    savedPassword: 'Lozinka: unesite je da biste je uključili',
+    copied: 'Niz {format} je kopiran',
+    file: 'Putanja datoteke',
+    fromFields: 'Iz polja',
+    fromFieldsHint:
+      'Napiši niz na osnovu unetih polja (bez lozinke, koja se čuva posebno u privesku ključeva)',
+  },
   string: {
     label: 'Niz za povezivanje',
     help: 'Nalepite ceo niz (URL, ADO.NET, JDBC, ključ=vrednost, Oracle): baza i polja se prepoznaju. Zadržan kakav jeste, koristi se za povezivanje sa svim parametrima; lozinka se iz njega uklanja i čuva u privesku ključeva.',

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
+  ClipboardCopy,
   FolderOpen,
   KeyRound,
   ListChecks,
@@ -8,6 +9,7 @@ import {
   PlugZap,
   Route,
   TriangleAlert,
+  WandSparkles,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -15,7 +17,15 @@ import { useT } from '../../i18n';
 import { withHostTrust } from '../../lib/ssh';
 import { AzureSignIn } from '../AzureSignIn';
 import { backend } from '../../lib/backend';
-import { parseConnectionString, type ParsedConnection } from '../../lib/connectionString';
+import {
+  buildConnectionString,
+  parseConnectionString,
+  stringFormats,
+  type ConnectionFormat,
+  type ParsedConnection,
+  type StringSource,
+} from '../../lib/connectionString';
+import { openMenuBelow } from '../Menu';
 import {
   CONNECTION_ENVIRONMENTS,
   DEFAULT_PORTS,
@@ -88,6 +98,46 @@ const NO_CHOICES: SchemaChoices = { status: 'idle', names: [] };
 
 /** Saisie de l'adresse : champs séparés, ou chaîne de connexion entière. */
 /** Saisie de l'adresse : champs, chaîne de connexion, ou alias TNS (Oracle). */
+/** Champs d'une connexion d'où écrire une chaîne (Oracle : alias ou descripteur gardé). */
+function stringSourceOf(c: ConnectionConfig): StringSource {
+  return {
+    ...c,
+    entra: c.entra?.method,
+    connectionString: c.provider === 'oracle' ? c.connectionString : null,
+  };
+}
+
+/** Chaîne des champs dans le format que relit le moteur, sans mot de passe ('' : aucun format). */
+function engineString(c: ConnectionConfig): string {
+  const source = stringSourceOf(c);
+  const [format] = stringFormats(source.provider);
+  return format ? buildConnectionString(source, format) : '';
+}
+
+/** Nom d'un format de chaîne, selon la base (pilotes .NET, SQL*Plus…). */
+function formatName(provider: Provider, format: ConnectionFormat, fileLabel: string): string {
+  switch (format) {
+    case 'ado':
+      return provider === 'postgres'
+        ? 'Npgsql (.NET)'
+        : provider === 'mysql' || provider === 'mariadb'
+          ? 'Connector/NET'
+          : provider === 'oracle'
+            ? 'ODP.NET'
+            : 'ADO.NET';
+    case 'jdbc':
+      return 'JDBC';
+    case 'url':
+      return 'URL';
+    case 'libpq':
+      return 'libpq (psql)';
+    case 'oracle':
+      return 'SQL*Plus / SQLcl';
+    default:
+      return fileLabel;
+  }
+}
+
 type Mode = 'fields' | 'string' | 'tns';
 
 /** Ressemble à une chaîne de connexion plutôt qu'à un nom d'hôte (collée dans « Hôte »). */
@@ -352,9 +402,46 @@ export function ConnectionDialog({
     set(fields);
   };
 
+  const hasFields = isFile
+    ? !!config.file.trim()
+    : !!config.host.trim() || !!config.database.trim();
+  /** Chaîne écrite depuis les champs, dans le format que relit le moteur (sans mot de passe). */
+  const fromFields = () => {
+    const text = engineString({ ...config, connectionString: null });
+    if (text) changeText(text);
+  };
+
+  /** Menu « Copier la chaîne » : chaque format, puis avec le mot de passe saisi s'il y en a un. */
+  const copyMenu = (anchor: HTMLElement) => {
+    const source = stringSourceOf(effective());
+    const name = (format: ConnectionFormat) =>
+      formatName(source.provider, format, t('connection.copyString.file'));
+    const items = (secret?: string) =>
+      stringFormats(source.provider).map((format) => ({
+        label: name(format),
+        onClick: () =>
+          void navigator.clipboard
+            .writeText(buildConnectionString(source, format, secret))
+            .then(() => notify.flash(t('connection.copyString.copied', { format: name(format) }))),
+      }));
+    const secret = needsPassword ? effectivePassword : '';
+    openMenuBelow(anchor, [
+      `#${t('connection.copyString.title')}`,
+      ...items(),
+      ...(secret
+        ? ['-' as const, `#${t('connection.copyString.withPassword')}` as const, ...items(secret)]
+        : hasPassword && needsPassword
+          ? ['-' as const, `#${t('connection.copyString.savedPassword')}` as const]
+          : []),
+    ]);
+  };
+
   const switchMode = (value: Mode) => {
     // Vers le mode TNS : une chaîne qui n'est pas un alias n'y a pas de sens.
     if (value === 'tns' && !isTnsAlias(text)) setText('');
+    // Vers le mode chaîne sans rien de saisi : chaîne écrite depuis les champs.
+    else if (value === 'string' && !text.trim() && hasFields)
+      setText(engineString({ ...config, connectionString: null }));
     setMode(value);
     setTest(null);
   };
@@ -618,26 +705,46 @@ export function ConnectionDialog({
                 />
               ) : (
                 <>
-                  <div
-                    className="segmented connection-mode"
-                    role="radiogroup"
-                    aria-label={t('connection.mode.label')}
-                  >
-                    {(isOracle
-                      ? (['fields', 'string', 'tns'] as const)
-                      : (['fields', 'string'] as const)
-                    ).map((value) => (
+                  <div className="connection-mode-bar">
+                    <div
+                      className="segmented connection-mode"
+                      role="radiogroup"
+                      aria-label={t('connection.mode.label')}
+                    >
+                      {(isOracle
+                        ? (['fields', 'string', 'tns'] as const)
+                        : (['fields', 'string'] as const)
+                      ).map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          role="radio"
+                          aria-checked={shownMode === value}
+                          className={shownMode === value ? 'active' : ''}
+                          onClick={() => switchMode(value)}
+                        >
+                          {t(`connection.mode.${value}`)}
+                        </button>
+                      ))}
+                    </div>
+                    {stringMode && !tnsMode && hasFields && (
                       <button
-                        key={value}
                         type="button"
-                        role="radio"
-                        aria-checked={shownMode === value}
-                        className={shownMode === value ? 'active' : ''}
-                        onClick={() => switchMode(value)}
+                        className="btn ghost small"
+                        title={t('connection.copyString.fromFieldsHint')}
+                        onClick={fromFields}
                       >
-                        {t(`connection.mode.${value}`)}
+                        <WandSparkles size={14} /> {t('connection.copyString.fromFields')}
                       </button>
-                    ))}
+                    )}
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      title={t('connection.copyString.hint')}
+                      onClick={(e) => copyMenu(e.currentTarget)}
+                    >
+                      <ClipboardCopy size={14} /> {t('connection.copyString.button')}
+                    </button>
                   </div>
                   {tnsMode ? (
                     <TnsFields

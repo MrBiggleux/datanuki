@@ -93,6 +93,10 @@ export const sr: HelpContent = {
           type: 'p',
           text: 'Veza opisuje bazu: vrstu baze, adresu (polje po polje ili nalepljenim **nizom za povezivanje**), nalog i, po potrebi, tekuću šemu. Lozinke se čuvaju u **sistemskom privesku ključeva**, nikada u fajlu.',
         },
+        {
+          type: 'p',
+          text: '**Kopiraj niz** (prozor veze): podaci o vezi kao potpun niz, u obliku ADO.NET, JDBC, URL, libpq, ODP.NET ili SQL*Plus zavisno od baze; lozinka samo ako je upravo uneta (ona iz priveska ključeva ga ne napušta). Prelazak na režim „Niz za povezivanje” piše niz iz polja; „Iz polja” ga ponovo piše.',
+        },
         { type: 'h', text: 'Raspoređivanje' },
         {
           type: 'list',
@@ -696,7 +700,7 @@ export const sr: HelpContent = {
             '**Zavisnosti…** (meni objekta): radni list kartice, kao dizajner tabele, sa onim što objekat koristi i što njega koristi u mini-dijagramu (klik centrira na drugi objekat, „Nazad” vraća na prethodni; ponovo otvoren pri sledećem pokretanju); „**Obriši…**” pokazuje na šta brisanje utiče, pre potvrde.',
             '**Aktivnost baza** (dugme pored zvonceta): sesije, upiti u toku, blokirane i blokirajuće sesije; upit se otkazuje ili sesija zatvara jednim klikom.',
             '**Uvezi podatke…** (meni tabele): CSV fajl ili Excel radna sveska, pregled, kolone uparene po nazivu, sve ili ništa.',
-            '**Obeleživači** (meni objekta): objekti zadržani na vrhu stabla.',
+            '**Obeleživači** (zvezdica pri prelasku mišem preko objekta, ili njegov meni): objekti zadržani na vrhu stabla, iz svih šema; klik na punu zvezdicu ih uklanja.',
           ],
         },
       ],

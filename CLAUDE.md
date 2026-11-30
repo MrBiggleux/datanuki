@@ -96,7 +96,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `schema_sources`; streamed data: `Driver::scan`, `Matcher`), UI `lib/compare/` (tested:
   differences, scripts), `lib/compareActions.ts`, `components/compare/`; new driver: replace
   these methods with batched queries.
-- Connection strings: `lib/connectionString.ts` (tested, field extraction) and
+- Connection strings: `lib/connectionString.ts` (tested, field extraction; written back from the
+  fields by `buildConnectionString` / `stringFormats`, tested both ways in
+  `connectionStringBuild.test.ts`: "Copy string" menu and "From the fields" of `ConnectionDialog`,
+  password only when typed in the window) and
   `ConnectionConfig.connectionString` (kept as is, without the password) read by each network
   driver (`config_from_string` / `opts_from_string`, tested); new driver: both. Current schema of
   a connection: `ConnectionConfig.schema`, applied by `driver::connect` (`Driver::use_schema`)
@@ -231,8 +234,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   warnings of `dropTablesFromDiagram`. `dropObject` in `lib/ddl/drop.ts` (DROP of non-table
   objects) is also used by the comparison.
 - Tree bookmarks: `store/bookmarks.ts` (per connection, local storage), "Bookmarks" folder of
-  `ObjectTree` (keys `bx|…` / `bf|…`). Saved worksheets: `folder` and `pinned`
-  (`worksheets.rs`), grouping tested in `lib/worksheetGroups.ts`, actions (pin, file, export as
+  `ObjectTree` (keys `bx|…` / `bf|…`), one-click star on object rows (`.tree-bookmark-btn`).
+  Saved worksheets: `folder` and `pinned` (`worksheets.rs`), grouping tested in `lib/worksheetGroups.ts`, actions (pin, file, export as
   .sql) in `lib/worksheetActions.ts`, pinned ones on the home card (`FolderGrid`).
 - Comparing two results: `compare_result_rows` in `compare.rs` (columns matched by name,
   `Matcher`), `Sessions::retain_result` / `compare_results` (tested), commands `retain_result`
