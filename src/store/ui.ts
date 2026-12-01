@@ -91,6 +91,8 @@ export type Dialog =
   | { kind: 'prerequisites' }
   /** Versions successives d'une ligne (voyage dans le temps). */
   | { kind: 'row-history'; tabId: string; target: EditTarget; metas: ColumnMeta[]; row: Row }
+  /** Journal des modifications d'une table (feuille « Données »). */
+  | { kind: 'edit-journal'; tabId: string; connectionId: string; table: string }
   /** Requête d'un résultat relue à un instant passé, comparée au résultat actuel. */
   | { kind: 'past-compare'; tabId: string; provider: Provider; current: ComparedResult }
   | { kind: 'grid-format'; column: string; columnKind: ValueKind; connectionId: string | null }

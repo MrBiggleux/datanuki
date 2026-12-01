@@ -7,6 +7,7 @@ import {
   EyeOff,
   FileCode2,
   ListFilter,
+  NotebookPen,
   Plus,
   RotateCw,
   Table2,
@@ -34,7 +35,9 @@ import {
   type Timeline,
 } from '../../lib/dataViewActions';
 import type { ColumnInfo, Provider } from '../../lib/types';
+import { useEditJournal } from '../../store/editJournal';
 import { useResults } from '../../store/results';
+import { useUi } from '../../store/ui';
 import { useSheetValue, useTabs } from '../../store/tabs';
 import { Select } from '../Select';
 import { Spinner } from '../ui';
@@ -63,6 +66,14 @@ export function DataSheet({
   const running = useResults((s) => !!s.bySheet[sheetId]?.running);
   const [columns, setColumns] = useState<ColumnInfo[]>([]);
   const objectKey = view ? `${view.object.schema}.${view.object.name}` : '';
+  // Journal des modifications de cette table (bouton « Journal ») : un nombre, pas la liste.
+  const connectionId = useTabs((s) => s.tabs.find((x) => x.id === tabId)?.connectionId ?? null);
+  const journalCount = useEditJournal(
+    (s) =>
+      (s.byConnection[connectionId ?? ''] ?? []).filter(
+        (e) => e.table.toLowerCase() === objectKey.toLowerCase(),
+      ).length,
+  );
   useEffect(() => {
     if (!view) return;
     let cancelled = false;
@@ -112,6 +123,19 @@ export function DataSheet({
             <Clock size={13} /> {t('dataView.timeline')}
           </button>
         )}
+        <button
+          type="button"
+          className="btn small ghost"
+          title={t('journal.buttonHint')}
+          disabled={!connectionId}
+          onClick={() =>
+            connectionId &&
+            useUi.getState().open({ kind: 'edit-journal', tabId, connectionId, table: objectKey })
+          }
+        >
+          <NotebookPen size={13} /> {t('journal.button')}
+          {journalCount > 0 && <span className="data-count">{journalCount}</span>}
+        </button>
         <button
           type="button"
           className="btn small ghost"

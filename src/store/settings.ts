@@ -128,6 +128,11 @@ export interface SettingsState {
    */
   reconnectOnStart: boolean;
   /**
+   * Page montrée au lancement : l'accueil (les onglets restent ouverts, chacun chargé et
+   * connecté à sa première visite) ou le dernier onglet affiché.
+   */
+  startPage: 'home' | 'last';
+  /**
    * Fonctions IA affichées (écrire du SQL, expliquer, optimiser), désactivées par défaut :
    * rien de ce qui touche à l'IA n'apparaît tant qu'elles ne sont pas activées dans
    * Réglages › IA.
@@ -190,6 +195,7 @@ export const useSettings = create<SettingsState>()(
       autoSave: 'worksheets',
       autoCommit: true,
       reconnectOnStart: true,
+      startPage: 'home',
       aiEnabled: false,
       aiProvider: 'anthropic',
       aiModels: { ...DEFAULT_MODELS },

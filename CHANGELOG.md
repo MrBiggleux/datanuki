@@ -29,6 +29,7 @@ visible.
 * Journal des modifications (panneau Historique › Modifications) : chaque modification appliquée depuis la grille, « Modifier les données » ou un collage y est inscrite avec ses instructions et un script d’annulation calculé sur les valeurs lues avant la modification, à ouvrir dans une feuille pour le relire avant de l’exécuter
 * « Copier la chaîne » dans la fenêtre d’une connexion : les informations de connexion en chaîne complète (ADO.NET, JDBC, URL, libpq, ODP.NET ou SQL*Plus selon la base), avec le mot de passe s’il vient d’être saisi ; en passant au mode « Chaîne de connexion », la chaîne est écrite depuis les champs
 * Signets en un clic : une étoile au survol de chaque objet de l’arborescence l’ajoute aux signets (ou l’en retire), sans passer par le menu
+* Bouton « Journal » dans la feuille « Modifier les données » : le journal des modifications de sa table, sans quitter la feuille
 
 ### 🐛 Corrections
 
@@ -41,6 +42,7 @@ visible.
 
 ### ⚡ Performances
 
+* Lancement rapide même avec beaucoup d’onglets : l’application s’ouvre sur l’accueil, les onglets restent dans la barre et chacun n’est chargé (éditeurs, arborescence) et connecté que lorsqu’on s’y rend ; réglage « Au lancement » pour retrouver plutôt le dernier onglet
 * Linux : l’affichage allégé « Automatique » s’active enfin sans carte graphique (WebKitGTK masque le nom du moteur WebGL : c’est désormais le système qui le dit), et le rendu DMABUF de WebKitGTK, très lent avec le pilote propriétaire NVIDIA ou sans carte graphique, est désactivé dans ces cas (sauf si `WEBKIT_DISABLE_DMABUF_RENDERER` est déjà définie)
 
 ## 0.4.0 (2026-11-25)

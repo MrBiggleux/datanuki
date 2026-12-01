@@ -9,6 +9,7 @@ import type { ParamValue } from '../lib/sql/params';
 import type { DbObject, DebugBreakpoint, DebugUnit, FileEncoding } from '../lib/types';
 import { contiguous, liveGroups, type TabGroup } from '../lib/tabGroups';
 import { notify } from './toasts';
+import { useSettings } from './settings';
 import type { NewForeignKey, TableDesignerTab } from './ui';
 
 /** Fichier .sql lié à une feuille (Ctrl+S l'écrit sur le disque). */
@@ -530,6 +531,16 @@ export const useTabs = create<TabsState>()(
 );
 
 export const tabById = (id: string) => useTabs.getState().tabs.find((t) => t.id === id);
+
+// Lancement sur l'accueil (réglage par défaut) : les onglets restaurés restent dans la barre,
+// aucun n'est affiché ; chacun est chargé (éditeurs, arborescence) et connecté à sa première
+// visite (`App`, `ConnectionWorkspace`). Beaucoup d'onglets ne ralentissent plus l'ouverture.
+function startOnHome() {
+  if (useSettings.getState().startPage === 'home' && useTabs.getState().activeId !== null)
+    useTabs.setState({ activeId: null });
+}
+if (useTabs.persist.hasHydrated()) startOnHome();
+else useTabs.persist.onFinishHydration(startOnHome);
 
 // Onglets fermés : les groupes restés vides disparaissent.
 useTabs.subscribe((state, previous) => {

@@ -42,6 +42,12 @@ export function App() {
   // d'onglets, dialogues, autres onglets) n'est plus redessinée à chaque touche.
   const activeId = useTabs((s) => s.activeId);
   const tabIds = useTabs(useShallow((s) => s.tabs.map((tab) => tab.id)));
+  // Onglets déjà affichés depuis le lancement : seuls eux sont montés (éditeurs, arborescence,
+  // résultats) ; un onglet restauré ne coûte rien tant qu'on ne s'y rend pas.
+  // Astuce React : un état ajusté pendant le rendu (et non dans un effet) : React refait le
+  // rendu aussitôt, avant d'afficher quoi que ce soit, sans passage intermédiaire à l'écran.
+  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set());
+  if (activeId && !visited.has(activeId)) setVisited(new Set(visited).add(activeId));
   const loaded = useConnections((s) => s.loaded);
   const language = useSettings((s) => s.language);
   const tnsDirectory = useSettings((s) => s.tnsDirectory);
@@ -138,8 +144,14 @@ export function App() {
               </motion.div>
             )}
           </AnimatePresence>
-          {/* Les espaces de travail restent montés (éditeurs, résultats) : seul l'actif est visible. */}
-          {loaded && tabIds.map((id) => <TabPage key={id} tabId={id} active={id === activeId} />)}
+          {/* Espaces de travail montés à leur première visite puis gardés (éditeurs, résultats) : seul l'actif est visible. */}
+          {loaded &&
+            tabIds.map(
+              (id) =>
+                (id === activeId || visited.has(id)) && (
+                  <TabPage key={id} tabId={id} active={id === activeId} />
+                ),
+            )}
         </main>
         <AnimatePresence>
           {dropping && (

@@ -124,7 +124,11 @@ export const dialogs: Messages['dialogs'] = {
     autoCommit: 'Automatska potvrda',
     autoCommitDesc:
       'Za nove sesije. Isključeno: izmene čekaju Potvrdi ili Poništi (dugme „Auto” na traci alata za jednu karticu).',
-    reconnectOnStart: 'Ponovo otvori veze kartica pri pokretanju',
+    startPage: 'Pri pokretanju',
+    startPageDesc:
+      'Početna: kartice ostaju otvorene u traci, svaka se učitava i povezuje tek kada se na nju pređe. Poslednja kartica: odmah ponovo prikazana.',
+    startPages: { home: 'Početna', last: 'Poslednja kartica' },
+    reconnectOnStart: 'Poveži vraćenu karticu kada se prikaže',
     reconnectOnStartDesc:
       'Isključeno: vraćene kartice ostaju bez veze do „Poveži se” ili pokretanja upita.',
     about: 'Brz i elegantan desktop klijent za baze podataka.',

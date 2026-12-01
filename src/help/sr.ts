@@ -79,7 +79,7 @@ export const sr: HelpContent = {
         },
         {
           type: 'tip',
-          text: 'Vaše kartice i njihovi radni listovi čuvaju se automatski: rad zatičete pri sledećem pokretanju. Datanuki se otvara samo jednom: ponovno pokretanje vraća njegov prozor u prvi plan. {key:help} u svakom trenutku otvara ovu pomoć.',
+          text: 'Vaše kartice i njihovi radni listovi čuvaju se automatski: rad zatičete pri sledećem pokretanju. Aplikacija se otvara na **početnoj** stranici: kartice ostaju u traci, svaka se učitava i povezuje tek kada se na nju pređe (podešavanje **Pri pokretanju**: „Poslednja kartica” da biste je odmah dobili). Datanuki se otvara samo jednom: ponovno pokretanje vraća njegov prozor u prvi plan. {key:help} u svakom trenutku otvara ovu pomoć.',
         },
       ],
     },
@@ -138,7 +138,7 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Prekinuta veza' },
         {
           type: 'p',
-          text: 'Zaštitni zid, vremensko ograničenje neaktivnosti Oracle profila ili prekid mreže mogu zatvoriti vezu koja je dugo otvorena. Datanuki proverava neaktivne sesije na svaka 4 minuta i pri povratku na prozor, i ponovo ih otvara po potrebi (što ih i održava otvorenim). Naredba koja naiđe na prekinutu vezu sama se ponovo pokreće na ponovo otvorenoj vezi kada je to bezbedno: čitanje, ili naredba koja nije stigla do servera; u suprotnom, pokrenite je ponovo. Tačka kartice postaje **narandžasta** dok je veza prekinuta. Otvorena transakcija se gubi sa vezom (server je poništava): to se uvek prijavljuje. Podešavanje **Ponovo otvori veze kartica pri pokretanju**: isključeno, vraćene kartice ostaju bez veze do „Poveži se” ili pokretanja upita.',
+          text: 'Zaštitni zid, vremensko ograničenje neaktivnosti Oracle profila ili prekid mreže mogu zatvoriti vezu koja je dugo otvorena. Datanuki proverava neaktivne sesije na svaka 4 minuta i pri povratku na prozor, i ponovo ih otvara po potrebi (što ih i održava otvorenim). Naredba koja naiđe na prekinutu vezu sama se ponovo pokreće na ponovo otvorenoj vezi kada je to bezbedno: čitanje, ili naredba koja nije stigla do servera; u suprotnom, pokrenite je ponovo. Tačka kartice postaje **narandžasta** dok je veza prekinuta. Otvorena transakcija se gubi sa vezom (server je poništava): to se uvek prijavljuje. Podešavanje **Poveži vraćenu karticu kada se prikaže**: isključeno, vraćene kartice ostaju bez veze do „Poveži se” ili pokretanja upita.',
         },
         { type: 'h', text: 'Azure SQL zaštitni zid' },
         {
@@ -251,7 +251,7 @@ export const sr: HelpContent = {
             '**Svi redovi**: rezultat je ograničen podešavanjima; „Svi redovi” ponovo izvršava upit bez ograničenja ({key:runAll}). Za dug upit, dugme „1.000 redova” na traci radnog lista prelazi na „Svi redovi”: svako izvršavanje tog radnog lista tada odmah čita sve.',
             '**Izmena podataka** tabele koja sadrži svoj primarni ključ: dvoklik u ćeliju, redovi se dodaju ili brišu iz menija, skripta se prikazuje pre „Primeni”.',
             '**Lepljenje iz tabele** (Excel, LibreOffice, CSV) u mrežu za izmenu: od izabrane ćelije, vrednosti zamenjuju postojeće ćelije, a višak redova postaje isto toliko novih redova; prvi red zaglavlja sa imenima kolona povezuje ih po imenu. Prepoznaju se brojevi „1 234,56”, datumi dd/mm/gggg, tačno / da; ništa se ne upisuje pre „Primeni”.',
-            '**Dnevnik izmena**: svako „Primeni” (mreža, „Izmeni podatke”, lepljenje) upisuje se u panel Istorija › Izmene, po vezi: tabela, izmenjeni, dodati i obrisani redovi, poslate naredbe i skripta za poništavanje izračunata iz vrednosti pročitanih pre izmene. „Otvori poništavanje u radnom listu” daje je na pregled pre izvršavanja; ono što se ne može vratiti (ključ koji generiše baza, maskirana kolona) je označeno.',
+            '**Dnevnik izmena**: svako „Primeni” (mreža, „Izmeni podatke”, lepljenje) upisuje se u panel Istorija › Izmene, po vezi: tabela, izmenjeni, dodati i obrisani redovi, poslate naredbe i skripta za poništavanje izračunata iz vrednosti pročitanih pre izmene. „Otvori poništavanje u radnom listu” daje je na pregled pre izvršavanja; ono što se ne može vratiti (ključ koji generiše baza, maskirana kolona) je označeno. U listu „Izmeni podatke”, dugme **Dnevnik** prikazuje dnevnik njegove tabele.',
             '**Uređivač prema tipu**: polje za potvrdu za logičku vrednost (jedan klik ga čekira ili odčekira), kalendar za datum (sa vremenom ili bez), vreme, provereni broj (nečitljiv unos se odbija); datum sa vremenskom zonom ostaje tekst.',
             '**Odeljci**: meni zaglavlja kolone › „Grupiši po…”; redovi su okupljeni pod trakama koje se rašire, bez diranja upita.',
             '**Profil kolone** (meni zaglavlja): redovi, NULL, različite vrednosti („sve jedinstvene”), minimum, maksimum, prosek, dužine tekstova, najčešće vrednosti i raspodela brojeva ili datuma, na pročitanim redovima; „Ceo rezultat” ga izračunava u bazi kada je rezultat skraćen. U „Izmeni podatke”, klik na vrednost filtrira po njoj. Maskirana kolona: samo brojanja.',

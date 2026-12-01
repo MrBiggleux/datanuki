@@ -506,6 +506,16 @@ function EditorSettings() {
       <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
         <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />
       </Setting>
+      <Setting title={t('dialogs.settings.startPage')} desc={t('dialogs.settings.startPageDesc')}>
+        <Segmented<'home' | 'last'>
+          value={s.startPage}
+          onChange={(startPage) => s.set({ startPage })}
+          options={(['home', 'last'] as const).map((value) => ({
+            value,
+            label: t(`dialogs.settings.startPages.${value}`),
+          }))}
+        />
+      </Setting>
       <Setting
         title={t('dialogs.settings.reconnectOnStart')}
         desc={t('dialogs.settings.reconnectOnStartDesc')}

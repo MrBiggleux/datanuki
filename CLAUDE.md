@@ -211,7 +211,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   tested: clipboard parsing, header mapping, values, overwrite then extra rows inserted; `onPaste`
   of `ResultGrid`); edit journal (`lib/editJournal.ts`, tested: undo steps computed before applying,
   generated keys / masked / long binary values flagged, script; `store/editJournal.ts` persisted
-  `datanuki.editJournal`, recorded by `applyGridChanges`; `EditJournalView` in the History panel).
+  `datanuki.editJournal`, recorded by `applyGridChanges`; `EditJournalView` in the History panel,
+  `EditJournalDialog` from the "Journal" button of `DataSheet`).
 - Parameterized queries: `lib/sql/params.ts` (tested: markers, literals, values from logs),
   `withParams` in `lib/actions.ts`, `Sheet.params`, panel `ParametersView`, input
   `ParamFields` / `askParameters`; pick list of a foreign or primary key:
@@ -343,7 +344,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   processor, deb / rpm), `PrerequisitesDialog`; setting `oracleClientDirectory`.
 - Tab strip: groups (`lib/tabGroups.ts`, tested; `SessionTab.group`, `groups` of
   `store/tabs.ts`), wheel navigation, open-tabs list when overflowing (`TabStrip`). Setting
-  `reconnectOnStart` (restored tabs left disconnected, `store/sessions.ts`).
+  `reconnectOnStart` (restored tabs left disconnected, `store/sessions.ts`). Startup: setting
+  `startPage` (`home` by default: `startOnHome` in `store/tabs.ts`, no tab shown at launch);
+  a tab's workspace is mounted on its first visit only (`visited` in `App.tsx`), then kept.
 - Azure SQL firewall (refusal 40615): engine `src-tauri/src/azure.rs` (Azure CLI session, token
   kept in the engine, Resource Graph lookup, ARM firewall rule; formats tested), commands
   `azure_status`, `azure_login`, `azure_find_server`, `azure_add_firewall_rule`;

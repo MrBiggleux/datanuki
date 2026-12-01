@@ -32,6 +32,7 @@ import { ConnectionDialog } from './ConnectionDialog';
 import { ImportConnectionsDialog } from './ImportConnectionsDialog';
 import { ImportShareDialog } from './ImportShareDialog';
 import { BlobViewer } from '../workspace/BlobViewer';
+import { EditJournalDialog } from '../workspace/EditJournalView';
 import { ShareConnectionDialog } from './ShareConnectionDialog';
 import { GridFormatDialog } from './GridFormatDialog';
 import { ImportDataDialog } from './ImportDataDialog';
@@ -75,6 +76,14 @@ export function Dialogs() {
           connectionId={dialog.connectionId}
           tabId={dialog.tabId}
           block={dialog.block}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'edit-journal' && (
+        <EditJournalDialog
+          tabId={dialog.tabId}
+          connectionId={dialog.connectionId}
+          table={dialog.table}
           onClose={close}
         />
       )}

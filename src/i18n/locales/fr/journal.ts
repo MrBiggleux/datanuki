@@ -1,4 +1,7 @@
 export const journal = {
+  button: 'Journal',
+  buttonHint: 'Modifications appliquées à cette table depuis la grille, avec leur annulation',
+  title: 'Journal des modifications — {table}',
   queries: 'Requêtes',
   edits: 'Modifications',
   queriesHint: 'Requêtes exécutées sur cette connexion',

@@ -16,7 +16,8 @@ import { filterJournal, undoScript, type JournalEntry } from '../../lib/editJour
 import { relativeTime } from '../../lib/format';
 import { useEditJournal } from '../../store/editJournal';
 import { notify } from '../../store/toasts';
-import { Empty } from '../ui';
+import { Empty, Modal } from '../ui';
+import { useTabs } from '../../store/tabs';
 
 const EMPTY: JournalEntry[] = [];
 
@@ -28,16 +29,19 @@ const EMPTY: JournalEntry[] = [];
 export function EditJournalView({
   connectionId,
   toolbar,
+  initialFilter = '',
   onOpen,
 }: {
   connectionId: string;
   /** Bascule Requêtes / Modifications, en tête de la barre. */
-  toolbar: React.ReactNode;
+  toolbar?: React.ReactNode;
+  /** Recherche de départ (feuille « Données » : sa table). */
+  initialFilter?: string;
   onOpen: (sql: string) => void;
 }) {
   const t = useT();
   const entries = useEditJournal((s) => s.byConnection[connectionId]) ?? EMPTY;
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(initialFilter);
   const [open, setOpen] = useState<string | null>(null);
   const shown = useMemo(() => filterJournal(entries, filter), [entries, filter]);
 
@@ -246,5 +250,45 @@ function JournalItem({
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * Journal d'une table ouvert depuis la feuille « Données » (où le panneau Historique n'est pas
+ * proposé) : le même journal, filtré sur la table ; l'annulation s'ouvre dans une feuille de
+ * l'onglet.
+ */
+export function EditJournalDialog({
+  tabId,
+  connectionId,
+  table,
+  onClose,
+}: {
+  tabId: string;
+  connectionId: string;
+  table: string;
+  onClose: () => void;
+}) {
+  const t = useT();
+  return (
+    <Modal
+      open
+      className="edit-journal-dialog"
+      width={760}
+      icon={<NotebookPen size={16} />}
+      title={t('journal.title', { table })}
+      onClose={onClose}
+    >
+      <div className="modal-grow edit-journal-body">
+        <EditJournalView
+          connectionId={connectionId}
+          initialFilter={table}
+          onOpen={(sql) => {
+            useTabs.getState().addSheet(tabId, { sql });
+            onClose();
+          }}
+        />
+      </div>
+    </Modal>
   );
 }

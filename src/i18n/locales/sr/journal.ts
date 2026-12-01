@@ -1,4 +1,7 @@
 export const journal = {
+  button: 'Dnevnik',
+  buttonHint: 'Izmene primenjene na ovu tabelu iz mreže, sa njihovim poništavanjem',
+  title: 'Dnevnik izmena — {table}',
   queries: 'Upiti',
   edits: 'Izmene',
   queriesHint: 'Upiti izvršeni na ovoj vezi',

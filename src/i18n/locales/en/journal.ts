@@ -1,4 +1,7 @@
 export const journal = {
+  button: 'Journal',
+  buttonHint: 'Changes applied to this table from the grid, with their undo',
+  title: 'Edit journal — {table}',
   queries: 'Queries',
   edits: 'Edits',
   queriesHint: 'Queries run on this connection',

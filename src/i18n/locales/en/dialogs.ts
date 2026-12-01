@@ -123,7 +123,11 @@ export const dialogs: Messages['dialogs'] = {
     autoCommit: 'Auto-commit',
     autoCommitDesc:
       'For new sessions. Off: changes wait for Commit or Rollback (“Auto” toolbar button for a single tab).',
-    reconnectOnStart: 'Reopen tab connections on startup',
+    startPage: 'On startup',
+    startPageDesc:
+      'Home: tabs stay open in the strip, each loaded and connected only when you go to it. Last tab: shown again right away.',
+    startPages: { home: 'Home', last: 'Last tab' },
+    reconnectOnStart: 'Connect a restored tab when it is shown',
     reconnectOnStartDesc:
       'Off: restored tabs stay disconnected until “Connect” or running a query.',
     about: 'A fast, elegant desktop database client.',
