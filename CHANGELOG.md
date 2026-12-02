@@ -5,7 +5,7 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
-## 0.5.0
+## 0.5.0 (2026-12-02)
 
 ### ✨ Nouveautés
 
@@ -23,13 +23,12 @@ visible.
 * Panneau « Structure » (comme l’Outline de DBeaver) : la structure de la feuille — unités PL/SQL, procédures et fonctions avec leurs paramètres, déclarations, blocs, conditions (IF, boucles, CASE), gestionnaires d’exception et requêtes du code, ou les clauses d’une requête (WITH, colonnes, jointures et leurs ON, conditions du WHERE…) ; un clic y mène dans l’éditeur, l’élément sous le curseur est surligné, recherche
 * Modifier les données (menu d’une table ou d’une vue) : une feuille dédiée, la grille modifiable sur toute la hauteur, avec une condition libre, des filtres par colonne (désactivables), le tri fait par la base, « Filtrer sur cette valeur » / « Exclure cette valeur » depuis une cellule et, pour une table datée, une frise du nombre de lignes par période où l’on choisit une plage en glissant
 * Masquage des données (onglet Sécurité d’une connexion) : activable connexion par connexion, pour une démonstration ou une base de client, il est appliqué par le moteur avant tout affichage, copie, export, comparaison ou envoi à l’IA — détection automatique des données personnelles ou secrètes par le nom des colonnes et la forme des valeurs (e-mails, téléphones, IBAN, cartes), règles par colonne (masquer, garder la fin, jeton stable) ; colonnes masquées non modifiables ; imposé sur un poste par `DATANUKI_MASK=force`
-* Fenêtre d’une connexion en onglets verticaux — Connexion, Réseau, Sécurité, Organisation —, « Connexion » toujours en tête et les autres réordonnables au glisser-déposer (ou Alt+↑ / Alt+↓), un point signalant l’onglet d’un champ à corriger
+* Fenêtre d’une connexion en onglets verticaux — Connexion, Réseau, Sécurité, Organisation —, « Connexion » toujours en tête et les autres réordonnables au glisser-déposer (ou Alt+↑ / Alt+↓), un point signalant l’onglet d’un champ à corriger ; dans une fenêtre étroite, les onglets passent au-dessus du formulaire, qui garde toute la largeur
 * Coller des lignes depuis un tableur (Excel, LibreOffice, CSV) dans une grille modifiable : les valeurs remplacent les cellules à partir de celle choisie et les lignes en trop sont ajoutées, autant que nécessaire ; en-têtes reconnus par nom de colonne, nombres et dates à la française convertis, à vérifier avant « Appliquer »
 * Profil d’une colonne (menu de l’en-tête de la grille) : lignes, NULL, valeurs distinctes, minimum, maximum, moyenne, longueurs, valeurs les plus fréquentes et répartition des nombres ou des dates, sur les lignes lues ou, d’un clic, sur tout le résultat calculé par la base ; dans « Modifier les données », un clic sur une valeur filtre dessus
-* Journal des modifications (panneau Historique › Modifications) : chaque modification appliquée depuis la grille, « Modifier les données » ou un collage y est inscrite avec ses instructions et un script d’annulation calculé sur les valeurs lues avant la modification, à ouvrir dans une feuille pour le relire avant de l’exécuter
+* Journal des modifications (panneau Historique › Modifications) : chaque modification appliquée depuis la grille, « Modifier les données » ou un collage y est inscrite avec ses instructions et un script d’annulation calculé sur les valeurs lues avant la modification, à ouvrir dans une feuille pour le relire avant de l’exécuter ; dans la feuille « Modifier les données », le bouton « Journal » montre celui de sa table
 * « Copier la chaîne » dans la fenêtre d’une connexion : les informations de connexion en chaîne complète (ADO.NET, JDBC, URL, libpq, ODP.NET ou SQL*Plus selon la base), avec le mot de passe s’il vient d’être saisi ; en passant au mode « Chaîne de connexion », la chaîne est écrite depuis les champs
 * Signets en un clic : une étoile au survol de chaque objet de l’arborescence l’ajoute aux signets (ou l’en retire), sans passer par le menu
-* Bouton « Journal » dans la feuille « Modifier les données » : le journal des modifications de sa table, sans quitter la feuille
 
 ### 🐛 Corrections
 
@@ -37,7 +36,6 @@ visible.
 * PostgreSQL et DuckDB : une tranche de tableau (`arr[:3]`) ou la clé d’un struct DuckDB (`{'a':1}`) n’est plus prise pour un paramètre de requête à saisir
 * SQL Server : exécuter une procédure (« Exécuter… » de l’arborescence, ou `EXEC proc @Param = valeur` dans une feuille) ne redemande plus ses paramètres comme s’ils étaient ceux de la requête, et ne la casse plus en remplaçant leurs noms par les valeurs (« Incorrect syntax near '=' ») ; les arguments nommés d’un EXEC, comme ceux des journaux d’Entity Framework (`exec sp_executesql …, @p0=5`), ne sont plus pris pour des paramètres
 * Grille de résultats : en se déplaçant au clavier vers la droite ou la gauche (flèches, Tab, Début, Fin), la grille défile maintenant pour garder la cellule choisie visible, entière et jamais cachée sous les numéros de ligne, comme elle le faisait déjà en descendant ou en remontant
-* Connexion (fenêtre) : le champ « Nom » n’est plus repoussé au bord droit, presque sans largeur, par la description de la base choisie (PostgreSQL…) ; dans une fenêtre étroite, les onglets passent au-dessus du formulaire, qui garde toute la largeur
 * Accueil : dans une fenêtre de largeur moyenne, le sous-titre « Vos bases… » n’est plus réduit à un mot par ligne ; le filtre et les boutons passent ensemble à la ligne suivante
 
 ### ⚡ Performances
