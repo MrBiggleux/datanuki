@@ -1319,3 +1319,26 @@ export interface DisplayInfo {
    */
   softwareRendering: boolean;
 }
+
+/**
+ * Action d'une entrée de la Jump List (Windows) ou du menu du Dock (macOS), reçue au
+ * lancement ou pendant que la fenêtre est ouverte (`src-tauri/src/launcher.rs`).
+ */
+export type LaunchAction =
+  | { kind: 'new-sheet' }
+  | { kind: 'open-file' }
+  | { kind: 'new-connection' }
+  | { kind: 'connect'; id: string };
+
+/** Entrée affichée par le système : action, titre, info-bulle (Windows). */
+export interface LaunchItem {
+  action: LaunchAction;
+  title: string;
+  hint?: string | null;
+}
+
+/** Contenu de la Jump List / du menu du Dock : tâches et groupes de connexions. */
+export interface Launcher {
+  tasks: LaunchItem[];
+  groups: { title: string; items: LaunchItem[] }[];
+}

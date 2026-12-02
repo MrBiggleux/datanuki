@@ -9,6 +9,7 @@ import type {
   DataProgress,
   DbNotification,
   FileInfo,
+  LaunchAction,
   Prerequisites,
   SessionHealth,
   SnapshotStep,
@@ -301,6 +302,13 @@ export const tauriBackend: Backend = {
   debugStop: (id) => call<never>('debug_stop')({ id }),
   unitSource: (sessionId, unit) => call<never>('unit_source')({ sessionId, unit }),
   maskingForced: () => call<never>('masking_forced')(),
+  setLauncher: (launcher) => call<never>('set_launcher')({ launcher }),
+  takeLaunch: () => call<never>('take_launch')(),
+  onLaunch(callback) {
+    // Évènement du moteur : second lancement par la Jump List, clic dans le menu du Dock.
+    const unlisten = listen<LaunchAction>('datanuki://launch', (e) => callback(e.payload));
+    return () => void unlisten.then((stop) => stop());
+  },
   oracleClientPackage: () => call<never>('oracle_client_package')(),
   oracleClientInstall(path, onProgress) {
     const channel = new Channel<{ received: number; total: number }>();

@@ -114,9 +114,25 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   "TNS alias" mode of `ConnectionDialog`, `tnsnames` import tool (`withTnsChoice`), setting
   `tnsDirectory`.
 - Home: nested folders (`folder` = "a/b"), tags (`tags`), list view and statistics:
-  `lib/connectionList.ts` (tested), `lib/folderActions.ts`, `components/home/`. Connection
+  `lib/connectionList.ts` (tested; tiles sorted by name, pinned first, in `folderTree`),
+  `lib/folderActions.ts`, `components/home/`. Bulk actions: `lib/homeSelection.ts` (tested:
+  toggle, Shift range in the displayed order `displayOrder`, folder state, tags of the
+  selection), `store/homeSelection.ts` (`selectionClick` for tiles and rows), `SelectionBar`
+  (+ `SelectBox`, `FolderSelect`), `lib/connectionBulk.ts` (one `saveMany` / `removeMany` of
+  `store/connections.ts`, `deleteConnections` also for the single menu); dragging a ticked
+  connection moves the selection (`kind: 'selection'` of `store/homeDrag.ts`, `dragSelection`). Connection
   checks: engine `check.rs` (`needs_password`, mirrored by `needsPassword` in `types.ts`),
   command `check_connections`, `store/health.ts`, `ConnectionCheckDialog`.
+- Jump List (Windows) and Dock menu (macOS): tasks, pinned connections (`pinned` of
+  `store/connections.ts`, local storage; pin button of the home tile, first in their folder by
+  `folderTree`) and recent ones: `lib/launcher.ts` (tested), `lib/launcherActions.ts` (sync on
+  change, actions run once connections and tabs are ready, `startLauncher` in `main.tsx`);
+  engine `src-tauri/src/launcher.rs` (`--launch=…` arguments, tested; `PendingLaunch` /
+  `take_launch` for the first launch, event `datanuki://launch` from the single-instance
+  plugin), `jumplist.rs` (`ICustomDestinationList`, COM on its own thread, no explicit
+  AppUserModelID), `dock.rs` (`applicationDockMenu:` added to tao's delegate like
+  `terminate.rs`); command `set_launcher`; demo: window event `datanuki:launch`. Windows and
+  macOS code is only type-checked on Linux (`cargo clippy --target …` of a scratch crate).
 - Importing connections from other tools: `lib/connectionImport/` (tested, fictitious files in
   `samples.ts`, never a real file), usual locations in `src-tauri/src/imports.rs`,
   `ImportConnectionsDialog`; new tool: `ImportTool`, `detectTool`, reader, locations. Found

@@ -87,7 +87,7 @@ export const fr: HelpContent = {
       title: 'Connexions',
       summary: 'Créer, ranger, importer et vérifier ses connexions.',
       keywords:
-        'base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion azure entra active directory',
+        'jump list dock barre des tâches épingler base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion azure entra active directory',
       blocks: [
         {
           type: 'p',
@@ -101,11 +101,19 @@ export const fr: HelpContent = {
         {
           type: 'list',
           items: [
+            '**Épingler** une connexion (punaise de sa tuile, en un clic, ou son menu) : elle passe en tête de son dossier et dans la Jump List / le menu du Dock.',
             '**Dossiers imbriqués** (« Production/Clients ») : créés, renommés, repliés, et connexions glissées d’un dossier à l’autre.',
+            '**Sélection** (« Sélectionner » de la barre, ou {key:mod} + clic ; Maj + clic pour une plage, la case d’un dossier pour tout son contenu, {key:mod} + A pour tout ce qui est affiché) : étiquettes ajoutées ou retirées, environnement, dossier, couleur, épingles, vérification ou suppression de toutes les connexions cochées en une fois ; glisser une connexion cochée emporte toute la sélection vers un dossier, ou hors dossier. Échap termine la sélection.',
+            'Les connexions sont rangées par **ordre alphabétique** dans chaque dossier (les épinglées en tête).',
             '**Étiquettes** : filtre de l’accueil, modifiables depuis le menu d’une connexion.',
             '**Couleur** : repère des onglets (la production en rouge, par exemple).',
             'Accueil en **tuiles** ou en **liste** triable, avec des statistiques d’utilisation ; dans la liste, colonnes élargies en glissant le bord de leur titre (double-clic : largeur d’origine) et masquées par le bouton en bout d’en-tête ou un clic droit. Le bouton « <> » de la barre étend l’accueil à toute la largeur de la fenêtre, « >< » le recentre.',
           ],
+        },
+        { type: 'h', text: 'Barre des tâches (Windows) et Dock (macOS)' },
+        {
+          type: 'p',
+          text: 'Un clic droit sur l’icône de Datanuki dans la **barre des tâches** de Windows (ou sur son raccourci du menu Démarrer) ouvre sa **Jump List** ; sous macOS, le clic droit sur son icône du **Dock** ouvre le même menu. On y trouve les **connexions épinglées**, les **connexions récentes** et des tâches : **Nouvelle feuille** (onglet « Fichiers »), **Ouvrir un fichier SQL…** et **Nouvelle connexion…**. Une connexion choisie s’ouvre dans son onglet, Datanuki démarrant au besoin. Les noms des connexions y sont visibles, jamais un mot de passe ; une entrée retirée de la Jump List par Windows n’y revient pas.',
         },
         { type: 'h', text: 'Tunnel SSH' },
         {
@@ -157,6 +165,7 @@ export const fr: HelpContent = {
             'Mode **Alias TNS** de la fenêtre de connexion : l’alias est choisi parmi ceux du `tnsnames.ora` du poste (inclusions `IFILE` comprises), avec l’adresse qu’il désigne. La connexion garde l’alias : un `tnsnames.ora` modifié est relu à la connexion suivante.',
             'Le `tnsnames.ora` est cherché dans le dossier choisi dans les réglages (« Éditeur et résultats »), puis `TNS_ADMIN`, `ORACLE_HOME` et le dossier `network/admin` de l’Instant Client.',
             '**Convertir en connexion directe** : hôte, port et service repris dans les champs (nom de service ou SID ; le descripteur entier quand il a plusieurs adresses ou des options) ; la connexion ne dépend plus du fichier.',
+            'Connexion importée (Toad, SQL Developer) dont l’alias n’était pas dans le `tnsnames.ora` trouvé à l’import : elle garde l’alias et se connecte dès que le fichier est trouvé — choisissez son dossier dans les réglages, sans réimporter.',
             '**Importer** un `tnsnames.ora` (menu « Fichier » › Importer des connexions, ou le fichier choisi à la main) : une connexion par alias, avec un compte commun au besoin ; « Garder les alias TNS », ou des connexions directes en le décochant.',
           ],
         },

@@ -5,7 +5,8 @@
 import { t } from '../i18n';
 import { connectionById, useConnections } from '../store/connections';
 import { useHome } from '../store/home';
-import type { HomeDragged } from '../store/homeDrag';
+import { startHomeDrag, type HomeDragged } from '../store/homeDrag';
+import { useHomeSelection } from '../store/homeSelection';
 import { notify } from '../store/toasts';
 import { askText, confirm } from '../store/ui';
 import {
@@ -17,6 +18,7 @@ import {
   renamedFolder,
   withAncestors,
 } from './connectionList';
+import { setFolder } from './connectionBulk';
 import type { SavedConnection } from './types';
 
 /** Enregistre une connexion dans un autre dossier (mot de passe inchangé). */
@@ -148,6 +150,27 @@ export function deleteFolder(path: string) {
 /** Dépôt d'une connexion ou d'un dossier sur un dossier (accueil, tuiles et liste). */
 export function dropOnFolder(dragged: HomeDragged, folder: string) {
   if (dragged.kind === 'folder') return void moveFolder(dragged.path, folder);
+  if (dragged.kind === 'selection') return void setFolder(dragged.ids, folder);
   const connection = connectionById(dragged.id);
   if (connection) void moveConnection(connection, folder);
+}
+
+/**
+ * Pendant la sélection : glisser une connexion cochée emporte toute la sélection, déposée
+ * sur un dossier ou hors dossier.
+ */
+export function dragSelection(e: React.PointerEvent) {
+  const { ids } = useHomeSelection.getState();
+  const chosen = useConnections.getState().list.filter((c) => ids.includes(c.id));
+  if (!chosen.length) return;
+  startHomeDrag(
+    e,
+    {
+      kind: 'selection',
+      ids: chosen.map((c) => c.id),
+      label: t('home.selection.count', { count: chosen.length }),
+      folders: chosen.map((c) => normalizeFolder(c.folder)),
+    },
+    dropOnFolder,
+  );
 }

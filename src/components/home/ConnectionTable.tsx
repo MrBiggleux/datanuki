@@ -7,6 +7,7 @@ import {
   Ellipsis,
   Folder,
   FolderOpen,
+  Pin,
   Plus,
   RotateCcw,
 } from 'lucide-react';
@@ -24,15 +25,18 @@ import {
 } from '../../lib/connectionList';
 import { connectionTarget, formatDuration, relativeTime } from '../../lib/format';
 import type { SavedConnection } from '../../lib/types';
+import { useConnections } from '../../store/connections';
+import { selectionClick, useHomeSelection, useIsSelected } from '../../store/homeSelection';
 import { useHome, type HomeColumn } from '../../store/home';
 import { openTagEditor } from '../../store/tagEditor';
-import { dropOnFolder } from '../../lib/folderActions';
+import { dragSelection, dropOnFolder } from '../../lib/folderActions';
 import { startHomeDrag, useDropTarget, useHomeDrag } from '../../store/homeDrag';
 import { useTabs } from '../../store/tabs';
 import { openMenu, openMenuBelow, type MenuItem } from '../Menu';
 import { connectionColor, ProviderBadge } from '../objectIcons';
 import { HealthDot } from './HealthDot';
 import { connectionMenu, folderMenu } from './homeMenus';
+import { FolderSelect, SelectBox } from './SelectionBar';
 import { TagChip } from './Tags';
 
 /**
@@ -275,6 +279,7 @@ function FolderRow({ node, closed }: { node: FolderNode; closed: boolean }) {
       onContextMenu={(e) => openMenu(e, folderMenu(t, node.path, e.currentTarget))}
     >
       <span className="connection-table-name" role="cell">
+        <FolderSelect node={node} />
         <ChevronRight size={13} className={`tree-chevron${closed ? '' : ' open'}`} />
         <Icon size={15} className="home-folder-icon" />
         <strong className="ellipsis">{node.name}</strong>
@@ -316,12 +321,19 @@ const ConnectionRow = memo(function ConnectionRow({
   const average = averageMs(usage);
   const tags = connection.tags ?? [];
   const openTab = () => useTabs.getState().open(connection.id);
+  const pinned = useConnections((s) => s.pinned.includes(connection.id));
+  const selecting = useHomeSelection((s) => s.active);
+  const selected = useIsSelected(connection.id);
   // Cellules par colonne, affichées dans l'ordre des colonnes visibles.
   const cells: Record<HomeColumn, React.ReactNode> = {
     name: (
       <span key="name" className="connection-table-name" role="cell">
+        {selecting && <SelectBox state={selected ? 'all' : 'none'} />}
         <ProviderBadge provider={connection.provider} size={18} />
         <span className="ellipsis">{connection.name}</span>
+        {pinned && (
+          <Pin size={12} className="connection-table-pin" aria-label={t('home.pinnedHint')} />
+        )}
         <HealthDot id={connection.id} size={13} />
       </span>
     ),
@@ -401,28 +413,43 @@ const ConnectionRow = memo(function ConnectionRow({
     <div
       role="row"
       tabIndex={0}
-      className="connection-table-row"
+      className={`connection-table-row${selected ? ' selected' : ''}`}
+      aria-selected={selecting ? selected : undefined}
       style={
         {
           '--depth': depth,
           ...(color ? { '--conn': color } : {}),
         } as React.CSSProperties
       }
-      onClick={openTab}
+      // Pendant la sélection (ou Ctrl / ⌘ / Maj + clic) : cochée au lieu d'être ouverte.
+      onClick={(e) => selectionClick(e, connection.id) || openTab()}
       // Entrée sur la ligne elle-même, pas sur un de ses boutons (étiquettes, menu).
-      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openTab()}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter') void (selectionClick(e, connection.id) || openTab());
+        if (e.key === ' ' && selecting) {
+          e.preventDefault();
+          useHomeSelection.getState().click(connection.id, e.shiftKey);
+        }
+      }}
+      // Glisser : la connexion seule, ou toute la sélection depuis une connexion cochée.
       onPointerDown={(e) =>
-        startHomeDrag(
-          e,
-          {
-            kind: 'connection',
-            id: connection.id,
-            label: connection.name,
-            folder: normalizeFolder(connection.folder),
-            provider: connection.provider,
-          },
-          dropOnFolder,
-        )
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        (selecting
+          ? selected && dragSelection(e)
+          : startHomeDrag(
+              e,
+              {
+                kind: 'connection',
+                id: connection.id,
+                label: connection.name,
+                folder: normalizeFolder(connection.folder),
+                provider: connection.provider,
+              },
+              dropOnFolder,
+            ))
       }
       onContextMenu={(e) => openMenu(e, connectionMenu(t, connection, e.currentTarget))}
     >

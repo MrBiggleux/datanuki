@@ -12,12 +12,17 @@ mod connections;
 mod copilot;
 mod diagrams;
 mod display;
+#[cfg(target_os = "macos")]
+mod dock;
 mod environment;
 mod file_access;
 mod files;
 mod import_secrets;
 mod import_vault;
 mod imports;
+#[cfg(windows)]
+mod jumplist;
+mod launcher;
 mod library;
 mod library_db;
 #[cfg(desktop)]
@@ -84,8 +89,13 @@ pub fn run() {
         // Une seule instance (enregistré en premier, comme dans Gitsune) : un second
         // lancement ne crée ni fenêtre ni état (connexions, sessions, workspace.json écrits
         // par deux processus) ; il ramène celle déjà ouverte au premier plan et s'arrête.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        // Une entrée de la Jump List lance un second processus : son action (`--launch=…`)
+        // est transmise à la fenêtre ouverte.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             show_main(app);
+            if let Some(action) = launcher::LaunchAction::from_args(&argv) {
+                launcher::deliver(app, action);
+            }
         }))
         // Fenêtre telle qu'on l'a laissée : taille, position, agrandie ou plein écran
         // (enregistrées à la fermeture, rétablies à la création de la fenêtre). Elle est
@@ -107,6 +117,7 @@ pub fn run() {
             show_main(app.handle());
             log::info!("Datanuki {} démarré", app.package_info().version);
             app.manage(applog::FrontLimiter::default());
+            app.manage(launcher::PendingLaunch::from_process());
             app.manage(assist::AiState::new());
             let config = app.path().app_config_dir()?;
             // Clés des serveurs SSH approuvées dans Datanuki (tunnels).
@@ -145,6 +156,14 @@ pub fn run() {
                 menu::install(app.handle())?;
                 let handle = app.handle().clone();
                 terminate::intercept(move || menu::close_main_window(&handle));
+                // Menu du Dock : connexions épinglées et récentes, tâches (`dock.rs`).
+                let handle = app.handle().clone();
+                if !dock::install(move |action| {
+                    show_main(&handle);
+                    launcher::deliver(&handle, action);
+                }) {
+                    log::warn!("Menu du Dock non installé");
+                }
             }
             Ok(())
         })
@@ -275,6 +294,8 @@ pub fn run() {
             commands::object_comment,
             commands::table_stats,
             commands::masking_forced,
+            commands::set_launcher,
+            commands::take_launch,
             commands::oracle_client_package,
             commands::oracle_client_install,
             commands::debug_start,

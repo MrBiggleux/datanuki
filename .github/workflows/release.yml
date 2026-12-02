@@ -44,6 +44,7 @@ jobs:
       systemes: ${{ steps.decision.outputs.systemes }}
       tag: ${{ steps.decision.outputs.tag }}
       version: ${{ steps.decision.outputs.version }}
+      release: ${{ steps.decision.outputs.release }}
       notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@v7
@@ -80,8 +81,16 @@ jobs:
               fi
             fi
           fi
+          # Release already published (manual run completing it): its id, so that tauri-action adds
+          # the installers to it instead of creating a second draft release for the same tag.
+          release=''
+          if [ -n "$TAG" ] && [ "$GITHUB_EVENT_NAME" != push ]; then
+            release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id 2>/dev/null || true)
+            case "$release" in '' | *[!0-9]*) release='' ;; esac
+          fi
           echo "Systems: $systemes"
           {
+            echo "release=$release"
             echo "systemes=$systemes"
             echo "tag=$TAG"
             echo "version=$version"
@@ -149,6 +158,7 @@ jobs:
           releaseName: Datanuki ${{ needs.verifier.outputs.version }}
           releaseBody: ${{ needs.verifier.outputs.notes }}
           releaseDraft: true
+          releaseId: ${{ needs.verifier.outputs.release }}
           args: ${{ matrix.args }}
 
       - name: Build only

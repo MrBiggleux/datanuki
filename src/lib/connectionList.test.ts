@@ -53,6 +53,34 @@ describe('dossiers des connexions', () => {
     expect(tree.total).toBe(4);
   });
 
+  it('range les connexions par ordre alphabétique, les nombres dans l’ordre', () => {
+    const named = (id: string, name: string) => conn(id, null, { name });
+    const tree = folderTree([
+      named('1', 'base 10'),
+      named('2', 'Édition'),
+      named('3', 'Base 2'),
+      named('4', 'archives'),
+      named('5', 'Zèbre'),
+    ]);
+    expect(tree.connections.map((c) => c.name)).toEqual([
+      'archives',
+      'Base 2',
+      'base 10',
+      'Édition',
+      'Zèbre',
+    ]);
+  });
+
+  it('met les connexions épinglées en tête de leur dossier', () => {
+    const tree = folderTree(
+      [conn('a', null), conn('b', null), conn('c', null), conn('d', 'X'), conn('e', 'X')],
+      [],
+      ['e', 'c'],
+    );
+    expect(tree.connections.map((c) => c.id)).toEqual(['c', 'a', 'b']);
+    expect(tree.folders[0].connections.map((c) => c.id)).toEqual(['e', 'd']);
+  });
+
   it('filtre en gardant les parents des connexions retenues', () => {
     const tree = folderTree([conn('x', 'Clients/Acme'), conn('y', 'Clients')], ['Vide']);
     const kept = filterTree(tree, (c) => c.id === 'x', false)!;
@@ -61,7 +89,7 @@ describe('dossiers des connexions', () => {
     expect(allFolders(filterTree(tree, () => true, true)!)).toContain('Vide');
   });
 
-  it('range les connexions comme l’accueil (ordre de l’utilisateur, sans dossier à la fin)', () => {
+  it('range les connexions comme l’accueil (alphabétique, sans dossier à la fin)', () => {
     const list = [
       conn('z', null),
       conn('b2', 'B'),
@@ -72,7 +100,7 @@ describe('dossiers des connexions', () => {
     ];
     const groups = connectionGroups(list, (c) => c.provider !== 'salesforce');
     expect(groups.map((g) => [g.folder, g.connections.map((c) => c.id)])).toEqual([
-      ['B', ['b2', 'b1']],
+      ['B', ['b1', 'b2']],
       ['Clients', ['y']],
       ['Clients/Acme', ['acme']],
       ['', ['z']],

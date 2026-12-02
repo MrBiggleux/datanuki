@@ -156,6 +156,50 @@
 .connection-card:hover .connection-card-menu {
   opacity: 1;
 }
+/* Épingle de la connexion : visible au survol, toujours quand elle est mise. */
+.connection-card-pinned {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    color 0.15s,
+    transform 0.15s var(--ease);
+}
+.connection-card:hover .connection-card-pinned,
+.connection-card-pinned:focus-visible,
+.connection-card-pinned.on {
+  opacity: 1;
+}
+.connection-card-pinned:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+.connection-card-pinned:active {
+  transform: scale(0.85);
+}
+.connection-card-pinned.on {
+  color: var(--accent);
+}
+.connection-card-pinned.on svg {
+  fill: currentColor;
+  transform: rotate(-30deg);
+}
+.connection-table-pin {
+  flex: none;
+  color: var(--accent);
+}
 .home-tips {
   display: flex;
   flex-wrap: wrap;
@@ -786,4 +830,135 @@ button.connection-table-tags:focus-visible .connection-table-tags-add {
 }
 .health-dot.running .spinner {
   margin: 1px;
+}
+
+/* ── Sélection (actions groupées) ─────────────────────────────────────────── */
+.select-box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-elev);
+  color: var(--on-accent);
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    transform 0.12s var(--ease);
+}
+.select-box.all,
+.select-box.some {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.select-box svg {
+  stroke-width: 3;
+}
+.menu-icon-blank {
+  display: inline-block;
+  flex: none;
+  width: 15px;
+}
+/* Case de la tuile : en haut à gauche, visible pendant la sélection. */
+.connection-card .card-select {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  z-index: 1;
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    transform 0.15s var(--ease);
+}
+.home.selecting .connection-card .card-select {
+  opacity: 1;
+  transform: scale(1);
+}
+.home.selecting .connection-card {
+  cursor: default;
+}
+.home.selecting .connection-card-pinned,
+.home.selecting .connection-card-menu {
+  visibility: hidden;
+}
+.connection-card.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-elev));
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.connection-table-row.selected {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.connection-table-name .select-box,
+.home-folder-select {
+  margin-right: 2px;
+}
+.home-folder-select {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.home-folder-select:hover .select-box {
+  border-color: var(--accent);
+}
+.home.selecting .home-inner {
+  padding-bottom: 72px;
+}
+.selection-bar {
+  position: fixed;
+  /* Centrée sans `left: 50%`, qui limiterait sa largeur à la moitié de la fenêtre. */
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  width: fit-content;
+  margin: 0 auto;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: calc(100vw - 32px);
+  padding: 7px 8px 7px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+}
+.selection-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.selection-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--border);
+}
+@media (max-width: 1440px) {
+  .selection-bar {
+    border-radius: var(--radius-lg);
+  }
+  .selection-label {
+    display: none;
+  }
+}
+.home-toolbar .btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }

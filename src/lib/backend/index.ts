@@ -78,6 +78,8 @@ import type {
   RunStatus,
   DesignPart,
   DependencyDirection,
+  LaunchAction,
+  Launcher,
 } from '../types';
 
 /**
@@ -102,6 +104,12 @@ export interface Backend {
   pickZipFile(title: string): Promise<string | null>;
   /** Masquage des données imposé sur ce poste (`DATANUKI_MASK=force`). */
   maskingForced(): Promise<boolean>;
+  /** Jump List (Windows) et menu du Dock (macOS) ; sans effet ailleurs. */
+  setLauncher(launcher: Launcher): Promise<void>;
+  /** Action demandée au lancement (entrée de la Jump List), rendue une fois. */
+  takeLaunch(): Promise<LaunchAction | null>;
+  /** Actions reçues fenêtre ouverte (Jump List, menu du Dock) ; renvoie de quoi arrêter. */
+  onLaunch(callback: (action: LaunchAction) => void): () => void;
   /**
    * Oracle Instant Client téléchargeable pour ce poste (taille en octets, version) ; `null` :
    * installation manuelle (macOS, processeur sans archive).

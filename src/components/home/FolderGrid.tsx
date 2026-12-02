@@ -3,10 +3,12 @@ import { ChevronRight, Ellipsis, Folder, FolderOpen, Pin } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { useT } from '../../i18n';
 import { normalizeFolder, type FolderNode } from '../../lib/connectionList';
-import { dropOnFolder } from '../../lib/folderActions';
+import { dragSelection, dropOnFolder } from '../../lib/folderActions';
 import { connectionTarget, relativeTime } from '../../lib/format';
 import type { SavedConnection } from '../../lib/types';
 import { openWorksheet } from '../../lib/worksheetActions';
+import { useConnections } from '../../store/connections';
+import { selectionClick, useHomeSelection, useIsSelected } from '../../store/homeSelection';
 import { useHome } from '../../store/home';
 import { startHomeDrag, useDropTarget, useHomeDrag } from '../../store/homeDrag';
 import { useTabs } from '../../store/tabs';
@@ -16,6 +18,7 @@ import { openMenu, openMenuBelow } from '../Menu';
 import { connectionColor, ProviderBadge } from '../objectIcons';
 import { HealthDot } from './HealthDot';
 import { connectionMenu, folderMenu } from './homeMenus';
+import { FolderSelect, SelectBox } from './SelectionBar';
 import { TagChip } from './Tags';
 
 /**
@@ -78,6 +81,7 @@ function FolderSection({
         }
         onContextMenu={(e) => openMenu(e, folderMenu(t, node.path, e.currentTarget))}
       >
+        <FolderSelect node={node} />
         <button
           type="button"
           className="home-folder-toggle"
@@ -175,30 +179,51 @@ const ConnectionCard = memo(function ConnectionCard({
   );
   const openTab = () => useTabs.getState().open(connection.id);
   const tags = connection.tags ?? [];
+  const pinnedConnection = useConnections((s) => s.pinned.includes(connection.id));
+  const selecting = useHomeSelection((s) => s.active);
+  const selected = useIsSelected(connection.id);
 
   return (
     <div
-      className="connection-card"
+      className={`connection-card${selected ? ' selected' : ''}`}
       role="button"
       tabIndex={0}
+      aria-pressed={selecting ? selected : undefined}
       style={color ? ({ '--conn': color } as React.CSSProperties) : undefined}
-      onClick={openTab}
-      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openTab()}
+      // Pendant la sélection (ou Ctrl / ⌘ / Maj + clic) : cochée au lieu d'être ouverte.
+      onClick={(e) => selectionClick(e, connection.id) || openTab()}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter') void (selectionClick(e, connection.id) || openTab());
+        if (e.key === ' ' && selecting) {
+          e.preventDefault();
+          useHomeSelection.getState().click(connection.id, e.shiftKey);
+        }
+      }}
+      // Glisser : la connexion seule, ou toute la sélection depuis une connexion cochée.
       onPointerDown={(e) =>
-        startHomeDrag(
-          e,
-          {
-            kind: 'connection',
-            id: connection.id,
-            label: connection.name,
-            folder: normalizeFolder(connection.folder),
-            provider: connection.provider,
-          },
-          dropOnFolder,
-        )
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        (selecting
+          ? selected && dragSelection(e)
+          : startHomeDrag(
+              e,
+              {
+                kind: 'connection',
+                id: connection.id,
+                label: connection.name,
+                folder: normalizeFolder(connection.folder),
+                provider: connection.provider,
+              },
+              dropOnFolder,
+            ))
       }
       onContextMenu={(e) => openMenu(e, connectionMenu(t, connection, e.currentTarget))}
     >
+      <span className="card-select">
+        <SelectBox state={selected ? 'all' : 'none'} />
+      </span>
       <span className="connection-card-badge">
         <ProviderBadge provider={connection.provider} size={38} />
         <HealthDot id={connection.id} />
@@ -241,6 +266,22 @@ const ConnectionCard = memo(function ConnectionCard({
           </div>
         )}
       </div>
+      {/* Épingle en un clic, comme l'étoile des favoris de l'arborescence. */}
+      <button
+        type="button"
+        className={`connection-card-pinned${pinnedConnection ? ' on' : ''}`}
+        title={pinnedConnection ? t('home.pinnedHint') : t('home.pinHint')}
+        aria-label={pinnedConnection ? t('home.unpin') : t('home.pin')}
+        aria-pressed={pinnedConnection}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          useConnections.getState().togglePinned(connection.id);
+        }}
+      >
+        <Pin size={14} />
+      </button>
       <button
         type="button"
         className="icon-btn small connection-card-menu"

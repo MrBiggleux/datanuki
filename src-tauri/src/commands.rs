@@ -157,6 +157,22 @@ pub fn masking_forced() -> bool {
     datanuki_core::masking::forced()
 }
 
+/// Entrées de la Jump List (Windows) et du menu du Dock (macOS), déjà traduites ; sans effet
+/// ailleurs. Écrites hors du fil principal (COM sous Windows).
+#[tauri::command]
+pub async fn set_launcher(launcher: crate::launcher::Launcher) {
+    let launcher = launcher.cleaned();
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::launcher::apply(&launcher)).await;
+}
+
+/// Action demandée au lancement de l'application (entrée de la Jump List), rendue une fois.
+#[tauri::command]
+pub fn take_launch(
+    pending: State<'_, crate::launcher::PendingLaunch>,
+) -> Option<crate::launcher::LaunchAction> {
+    pending.take()
+}
+
 /// Instant Client téléchargeable pour ce poste (taille, version), `None` : installation
 /// manuelle (macOS, processeur sans archive).
 #[derive(serde::Serialize)]

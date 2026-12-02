@@ -33,6 +33,7 @@ import type {
   SchemaInfo,
   ValueKind,
   InvalidObject,
+  LaunchAction,
 } from '../types';
 import { needsPassword } from '../types';
 import { textDependencies } from '../dependencies';
@@ -2224,6 +2225,17 @@ export const demoBackend: Backend = {
   // Instant Client : téléchargement simulé (rien n'est installé dans le navigateur).
   async maskingForced() {
     return false;
+  },
+  // Ni Jump List ni Dock dans un navigateur ; une action se simule par l'évènement
+  // `datanuki:launch` de la fenêtre (outils de développement, tests de bout en bout).
+  async setLauncher() {},
+  async takeLaunch() {
+    return null;
+  },
+  onLaunch(callback) {
+    const handler = (e: Event) => callback((e as CustomEvent<LaunchAction>).detail);
+    window.addEventListener('datanuki:launch', handler);
+    return () => window.removeEventListener('datanuki:launch', handler);
   },
   async oracleClientPackage() {
     return { size: 76_612_271, version: '23.26' };

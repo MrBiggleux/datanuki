@@ -56,11 +56,29 @@ windows-sys = { version = "0.61", features = [
   "Win32_Security_Cryptography",
   "Win32_UI_WindowsAndMessaging",
 ] }
+# Jump List de la barre des tâches (`jumplist.rs`, COM) ; même version que celle de Tauri.
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
-# « Quitter » du Dock : méthode ajoutée au délégué de tao (`terminate.rs`), même version que tao.
+# « Quitter » du Dock et menu du Dock : méthodes ajoutées au délégué de tao (`terminate.rs`,
+# `dock.rs`), mêmes versions que tao.
 objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSMenu",
+  "NSMenuItem",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 
 # iOS (version iPad, expérimentale) : Trousseau d'iOS par le même code.
 [target.'cfg(target_os = "ios")'.dependencies]

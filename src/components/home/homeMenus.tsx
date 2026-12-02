@@ -8,6 +8,8 @@ import {
   FolderPlus,
   FolderX,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Share2,
   Tags,
@@ -28,20 +30,15 @@ import {
   moveFolder,
   renameFolder,
 } from '../../lib/folderActions';
+import { deleteConnections } from '../../lib/connectionBulk';
 import type { SavedConnection } from '../../lib/types';
-import { closeConnectionTabs } from '../../lib/transactions';
 import { useConnections } from '../../store/connections';
-import { useDiagrams } from '../../store/diagrams';
-import { useBookmarks } from '../../store/bookmarks';
-import { useRecentFiles } from '../../store/recentFiles';
 import { openTagEditor } from '../../store/tagEditor';
-import { notify } from '../../store/toasts';
-import { confirm, useUi } from '../../store/ui';
-import { useWorksheets } from '../../store/worksheets';
+import { useUi } from '../../store/ui';
 import { openMenuBelow, type MenuItem } from '../Menu';
 
 /** Dossiers où ranger quelque chose : « hors dossier », puis l'arborescence indentée. */
-function folderChoices(
+export function folderChoices(
   t: Translate,
   current: string,
   exclude: (path: string) => boolean,
@@ -78,11 +75,18 @@ export function connectionMenu(
   anchor: HTMLElement,
 ): MenuItem[] {
   const folder = normalizeFolder(connection.folder);
+  const pinned = useConnections.getState().pinned.includes(connection.id);
   return [
     {
       label: t('common.edit'),
       icon: <Pencil size={15} />,
       onClick: () => useUi.getState().open({ kind: 'connection', connection }),
+    },
+    {
+      label: pinned ? t('home.unpin') : t('home.pin'),
+      title: pinned ? undefined : t('home.pinHint'),
+      icon: pinned ? <PinOff size={15} /> : <Pin size={15} />,
+      onClick: () => useConnections.getState().togglePinned(connection.id),
     },
     {
       label: t('check.connection'),
@@ -136,23 +140,7 @@ export function connectionMenu(
       label: t('common.delete'),
       icon: <Trash2 size={15} />,
       danger: true,
-      onClick: () =>
-        confirm({
-          title: t('home.confirmDelete'),
-          message: t('home.confirmDeleteBody', { name: connection.name }),
-          confirm: t('common.delete'),
-          danger: true,
-          onConfirm: async () => {
-            // Onglets ouverts sur la connexion : leurs transactions réglées d'abord.
-            if (!(await closeConnectionTabs(connection.id))) return;
-            await useConnections.getState().remove(connection.id);
-            useWorksheets.getState().forgetConnection(connection.id);
-            useDiagrams.getState().forgetConnection(connection.id);
-            useRecentFiles.getState().forgetConnection(connection.id);
-            useBookmarks.getState().forgetConnection(connection.id);
-            notify.success(t('home.deleted'), connection.name);
-          },
-        }),
+      onClick: () => deleteConnections([connection.id]),
     },
   ];
 }

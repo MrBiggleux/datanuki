@@ -30,6 +30,7 @@ import { backend } from '../../lib/backend';
 import { openCompare } from '../../lib/compareActions';
 import {
   allFolders,
+  compareConnections,
   filterTree,
   folderTree,
   matchesConnection,
@@ -38,15 +39,17 @@ import {
   type FolderNode,
 } from '../../lib/connectionList';
 import { openSqlFiles } from '../../lib/fileActions';
+import { displayOrder } from '../../lib/homeSelection';
 import { extractShare } from '../../lib/share';
 import { createFolder } from '../../lib/folderActions';
 import { connectionTarget } from '../../lib/format';
-import { shortcutText } from '../../lib/shortcuts';
+import { comboKeys, shortcutText } from '../../lib/shortcuts';
 import type { SavedConnection } from '../../lib/types';
 import { useConnections } from '../../store/connections';
 import { useHistory } from '../../store/history';
 import { useHome, type HomeView } from '../../store/home';
 import { useHomeDrag } from '../../store/homeDrag';
+import { useHomeSelection } from '../../store/homeSelection';
 import { useUi } from '../../store/ui';
 import { openMenuBelow, type MenuItem } from '../Menu';
 import { ProviderBadge } from '../objectIcons';
@@ -54,6 +57,7 @@ import { Empty, Keys } from '../ui';
 import { ConnectionTable } from './ConnectionTable';
 import { FolderGrid } from './FolderGrid';
 import { HomeStats } from './HomeStats';
+import { SelectionBar } from './SelectionBar';
 import { TagEditor } from './TagEditor';
 import { TagChip } from './Tags';
 
@@ -119,6 +123,7 @@ export function Home() {
   const knownFolders = useConnections((s) => s.folders);
   const lastUsed = useConnections((s) => s.lastUsed);
   const opens = useConnections((s) => s.opens);
+  const pinned = useConnections((s) => s.pinned);
   const queryStats = useHistory((s) => s.stats);
   const view = useHome((s) => s.view);
   const wide = useHome((s) => s.wide);
@@ -142,7 +147,7 @@ export function Home() {
     }
     return out;
   }, [list, opens, queryStats]);
-  const tree = useMemo(() => folderTree(list, knownFolders), [list, knownFolders]);
+  const tree = useMemo(() => folderTree(list, knownFolders, pinned), [list, knownFolders, pinned]);
   const filtering = query.trim() !== '' || chosenTags.length > 0;
   const shown = useMemo(
     () =>
@@ -154,6 +159,40 @@ export function Home() {
     [tree, query, chosenTags, filtering],
   );
   const visible = useMemo(() => (shown ? connectionsOf(shown) : []), [shown]);
+  const selecting = useHomeSelection((s) => s.active);
+  const collapsed = useHome((s) => s.collapsed);
+  const sort = useHome((s) => s.sort);
+  // Ordre affiché (plages au Maj+clic) : celui des tuiles, ou de la liste triée.
+  const order = useMemo(() => {
+    if (!shown) return [];
+    const closed = (path: string) => !filtering && collapsed.includes(path);
+    return view === 'list'
+      ? displayOrder(shown, 'list', closed, compareConnections(sort, usage, lastUsed))
+      : displayOrder(shown, 'grid', closed);
+  }, [shown, view, filtering, collapsed, sort, usage, lastUsed]);
+  useEffect(() => {
+    useHomeSelection.getState().setOrder(order);
+  }, [order]);
+  // Accueil quitté : la sélection est abandonnée.
+  useEffect(() => {
+    return () => useHomeSelection.getState().stop();
+  }, []);
+  // Échap termine la sélection ; Ctrl+A (⌘A) coche les connexions affichées.
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (useUi.getState().dialog || useUi.getState().confirmation) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"], [role="menu"]')) return;
+      if (e.key === 'Escape') useHomeSelection.getState().stop();
+      else if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        useHomeSelection.getState().set(useHomeSelection.getState().order);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selecting]);
   const tags = useMemo(() => tagCounts(list), [list]);
 
   // Un partage reçu (texte `DNK1.…`) collé sur l'accueil, hors d'un champ : fenêtre d'import.
@@ -172,7 +211,7 @@ export function Home() {
   }, []);
 
   return (
-    <div className="home">
+    <div className={`home${selecting ? ' selecting' : ''}`}>
       <div className={`home-inner${wide ? ' wide' : ''}`}>
         <header className="home-header">
           <img src="/datanuki.svg" alt="" className="home-logo" draggable={false} />
@@ -279,6 +318,10 @@ export function Home() {
           </>
         )}
 
+        <AnimatePresence>
+          {selecting && list.length > 0 && <SelectionBar key="selection" visible={order} />}
+        </AnimatePresence>
+
         <footer className="home-tips">
           <span className="faint">{t('home.tips.title')}</span>
           <span>
@@ -313,6 +356,25 @@ function connectionsOf(node: FolderNode): SavedConnection[] {
 }
 
 /** Filtre par étiquettes, nouveau dossier, tout replier, tuiles ou liste. */
+/** Bouton « Sélectionner » : actions groupées (étiquettes, dossier, suppression…). */
+function SelectToggle() {
+  const t = useT();
+  const active = useHomeSelection((s) => s.active);
+  return (
+    <button
+      type="button"
+      className={`btn small${active ? ' active' : ''}`}
+      aria-pressed={active}
+      title={t('home.selection.startHint', { mod: comboKeys({ mod: true, key: 'a' }, t)[0] })}
+      onClick={() =>
+        active ? useHomeSelection.getState().stop() : useHomeSelection.getState().start()
+      }
+    >
+      <ListChecks size={14} /> {active ? t('home.selection.done') : t('home.selection.start')}
+    </button>
+  );
+}
+
 function Toolbar({
   tags,
   chosen,
@@ -352,6 +414,7 @@ function Toolbar({
           </button>
         )}
       </div>
+      <SelectToggle />
       <button type="button" className="btn small" onClick={() => void createFolder()}>
         <FolderPlus size={14} /> {t('home.folders.new')}
       </button>
@@ -410,7 +473,10 @@ function WidthToggle() {
   );
 }
 
-/** Étiquette qui suit le pointeur pendant le glisser-déposer d'une connexion ou d'un dossier. */
+/**
+ * Étiquette qui suit le pointeur pendant le glisser-déposer d'une connexion, de la sélection
+ * (« 12 connexions sélectionnées ») ou d'un dossier.
+ */
 function HomeDragGhost() {
   const dragged = useHomeDrag((s) => s.dragged);
   const x = useHomeDrag((s) => s.x);
@@ -424,6 +490,8 @@ function HomeDragGhost() {
     >
       {dragged.kind === 'folder' ? (
         <Folder size={14} className="home-folder-icon" />
+      ) : dragged.kind === 'selection' ? (
+        <Layers size={14} className="home-folder-icon" />
       ) : (
         <ProviderBadge provider={dragged.provider} size={16} />
       )}

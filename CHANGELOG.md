@@ -5,6 +5,19 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.6.0
+
+### ✨ Nouveautés
+
+* Jump List de Windows et menu du Dock de macOS : un clic droit sur l’icône de Datanuki (barre des tâches, menu Démarrer, Dock) propose les connexions épinglées et récentes — ouvertes dans leur onglet, Datanuki démarrant au besoin — et les tâches « Nouvelle feuille », « Ouvrir un fichier SQL… » et « Nouvelle connexion… »
+* Accueil : épingler une connexion d’un clic sur la punaise de sa tuile (ou depuis son menu) — elle passe en tête de son dossier et dans la Jump List / le menu du Dock
+* Accueil : actions groupées — « Sélectionner » (ou Ctrl / ⌘ + clic, Maj + clic pour une plage, la case d’un dossier pour tout son contenu) puis, pour toutes les connexions cochées à la fois : étiquettes ajoutées ou retirées, environnement, dossier, couleur, épingles, vérification ou suppression ; glisser une connexion cochée emporte toute la sélection vers un dossier ou hors dossier
+* Accueil : connexions rangées par ordre alphabétique dans chaque dossier (« Base 2 » avant « Base 10 »), les épinglées en tête
+
+### 🐛 Corrections
+
+* Oracle : une connexion importée de Toad ou de SQL Developer dont l’alias TNS n’était pas dans le `tnsnames.ora` trouvé à l’import se connecte désormais dès que le fichier est trouvé (dossier choisi dans les réglages), sans réimport ; l’accueil l’affiche « compte@ALIAS »
+
 ## 0.5.0 (2026-12-02)
 
 ### ✨ Nouveautés

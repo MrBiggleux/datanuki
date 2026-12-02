@@ -87,7 +87,7 @@ export const en: HelpContent = {
       title: 'Connections',
       summary: 'Create, organise, import and check your connections.',
       keywords:
-        'database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion azure entra active directory',
+        'jump list dock taskbar pin database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion azure entra active directory',
       blocks: [
         {
           type: 'p',
@@ -101,11 +101,19 @@ export const en: HelpContent = {
         {
           type: 'list',
           items: [
+            '**Pin** a connection (pin of its tile, in one click, or its menu): it moves to the top of its folder and into the Jump List / Dock menu.',
             '**Nested folders** (“Production/Customers”): created, renamed, collapsed, with connections dragged from one folder to another.',
+            '**Selection** (“Select” in the toolbar, or {key:mod} + click; Shift + click for a range, a folder’s box for all its content, {key:mod} + A for everything shown): add or remove tags, set the environment, folder or color, pin, check or delete all ticked connections at once; dragging a ticked connection carries the whole selection to a folder, or out of folders. Escape ends the selection.',
+            'Connections are sorted **alphabetically** in each folder (pinned ones first).',
             '**Tags**: a filter on the home page, editable from a connection’s menu.',
             '**Colour**: a marker on the tabs (production in red, for example).',
             'Home page as **tiles** or a sortable **list**, with usage statistics; in the list, widen a column by dragging the edge of its title (double-click: original width) and hide columns with the button at the end of the header or a right-click. The “<>” button of the bar stretches the home page to the full window width, “><” centres it again.',
           ],
+        },
+        { type: 'h', text: 'Taskbar (Windows) and Dock (macOS)' },
+        {
+          type: 'p',
+          text: 'Right-clicking Datanuki’s icon in the Windows **taskbar** (or its Start menu shortcut) opens its **Jump List**; on macOS, right-clicking its **Dock** icon opens the same menu. It holds the **pinned connections**, the **recent connections** and tasks: **New worksheet** (“Files” tab), **Open a SQL file…** and **New connection…**. A chosen connection opens in its tab, starting Datanuki if needed. Connection names are visible there, never a password; an entry removed from the Jump List in Windows does not come back.',
         },
         { type: 'h', text: 'SSH tunnel' },
         {
@@ -157,6 +165,7 @@ export const en: HelpContent = {
             '**TNS alias** mode of the connection window: the alias is picked among those of the machine’s `tnsnames.ora` (`IFILE` includes too), with the address it points to. The connection keeps the alias: a changed `tnsnames.ora` is read again at the next connection.',
             '`tnsnames.ora` is looked up in the folder chosen in the settings (“Editor and results”), then `TNS_ADMIN`, `ORACLE_HOME` and the Instant Client’s `network/admin` folder.',
             '**Convert to a direct connection**: host, port and service copied into the fields (service name or SID; the whole descriptor when it has several addresses or options); the connection no longer depends on the file.',
+            'A connection imported (Toad, SQL Developer) whose alias was not in the `tnsnames.ora` found at import time keeps the alias and connects as soon as the file is found — pick its folder in the settings, no new import needed.',
             '**Import** a `tnsnames.ora` (“File” menu › Import connections, or the file picked by hand): one connection per alias, with a shared account if needed; “Keep TNS aliases”, or direct connections by turning it off.',
           ],
         },

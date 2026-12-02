@@ -27,7 +27,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t as translate, useT } from '../i18n';
 import { backend } from '../lib/backend';
-import { openRecentFile, openSqlFiles } from '../lib/fileActions';
+import { newScript, openRecentFile, openSqlFiles } from '../lib/fileActions';
 import { shortcutText, withShortcut } from '../lib/shortcuts';
 import { openWorksheet } from '../lib/worksheetActions';
 import { openCompare, runCompare } from '../lib/compareActions';
@@ -228,16 +228,6 @@ const RECENT_CONNECTIONS = 6;
 const RECENT_WORKSHEETS = 5;
 /** Fichiers .sql récents affichés dans le menu « + ». */
 const RECENT_FILES = 5;
-
-/** Nouveau script vide, sans connexion, dans l'onglet « Fichiers ». */
-function newScript() {
-  const tabs = useTabs.getState();
-  const tabId = tabs.openFilesTab();
-  const tab = useTabs.getState().tabs.find((x) => x.id === tabId);
-  // L'onglet tout juste créé a déjà une feuille vide : elle sert.
-  const blank = tab?.sheets.length === 1 && !tab.sheets[0].sql && !tab.sheets[0].file;
-  if (!blank) tabs.addSheet(tabId);
-}
 
 /**
  * Menu du bouton « + » : accueil, nouvelle connexion, ouvrir un fichier .sql, connexions,

@@ -17,6 +17,12 @@ interface ConnectionsState {
    * connexions viennent de leur champ `folder`.
    */
   folders: string[];
+  /**
+   * Connexions épinglées (identifiants, dans l'ordre d'épinglage) : en tête de leur dossier à
+   * l'accueil, et proposées par la Jump List de Windows et le menu du Dock de macOS.
+   */
+  pinned: string[];
+  togglePinned: (id: string) => void;
   setFolders: (folders: string[]) => void;
   load: () => Promise<void>;
   /** `sshSecret` : secret du tunnel SSH (absent inchangé, vide supprimé). */
@@ -26,6 +32,15 @@ interface ConnectionsState {
     sshSecret?: string,
   ) => Promise<SavedConnection>;
   remove: (id: string) => Promise<void>;
+  /**
+   * Enregistre plusieurs connexions (actions groupées, mots de passe inchangés), une à une ;
+   * la liste n'est redessinée qu'une fois. Renvoie celles qui ont échoué, avec leur erreur.
+   */
+  saveMany: (configs: ConnectionConfig[]) => Promise<{ id: string; error: unknown }[]>;
+  /** Supprime plusieurs connexions ; renvoie celles qui ont échoué, avec leur erreur. */
+  removeMany: (ids: string[]) => Promise<{ id: string; error: unknown }[]>;
+  /** Épingle ou désépingle plusieurs connexions. */
+  setPinned: (ids: string[], pinned: boolean) => void;
   touch: (id: string) => void;
 }
 
@@ -37,6 +52,11 @@ export const useConnections = create<ConnectionsState>()(
       lastUsed: {},
       opens: {},
       folders: [],
+      pinned: [],
+      togglePinned: (id) =>
+        set((s) => ({
+          pinned: s.pinned.includes(id) ? s.pinned.filter((p) => p !== id) : [...s.pinned, id],
+        })),
       setFolders: (folders) => set({ folders: [...new Set(folders)] }),
       async load() {
         const list = await backend.listConnections();
@@ -52,13 +72,59 @@ export const useConnections = create<ConnectionsState>()(
         });
         return saved;
       },
+      async saveMany(configs) {
+        const saved: SavedConnection[] = [];
+        const failed: { id: string; error: unknown }[] = [];
+        for (const config of configs) {
+          try {
+            saved.push(await backend.saveConnection(config));
+          } catch (error) {
+            failed.push({ id: config.id, error });
+          }
+        }
+        const byId = new Map(saved.map((c) => [c.id, c]));
+        set((s) => ({ list: s.list.map((c) => byId.get(c.id) ?? c) }));
+        return failed;
+      },
+      async removeMany(ids) {
+        const removed = new Set<string>();
+        const failed: { id: string; error: unknown }[] = [];
+        for (const id of ids) {
+          try {
+            await backend.deleteConnection(id);
+            removed.add(id);
+          } catch (error) {
+            failed.push({ id, error });
+          }
+        }
+        const keep = <T>(record: Record<string, T>) =>
+          Object.fromEntries(Object.entries(record).filter(([id]) => !removed.has(id)));
+        set((s) => ({
+          list: s.list.filter((c) => !removed.has(c.id)),
+          lastUsed: keep(s.lastUsed),
+          opens: keep(s.opens),
+          pinned: s.pinned.filter((p) => !removed.has(p)),
+        }));
+        return failed;
+      },
+      setPinned: (ids, pinned) =>
+        set((s) => ({
+          pinned: pinned
+            ? [...s.pinned, ...ids.filter((id) => !s.pinned.includes(id))]
+            : s.pinned.filter((p) => !ids.includes(p)),
+        })),
       async remove(id) {
         await backend.deleteConnection(id);
         const lastUsed = { ...get().lastUsed };
         const opens = { ...get().opens };
         delete lastUsed[id];
         delete opens[id];
-        set((s) => ({ list: s.list.filter((c) => c.id !== id), lastUsed, opens }));
+        set((s) => ({
+          list: s.list.filter((c) => c.id !== id),
+          lastUsed,
+          opens,
+          pinned: s.pinned.filter((p) => p !== id),
+        }));
       },
       touch: (id) =>
         set((s) => ({
@@ -66,11 +132,11 @@ export const useConnections = create<ConnectionsState>()(
           opens: { ...s.opens, [id]: (s.opens[id] ?? 0) + 1 },
         })),
     }),
-    // Utilisation et dossiers vides gardés ici : la liste vient du moteur.
+    // Utilisation, dossiers vides et épingles gardés ici : la liste vient du moteur.
     {
       name: 'datanuki.connections',
       version: 1,
-      partialize: ({ lastUsed, opens, folders }) => ({ lastUsed, opens, folders }),
+      partialize: ({ lastUsed, opens, folders, pinned }) => ({ lastUsed, opens, folders, pinned }),
     },
   ),
 );

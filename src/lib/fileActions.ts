@@ -81,6 +81,16 @@ export function openFiles(files: SqlFile[], connectionId?: string | null) {
   if (files.length > 1) notify.success(t('files.opened', { count: files.length }));
 }
 
+/** Nouveau script vide, sans connexion, dans l'onglet « Fichiers » (menu « + », Jump List). */
+export function newScript() {
+  const tabs = useTabs.getState();
+  const tabId = tabs.openFilesTab();
+  const tab = useTabs.getState().tabs.find((x) => x.id === tabId);
+  // L'onglet tout juste créé a déjà une feuille vide : elle sert.
+  const blank = tab?.sheets.length === 1 && !tab.sheets[0].sql && !tab.sheets[0].file;
+  if (!blank) tabs.addSheet(tabId);
+}
+
 /** Dialogue d'ouverture (Ctrl+O, menu « + »). */
 export async function openSqlFiles(connectionId?: string | null) {
   try {

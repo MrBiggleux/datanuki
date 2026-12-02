@@ -1,4 +1,5 @@
-// Glisser-déposer de l'accueil : une connexion ou un dossier déposé sur un dossier. Aux
+// Glisser-déposer de l'accueil : une connexion, la sélection ou un dossier déposé sur un
+// dossier (ou hors dossier). Aux
 // évènements du pointeur, comme `objectDrag.ts` : le glisser-déposer HTML5 est capté sous
 // Windows par celui de Tauri (fichiers déposés sur la fenêtre).
 
@@ -6,9 +7,10 @@ import { create } from 'zustand';
 import { isInside } from '../lib/connectionList';
 import type { Provider } from '../lib/types';
 
-/** Élément glissé : connexion (identifiant) ou dossier (chemin). */
+/** Élément glissé : connexion (identifiant), connexions sélectionnées ou dossier (chemin). */
 export type HomeDragged =
   | { kind: 'connection'; id: string; label: string; folder: string; provider: Provider }
+  | { kind: 'selection'; ids: string[]; label: string; folders: string[] }
   | { kind: 'folder'; path: string; label: string };
 
 interface HomeDragState {
@@ -29,6 +31,8 @@ export const useHomeDrag = create<HomeDragState>(() => ({
 /** Un dossier accepte-t-il l'élément ? Pas un dossier dans lui-même, ni sa place actuelle. */
 export function accepts(dragged: HomeDragged, folder: string) {
   if (dragged.kind === 'connection') return dragged.folder !== folder;
+  // Sélection : acceptée si au moins une connexion change de dossier.
+  if (dragged.kind === 'selection') return dragged.folders.some((f) => f !== folder);
   const parent = dragged.path.split('/').slice(0, -1).join('/');
   return folder !== parent && !isInside(folder, dragged.path);
 }

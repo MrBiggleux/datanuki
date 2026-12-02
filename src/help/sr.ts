@@ -87,7 +87,7 @@ export const sr: HelpContent = {
       title: 'Veze',
       summary: 'Pravljenje, raspoređivanje, uvoz i provera veza.',
       keywords:
-        'baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion azure entra active directory',
+        'jump list dock traka zadataka zakači baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion azure entra active directory',
       blocks: [
         {
           type: 'p',
@@ -101,11 +101,19 @@ export const sr: HelpContent = {
         {
           type: 'list',
           items: [
+            '**Zakačite** vezu (čioda na njenoj pločici, jednim klikom, ili njen meni): prelazi na vrh svoje fascikle i u Jump List-u / meni Dock-a.',
             '**Ugnežđene fascikle** („Produkcija/Klijenti”): pravljenje, preimenovanje, skupljanje i prevlačenje veza iz jedne fascikle u drugu.',
+            '**Izbor** („Izaberi” na traci, ili {key:mod} + klik; Shift + klik za opseg, polje fascikle za ceo njen sadržaj, {key:mod} + A za sve prikazano): dodavanje ili uklanjanje oznaka, okruženje, fascikla, boja, kačenje, provera ili brisanje svih označenih veza odjednom; prevlačenje označene veze nosi ceo izbor u fasciklu ili van fascikli. Escape završava izbor.',
+            'Veze su poređane **abecedno** u svakoj fascikli (zakačene na vrhu).',
             '**Oznake**: filter na početnoj strani, menjaju se iz menija veze.',
             '**Boja**: vizuelna oznaka kartica (na primer, crvena za produkciju).',
             'Početna strana u obliku **pločica** ili **liste** koja se sortira, sa statistikom korišćenja; u listi se kolona širi prevlačenjem ivice njenog naslova (dvoklik: prvobitna širina), a skriva dugmetom na kraju zaglavlja ili desnim klikom. Dugme „<>” na traci širi početnu stranu na celu širinu prozora, „><” je ponovo centrira.',
           ],
+        },
+        { type: 'h', text: 'Traka zadataka (Windows) i Dock (macOS)' },
+        {
+          type: 'p',
+          text: 'Desni klik na ikonu Datanuki-ja na **traci zadataka** Windows-a (ili na njenu prečicu u Start meniju) otvara njenu **Jump List-u**; na macOS-u, desni klik na njenu ikonu u **Dock-u** otvara isti meni. Tu su **zakačene veze**, **nedavne veze** i zadaci: **Novi radni list** (kartica „Fajlovi”), **Otvori SQL fajl…** i **Nova veza…**. Izabrana veza se otvara u svojoj kartici, uz pokretanje Datanuki-ja ako je potrebno. Tu se vide nazivi veza, nikad lozinka; stavka koju ste uklonili iz Jump List-e u Windows-u se ne vraća.',
         },
         { type: 'h', text: 'SSH tunel' },
         {
@@ -157,6 +165,7 @@ export const sr: HelpContent = {
             'Režim **TNS alias** u prozoru veze: alias se bira među onima iz `tnsnames.ora` na računaru (uključujući `IFILE`), uz adresu na koju upućuje. Veza zadržava alias: izmenjen `tnsnames.ora` čita se ponovo pri sledećem povezivanju.',
             '`tnsnames.ora` se traži u fascikli izabranoj u podešavanjima („Editor i rezultati”), zatim u `TNS_ADMIN`, `ORACLE_HOME` i fascikli `network/admin` Instant Client-a.',
             '**Pretvori u direktnu vezu**: host, port i servis prenose se u polja (ime servisa ili SID; ceo deskriptor kada ima više adresa ili opcije); veza više ne zavisi od datoteke.',
+            'Veza uvezena (Toad, SQL Developer) čiji alias nije bio u `tnsnames.ora` pronađenom pri uvozu zadržava alias i povezuje se čim se datoteka pronađe — izaberite njenu fasciklu u podešavanjima, bez novog uvoza.',
             '**Uvoz** datoteke `tnsnames.ora` (meni „Fajl” › Uvezi veze, ili ručno izabrana datoteka): jedna veza po aliasu, uz zajednički nalog po potrebi; „Zadrži TNS aliase”, ili direktne veze kada se isključi.',
           ],
         },

@@ -50,12 +50,17 @@ export interface FolderNode {
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+const connectionNames = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 /**
  * Arborescence des dossiers : ceux des connexions et les dossiers créés vides (`folders`).
  * Racine : `path` vide, connexions sans dossier.
  */
-export function folderTree(connections: SavedConnection[], folders: string[] = []): FolderNode {
+export function folderTree(
+  connections: SavedConnection[],
+  folders: string[] = [],
+  pinned: readonly string[] = [],
+): FolderNode {
   const root: FolderNode = { path: '', name: '', depth: 0, folders: [], connections: [], total: 0 };
   const nodes = new Map<string, FolderNode>([['', root]]);
   const node = (path: string): FolderNode => {
@@ -76,8 +81,16 @@ export function folderTree(connections: SavedConnection[], folders: string[] = [
   };
   for (const folder of folders) node(normalizeFolder(folder));
   for (const c of connections) node(normalizeFolder(c.folder)).connections.push(c);
+  // Connexions par ordre alphabétique (« Base 2 » avant « Base 10 », accents et casse
+  // ignorés), les épinglées en tête de leur dossier.
+  const first = new Set(pinned);
   const finish = (n: FolderNode): number => {
     n.folders.sort((a, b) => byName(a.name, b.name));
+    n.connections.sort(
+      (a, b) =>
+        Number(first.has(b.id)) - Number(first.has(a.id)) ||
+        connectionNames.compare(a.name, b.name),
+    );
     n.total = n.connections.length + n.folders.reduce((sum, f) => sum + finish(f), 0);
     return n.total;
   };
@@ -117,7 +130,7 @@ export interface ConnectionGroup {
 
 /**
  * Connexions rangées comme sur l'accueil : chaque dossier (ordre de l'arborescence) avec ses
- * connexions dans l'ordre de l'utilisateur, puis ses sous-dossiers ; les connexions sans dossier
+ * connexions par ordre alphabétique, puis ses sous-dossiers ; les connexions sans dossier
  * à la fin. Les dossiers sans connexion retenue sont omis.
  */
 export function connectionGroups(

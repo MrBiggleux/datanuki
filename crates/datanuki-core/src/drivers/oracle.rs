@@ -239,12 +239,18 @@ impl Login {
                 crate::tns::resolve(text).unwrap_or_else(|| text.to_string())
             }
             Some(text) => text.to_string(),
-            None => {
-                if config.host.trim().is_empty() {
+            None if config.host.trim().is_empty() => {
+                // Connexion importée par un alias TNS que le tnsnames.ora du poste ne
+                // connaissait pas encore (Toad, SQL Developer) : l'alias est resté dans
+                // « base ». Résolu maintenant que le fichier est trouvé (dossier des
+                // réglages…), sinon laissé au client Oracle.
+                let alias = config.database.trim();
+                if !crate::tns::is_alias(alias) {
                     return Err(missing("host"));
                 }
-                address(config)
+                crate::tns::resolve(alias).unwrap_or_else(|| alias.to_string())
             }
+            None => address(config),
         };
         let external = config.integrated;
         let (user, privilege) = config.oracle_account();
@@ -2704,6 +2710,24 @@ mod tests {
         );
         let login = Login::new(&config, "secret").unwrap();
         assert_eq!(login.connect_string, address(&config));
+        // Alias TNS d'un import resté dans « base », sans hôte : passé comme alias (au
+        // client Oracle, faute de tnsnames.ora sur la machine de test).
+        let imported: ConnectionConfig = serde_json::from_value(serde_json::json!({
+            "id": "t",
+            "name": "Toad",
+            "provider": "oracle",
+            "database": " COMPTA_PRD.world ",
+        }))
+        .unwrap();
+        let login = Login::new(&imported, "secret").unwrap();
+        if crate::tns::resolve("COMPTA_PRD.world").is_none() {
+            assert_eq!(login.connect_string, "COMPTA_PRD.world");
+        }
+        let empty = ConnectionConfig {
+            database: "//?".into(),
+            ..imported
+        };
+        assert!(Login::new(&empty, "secret").is_err());
         // Champ absent du fichier enregistré quand il est faux.
         config.sid = false;
         assert!(serde_json::to_value(&config).unwrap().get("sid").is_none());

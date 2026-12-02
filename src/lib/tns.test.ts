@@ -72,6 +72,9 @@ describe('alias TNS', () => {
     });
     const saved = { ...blankConfig('oracle'), ...sid.fields, username: 'rh', hasPassword: false };
     expect(connectionTarget(saved)).toBe('rh@h:1521:RH');
+    // Alias d'un import resté dans « base » (tnsnames.ora introuvable alors).
+    const imported = { ...blankConfig('oracle'), database: 'COMPTA_PRD', username: 'cpt' };
+    expect(connectionTarget({ ...imported, hasPassword: false })).toBe('cpt@COMPTA_PRD');
   });
 });
 
