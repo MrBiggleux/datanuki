@@ -1,0 +1,8 @@
+# Windows : runtime Visual C++ lié dans l'exécutable. Sans ce réglage, le C++ de DuckDB
+# (compilé avec /MD par le crate `cc`) fait importer MSVCP140.dll à Datanuki.exe, qui ne se
+# lance pas sur un poste sans « Microsoft Visual C++ Redistributable ». Avec `+crt-static`,
+# `cc` compile en /MT (bibliothèque C++ statique) ; Tauri lie déjà le runtime VC en statique
+# et garde l'UCRT de Windows en dynamique (`build > windows > staticVCRuntime`, par défaut).
+# Oracle Instant Client, chargé à la demande, a toujours besoin du Redistributable.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

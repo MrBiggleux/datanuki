@@ -462,6 +462,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `BESTIAIRE_TOKEN` secret is also needed among the Dependabot secrets); jobs chosen from the
   changed files (`changes`) if the triggers come back, Rust caches written by main only. Keep
   these savings.
+- Windows runtime: `.cargo/config.toml` sets `+crt-static` for MSVC, so the C / C++
+  dependencies (DuckDB) are compiled with /MT and `Datanuki.exe` imports neither `MSVCP140.dll`
+  nor `VCRUNTIME140.dll` (Tauri's `staticVCRuntime` keeps the UCRT dynamic): no Visual C++
+  Redistributable needed to start (Oracle Instant Client still needs it). Check the imports of
+  a built exe with `objdump -p` (exe extracted from the .msi by 7-Zip).
 - Release (`.github/workflows/release.yml`): tag `v*` (checked against the version in
   package.json) → Windows installers in a draft (Linux, ubuntu-22.04: AppImage, deb, rpm, only
   on a manual run with `linux` ticked, for now),

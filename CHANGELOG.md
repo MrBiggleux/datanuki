@@ -16,6 +16,7 @@ visible.
 
 ### 🐛 Corrections
 
+* Windows : Datanuki se lance sans « Microsoft Visual C++ Redistributable » installé sur le poste (la bibliothèque C++ de DuckDB est désormais intégrée à l’exécutable) ; Oracle Instant Client, lui, en a toujours besoin
 * Oracle : une connexion importée de Toad ou de SQL Developer dont l’alias TNS n’était pas dans le `tnsnames.ora` trouvé à l’import se connecte désormais dès que le fichier est trouvé (dossier choisi dans les réglages), sans réimport ; l’accueil l’affiche « compte@ALIAS »
 
 ## 0.5.0 (2026-12-02)
