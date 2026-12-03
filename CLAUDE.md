@@ -280,7 +280,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `sort` of `useSnippetFolders`; duplicate and destination of a new snippet: `duplicateSnippet`,
   `draftIn` in `lib/library.ts`, tested; "Write with AI": `SnippetAi`, `snippetRequest` in
   `lib/aiActions.ts`, `snippet` of the `write` task, `snippet_rules` in `ai.rs`; `${name}`
-  parameters helper and "Insert a parameter"), `insertSnippet` in `lib/editors.ts`, autocompletion
+  parameters helper and "Insert a parameter"; "Complete with the current schema" box, setting
+  `snippetCompletion`: the tab's schema whatever the snippet's scope, `SchemaCompletion`),
+  `insertSnippet` in `lib/editors.ts`, autocompletion
   (`snippetSource` of `SqlEditor`); demo `demoSnippets.ts`. Team library (setting
   `teamLibrary`, a folder, usually a Git clone; no Git embedded): engine
   `src-tauri/src/library.rs` (tested: one `.sql` file per snippet, `-- name:` / `-- provider:`

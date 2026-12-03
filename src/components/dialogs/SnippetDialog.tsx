@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import { Braces, ChevronDown, Info, Sparkles, SquarePlus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { draftIn, isTeamSnippet, snippetHome, type SnippetHome } from '../../lib/library';
 import { editorOf } from '../../lib/editors';
@@ -18,7 +18,7 @@ import { notify } from '../../store/toasts';
 import { ProviderBadge } from '../objectIcons';
 import { SnippetIcon } from '../snippetIcons';
 import { Combobox, Select } from '../Select';
-import { Field, Modal, Segmented } from '../ui';
+import { Field, Modal, Segmented, Spinner } from '../ui';
 import { SnippetAi } from './SnippetAi';
 import { SnippetLook } from './SnippetLook';
 import { SqlEditor, type EditorActions } from '../workspace/SqlEditor';
@@ -93,15 +93,25 @@ export function SnippetDialog({
           ? { ...d, connectionId: '', provider: value.slice(9) as Provider }
           : { ...d, connectionId: '', provider: null },
     );
-  // Auto-complétion : tables, colonnes et routines du schéma courant de l'onglet, si le
-  // snippet vaut pour sa base (toutes les bases, ou le même type).
+  // Auto-complétion (case « Compléter avec le schéma actuel », gardée dans les réglages) :
+  // tables, colonnes et routines du schéma courant de l'onglet d'où la fenêtre est ouverte,
+  // quelle que soit la portée du snippet.
   const tab = useTabs((s) => s.tabs.find((x) => x.id === tabId));
-  const tabProvider = tab?.connectionId
-    ? connections.find((c) => c.id === tab.connectionId)?.provider
+  const tabConnection = tab?.connectionId
+    ? connections.find((c) => c.id === tab.connectionId)
     : undefined;
-  const useTab = !!tabProvider && (!draft.provider || draft.provider === tabProvider);
+  const tabProvider = tabConnection?.provider;
+  const schemaCompletion = useSettings((s) => s.snippetCompletion);
+  const useTab = !!tabProvider && schemaCompletion;
+  // « Écrire avec l'IA » : structure du schéma seulement si le snippet vaut pour cette base.
+  const sameBase = !!tabProvider && (!draft.provider || draft.provider === tabProvider);
   const schema = tab?.schema ?? '';
   const session = useSessions((s) => (useTab && tabId ? s.byTab[tabId] : undefined));
+  const sessionId = session?.info?.sessionId;
+  // Schéma pas encore lu (onglet tout juste connecté, schéma changé) : lu à l'ouverture.
+  useEffect(() => {
+    if (useTab && tabId && sessionId) void useSessions.getState().loadCompletion(tabId, schema);
+  }, [useTab, tabId, sessionId, schema]);
   const dialect: Dialect = draft.provider
     ? PROVIDER_DIALECTS[draft.provider]
     : tabProvider
@@ -259,7 +269,19 @@ export function SnippetDialog({
         </div>
       </div>
       <div className="designer-section-title snippet-sql-head">
-        <span className="grow">{t('snippets.sql')}</span>
+        <span>{t('snippets.sql')}</span>
+        {tabConnection && tabId ? (
+          <SchemaCompletion
+            tabId={tabId}
+            connection={tabConnection.name}
+            schema={schema}
+            on={schemaCompletion}
+            tables={session?.completion[schema]?.length ?? null}
+            connected={!!sessionId}
+          />
+        ) : (
+          <span className="grow" />
+        )}
         <button
           type="button"
           className="btn small ghost"
@@ -283,7 +305,7 @@ export function SnippetDialog({
       <AnimatePresence initial={false}>
         {aiOpen && (
           <SnippetAi
-            tabId={useTab ? tabId : undefined}
+            tabId={sameBase ? tabId : undefined}
             provider={draft.provider ?? null}
             sql={draft.sql}
             onSql={(sql) => setDraft((d) => ({ ...d, sql }))}
@@ -312,6 +334,11 @@ export function SnippetDialog({
           relations={session?.relations?.[schema]}
           routines={session?.routines?.[schema]}
           defaultSchema={useTab ? tab?.schema : undefined}
+          reloadTables={
+            useTab && tabId
+              ? () => void useSessions.getState().loadCompletion(tabId, schema)
+              : undefined
+          }
           readOnly={writing}
           actions={NO_ACTIONS}
           onChange={(sql) => setDraft((d) => ({ ...d, sql }))}
@@ -340,6 +367,63 @@ export function SnippetDialog({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Case « Compléter avec le schéma actuel » de l'en-tête de la requête : connexion et schéma
+ * de l'onglet, nombre de tables lues ; onglet déconnecté : « Se connecter » ouvre sa session
+ * (mot de passe demandé au besoin), jamais d'office.
+ */
+function SchemaCompletion({
+  tabId,
+  connection,
+  schema,
+  on,
+  tables,
+  connected,
+}: {
+  tabId: string;
+  connection: string;
+  schema: string;
+  on: boolean;
+  /** Tables lues pour le schéma ; `null` : pas encore lues. */
+  tables: number | null;
+  connected: boolean;
+}) {
+  const t = useT();
+  const target = schema ? `${connection} · ${schema}` : connection;
+  return (
+    <span className="snippet-completion grow">
+      <label className="check" title={t('snippets.schemaCompletion.hint', { target })}>
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => useSettings.getState().set({ snippetCompletion: e.target.checked })}
+        />
+        {t('snippets.schemaCompletion.label')}
+      </label>
+      {on && (
+        <span className="snippet-completion-state faint ellipsis" title={target}>
+          {target}
+          {connected ? (
+            tables === null ? (
+              <Spinner size={11} />
+            ) : (
+              ` · ${t('snippets.schemaCompletion.tables', { count: tables })}`
+            )
+          ) : (
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => void useSessions.getState().ensure(tabId)}
+            >
+              {t('snippets.schemaCompletion.connect')}
+            </button>
+          )}
+        </span>
+      )}
+    </span>
   );
 }
 

@@ -13,6 +13,7 @@ visible.
 * Accueil : épingler une connexion d’un clic sur la punaise de sa tuile (ou depuis son menu) — elle passe en tête de son dossier et dans la Jump List / le menu du Dock
 * Accueil : actions groupées — « Sélectionner » (ou Ctrl / ⌘ + clic, Maj + clic pour une plage, la case d’un dossier pour tout son contenu) puis, pour toutes les connexions cochées à la fois : étiquettes ajoutées ou retirées, environnement, dossier, couleur, épingles, vérification ou suppression ; glisser une connexion cochée emporte toute la sélection vers un dossier ou hors dossier
 * Accueil : connexions rangées par ordre alphabétique dans chaque dossier (« Base 2 » avant « Base 10 »), les épinglées en tête
+* Snippets : case « Compléter avec le schéma actuel » au-dessus de la requête — l’auto-complétion propose les tables, colonnes et routines du schéma courant de l’onglet, quelle que soit la base visée par le snippet (« Se connecter » si l’onglet est déconnecté) ; choix gardé d’une fois sur l’autre
 
 ### 🐛 Corrections
 

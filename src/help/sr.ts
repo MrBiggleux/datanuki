@@ -345,6 +345,7 @@ export const sr: HelpContent = {
             '**Prevlačenje**: isečak ili fascikla se prevlači na drugu fasciklu, ili ispod liste da se izvadi iz svoje fascikle.',
             '**Redosled**: na svakom nivou prvo podfascikle pa isečci, sortirani po nazivu, poslednjoj izmeni ili datumu dodavanja (dugme za sortiranje u panelu).',
             '**Izgled**: ikona sa liste ili emodži, i boja, u prozoru isečka; boja se menja i desnim klikom.',
+            '**Dopuni iz trenutne šeme** (polje iznad upita, pamti se): automatsko dopunjavanje tabelama, kolonama i rutinama trenutne šeme kartice iz koje je prozor otvoren, bez obzira na bazu kojoj je isečak namenjen; nepovezana kartica: „Poveži se” pored. Neoznačeno: samo ključne reči.',
             '**Parametri**: napišite `${naziv}` tamo gde se vrednost menja (dugme **Umetni parametar** u prozoru); pri umetanju se svaki parametar redom izdvaja (Tab prelazi na sledeći), isti naziv se popunjava svuda odjednom, `${1:naziv}` određuje redosled.',
             '**Dupliraj** (desni klik na isečak, lični ili timski): kopija se otvara u prozoru, da se sačuva u **Moji isečci** ili u **timskoj biblioteci** kada je podešena.',
             '**Napiši uz AI** (prozor isečka, kada je AI pomoć uključena): opišite željeni upit, AI ga piše u editoru sa parametrima `${naziv}` za vrednosti koje se unose i daje naziv isečku ako ga još nema. Otvoren iz kartice iste baze, poznaje strukturu njene šeme (nikada podatke).',

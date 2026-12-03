@@ -2483,6 +2483,30 @@ button.dep-node:focus-visible {
   margin-top: 4px;
   margin-bottom: 6px;
 }
+.snippet-completion {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-left: 14px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.snippet-completion .check {
+  flex: none;
+  white-space: nowrap;
+}
+.snippet-completion-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+}
+.snippet-completion-state .link-btn {
+  flex: none;
+}
 .snippet-sql-head .btn {
   text-transform: none;
   letter-spacing: 0;

@@ -69,6 +69,11 @@ export interface SettingsState {
    */
   valueCompletion: boolean;
   /**
+   * Fenêtre d'un snippet : auto-complétion avec les tables, colonnes et routines du schéma
+   * courant de l'onglet d'où elle est ouverte, quelle que soit la portée du snippet.
+   */
+  snippetCompletion: boolean;
+  /**
    * Packages de constantes reconnus par leur nom, pour toutes les connexions Oracle
    * (`*CONSTANTS`, `/^K_.+$/` ; `lib/constantPatterns.ts`).
    */
@@ -177,6 +182,7 @@ export const useSettings = create<SettingsState>()(
       localTimes: true,
       uppercaseKeywords: true,
       valueCompletion: true,
+      snippetCompletion: true,
       constantPatterns: [],
       tnsDirectory: '',
       oracleClientDirectory: '',

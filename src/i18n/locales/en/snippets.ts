@@ -59,6 +59,12 @@ export const snippets: Messages['snippets'] = {
     orphan: 'A deleted connection',
   },
   description: 'Description',
+  schemaCompletion: {
+    label: 'Complete with the current schema',
+    hint: 'Autocompletion with the tables, columns and routines of {target}, the tab this window was opened from',
+    tables: { one: '{count} table', other: '{count} tables' },
+    connect: 'Connect',
+  },
   sql: 'Query',
   home: {
     title: 'Save in',

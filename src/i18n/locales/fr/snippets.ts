@@ -57,6 +57,12 @@ export const snippets = {
     orphan: 'Une connexion supprimée',
   },
   description: 'Description',
+  schemaCompletion: {
+    label: 'Compléter avec le schéma actuel',
+    hint: 'Auto-complétion avec les tables, colonnes et routines de {target}, l’onglet d’où la fenêtre est ouverte',
+    tables: { one: '{count} table', other: '{count} tables' },
+    connect: 'Se connecter',
+  },
   sql: 'Requête',
   home: {
     title: 'Enregistrer dans',

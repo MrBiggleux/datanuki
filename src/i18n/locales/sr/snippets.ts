@@ -61,6 +61,12 @@ export const snippets: Messages['snippets'] = {
     orphan: 'Obrisana veza',
   },
   description: 'Opis',
+  schemaCompletion: {
+    label: 'Dopuni iz trenutne šeme',
+    hint: 'Automatsko dopunjavanje tabelama, kolonama i rutinama iz {target}, kartice iz koje je prozor otvoren',
+    tables: { one: '{count} tabela', few: '{count} tabele', other: '{count} tabela' },
+    connect: 'Poveži se',
+  },
   sql: 'Upit',
   home: {
     title: 'Sačuvaj u',
