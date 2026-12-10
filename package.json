@@ -1,7 +1,7 @@
 {
   "name": "datanuki",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Client de bases de données de bureau, rapide et élégant : SQL Server, PostgreSQL, Oracle, MySQL, MariaDB, SQLite, DuckDB",
   "license": "MIT",
   "type": "module",
