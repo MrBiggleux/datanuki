@@ -5,6 +5,20 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.7.0
+
+### ✨ Nouveautés
+
+* Clavier (Réglages › Clavier) : profils de touches — Datanuki, Oracle SQL Developer, Toad for Oracle, SQL Server Management Studio, DBeaver — pour exécuter, expliquer et mettre en forme comme dans l’outil dont on a l’habitude, et touches personnelles pour chaque commande, saisies en les pressant ; une combinaison déjà prise est signalée, à échanger avec l’autre commande
+* Résultats : bouton « +N lignes » à côté de « Toutes les lignes » quand la limite est atteinte — il lit les N lignes suivantes (N : le nombre de lignes des réglages), autant de fois que nécessaire
+* Validation manuelle par défaut (les réglages existants y passent une fois), et réglage par type de base dans « Éditeur et résultats » : par exemple automatique pour SQLite, manuelle pour Oracle
+* Libellés des codes : commentaires écrits « Code:Libellé » (`1:CDI`) comme « Nom:Valeur » (`CDI:1`, `Actif:A`)
+
+### 🐛 Corrections
+
+* Libellés des codes : ils s’affichent quelle que soit la casse du nom de la table dans la requête (`from employees` sous Oracle, `FROM Clients` sous PostgreSQL), et une lecture ratée ne les éteint plus cinq minutes pour la table
+* Auto-complétion : un nom de table choisi seul n’est plus mis entre guillemets (`"EMPLOYEES"` sous Oracle) ; seuls les noms qui l’exigent le sont (casse mixte, espaces…)
+
 ## 0.6.0 (2026-12-05)
 
 ### ✨ Nouveautés

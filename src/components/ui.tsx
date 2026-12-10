@@ -3,6 +3,7 @@ import { Maximize2, Minimize2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { comboKeys, comboOf, isMac, type ShortcutName } from '../lib/shortcuts';
+import { useSettings } from '../store/settings';
 
 export function Switch({
   on,
@@ -109,6 +110,8 @@ export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="kb
 /** Touches d'un raccourci nommé, comme sur le clavier du système (⌘↩ ou Ctrl+Entrée). */
 export function Keys({ name }: { name: ShortcutName }) {
   const t = useT();
+  // Abonné au jeu de touches : redessiné quand il change (réglages › Clavier).
+  useSettings((s) => s.keymap);
   const keys = comboKeys(comboOf(name), t);
   return (
     <span className="keys">

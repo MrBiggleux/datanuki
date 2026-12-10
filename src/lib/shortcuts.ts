@@ -84,11 +84,187 @@ export const SHORTCUTS = {
 
 export type ShortcutName = keyof typeof SHORTCUTS;
 
-/** Combinaison en vigueur sur ce système. */
-export const comboOf = (name: ShortcutName, mac = isMac): Combo => {
-  const shortcut: Shortcut = SHORTCUTS[name];
-  return mac && shortcut.mac ? shortcut.mac : shortcut;
+/* ── Profils et touches personnelles ─────────────────────────────────────── */
+
+/** Profils de touches : ceux de Datanuki, ou ceux d'un outil dont on a l'habitude. */
+export type KeymapProfile = 'datanuki' | 'sqldeveloper' | 'toad' | 'ssms' | 'dbeaver';
+export const KEYMAP_PROFILES: KeymapProfile[] = [
+  'datanuki',
+  'sqldeveloper',
+  'toad',
+  'ssms',
+  'dbeaver',
+];
+
+/**
+ * Touches d'un profil qui diffèrent de celles de Datanuki (exécution, plan, mise en forme,
+ * transaction) ; le reste ne change pas. Les variantes macOS (⌘) restent celles de Datanuki
+ * quand l'outil n'en a pas.
+ */
+export const PROFILES: Record<KeymapProfile, Partial<Record<ShortcutName, Shortcut>>> = {
+  datanuki: {},
+  // Oracle SQL Developer : F9 exécute aussi l'instruction, Ctrl+F7 met en forme, Ctrl+R
+  // remplace, Autotrace (F6), plan (F10), Valider / Annuler (F11 / F12) comme Datanuki.
+  sqldeveloper: {
+    run: { key: 'F9', mac: { mod: true, key: 'Enter' } },
+    format: { ctrl: true, key: 'F7', mac: { mod: true, shift: true, key: 'F' } },
+    replace: { mod: true, key: 'R', mac: { mod: true, alt: true, key: 'F' } },
+  },
+  // Toad for Oracle : F9 exécute l'instruction, F5 le script, Ctrl+E le plan (Ctrl+Maj+F met
+  // en forme, comme Datanuki). Pas de touches de transaction par défaut : celles de Datanuki
+  // restent.
+  toad: {
+    run: { key: 'F9', mac: { mod: true, key: 'Enter' } },
+    explain: { mod: true, key: 'E' },
+    analyze: { mod: true, shift: true, key: 'E' },
+  },
+  // SQL Server Management Studio : F5 exécute la sélection ou le script, Ctrl+L le plan
+  // estimé, Ctrl+M le plan réel, Ctrl+E exécute aussi.
+  ssms: {
+    run: { mod: true, key: 'E' },
+    explain: { mod: true, key: 'L' },
+    analyze: { mod: true, key: 'M' },
+  },
+  // DBeaver : Ctrl+Entrée l'instruction, Alt+X le script, Ctrl+Maj+E le plan, Ctrl+Maj+F la
+  // mise en forme.
+  dbeaver: {
+    runScript: { alt: true, key: 'X' },
+    explain: { mod: true, shift: true, key: 'E' },
+    analyze: { key: 'F6', mac: { mod: true, alt: true, key: 'E' } },
+  },
 };
+
+/** Profil choisi et touches changées par l'utilisateur (réglage `keymap`). */
+export interface Keymap {
+  profile: KeymapProfile;
+  /** Touches personnelles, une seule combinaison pour tous les systèmes (« mod » : ⌘ ou Ctrl). */
+  custom: Partial<Record<ShortcutName, Combo>>;
+}
+
+export const DEFAULT_KEYMAP: Keymap = { profile: 'datanuki', custom: {} };
+
+/** Commandes dont l'utilisateur peut changer les touches (les autres suivent le système). */
+export const REBINDABLE: ShortcutName[] = [
+  'run',
+  'runAll',
+  'runScript',
+  'explain',
+  'analyze',
+  'cancel',
+  'format',
+  'definition',
+  'commit',
+  'rollback',
+  'complete',
+  'aiWrite',
+  'save',
+  'saveAs',
+  'open',
+  'newSheet',
+  'closeSheet',
+  'settings',
+  'palette',
+  'goTo',
+  'help',
+  'replace',
+  'toggleObjects',
+  'toggleResults',
+  'toggleConsole',
+];
+
+let current: Keymap = DEFAULT_KEYMAP;
+
+/** Touches en vigueur (appelé quand le réglage change, `store/settings.ts`). */
+export function setKeymap(keymap: Keymap) {
+  current = keymap;
+}
+
+/** Combinaison d'une commande pour un jeu de touches donné, sur un système donné. */
+export function resolveCombo(name: ShortcutName, mac: boolean, keymap: Keymap): Combo {
+  const custom = keymap.custom[name];
+  if (custom) return custom;
+  const shortcut: Shortcut = PROFILES[keymap.profile][name] ?? SHORTCUTS[name];
+  return mac && shortcut.mac ? shortcut.mac : shortcut;
+}
+
+/** Combinaison en vigueur sur ce système. */
+export const comboOf = (name: ShortcutName, mac = isMac): Combo => resolveCombo(name, mac, current);
+
+/** Même combinaison (touches et modificateurs identiques) ? */
+export const sameCombo = (a: Combo, b: Combo) =>
+  a.key.toLowerCase() === b.key.toLowerCase() &&
+  !!a.mod === !!b.mod &&
+  !!a.ctrl === !!b.ctrl &&
+  !!a.shift === !!b.shift &&
+  !!a.alt === !!b.alt;
+
+/** Commandes qui ont déjà cette combinaison sur ce système (hors `except`). */
+export function conflicts(
+  combo: Combo,
+  keymap: Keymap,
+  mac = isMac,
+  except?: ShortcutName,
+): ShortcutName[] {
+  return (Object.keys(SHORTCUTS) as ShortcutName[]).filter(
+    (name) => name !== except && sameCombo(resolveCombo(name, mac, keymap), combo),
+  );
+}
+
+/**
+ * Combinaison d'un évènement clavier (capture d'une touche dans les réglages) : `null` pour une
+ * touche de modification seule. Sur macOS, ⌘ devient « mod » ; ailleurs, Ctrl.
+ */
+export function comboFromEvent(
+  e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
+  mac = isMac,
+): Combo | null {
+  if (['Control', 'Shift', 'Alt', 'Meta', 'OS', 'AltGraph', 'CapsLock'].includes(e.key))
+    return null;
+  const key = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  return {
+    key,
+    ...((mac ? e.metaKey : e.ctrlKey) ? { mod: true } : {}),
+    ...(mac && e.ctrlKey ? { ctrl: true } : {}),
+    ...(e.shiftKey ? { shift: true } : {}),
+    ...(e.altKey ? { alt: true } : {}),
+  };
+}
+
+/**
+ * Touche au format de CodeMirror (`Mod-Shift-e`, `F5`, `Alt-F12`) : « Mod » y est ⌘ sur macOS
+ * et Ctrl ailleurs, comme ici.
+ */
+export function codeMirrorKey(combo: Combo): string {
+  const key = combo.key.length === 1 ? combo.key.toLowerCase() : combo.key;
+  return [combo.mod && 'Mod', combo.ctrl && 'Ctrl', combo.alt && 'Alt', combo.shift && 'Shift', key]
+    .filter(Boolean)
+    .join('-');
+}
+
+/**
+ * Touches CodeMirror d'une commande : celle de ce système et celle de l'autre (l'éditeur
+ * accepte les deux, comme avant les profils), sans doublon.
+ */
+export function editorKeys(name: ShortcutName, keymap: Keymap = current): string[] {
+  return [
+    ...new Set([
+      codeMirrorKey(resolveCombo(name, isMac, keymap)),
+      codeMirrorKey(resolveCombo(name, !isMac, keymap)),
+    ]),
+  ];
+}
+
+/** Jeu de touches en vigueur. */
+export const currentKeymap = () => current;
+
+let capturingKeys = false;
+
+/** Touches en cours de saisie (réglages › Clavier) : les raccourcis globaux se taisent. */
+export function setCapturing(on: boolean) {
+  capturingKeys = on;
+}
+
+export const isCapturing = () => capturingKeys;
 
 /** Touches nommées : symbole macOS et clé de traduction (`common.keys.*`) ailleurs. */
 const NAMED: Record<

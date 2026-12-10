@@ -3,6 +3,7 @@
 // les autres schémas que celui par défaut, lus à la demande (`OtherSchema`, `neededSchemas`).
 
 import type { Relation, TableColumns } from '../types';
+import type { Dialect } from './dialect';
 
 /** Identifiant : entre guillemets, crochets ou accents graves, ou nom simple. */
 const IDENT =
@@ -466,4 +467,25 @@ export function joinConditions(
     }
   }
   return out;
+}
+
+/**
+ * Texte inséré pour un nom proposé : `undefined` (le nom tel quel) quand il s'écrit sans
+ * délimiteurs, sinon entre guillemets, crochets ou accents graves. Un nom simple n'est délimité
+ * que si la base distingue sa casse : Oracle range les noms non délimités en majuscules,
+ * PostgreSQL en minuscules ; SQL Server, MySQL, SQLite et SOQL ignorent la casse.
+ */
+export function completionQuote(name: string, dialect: Dialect): string | undefined {
+  if (dialect === 'soql') return undefined;
+  const simple = /^[\p{L}_][\p{L}\p{N}_$#]*$/u.test(name);
+  const keepsCase =
+    dialect === 'plsql'
+      ? name === name.toUpperCase()
+      : dialect === 'postgres'
+        ? name === name.toLowerCase()
+        : true;
+  if (simple && keepsCase) return undefined;
+  if (dialect === 'tsql') return `[${name.replace(/]/g, ']]')}]`;
+  if (dialect === 'mysql') return `\`${name.replace(/`/g, '``')}\``;
+  return `"${name.replace(/"/g, '""')}"`;
 }

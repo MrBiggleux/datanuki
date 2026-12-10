@@ -7,6 +7,7 @@ export const dialogs: Messages['dialogs'] = {
     sections: {
       appearance: 'Izgled',
       editor: 'Editor i rezultati',
+      keyboard: 'Tastatura',
       ai: 'AI',
       transfer: 'Prenos',
       about: 'O programu',
@@ -123,7 +124,34 @@ export const dialogs: Messages['dialogs'] = {
     },
     autoCommit: 'Automatska potvrda',
     autoCommitDesc:
-      'Za nove sesije. Isključeno: izmene čekaju Potvrdi ili Poništi (dugme „Auto” na traci alata za jednu karticu).',
+      'Za nove sesije. Isključeno (podrazumevano): izmene čekaju Potvrdi ili Poništi (dugme „Auto” na traci alata za jednu karticu).',
+    keyboard: {
+      profile: 'Profil tastera',
+      profileDesc:
+        'Tastere alata na koji ste navikli za izvršavanje, plan i formatiranje; ostale komande zadržavaju Datanuki tastere. Vaši tasteri se primenjuju povrh toga.',
+      profiles: {
+        datanuki: 'Datanuki',
+        sqldeveloper: 'Oracle SQL Developer',
+        toad: 'Toad for Oracle',
+        ssms: 'SQL Server Management Studio',
+        dbeaver: 'DBeaver',
+      },
+      commands: 'Komande',
+      filter: 'Filtriraj komande…',
+      change: 'Promeni tastere: kliknite, pa pritisnite kombinaciju',
+      press: 'Pritisnite tastere… (Esc: otkaži)',
+      custom: 'Prilagođeno',
+      reset: 'Vrati tastere profila',
+      resetAll: 'Vrati sve',
+      conflict: 'Već koristi {names}.',
+      swap: 'Zameni',
+    },
+    commitByProvider: 'Potvrda po vrsti baze',
+    commitByProviderDesc:
+      'Zamenjuje podešavanje iznad za jednu vrstu baze (na primer automatska za SQLite, ručna za Oracle). Za nove sesije.',
+    commitDefault: 'Podrazumevano ({mode})',
+    commitAuto: 'Automatska',
+    commitManual: 'Ručna',
     startPage: 'Pri pokretanju',
     startPageDesc:
       'Početna: kartice ostaju otvorene u traci, svaka se učitava i povezuje tek kada se na nju pređe. Poslednja kartica: odmah ponovo prikazana.',

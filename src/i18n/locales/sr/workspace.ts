@@ -264,9 +264,12 @@ export const workspace: Messages['workspace'] = {
     waiting:
       'Čeka se veza: koristi je drugi list kartice (ručna potvrda sa izmenama za potvrdu, ili nema slobodne veze).',
     statement: 'Naredba {n}',
-    fetching: 'Učitavanje svih redova…',
+    fetching: 'Učitavanje redova…',
     fetchAll: 'Svi redovi',
     fetchAllHint: 'Ponovo izvrši upit, bez ograničenja broja redova',
+    fetchMore: '+{count} redova',
+    fetchMoreHint:
+      'Učitaj sledećih {count} redova: upit se ponovo izvršava sa ograničenjem od {total} redova',
     replay: 'Ponovi upit',
     replayHint: 'Ponovo izvrši upit ovog rezultata:\n{sql}',
     replaySecret: 'Upit sadrži tajnu vrednost: pokrenite ga ponovo iz radnog lista',
@@ -340,6 +343,11 @@ export const workspace: Messages['workspace'] = {
       one: 'Svi redovi: {count} učitan red',
       few: 'Svi redovi: {count} učitana reda',
       other: 'Svi redovi: {count} učitanih redova',
+    },
+    moreRows: {
+      one: '{count} učitan red',
+      few: '{count} učitana reda',
+      other: '{count} učitanih redova',
     },
     affected: {
       one: '{count} izmenjen red',

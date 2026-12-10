@@ -12,7 +12,7 @@ import {
 } from '../lib/types';
 import { connectionById, useConnections } from './connections';
 import { stopTabListener } from './listeners';
-import { useSettings } from './settings';
+import { autoCommitFor, useSettings } from './settings';
 import { tabById, useTabs } from './tabs';
 import { errorText, record } from './toasts';
 import { askPassword } from './ui';
@@ -107,7 +107,8 @@ export const useSessions = create<SessionsState>()((set, get) => {
       // Clé de serveur SSH inconnue (tunnel) : approuvée par l'utilisateur, puis relancée.
       const info = await withHostTrust(() => backend.openSession(connection.id, password));
       // Validation manuelle (réglage, ou choix gardé de l'onglet) : dès l'ouverture.
-      const autoCommit = get().byTab[tabId]?.autoCommit ?? useSettings.getState().autoCommit;
+      // Choix de l'onglet gardé ; sinon le réglage de ce type de base, ou le réglage général.
+      const autoCommit = get().byTab[tabId]?.autoCommit ?? autoCommitFor(info.provider);
       if (!autoCommit) await backend.setAutoCommit(info.sessionId, false);
       patch(tabId, { status: 'connected', info, completion: {}, autoCommit, transaction: false });
       useConnections.getState().touch(connection.id);

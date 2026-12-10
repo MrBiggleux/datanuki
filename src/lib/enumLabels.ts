@@ -22,6 +22,18 @@ const pairs = (key: string) =>
   );
 const NUMBER_PAIR = pairs(NUMBER_KEY);
 const WORD_PAIR = pairs(WORD_KEY);
+/**
+ * Paires écrites dans l'autre sens, `libellé:code` (« Brouillon:0, Validé:1 », « ACTIF:A ») :
+ * le libellé commence après un séparateur de liste (ou un « : » d'introduction). Pas de « = »
+ * dans ce sens : « Seuil = 10, plafond = 20 » décrit des valeurs, pas une énumération.
+ */
+const reversed = (key: string) =>
+  new RegExp(
+    String.raw`(?:^|[,;/|\n(\[{:])\s*([^,;/|\n()\[\]{}=:<>]+?)\s*(?:=>|->|→|:)\s*(['"]?)(${key})\2(?=\s*(?:[,;/|\n)\]}]|$))`,
+    'gu',
+  );
+const NUMBER_REVERSED = reversed(NUMBER_KEY);
+const WORD_REVERSED = reversed(WORD_KEY);
 /** Libellés gardés au plus (au-delà, ce n'est plus une énumération). */
 const MAX_LABELS = 60;
 const MAX_LABEL = 60;
@@ -41,16 +53,30 @@ const clean = (label: string) => {
  */
 export function commentLabels(comment: string | null | undefined): EnumLabels {
   if (!comment?.trim()) return {};
-  // Codes numériques d'abord : « Statut : 0 = Brouillon » n'est pas la paire « Statut ».
-  for (const pattern of [NUMBER_PAIR, WORD_PAIR]) {
+  const keep = (found: [string, string][]) =>
+    found.length >= 2 && found.length <= MAX_LABELS ? found : null;
+  const collect = (pattern: RegExp, code: number, text: number) => {
     const found: [string, string][] = [];
     for (const m of comment.matchAll(pattern)) {
-      const label = clean(m[3]);
-      if (label && !/^-?[\d.,]+$/.test(label)) found.push([m[2], label]);
+      const label = clean(m[text]);
+      if (label && !/^-?[\d.,]+$/.test(label)) found.push([m[code], label]);
     }
-    if (found.length >= 2 && found.length <= MAX_LABELS) return Object.fromEntries(found);
-  }
-  return {};
+    return keep(found);
+  };
+  // Codes numériques d'abord : « Statut : 0 = Brouillon » n'est pas la paire « Statut » ;
+  // `code = libellé`, puis `libellé:code` (« Brouillon:0, Validé:1 »).
+  const numbers = collect(NUMBER_PAIR, 2, 3) ?? collect(NUMBER_REVERSED, 3, 1);
+  if (numbers) return Object.fromEntries(numbers);
+  // Codes courts : les deux sens se lisent pareil (« A = Actif » / « Actif:A ») ; le code est
+  // le côté le plus court.
+  const forward = collect(WORD_PAIR, 2, 3);
+  const backward = collect(WORD_REVERSED, 3, 1);
+  const spread = (found: [string, string][] | null) =>
+    found
+      ? found.reduce((sum, [code, label]) => sum + label.length - code.length, 0) / found.length
+      : -Infinity;
+  const best = spread(backward) > spread(forward) ? backward : forward;
+  return best ? Object.fromEntries(best) : {};
 }
 
 /** Commentaires (`-- …`, `/* … *\/`) d'une expression SQL, et l'expression sans eux. */

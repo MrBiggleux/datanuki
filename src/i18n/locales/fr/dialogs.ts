@@ -5,6 +5,7 @@ export const dialogs = {
     sections: {
       appearance: 'Apparence',
       editor: 'Éditeur et résultats',
+      keyboard: 'Clavier',
       ai: 'IA',
       transfer: 'Transfert',
       about: 'À propos',
@@ -120,7 +121,34 @@ export const dialogs = {
     },
     autoCommit: 'Validation automatique',
     autoCommitDesc:
-      'Pour les nouvelles sessions. Désactivée : les modifications attendent Valider ou Annuler (bouton « Auto » de la barre d’outils pour un onglet).',
+      'Pour les nouvelles sessions. Désactivée (par défaut) : les modifications attendent Valider ou Annuler (bouton « Auto » de la barre d’outils pour un onglet).',
+    keyboard: {
+      profile: 'Profil de touches',
+      profileDesc:
+        'Les touches d’un outil dont vous avez l’habitude pour exécuter, expliquer, mettre en forme ; les autres commandes gardent celles de Datanuki. Vos touches personnelles s’y ajoutent.',
+      profiles: {
+        datanuki: 'Datanuki',
+        sqldeveloper: 'Oracle SQL Developer',
+        toad: 'Toad for Oracle',
+        ssms: 'SQL Server Management Studio',
+        dbeaver: 'DBeaver',
+      },
+      commands: 'Commandes',
+      filter: 'Filtrer les commandes…',
+      change: 'Changer les touches : cliquer puis presser la combinaison',
+      press: 'Pressez les touches… (Échap : annuler)',
+      custom: 'Personnalisée',
+      reset: 'Revenir aux touches du profil',
+      resetAll: 'Tout rétablir',
+      conflict: 'Déjà utilisée par {names}.',
+      swap: 'Échanger',
+    },
+    commitByProvider: 'Validation par type de base',
+    commitByProviderDesc:
+      'Remplace le réglage ci-dessus pour un type de base (par exemple automatique pour SQLite, manuelle pour Oracle). Pour les nouvelles sessions.',
+    commitDefault: 'Par défaut ({mode})',
+    commitAuto: 'Automatique',
+    commitManual: 'Manuelle',
     startPage: 'Au lancement',
     startPageDesc:
       'Accueil : les onglets restent ouverts dans la barre, chacun chargé et connecté seulement quand on s’y rend. Dernier onglet : réaffiché tout de suite.',

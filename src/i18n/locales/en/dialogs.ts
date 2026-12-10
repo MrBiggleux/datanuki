@@ -7,6 +7,7 @@ export const dialogs: Messages['dialogs'] = {
     sections: {
       appearance: 'Appearance',
       editor: 'Editor and results',
+      keyboard: 'Keyboard',
       ai: 'AI',
       transfer: 'Transfer',
       about: 'About',
@@ -122,7 +123,34 @@ export const dialogs: Messages['dialogs'] = {
     },
     autoCommit: 'Auto-commit',
     autoCommitDesc:
-      'For new sessions. Off: changes wait for Commit or Rollback (“Auto” toolbar button for a single tab).',
+      'For new sessions. Off (the default): changes wait for Commit or Rollback (“Auto” toolbar button for a single tab).',
+    keyboard: {
+      profile: 'Key profile',
+      profileDesc:
+        'The keys of a tool you are used to for running, explaining and formatting; other commands keep Datanuki’s. Your own keys apply on top.',
+      profiles: {
+        datanuki: 'Datanuki',
+        sqldeveloper: 'Oracle SQL Developer',
+        toad: 'Toad for Oracle',
+        ssms: 'SQL Server Management Studio',
+        dbeaver: 'DBeaver',
+      },
+      commands: 'Commands',
+      filter: 'Filter commands…',
+      change: 'Change the keys: click, then press the combination',
+      press: 'Press the keys… (Esc: cancel)',
+      custom: 'Custom',
+      reset: 'Back to the profile’s keys',
+      resetAll: 'Reset all',
+      conflict: 'Already used by {names}.',
+      swap: 'Swap',
+    },
+    commitByProvider: 'Commit per database type',
+    commitByProviderDesc:
+      'Replaces the setting above for a database type (for instance automatic for SQLite, manual for Oracle). For new sessions.',
+    commitDefault: 'Default ({mode})',
+    commitAuto: 'Automatic',
+    commitManual: 'Manual',
     startPage: 'On startup',
     startPageDesc:
       'Home: tabs stay open in the strip, each loaded and connected only when you go to it. Last tab: shown again right away.',

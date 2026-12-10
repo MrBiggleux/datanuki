@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ChevronDown,
   ChevronsDown,
   CircleCheck,
   CircleStop,
@@ -30,7 +31,14 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useT, type Translate } from '../../i18n';
-import { cancelRun, closeRuns, currentRun, fetchAllRows, runStatements } from '../../lib/actions';
+import {
+  cancelRun,
+  closeRuns,
+  currentRun,
+  fetchAllRows,
+  fetchMoreRows,
+  runStatements,
+} from '../../lib/actions';
 import { explainError } from '../../lib/aiActions';
 import { blobFileName } from '../../lib/blob';
 import { downloadCell } from '../../lib/blobActions';
@@ -249,6 +257,7 @@ function RunInfo({
   tabId: string;
 }) {
   const t = useT();
+  const maxRows = useSettings((s) => s.maxRows);
   const outcome = run.outcome;
   if (run.status === 'running' || run.fetching)
     return (
@@ -276,6 +285,19 @@ function RunInfo({
             </span>
           )}
         </span>
+      )}
+      {partial && (
+        <button
+          type="button"
+          className="btn small ghost"
+          title={t('workspace.results.fetchMoreHint', {
+            count: maxRows,
+            total: outcome.rowCount + maxRows,
+          })}
+          onClick={() => void fetchMoreRows(tabId, sheetId, run.id)}
+        >
+          <ChevronDown size={14} /> {t('workspace.results.fetchMore', { count: maxRows })}
+        </button>
       )}
       {partial && (
         <button

@@ -9,6 +9,7 @@ import {
   packageAfterDot,
   statementTables,
   tableAliases,
+  completionQuote,
 } from './complete';
 
 const tables: TableColumns[] = [
@@ -296,5 +297,22 @@ describe('membres d’un package', () => {
     expect(packageAfterDot('SELECT x.', packages, 'HR')).toBeNull();
     expect(packageAfterDot('SELECT "emp_pkg".', packages, 'HR')).toBeNull();
     expect(packageAfterDot('SELECT other.emp_pkg.', packages, 'HR')).toBeNull();
+  });
+});
+
+describe('nom inséré par la complétion', () => {
+  it('délimite seulement ce que la base exige', () => {
+    // Oracle : noms rangés en majuscules ; PostgreSQL : en minuscules.
+    expect(completionQuote('EMPLOYEES', 'plsql')).toBeUndefined();
+    expect(completionQuote('EMP$HIST#', 'plsql')).toBeUndefined();
+    expect(completionQuote('Employees', 'plsql')).toBe('"Employees"');
+    expect(completionQuote('customers', 'postgres')).toBeUndefined();
+    expect(completionQuote('Customers', 'postgres')).toBe('"Customers"');
+    // SQL Server, MySQL, SQLite : casse ignorée.
+    expect(completionQuote('Customers', 'tsql')).toBeUndefined();
+    expect(completionQuote('CUSTOMERS', 'sqlite')).toBeUndefined();
+    expect(completionQuote('Order Details', 'tsql')).toBe('[Order Details]');
+    expect(completionQuote('order-lines', 'mysql')).toBe('`order-lines`');
+    expect(completionQuote('Compte__c', 'soql')).toBeUndefined();
   });
 });

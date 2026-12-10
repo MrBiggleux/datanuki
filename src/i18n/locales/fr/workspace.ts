@@ -262,9 +262,12 @@ export const workspace = {
     waiting:
       'En attente de la connexion : une autre feuille de l’onglet l’occupe (validation manuelle avec des modifications à valider, ou plus de connexion libre).',
     statement: 'Instruction {n}',
-    fetching: 'Lecture de toutes les lignes…',
+    fetching: 'Lecture des lignes…',
     fetchAll: 'Toutes les lignes',
     fetchAllHint: 'Exécuter de nouveau la requête, sans limite de lignes',
+    fetchMore: '+{count} lignes',
+    fetchMoreHint:
+      'Lire les {count} lignes suivantes : la requête est exécutée de nouveau avec une limite de {total} lignes',
     replay: 'Rejouer la requête',
     replayHint: 'Exécuter de nouveau la requête de ce résultat :\n{sql}',
     replaySecret: 'Requête contenant une valeur secrète : à relancer depuis la feuille',
@@ -329,6 +332,7 @@ export const workspace = {
       one: 'Toutes les lignes : {count} ligne lue',
       other: 'Toutes les lignes : {count} lignes lues',
     },
+    moreRows: { one: '{count} ligne lue', other: '{count} lignes lues' },
     affected: { one: '{count} ligne modifiée', other: '{count} lignes modifiées' },
     done: 'Terminé',
     failed: 'Erreur',

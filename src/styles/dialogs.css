@@ -236,6 +236,21 @@
   margin: 0 0 12px;
   font-size: 12.5px;
 }
+.commit-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 6px 18px;
+}
+.commit-provider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.commit-provider .settings-select {
+  width: 170px;
+}
 .settings-select {
   width: 200px;
 }
@@ -4130,4 +4145,83 @@ button.dep-node:focus-visible {
 }
 .masking-note {
   margin: 0;
+}
+
+/* ── Réglages › Clavier ──────────────────────────────────────────────────── */
+.keyboard-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.keyboard-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.keyboard-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  transition: background 0.12s;
+}
+.keyboard-row:hover,
+.keyboard-row.capturing {
+  background: var(--bg-hover);
+}
+.keyboard-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.keyboard-custom {
+  font-size: 11px;
+}
+.keyboard-keys {
+  display: inline-flex;
+}
+.keyboard-combo {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.keyboard-combo:hover {
+  border-color: var(--border-strong);
+}
+.keyboard-press {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: 12px;
+}
+.keyboard-spacer {
+  width: 24px;
+}
+.keyboard-conflict {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 2px;
+  color: var(--warn);
+  font-size: 12px;
+}
+.keyboard-conflict > span {
+  flex: 1;
+}
+.keyboard-settings .setting .settings-select {
+  width: 260px;
 }

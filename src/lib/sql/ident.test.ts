@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { qualifiedName, quoteIdent, selectTop } from './ident';
+import { catalogName, qualifiedName, quoteIdent, selectTop } from './ident';
 
 describe('quoteIdent', () => {
   it('guillemets seulement si nécessaire', () => {
@@ -39,5 +39,21 @@ describe('quoteIdent', () => {
     expect(selectTop('salesforce', 'Account', 1000)).toBe(
       'SELECT FIELDS(ALL)\nFROM Account\nLIMIT 200',
     );
+  });
+});
+
+describe('catalogName', () => {
+  it('nom écrit dans une requête → nom du catalogue', () => {
+    const known = ['CUSTOMERS', 'Order Lines'];
+    expect(catalogName('customers', 'oracle', known)).toBe('CUSTOMERS');
+    expect(catalogName('Customers', 'postgres', ['customers'])).toBe('customers');
+    // Inconnue de l'auto-complétion : casse de la base.
+    expect(catalogName('employees', 'oracle')).toBe('EMPLOYEES');
+    expect(catalogName('EMPLOYEES', 'postgres')).toBe('employees');
+    expect(catalogName('Employees', 'sql-server')).toBe('Employees');
+    // Délimité : tel quel.
+    expect(catalogName('"Clients"', 'oracle', known)).toBe('Clients');
+    expect(catalogName('[Order Lines]', 'sql-server')).toBe('Order Lines');
+    expect(catalogName('`order lines`', 'mysql')).toBe('order lines');
   });
 });

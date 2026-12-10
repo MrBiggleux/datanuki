@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useTabs } from '../store/tabs';
-import { hasMod, matchesShortcut } from '../lib/shortcuts';
+import { hasMod, isCapturing, matchesShortcut } from '../lib/shortcuts';
 import { useLayout } from '../store/layout';
 import { openSqlFiles } from '../lib/fileActions';
 import { closeSheet, saveSheet } from '../lib/worksheetActions';
@@ -20,6 +20,8 @@ import { usePalette } from '../store/palette';
 export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Touches saisies pour un raccourci (réglages › Clavier) : elles ne font rien d'autre.
+      if (isCapturing()) return;
       if (matchesShortcut(e, 'help')) {
         useHelp.getState().show();
         e.preventDefault();
@@ -59,21 +61,22 @@ export function useShortcuts() {
         e.preventDefault();
         return;
       }
-      if (!hasMod(e) || e.altKey) return;
+      // Touches des réglages (profil, touches personnelles) : `matchesShortcut`.
       const active = tabs.tabs.find((t) => t.id === tabs.activeId);
-      const key = e.key.toLowerCase();
-      if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
+      if (hasMod(e) && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
         const index = Number(e.key) - 1;
         tabs.activate(tabs.tabs[index]?.id ?? tabs.activeId);
-      } else if (key === 't' && active && !e.shiftKey) {
+      } else if (matchesShortcut(e, 'newSheet') && active) {
         tabs.addSheet(active.id);
-      } else if (key === 'w' && active) {
+      } else if (matchesShortcut(e, 'closeSheet') && active) {
         closeSheet(active.id, active.activeSheet);
-      } else if (key === 's' && active) {
-        void saveSheet(active.id, active.activeSheet, e.shiftKey);
-      } else if (key === 'o' && !e.shiftKey) {
+      } else if (matchesShortcut(e, 'saveAs') && active) {
+        void saveSheet(active.id, active.activeSheet, true);
+      } else if (matchesShortcut(e, 'save') && active) {
+        void saveSheet(active.id, active.activeSheet, false);
+      } else if (matchesShortcut(e, 'open')) {
         void openSqlFiles();
-      } else if (e.key === ',') {
+      } else if (matchesShortcut(e, 'settings')) {
         useUi.getState().open({ kind: 'settings' });
       } else {
         return;

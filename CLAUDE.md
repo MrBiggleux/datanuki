@@ -193,7 +193,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `ResultGrid`; demo: bucket expressions translated in `toSqlite`.
 - Code labels in the grid (enum-like columns): `lib/enumLabels.ts` (tested: `code = label` pairs
   of a column comment, `IN (0 /* label */ …)` of a CHECK, result columns), `lib/enumLabelActions.ts`
-  (columns + checks cached 5 min, cleared by `forgetStructures`), `useResultEnums` in
+  (columns + checks cached 5 min by exact name, failures not kept, cleared by
+  `forgetStructures`; table names resolved by `catalogName` in `lib/sql/ident.ts`, tested;
+  `code:label` and `label:code` comments), `useResultEnums` in
   `hooks/useResultLinks.ts`, `enums` of `ResultGrid` (`.cell-enum`); demo: `employees.contract_type`.
 - Binary values (BLOB, RAW, bytea, varbinary): `Value::Bytes` (only a hex preview sent to the
   UI, content kept by the result within `BLOB_BUDGET`, `session.rs`; preview `blob_preview` in
@@ -389,6 +391,12 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `ExecOutcome.reconnected`; idle sessions checked every 4 minutes and on window focus
   (`Driver::check_alive`, `Sessions::check`, command `check_session`, `lib/sessionHealth.ts`),
   tab dot orange while `TabSession.lost` is set.
+- Commit mode: manual by default (setting `autoCommit`, migrated once to manual by
+  `migrateSettings`), per database type `autoCommitByProvider` (`autoCommitFor`, applied when a
+  session opens; `AutoCommitByProvider` in the settings). Results: "+N rows" (`fetchMoreRows`,
+  query run again with the limit raised by `maxRows`; the engine does not keep a limited
+  cursor). Completion inserts names through `completionQuote` (`lib/sql/complete.ts`, tested;
+  lang-sql's source re-quoted by `requoted`).
 - Closing the application: `confirmQuit` (`lib/transactions.ts`) re-reads the transaction state
   with a bounded wait (`TRANSACTION_CHECK` in `session.rs`, Oracle call timeout): a dead
   connection must never block closing.
@@ -402,7 +410,13 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `DATANUKI_TEST_ORACLE=host:port:user:password:SID:service`.
 - Shortcuts: declared once in `src/lib/shortcuts.ts` (`SHORTCUTS`, macOS variant when a function
   key is impractical) and displayed by `shortcutText` / `withShortcut` / `<Keys>` (⌘⇧S on macOS,
-  Ctrl+Shift+S elsewhere); never a hard-coded "Ctrl+…" in a text.
+  Ctrl+Shift+S elsewhere); never a hard-coded "Ctrl+…" in a text. Key profiles (`PROFILES`:
+  SQL Developer, Toad, SSMS, DBeaver) and the user's keys (setting `keymap`, `REBINDABLE`
+  commands, Settings › Keyboard `KeyboardSettings`, capture `comboFromEvent`, `conflicts`):
+  `comboOf` resolves through `resolveCombo` (tested); the editor binds `editorKeys` in a
+  `Compartment` rebuilt when the setting changes; global keys go through `matchesShortcut`
+  (`useShortcuts`, silent while `isCapturing`). A new command key: `SHORTCUTS`, `REBINDABLE`,
+  its binding through `editorKeys` / `matchesShortcut`, `shortcutNames` of the help.
 - Environment transfer (Settings › Transfer): `src-tauri/src/environment.rs` (encryption through
   ring, tested), commands `export_environment`, `inspect_environment`, `import_environment`,
   `RecordStore::import`; `lib/environmentActions.ts` (local-storage settings),

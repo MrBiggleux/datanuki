@@ -7,6 +7,7 @@ import {
   Code,
   FolderOpen,
   Info,
+  Keyboard,
   Monitor,
   Moon,
   Palette,
@@ -38,7 +39,10 @@ import {
   type ThemeMode,
 } from '../../store/settings';
 import { Modal, Segmented, Setting, Switch } from '../ui';
+import { ProviderBadge } from '../objectIcons';
+import { PROVIDERS, type Provider } from '../../lib/types';
 import { AiSettings } from './AiSettings';
+import { KeyboardSettings } from './KeyboardSettings';
 import { TransferSettings } from './TransferSettings';
 import { LanguageSelect } from './LanguageSelect';
 import { useUi, type SettingsSection } from '../../store/ui';
@@ -53,6 +57,7 @@ type Section = SettingsSection;
 const SECTIONS: { id: Section; icon: ReactNode }[] = [
   { id: 'appearance', icon: <Palette size={16} /> },
   { id: 'editor', icon: <Code size={16} /> },
+  { id: 'keyboard', icon: <Keyboard size={16} /> },
   { id: 'ai', icon: <Sparkles size={16} /> },
   { id: 'transfer', icon: <ArrowLeftRight size={16} /> },
   { id: 'about', icon: <Info size={16} /> },
@@ -119,6 +124,7 @@ export function SettingsDialog({
             >
               {section === 'appearance' && <Appearance />}
               {section === 'editor' && <EditorSettings />}
+              {section === 'keyboard' && <KeyboardSettings />}
               {section === 'ai' && <AiSettings />}
               {section === 'transfer' && <TransferSettings />}
               {section === 'about' && <About />}
@@ -506,6 +512,7 @@ function EditorSettings() {
       <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
         <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />
       </Setting>
+      <AutoCommitByProvider />
       <Setting title={t('dialogs.settings.startPage')} desc={t('dialogs.settings.startPageDesc')}>
         <Segmented<'home' | 'last'>
           value={s.startPage}
@@ -828,6 +835,60 @@ function About() {
           <FolderOpen size={14} /> {t('notifications.openLogs')}
         </button>
       </Setting>
+    </div>
+  );
+}
+
+type CommitChoice = 'default' | 'auto' | 'manual';
+
+/**
+ * Validation par type de base : comme le réglage général, automatique ou manuelle (par
+ * exemple automatique pour SQLite, manuelle pour Oracle). Salesforce, en lecture seule, n'en a
+ * pas.
+ */
+function AutoCommitByProvider() {
+  const t = useT();
+  const general = useSettings((s) => s.autoCommit);
+  const byProvider = useSettings((s) => s.autoCommitByProvider);
+  const choose = (provider: Provider, choice: CommitChoice) => {
+    const next = { ...useSettings.getState().autoCommitByProvider };
+    if (choice === 'default') delete next[provider];
+    else next[provider] = choice === 'auto';
+    useSettings.getState().set({ autoCommitByProvider: next });
+  };
+  const options = (['default', 'auto', 'manual'] as const).map((value) => ({
+    value,
+    label:
+      value === 'default'
+        ? t('dialogs.settings.commitDefault', {
+            mode: general ? t('dialogs.settings.commitAuto') : t('dialogs.settings.commitManual'),
+          })
+        : t(value === 'auto' ? 'dialogs.settings.commitAuto' : 'dialogs.settings.commitManual'),
+  }));
+  return (
+    <div className="setting setting-block">
+      <div>
+        <div>{t('dialogs.settings.commitByProvider')}</div>
+        <div className="desc">{t('dialogs.settings.commitByProviderDesc')}</div>
+      </div>
+      <div className="commit-providers">
+        {PROVIDERS.filter((p) => p !== 'salesforce').map((provider) => {
+          const value = byProvider[provider];
+          return (
+            <div key={provider} className="commit-provider">
+              <ProviderBadge provider={provider} size={18} />
+              <span className="grow ellipsis">{t(`common.providers.${provider}`)}</span>
+              <Select<CommitChoice>
+                className="settings-select"
+                value={value === undefined ? 'default' : value ? 'auto' : 'manual'}
+                aria-label={`${t('dialogs.settings.commitByProvider')} · ${t(`common.providers.${provider}`)}`}
+                onChange={(choice) => choose(provider, choice)}
+                options={options}
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

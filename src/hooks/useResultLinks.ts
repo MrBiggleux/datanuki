@@ -6,6 +6,7 @@ import { enumSource } from '../lib/enumLabelActions';
 import { resultEnums, type EnumLabels, type EnumSource } from '../lib/enumLabels';
 import { linkValues, resultLinks, type QueryTable, type ResultLink } from '../lib/foreignKeys';
 import { statementTables } from '../lib/sql/complete';
+import { catalogName } from '../lib/sql/ident';
 import type { CellValue, ColumnMeta, Relation, Row } from '../lib/types';
 import type { Run } from '../store/results';
 import { useSessions } from '../store/sessions';
@@ -88,17 +89,25 @@ export const linkTarget = (
  */
 export function useResultEnums(tabId: string, run: Run): Record<number, EnumLabels> | undefined {
   const sessionId = useSessions((s) => s.byTab[tabId]?.info?.sessionId);
+  const provider = useSessions((s) => s.byTab[tabId]?.info?.provider);
   const defaultSchema = useSessions(
     (s) => tabById(tabId)?.schema ?? s.byTab[tabId]?.info?.server.defaultSchema ?? '',
   );
+  const completion = useSessions((s) => s.byTab[tabId]?.completion);
   const columns = run.outcome?.columns;
+  // Noms tels que le catalogue les range : `from customers` sous Oracle désigne CUSTOMERS,
+  // `FROM Customers` sous PostgreSQL désigne customers (`catalogName`).
   const tables = useMemo(() => {
     if (run.set || !/^\s*(select|with)\b/i.test(run.sql)) return [];
-    return statementTables(run.sql).map(({ path }) => ({
-      schema: path.length >= 2 ? unquote(path[path.length - 2]) : defaultSchema,
-      table: unquote(path[path.length - 1]),
-    }));
-  }, [run.sql, run.set, defaultSchema]);
+    return statementTables(run.sql).map(({ path }) => {
+      const schema =
+        path.length >= 2
+          ? catalogName(path[path.length - 2], provider, Object.keys(completion ?? {}))
+          : defaultSchema;
+      const known = (completion?.[schema] ?? []).map((t) => t.table);
+      return { schema, table: catalogName(path[path.length - 1], provider, known) };
+    });
+  }, [run.sql, run.set, defaultSchema, provider, completion]);
   // Astuce React : le résultat garde la clé de sa lecture ; une lecture plus ancienne (autre
   // requête) est ignorée au rendu plutôt que remise à zéro dans l'effet.
   const key = `${sessionId ?? ''}\n${run.id}\n${tables.map((t) => `${t.schema}.${t.table}`).join(',')}`;

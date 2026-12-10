@@ -34,6 +34,47 @@ describe('libellés relevés dans un commentaire', () => {
     });
   });
 
+  it('écrites « Code:Libellé »', () => {
+    expect(commentLabels('0:Brouillon, 1:Validé, 2:Annulé')).toEqual({
+      '0': 'Brouillon',
+      '1': 'Validé',
+      '2': 'Annulé',
+    });
+    expect(
+      commentLabels('CDI:Contrat à durée indéterminée; CDD:Contrat à durée déterminée'),
+    ).toEqual({ CDI: 'Contrat à durée indéterminée', CDD: 'Contrat à durée déterminée' });
+    // Code et libellé de même longueur : le code est écrit en premier.
+    expect(commentLabels('EN_COURS:En cours, TERMINE:Terminé')).toEqual({
+      EN_COURS: 'En cours',
+      TERMINE: 'Terminé',
+    });
+    expect(commentLabels('OUI:NON, NON:OUI')).toEqual({ OUI: 'NON', NON: 'OUI' });
+  });
+
+  it('écrites « Nom:Valeur », dans l’autre sens', () => {
+    expect(commentLabels('Brouillon:0, Validé:1, Annulé:2')).toEqual({
+      '0': 'Brouillon',
+      '1': 'Validé',
+      '2': 'Annulé',
+    });
+    expect(commentLabels('Statut : EN_ATTENTE:10; EN_COURS:20; TERMINE:30')).toEqual({
+      '10': 'EN_ATTENTE',
+      '20': 'EN_COURS',
+      '30': 'TERMINE',
+    });
+    expect(commentLabels('Actif:A, Inactif:I, Supprimé:S')).toEqual({
+      A: 'Actif',
+      I: 'Inactif',
+      S: 'Supprimé',
+    });
+    expect(commentLabels('Très prioritaire: TP, Normal: N')).toEqual({
+      TP: 'Très prioritaire',
+      N: 'Normal',
+    });
+    // Le sens habituel reste reconnu quand le code est le plus court.
+    expect(commentLabels('A:Actif, I:Inactif')).toEqual({ A: 'Actif', I: 'Inactif' });
+  });
+
   it('pas une énumération : une seule paire, texte libre, valeurs numériques', () => {
     expect(commentLabels('Format : JJ/MM/AAAA')).toEqual({});
     expect(commentLabels('Salaire mensuel, en euros.')).toEqual({});

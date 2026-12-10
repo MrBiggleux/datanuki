@@ -14,7 +14,8 @@ export function enumSource(
   schema: string,
   table: string,
 ): Promise<EnumSource | null> {
-  const key = `${sessionId}\n${schema}\n${table}`.toLowerCase();
+  // Clé exacte : `customers` et `CUSTOMERS` ne désignent pas forcément la même table.
+  const key = `${sessionId}\n${schema}\n${table}`;
   const now = Date.now();
   const kept = cache.get(key);
   if (kept && now - kept.at < TTL) return kept.source;
@@ -23,8 +24,12 @@ export function enumSource(
     backend.tableDesignPart(sessionId, schema, table, 'checks').catch(() => ({ checks: [] })),
   ])
     .then(([columns, design]): EnumSource => ({ columns, checks: design.checks ?? [] }))
-    // Table introuvable (vue d'un autre schéma, alias…) : pas de libellés, sans erreur.
-    .catch(() => null);
+    // Table introuvable (vue d'un autre schéma, alias…) : pas de libellés, sans erreur, et
+    // rien de gardé : la lecture suivante réessaie.
+    .catch(() => {
+      if (cache.get(key)?.source === source) cache.delete(key);
+      return null;
+    });
   cache.set(key, { at: now, source });
   return source;
 }

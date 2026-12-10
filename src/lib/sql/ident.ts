@@ -20,3 +20,24 @@ export function selectTop(provider: Provider, table: string, rows: number, colum
       return `SELECT ${columns}\nFROM ${table}\nLIMIT ${rows}`;
   }
 }
+
+/**
+ * Nom d'un objet tel que le catalogue le range, à partir de son écriture dans une requête :
+ * délimité (`"Clients"`, `[Clients]`, `` `Clients` ``), tel quel ; sinon le nom connu de la même
+ * casse ignorée (`known` : tables lues pour l'auto-complétion), à défaut la casse de la base
+ * (Oracle : majuscules, PostgreSQL : minuscules ; les autres ignorent la casse).
+ */
+export function catalogName(
+  written: string,
+  provider: Provider | undefined,
+  known: readonly string[] = [],
+): string {
+  const text = written.trim();
+  const quoted = /^(".*"|\[.*\]|`.*`)$/s.exec(text);
+  if (quoted) return text.slice(1, -1).replace(/""/g, '"').replace(/\]\]/g, ']');
+  const same = known.find((name) => name.toLowerCase() === text.toLowerCase());
+  if (same !== undefined) return same;
+  if (provider === 'oracle') return text.toUpperCase();
+  if (provider === 'postgres') return text.toLowerCase();
+  return text;
+}

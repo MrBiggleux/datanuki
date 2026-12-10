@@ -3,7 +3,8 @@ import { persist } from 'zustand/middleware';
 import { systemLanguage, type Language } from '../i18n/languages';
 import { DEFAULT_THEMES } from '../lib/themes';
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, type AiProvider } from '../lib/assist';
-import type { AiService, ExportFormat } from '../lib/types';
+import type { AiService, ExportFormat, Provider } from '../lib/types';
+import { DEFAULT_KEYMAP, setKeymap, type Keymap } from '../lib/shortcuts';
 import type { LiteMode } from '../lib/renderMode';
 import type { AiSamplesMode } from '../lib/aiSamples';
 
@@ -123,10 +124,14 @@ export interface SettingsState {
    */
   autoSave: AutoSaveMode;
   /**
-   * Validation automatique des nouvelles sessions ; sinon les modifications attendent
-   * Valider ou Annuler (comme SQL Developer pour Oracle). Modifiable ensuite par onglet.
+   * Validation automatique des nouvelles sessions ; sinon (par défaut) les modifications
+   * attendent Valider ou Annuler (comme SQL Developer et Toad). Modifiable ensuite par onglet.
    */
   autoCommit: boolean;
+  /** Profil de touches et touches changées (`lib/shortcuts.ts`, section Clavier). */
+  keymap: Keymap;
+  /** Validation automatique par type de base, à la place de `autoCommit` (`autoCommitFor`). */
+  autoCommitByProvider: Partial<Record<Provider, boolean>>;
   /**
    * Au lancement, les onglets restaurés rouvrent leur connexion quand on les affiche ; sinon
    * ils restent déconnectés jusqu'à une demande (bouton, exécution d'une requête).
@@ -160,6 +165,16 @@ export interface SettingsState {
   /** Lignes lues par table pour l'échantillon. */
   aiSampleRows: number;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
+}
+
+/**
+ * Réglages gardés par une version précédente. Version 2 : validation manuelle par défaut (la
+ * valeur gardée était celle d'origine, automatique, sauf choix contraire : elle passe en
+ * manuelle une fois).
+ */
+export function migrateSettings(stored: unknown, version: number): SettingsState {
+  const state = (stored ?? {}) as Partial<SettingsState>;
+  return (version < 2 ? { ...state, autoCommit: false } : state) as SettingsState;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -199,7 +214,9 @@ export const useSettings = create<SettingsState>()(
       stopOnError: true,
       confirmRiskyEverywhere: false,
       autoSave: 'worksheets',
-      autoCommit: true,
+      autoCommit: false,
+      autoCommitByProvider: {},
+      keymap: DEFAULT_KEYMAP,
       reconnectOnStart: true,
       startPage: 'home',
       aiEnabled: false,
@@ -211,6 +228,21 @@ export const useSettings = create<SettingsState>()(
       aiSampleRows: 5,
       set: (patch) => set(patch),
     }),
-    { name: 'datanuki.settings', version: 1 },
+    {
+      name: 'datanuki.settings',
+      version: 2,
+      migrate: migrateSettings,
+    },
   ),
 );
+
+/** Validation automatique d'une nouvelle session sur ce type de base (réglage de la base, sinon général). */
+export function autoCommitFor(provider: Provider | undefined): boolean {
+  const { autoCommit, autoCommitByProvider } = useSettings.getState();
+  return (provider && autoCommitByProvider[provider]) ?? autoCommit;
+}
+
+// Touches en vigueur pour l'affichage et les raccourcis (`comboOf`) : suivent le réglage, et ses
+// valeurs gardées dès leur relecture.
+setKeymap(useSettings.getState().keymap ?? DEFAULT_KEYMAP);
+useSettings.subscribe((s) => setKeymap(s.keymap ?? DEFAULT_KEYMAP));

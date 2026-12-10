@@ -18,7 +18,7 @@ import type {
 } from '../lib/types';
 
 /** Sections de la fenêtre des réglages. */
-export type SettingsSection = 'appearance' | 'editor' | 'ai' | 'transfer' | 'about';
+export type SettingsSection = 'appearance' | 'editor' | 'keyboard' | 'ai' | 'transfer' | 'about';
 
 /** Fenêtres de dialogue (une seule à la fois). */
 export type Dialog =

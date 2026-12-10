@@ -46,7 +46,7 @@ function createPanel(view: EditorView, readOnly: boolean): Panel {
 }
 
 /** Ouvre le panneau avec la ligne de remplacement. */
-function openReplace(view: EditorView) {
+export function openReplace(view: EditorView) {
   const state = replaceRequests.get(view) ?? { count: 0 };
   state.count++;
   replaceRequests.set(view, state);
@@ -59,11 +59,12 @@ function openReplace(view: EditorView) {
  * Recherche et remplacement des éditeurs SQL, panneau thémé et traduit (à la place de celui
  * de CodeMirror) ; raccourcis : ceux de CodeMirror (mod+F, F3…) et mod+H pour remplacer.
  */
-export function sqlSearch({ readOnly = false } = {}): Extension {
+export function sqlSearch({ readOnly = false, ownReplace = false } = {}): Extension {
   return [
     search({ top: true, createPanel: (view) => createPanel(view, readOnly) }),
     keymap.of([
-      ...(readOnly
+      // `ownReplace` : l'éditeur lie lui-même « Remplacer » (touches des réglages).
+      ...(readOnly || ownReplace
         ? []
         : [
             { key: 'Mod-h', run: openReplace, preventDefault: true },

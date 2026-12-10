@@ -7,6 +7,7 @@ import {
   closeBracketsKeymap,
   completionKeymap,
   snippetCompletion,
+  startCompletion,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
@@ -34,7 +35,7 @@ import {
 } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useT } from '../../i18n';
-import { shortcutText } from '../../lib/shortcuts';
+import { currentKeymap, editorKeys, shortcutText, type ShortcutName } from '../../lib/shortcuts';
 import { formatInEditor, registerEditor, statementsToRun } from '../../lib/editors';
 import { clampSelection, normalizeLineEndings } from '../../lib/lineEndings';
 import { definitionAtCursor, definitionLinks, type DefinitionHandlers } from './definitionLinks';
@@ -43,6 +44,7 @@ import type { Dialect } from '../../lib/sql/dialect';
 import type { Snippet } from '../../lib/types';
 import {
   clauseCompletion,
+  completionQuote,
   dotCompletion,
   neededSchemas,
   type OtherSchema,
@@ -56,7 +58,7 @@ import type { ConstantPackage } from '../../lib/sql/packages';
 import { uppercaseKeywordsOnType } from '../../lib/sql/keywordCase';
 import type { Relation, RoutineName, TableColumns } from '../../lib/types';
 import { registerDropTarget } from '../../store/objectDrag';
-import { sqlSearch } from './editorSearch';
+import { openReplace, sqlSearch } from './editorSearch';
 import { statementHighlight } from './statementHighlight';
 import { sqlHighlight as highlight, sqlTheme as theme } from './sqlTheme';
 import { useSettings } from '../../store/settings';
@@ -232,6 +234,9 @@ export function SqlEditor({
   const view = useRef<EditorView | null>(null);
   const language = useRef(new Compartment());
   const options = useRef(new Compartment());
+  // Touches des commandes (profil et touches personnelles des réglages, `lib/shortcuts.ts`).
+  const commands = useRef(new Compartment());
+  const keymapSetting = useSettings((s) => s.keymap);
   // Autres schémas déjà demandés par l'auto-complétion (une seule lecture chacun).
   const requested = useRef(new Set<string>());
   // Dernières actions et callbacks, lus par les raccourcis sans recréer l'éditeur.
@@ -245,6 +250,63 @@ export function SqlEditor({
     statementGuides,
     lineNumbers: showLines,
   } = useSettings();
+
+  /** Commandes de l'éditeur, chacune sur ses touches en vigueur (deux formes : ce système et l'autre). */
+  const commandKeymap = (): Extension => {
+    const run =
+      (all: boolean, allRows = false) =>
+      (v: EditorView) => {
+        const statements = statementsToRun(v, latest.current.dialect, all);
+        if (statements.length) latest.current.actions.run(statements, allRows);
+        return true;
+      };
+    const explain = (analyze: boolean) => (v: EditorView) => {
+      const [statement] = statementsToRun(v, latest.current.dialect, false);
+      if (statement) latest.current.actions.explain(statement.text, analyze);
+      return true;
+    };
+    const bind = (name: ShortcutName, command: (v: EditorView) => boolean, prevent = true) =>
+      editorKeys(name).map((key) => ({ key, run: command, preventDefault: prevent }));
+    const { profile, custom } = currentKeymap();
+    return keymap.of([
+      ...bind('run', run(false)),
+      ...bind('runAll', run(false, true)),
+      // Maj+Entrée exécute aussi l'instruction avec les touches de Datanuki.
+      ...(profile === 'datanuki' && !custom.run
+        ? [{ key: 'Shift-Enter', run: run(false), preventDefault: true }]
+        : []),
+      ...bind('runScript', run(true)),
+      ...bind('explain', explain(false)),
+      ...bind('analyze', explain(true)),
+      ...bind('definition', (v) => definitionAtCursor(v, latest.current.actions.definition)),
+      ...bind('format', (v) => {
+        void formatInEditor(v, latest.current.dialect);
+        return true;
+      }),
+      ...bind(
+        'cancel',
+        () => {
+          latest.current.actions.cancel();
+          return true;
+        },
+        false,
+      ),
+      ...bind('aiWrite', () => {
+        latest.current.actions.aiWrite?.();
+        return !!latest.current.actions.aiWrite;
+      }),
+      ...bind('commit', () => {
+        latest.current.actions.commit?.();
+        return !!latest.current.actions.commit;
+      }),
+      ...bind('rollback', () => {
+        latest.current.actions.rollback?.();
+        return !!latest.current.actions.rollback;
+      }),
+      ...bind('complete', startCompletion),
+      ...(latest.current.readOnly ? [] : bind('replace', openReplace)),
+    ]);
+  };
 
   const languageExtension = (): Extension => {
     const schema: SQLNamespace = {};
@@ -261,7 +323,9 @@ export function SqlEditor({
     // mots-clés ni doublons. Ailleurs, `columnsForClause` suit la clause : colonnes des tables
     // de l'instruction après SET, WHERE, SELECT…, tables après FROM, JOIN, UPDATE…, devant
     // les mots-clés.
-    const schemaSource = schemaCompletionSource(config);
+    // La source de lang-sql délimite tout nom qui n'est pas en minuscules (« "EMPLOYEES" »
+    // sous Oracle) : ses propositions suivent la même règle que les autres sources.
+    const schemaSource = requoted(schemaCompletionSource(config), dialect);
     const others = otherSchemas(tables, defaultSchema, otherSchema, loadSchema, requested.current);
     const keywords = keywordCompletionSource(sqlDialect, uppercaseKeywords);
     // Dans une chaîne (`'Ap`), seules les valeurs de la colonne sont proposées.
@@ -326,18 +390,6 @@ export function SqlEditor({
 
   useEffect(() => {
     if (!host.current) return;
-    const run =
-      (all: boolean, allRows = false) =>
-      (v: EditorView) => {
-        const statements = statementsToRun(v, latest.current.dialect, all);
-        if (statements.length) latest.current.actions.run(statements, allRows);
-        return true;
-      };
-    const explain = (analyze: boolean) => (v: EditorView) => {
-      const [statement] = statementsToRun(v, latest.current.dialect, false);
-      if (statement) latest.current.actions.explain(statement.text, analyze);
-      return true;
-    };
     // Positions sur le document de CodeMirror (fins de ligne ramenées à `\n`), jamais sur le
     // texte brut : une source SQL Server en `\r\n` est plus longue que son document.
     const doc = normalizeLineEndings(text);
@@ -345,62 +397,7 @@ export function SqlEditor({
       doc,
       selection: clampSelection(initialSelection, doc.length),
       extensions: [
-        keymap.of([
-          { key: 'Mod-Enter', run: run(false), preventDefault: true },
-          { key: 'Mod-Alt-Enter', run: run(false, true), preventDefault: true },
-          { key: 'Shift-Enter', run: run(false), preventDefault: true },
-          { key: 'F5', run: run(true), preventDefault: true },
-          { key: 'Mod-Shift-Enter', run: run(true), preventDefault: true },
-          { key: 'F10', run: explain(false), preventDefault: true },
-          { key: 'Mod-e', run: explain(false), preventDefault: true },
-          { key: 'F6', run: explain(true), preventDefault: true },
-          {
-            key: 'Alt-F12',
-            mac: 'Mod-b',
-            run: (v) => definitionAtCursor(v, latest.current.actions.definition),
-            preventDefault: true,
-          },
-          { key: 'Mod-Shift-e', run: explain(true), preventDefault: true },
-          {
-            key: 'Mod-Shift-f',
-            run: (v) => {
-              void formatInEditor(v, latest.current.dialect);
-              return true;
-            },
-            preventDefault: true,
-          },
-          {
-            key: 'Mod-.',
-            run: () => {
-              latest.current.actions.cancel();
-              return true;
-            },
-          },
-          {
-            key: 'Mod-k',
-            run: () => {
-              latest.current.actions.aiWrite?.();
-              return !!latest.current.actions.aiWrite;
-            },
-            preventDefault: true,
-          },
-          ...(['F11', 'Mod-Shift-c'] as const).map((key) => ({
-            key,
-            run: () => {
-              latest.current.actions.commit?.();
-              return !!latest.current.actions.commit;
-            },
-            preventDefault: true,
-          })),
-          ...(['F12', 'Mod-Shift-r'] as const).map((key) => ({
-            key,
-            run: () => {
-              latest.current.actions.rollback?.();
-              return !!latest.current.actions.rollback;
-            },
-            preventDefault: true,
-          })),
-        ]),
+        commands.current.of(commandKeymap()),
         definitionLinks(() => latest.current.actions.definition),
         history(),
         drawSelection(),
@@ -411,7 +408,7 @@ export function SqlEditor({
         closeBrackets(),
         highlightActiveLine(),
         highlightSelectionMatches(),
-        sqlSearch(),
+        sqlSearch({ ownReplace: true }),
         autocompletion({ activateOnTyping: true, icons: true }),
         syntaxHighlighting(highlight),
         placeholder(t('workspace.editor.placeholder', { keys: shortcutText('run', t) })),
@@ -419,7 +416,7 @@ export function SqlEditor({
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...historyKeymap,
-          ...completionKeymap,
+          ...completionKeymap.filter((binding) => binding.run !== startCompletion),
           // Tab valide la suggestion affichée ; sans suggestion, il indente.
           { key: 'Tab', run: acceptCompletion },
           indentWithTab,
@@ -496,6 +493,12 @@ export function SqlEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showLines, readOnly]);
 
+  // Profil ou touches changés dans les réglages : clavier de l'éditeur refait sur place.
+  useEffect(() => {
+    view.current?.dispatch({ effects: commands.current.reconfigure(commandKeymap()) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keymapSetting, readOnly]);
+
   return <div className="sql-editor" ref={host} data-drop-target={`editor:${sheetId}`} />;
 }
 
@@ -514,14 +517,24 @@ function statementBounds(doc: Text, pos: number, dialect: Dialect) {
   return found;
 }
 
-/** Nom proposé : entre guillemets (crochets, accents graves) s'il n'est pas un nom simple. */
-function quoted(name: string, dialect: Dialect) {
-  // SOQL : aucun nom entre guillemets (noms d'API simples, `Compte__c`).
-  if (dialect === 'soql' || /^[\p{L}_][\p{L}\p{N}_$#]*$/u.test(name)) return undefined;
-  if (dialect === 'tsql') return `[${name.replace(/]/g, ']]')}]`;
-  if (dialect === 'mysql') return `\`${name.replace(/`/g, '``')}\``;
-  return `"${name.replace(/"/g, '""')}"`;
+/** Propositions d'une source dont le texte inséré suit `completionQuote`. */
+function requoted(source: CompletionSource, dialect: Dialect): CompletionSource {
+  return async (context) => {
+    const result = await source(context);
+    if (!result) return result;
+    return {
+      ...result,
+      options: result.options.map((option) =>
+        typeof option.apply === 'string' || option.apply === undefined
+          ? { ...option, apply: completionQuote(option.label, dialect) }
+          : option,
+      ),
+    };
+  };
 }
+
+/** Nom proposé : délimité seulement s'il le faut (`completionQuote`, `lib/sql/complete.ts`). */
+const quoted = completionQuote;
 
 /**
  * Colonnes après « table. », « alias. » ou « schéma.table. », tables après « schéma. » :

@@ -1080,13 +1080,19 @@ export async function explain(tabId: string, sheetId: string, sql: string, analy
  * Exécute de nouveau la requête d'un onglet, sans limite de lignes. Plusieurs jeux de
  * résultats (SQL Server…) : celui de l'onglet ; les autres sont libérés.
  */
-async function executeAll(sessionId: string, sheetId: string | undefined, query: string, set = 1) {
+async function executeAll(
+  sessionId: string,
+  sheetId: string | undefined,
+  query: string,
+  set = 1,
+  limit = ALL_ROWS,
+) {
   // Variables de liaison de la session (Oracle, VARIABLE), comme à la première exécution.
   const declared = [...(bindings.get(sessionId)?.values() ?? [])].map(({ cursor: _, ...b }) => b);
   const outcome = await backend.execute(
     sessionId,
     query,
-    ALL_ROWS,
+    limit,
     declared.length ? declared : undefined,
     sheetId && runName(sheetId),
   );
@@ -1102,16 +1108,32 @@ async function executeAll(sessionId: string, sheetId: string | undefined, query:
  * Toutes les lignes d'un résultat limité par les réglages : la requête est exécutée de
  * nouveau sans limite, son onglet reçoit le nouveau résultat (lignes lues en arrière-plan).
  */
-export async function fetchAllRows(tabId: string, sheetId: string, runId: number) {
+export function fetchAllRows(tabId: string, sheetId: string, runId: number) {
+  return refetch(tabId, sheetId, runId, ALL_ROWS);
+}
+
+/**
+ * Lignes suivantes d'un résultat limité : la requête est exécutée de nouveau avec une limite
+ * relevée du nombre de lignes des réglages (le moteur ne garde pas le curseur d'une lecture
+ * limitée). L'onglet garde sa place ; l'ordre des lignes est celui de la base à chaque lecture.
+ */
+export function fetchMoreRows(tabId: string, sheetId: string, runId: number) {
+  const run = resultsOf(sheetId).runs.find((r) => r.id === runId);
+  if (!run?.outcome) return Promise.resolve();
+  return refetch(tabId, sheetId, runId, run.outcome.rowCount + useSettings.getState().maxRows);
+}
+
+async function refetch(tabId: string, sheetId: string, runId: number, limit: number) {
   const run = resultsOf(sheetId).runs.find((r) => r.id === runId);
   if (!run?.query || run.fetching || resultsOf(sheetId).running) return;
   const info = await useSessions.getState().ensure(tabId);
   if (!info) return;
+  const all = limit === ALL_ROWS;
   const store = useResults.getState();
   store.patch(sheetId, { running: true });
   store.patchRun(sheetId, runId, { fetching: true, fetchStartedAt: Date.now() });
   try {
-    const outcome = await executeAll(info.sessionId, sheetId, run.query, run.set);
+    const outcome = await executeAll(info.sessionId, sheetId, run.query, run.set, limit);
     const current = resultsOf(sheetId).runs.find((r) => r.id === runId);
     if (!current) {
       // Onglet fermé pendant la lecture.
@@ -1128,13 +1150,19 @@ export async function fetchAllRows(tabId: string, sheetId: string, runId: number
     store.patchRun(sheetId, runId, done);
     store.log(sheetId, {
       level: 'ok',
-      text: `${t('workspace.console.allRows', { count: outcome.rowCount })} · ${formatDuration(outcome.elapsedMs)}`,
+      text: `${t(all ? 'workspace.console.allRows' : 'workspace.console.moreRows', { count: outcome.rowCount })} · ${formatDuration(outcome.elapsedMs)}`,
       sql: run.query,
     });
     void loadRemaining(sheetId, done);
   } catch (error) {
     store.patchRun(sheetId, runId, { fetching: false });
-    if (!isCancelled(error)) notify.error(t('workspace.results.fetchAll'), error);
+    if (!isCancelled(error))
+      notify.error(
+        all
+          ? t('workspace.results.fetchAll')
+          : t('workspace.results.fetchMore', { count: useSettings.getState().maxRows }),
+        error,
+      );
   } finally {
     store.patch(sheetId, { running: false });
   }

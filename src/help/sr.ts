@@ -257,7 +257,7 @@ export const sr: HelpContent = {
         {
           type: 'list',
           items: [
-            '**Svi redovi**: rezultat je ograničen podešavanjima; „Svi redovi” ponovo izvršava upit bez ograničenja ({key:runAll}). Za dug upit, dugme „1.000 redova” na traci radnog lista prelazi na „Svi redovi”: svako izvršavanje tog radnog lista tada odmah čita sve.',
+            '**Svi redovi**: rezultat je ograničen podešavanjima; „**+N redova**” učitava sledećih N redova (N: broj redova iz podešavanja; upit se ponovo izvršava sa većim ograničenjem), a „Svi redovi” ga ponovo izvršava bez ograničenja ({key:runAll}). Za dug upit, dugme „1.000 redova” na traci radnog lista prelazi na „Svi redovi”: svako izvršavanje tog radnog lista tada odmah čita sve.',
             '**Izmena podataka** tabele koja sadrži svoj primarni ključ: dvoklik u ćeliju, redovi se dodaju ili brišu iz menija, skripta se prikazuje pre „Primeni”.',
             '**Lepljenje iz tabele** (Excel, LibreOffice, CSV) u mrežu za izmenu: od izabrane ćelije, vrednosti zamenjuju postojeće ćelije, a višak redova postaje isto toliko novih redova; prvi red zaglavlja sa imenima kolona povezuje ih po imenu. Prepoznaju se brojevi „1 234,56”, datumi dd/mm/gggg, tačno / da; ništa se ne upisuje pre „Primeni”.',
             '**Dnevnik izmena**: svako „Primeni” (mreža, „Izmeni podatke”, lepljenje) upisuje se u panel Istorija › Izmene, po vezi: tabela, izmenjeni, dodati i obrisani redovi, poslate naredbe i skripta za poništavanje izračunata iz vrednosti pročitanih pre izmene. „Otvori poništavanje u radnom listu” daje je na pregled pre izvršavanja; ono što se ne može vratiti (ključ koji generiše baza, maskirana kolona) je označeno. U listu „Izmeni podatke”, dugme **Dnevnik** prikazuje dnevnik njegove tabele.',
@@ -273,7 +273,7 @@ export const sr: HelpContent = {
             '**Dugački tekstovi** (CLOB, NCLOB, LONGTEXT, XML, JSON, nvarchar(max), tekstovi u više redova): dugme levo od vrednosti ili dvostruki klik otvaraju preglednik, obojen prema prepoznatom (JSON, XML, HTML, SQL, Markdown) ili izabranom jeziku; „Formatiraj” uvlači tekst, „Pregled” prikazuje formatiran Markdown tekst. U izmenjivoj mreži tekst se tu menja i primenjuje na ćeliju, zajedno sa ostalim izmenama.',
             '**Datumi sa zonom** (timestamptz, TIMESTAMP WITH (LOCAL) TIME ZONE, datetimeoffset): prikazani po vremenu računara sa njegovim pomakom, sačuvana vrednost u opisu; podešavanje „Datumi sa zonom u vremenskoj zoni računara” ih prikazuje kako su sačuvani.',
             "**Binarne vrednosti** (BLOB, RAW, bytea, varbinary): ćelija pokazuje vrstu sadržaja i veličinu (PNG slika, PDF dokument, Word dokument, Excel radna sveska, tekst…); kratka vrednost (najviše 64 bajta: heš, GUID u RAW(16)…) prikazuje se heksadecimalno, kao u SQL Developeru ili SSMS-u (bez `0x` za Oracle), a vrsta i veličina u opisu alatke; „Kopiraj vrednost” ({key:copy}) je kopira kako je prikazana, a „Kopiraj kao INSERT” ili kao listu je upisuje kao binarni literal baze (`HEXTORAW('…')`, `0x…`, `X'…'`). Dugme levo, dvostruki klik ili „Prikaži sadržaj…” u meniju otvaraju preglednik: slika (uvećanje i rotacija klizačima, uvećanje i točkićem miša uz Ctrl); dokument (PDF iscrtan u aplikaciji, Word i OpenDocument kao formatiran tekst, Excel i Calc radne sveske kao tabele, prezentacije po slajdovima, čitaju se i stari formati .doc, .xls i .ppt, datoteke ZIP arhive, formatiran Markdown); imejl .eml ili .msg (zaglavlja, poruka prikazana bez skripti i spoljnih slika, prilozi za čuvanje); tekst u izabranom kodiranju; heksadecimalno. Sadržaj se kopira, čuva u datoteku ili otvara aplikacijom sistema. Drugo dugme ćelije odmah čuva datoteku, pod imenom iz susedne kolone (`FILE_NAME`, `FILENAME`…) kada postoji.",
-            '**Oznake kodova**: kada numerička kolona ili kolona kratkih kodova opisuje svoje vrednosti, u komentaru (`1 = Stalni, 2 = Na određeno`) ili u CHECK ograničenju (`IN (0 /* Nacrt */, 1 /* Odobreno */)`), svaka ćelija prikazuje oznaku pored koda; ceo spisak je u opisu zaglavlja.',
+            '**Oznake kodova**: kada numerička kolona ili kolona kratkih kodova opisuje svoje vrednosti, u komentaru (`1 = Stalni, 2 = Na određeno`, `1:Stalni`, ili obrnuto `Stalni:1`) ili u CHECK ograničenju (`IN (0 /* Nacrt */, 1 /* Odobreno */)`), svaka ćelija prikazuje oznaku pored koda; ceo spisak je u opisu zaglavlja. Velika i mala slova u nazivu tabele u upitu nisu bitna.',
             '**Povezani zapis**: kolona stranog ključa je označena u zaglavlju; dugme levo od vrednosti otvara referencirani zapis, koji se čita tek tada, a njegovi ključevi vode dalje.',
             '**Izmeni podatke** (meni tabele ili pogleda): radni list bez SQL editora, mreža za izmenu preko cele visine. Iznad: slobodan uslov (WHERE, Enter za primenu), filteri po koloni (=, ≠, <, >, sadrži, počinje sa, među, između, prazno…, koji se mogu isključiti bez gubljenja), sortiranje u bazi (klik na zaglavlje); „Filtriraj po ovoj vrednosti” ili „Isključi ovu vrednost” u meniju ćelije. Za tabelu sa datumima, **traka** prikazuje broj redova po satu, danu, nedelji, mesecu ili godini (sa filterima): prevlačenje preko stubića bira opseg. „Kao upit” otvara sastavljeni upit u SQL radnom listu.',
             '**Pretraga** u mreži: {key:find}.',
@@ -402,7 +402,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Svaka kartica radi sa **automatskom** potvrdom (svaka naredba se odmah potvrđuje) ili **ručnom**: dugme „Auto / Ručno” na traci sa alatkama, podrazumevana vrednost u podešavanjima.',
+          text: 'Svaka kartica radi sa **automatskom** potvrdom (svaka naredba se odmah potvrđuje) ili **ručnom**: dugme „Auto / Ručno” na traci sa alatkama. Podrazumevano je **ručna** potvrda; podešavanja („Editor i rezultati”) je menjaju za sve baze ili **po vrsti baze** (automatska za SQLite, ručna za Oracle…).',
         },
         {
           type: 'list',
@@ -521,7 +521,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Na macOS-u, nezgodni funkcijski tasteri imaju varijantu sa ⌘; editor svuda prihvata oba oblika.',
+          text: 'Na macOS-u, nezgodni funkcijski tasteri imaju varijantu sa ⌘; editor svuda prihvata oba oblika. **Podešavanja › Tastatura**: profil tastera (Datanuki, Oracle SQL Developer, Toad for Oracle, SQL Server Management Studio, DBeaver) za izvršavanje, plan i formatiranje kao u alatu na koji ste navikli, i vaši tasteri za svaku komandu: kliknite na njene tastere, pa pritisnite kombinaciju; već zauzeta kombinacija se označava, da se zameni sa drugom komandom. Tabela ispod prati ova podešavanja.',
         },
         { type: 'shortcuts' },
       ],
