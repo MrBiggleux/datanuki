@@ -273,6 +273,12 @@ export const workspace = {
     replaySecret: 'Requête contenant une valeur secrète : à relancer depuis la feuille',
     exportShown: 'Lignes affichées ({count})',
     exportAll: 'Toutes les lignes (requête exécutée de nouveau)',
+    pin: 'Épingler le résultat',
+    unpin: 'Désépingler le résultat',
+    pinned: 'Épinglé',
+    pinHint:
+      'Épingler : la prochaine exécution ouvrira un autre onglet au lieu de remplacer celui-ci',
+    unpinHint: 'Désépingler : la prochaine exécution remplacera ce résultat',
     copySql: 'Copier la requête',
     close: 'Fermer le résultat',
     closeOthers: 'Fermer les autres résultats',

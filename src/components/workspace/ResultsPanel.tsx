@@ -126,16 +126,23 @@ const activeRun = (sheetId: string) => (s: ReturnType<typeof useResults.getState
   return results.runs.find((r) => r.id === results.activeRun) ?? results.runs.at(-1);
 };
 
+/** Épingle ou libère un onglet de résultats (un onglet épinglé n'est jamais remplacé). */
+const togglePin = (sheetId: string, run: Run) =>
+  useResults.getState().patchRun(sheetId, run.id, { pinned: !run.pinned });
+
 /**
- * Panneau « Résultats » : un onglet par résultat (les exécutions précédentes restent
- * ouvertes : on revient à un SELECT sans l'exécuter de nouveau), puis la grille.
+ * Panneau « Résultats » : un onglet par résultat d'un script ; une instruction seule exécutée
+ * de nouveau remplace l'onglet affiché, sauf s'il est épinglé (on y revient sans l'exécuter de
+ * nouveau), puis la grille.
  */
 export function ResultsView({ tabId, sheetId }: { tabId: string; sheetId: string }) {
   const runs = useResults((s) => (s.bySheet[sheetId] ?? EMPTY_RESULTS).runs);
   const run = useResults(activeRun(sheetId));
+  // Un seul onglet, épinglé : la bande reste, elle montre l'épingle.
+  const tabs = runs.length > 1 || runs.some((r) => r.pinned);
   return (
     <div className="results-body">
-      {runs.length > 1 && <RunTabs sheetId={sheetId} runs={runs} active={run?.id} />}
+      {tabs && <RunTabs sheetId={sheetId} runs={runs} active={run?.id} />}
       <RunView run={run} tabId={tabId} sheetId={sheetId} />
     </div>
   );
@@ -155,6 +162,11 @@ function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; acti
           void navigator.clipboard.writeText(run.sql);
           notify.flash(t('common.copied', { what: 'SQL' }));
         },
+      },
+      !!run.outcome?.resultId && {
+        label: run.pinned ? t('workspace.results.unpin') : t('workspace.results.pin'),
+        icon: run.pinned ? <PinOff size={15} /> : <Pin size={15} />,
+        onClick: () => togglePin(sheetId, run),
       },
       '-',
       {
@@ -181,7 +193,7 @@ function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; acti
             transition={{ duration: 0.14 }}
             role="tab"
             aria-selected={r.id === active}
-            className={`run-chip ${r.status}${r.id === active ? ' active' : ''}`}
+            className={`run-chip ${r.status}${r.id === active ? ' active' : ''}${r.pinned ? ' pinned' : ''}`}
             onClick={() => useResults.getState().patch(sheetId, { activeRun: r.id })}
             onAuxClick={(e) => e.button === 1 && close(r)}
             onContextMenu={(e) => menu(e, r)}
@@ -197,6 +209,9 @@ function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; acti
               <CircleCheck size={11} />
             )}
             <span className="ellipsis">{runLabel(r, t)}</span>
+            {r.pinned && (
+              <Pin size={10} className="run-chip-pin" aria-label={t('workspace.results.pinned')} />
+            )}
             {(r.status === 'running' || r.fetching) && <Elapsed run={r} after={1000} />}
             {r.status !== 'running' && !r.fetching && (
               <button
@@ -311,6 +326,18 @@ function RunInfo({
       )}
       <span className="faint mono">{formatDuration(outcome.elapsedMs)}</span>
       {outcome.resultId && <ReplayButton run={run} tabId={tabId} sheetId={sheetId} />}
+      {outcome.resultId && (
+        <button
+          type="button"
+          className={`icon-btn small${run.pinned ? ' active' : ''}`}
+          title={run.pinned ? t('workspace.results.unpinHint') : t('workspace.results.pinHint')}
+          aria-label={run.pinned ? t('workspace.results.unpin') : t('workspace.results.pin')}
+          aria-pressed={!!run.pinned}
+          onClick={() => togglePin(sheetId, run)}
+        >
+          {run.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+        </button>
+      )}
       {outcome.resultId && outcome.columns.length > 0 && (
         <button
           type="button"
@@ -414,9 +441,9 @@ function ReplayButton({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
   const replay = async () => {
     const done = await runStatements(tabId, sheetId, [run.sql]);
     // Rejoué sans erreur : le nouveau résultat (ses jeux de résultats) remplace l'ancien
-    // plutôt que de s'y ajouter.
+    // plutôt que de s'y ajouter ; un résultat épinglé reste.
     if (done && done.ok === done.count)
-      closeRuns(sheetId, (r) => r.batch === run.batch && r.index === run.index);
+      closeRuns(sheetId, (r) => r.batch === run.batch && r.index === run.index && !r.pinned);
   };
   return (
     <button

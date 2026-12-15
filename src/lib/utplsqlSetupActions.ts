@@ -319,7 +319,9 @@ export function openTestsConnection(connectionId: string) {
   useLayout.getState().show('tests');
 }
 
-const statementsOf = (script: string) => splitStatements(script, 'plsql').map((s) => s.text);
+// Scripts écrits ici : découpés selon leurs propres règles, quel que soit le réglage de la ligne vide.
+const statementsOf = (script: string) =>
+  splitStatements(script, 'plsql', { blankLines: true }).map((s) => s.text);
 
 /** Erreur du moteur traduite (code, sujet, détail). */
 const errorDetail = (error: unknown) => errorText(error);

@@ -557,6 +557,12 @@ function EditorSettings() {
       </Setting>
       <TeamLibrarySetting />
       <Setting
+        title={t('dialogs.settings.blankLineSplit')}
+        desc={t('dialogs.settings.blankLineSplitDesc')}
+      >
+        <Switch on={s.blankLineSplit} onChange={(blankLineSplit) => s.set({ blankLineSplit })} />
+      </Setting>
+      <Setting
         title={t('dialogs.settings.highlightStatement')}
         desc={t('dialogs.settings.highlightStatementDesc', { keys: shortcutText('run', t) })}
       >

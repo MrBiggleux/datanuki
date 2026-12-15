@@ -103,6 +103,9 @@ export const dialogs: Messages['dialogs'] = {
     teamLibraryConnection: 'Library connection',
     teamLibraryTable: 'Table (schema.table allowed)',
     teamLibraryMissing: 'The table does not exist yet in this database: create it.',
+    blankLineSplit: 'A blank line ends the statement',
+    blankLineSplitDesc:
+      'Without “;”, a blank line separates two statements (like SQL Developer). Off (like Toad): only “;”, “/”, GO or a new statement at the start of a line ends it.',
     highlightStatement: 'Highlight current statement',
     highlightStatementDesc: 'Shows the statement that {keys} will run',
     statementGuides: 'Outline every statement',

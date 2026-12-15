@@ -216,7 +216,7 @@ export const fr: HelpContent = {
         },
         {
           type: 'p',
-          text: 'Le `;` n’est pas obligatoire : une **ligne vide** sépare deux instructions, comme une ligne qui **commence une nouvelle instruction** (`SELECT`, `INSERT`, `UPDATE`…). Une instruction n’est jamais coupée au milieu : ligne vide après une virgule ou un `AND`, avant `FROM`, `WHERE` ou `UNION`, entre parenthèses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, blocs PL/SQL et procédures (qui gardent `/` ou `GO`).',
+          text: 'Le `;` n’est pas obligatoire : une **ligne vide** sépare deux instructions, comme une ligne qui **commence une nouvelle instruction** (`SELECT`, `INSERT`, `UPDATE`…). Une instruction n’est jamais coupée au milieu : ligne vide après une virgule ou un `AND`, avant `FROM`, `WHERE` ou `UNION`, entre parenthèses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, blocs PL/SQL et procédures (qui gardent `/` ou `GO`). Habitué de Toad ? Réglages › Éditeur et résultats › **Une ligne vide termine l’instruction**, désactivé : une ligne vide n’est plus qu’un blanc, seuls `;`, `/`, `GO` ou une nouvelle instruction en début de ligne terminent l’instruction.',
         },
         { type: 'h', text: 'Écrire plus vite' },
         {
@@ -252,7 +252,7 @@ export const fr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Chaque exécution ouvre un **onglet de résultat** (les précédents restent ouverts). La grille se trie, se redimensionne, se copie (valeur, ligne, colonne, en INSERT) et s’exporte (bouton **Exporter**) en **Excel**, **CSV**, **JSON**, **SQL** (une instruction INSERT par ligne, pour une table au choix) ou **Markdown**. Quand la grille n’a pas tout lu, **Toutes les lignes** relit la requête et l’écrit au fil de l’eau, sans limite ni passage par la grille (progression affichée, bouton Arrêter ; Excel s’arrête à 1 048 575 lignes). Une table ou une vue s’exporte entière depuis le menu de l’arborescence (**Exporter…**).',
+          text: 'Une instruction exécutée de nouveau, même modifiée, **remplace l’onglet de résultat affiché** ; **épinglez-le** (punaise à côté de Rejouer, ou menu de l’onglet) pour le garder : la prochaine exécution en ouvre un autre. Un script ouvre un onglet par résultat, et une requête identique met à jour son propre onglet. La grille se trie, se redimensionne, se copie (valeur, ligne, colonne, en INSERT) et s’exporte (bouton **Exporter**) en **Excel**, **CSV**, **JSON**, **SQL** (une instruction INSERT par ligne, pour une table au choix) ou **Markdown**. Quand la grille n’a pas tout lu, **Toutes les lignes** relit la requête et l’écrit au fil de l’eau, sans limite ni passage par la grille (progression affichée, bouton Arrêter ; Excel s’arrête à 1 048 575 lignes). Une table ou une vue s’exporte entière depuis le menu de l’arborescence (**Exporter…**).',
         },
         {
           type: 'list',

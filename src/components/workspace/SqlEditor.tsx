@@ -248,6 +248,7 @@ export function SqlEditor({
     uppercaseKeywords,
     highlightStatement,
     statementGuides,
+    blankLineSplit,
     lineNumbers: showLines,
   } = useSettings();
 
@@ -379,7 +380,9 @@ export function SqlEditor({
         data.of({ autocomplete: unlessInString(routine.afterDot) }),
         data.of({ autocomplete: unlessAfterDot(unlessTableClause(routine.bare)) }),
       ]),
-      highlightStatement ? statementHighlight(dialect, statementGuides) : [],
+      highlightStatement
+        ? statementHighlight(dialect, statementGuides, { blankLines: blankLineSplit })
+        : [],
       uppercaseKeywords ? uppercaseKeywordsOnType() : [],
     ];
   };
@@ -476,6 +479,7 @@ export function SqlEditor({
     uppercaseKeywords,
     highlightStatement,
     statementGuides,
+    blankLineSplit,
   ]);
 
   // Texte remplacé hors de l'éditeur (code source rechargé, « Afficher les données »).

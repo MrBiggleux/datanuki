@@ -216,7 +216,7 @@ export const en: HelpContent = {
         },
         {
           type: 'p',
-          text: 'The `;` is not required: a **blank line** separates two statements, as does a line that **starts a new statement** (`SELECT`, `INSERT`, `UPDATE`…). A statement is never cut in the middle: blank line after a comma or an `AND`, before `FROM`, `WHERE` or `UNION`, inside parentheses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blocks and procedures (which keep `/` or `GO`).',
+          text: 'The `;` is not required: a **blank line** separates two statements, as does a line that **starts a new statement** (`SELECT`, `INSERT`, `UPDATE`…). A statement is never cut in the middle: blank line after a comma or an `AND`, before `FROM`, `WHERE` or `UNION`, inside parentheses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blocks and procedures (which keep `/` or `GO`). Used to Toad? Settings › Editor and results › **A blank line ends the statement**, turned off: a blank line is just white space, only `;`, `/`, `GO` or a new statement at the start of a line ends the statement.',
         },
         { type: 'h', text: 'Write faster' },
         {
@@ -252,7 +252,7 @@ export const en: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Each run opens a **result tab** (earlier ones stay open). The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported (**Export** button) to **Excel**, **CSV**, **JSON**, **SQL** (one INSERT statement per row, for a table of your choice) or **Markdown**. When the grid has not read everything, **All rows** reads the query again and writes it as it comes, with no limit and without going through the grid (progress shown, Stop button; Excel stops at 1,048,575 rows). A whole table or view is exported from the tree menu (**Export…**).',
+          text: 'A statement run again, even edited, **replaces the displayed result tab**; **pin it** (pin next to Replay, or the tab menu) to keep it: the next run opens another one. A script opens one tab per result, and an identical query updates its own tab. The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported (**Export** button) to **Excel**, **CSV**, **JSON**, **SQL** (one INSERT statement per row, for a table of your choice) or **Markdown**. When the grid has not read everything, **All rows** reads the query again and writes it as it comes, with no limit and without going through the grid (progress shown, Stop button; Excel stops at 1,048,575 rows). A whole table or view is exported from the tree menu (**Export…**).',
         },
         {
           type: 'list',

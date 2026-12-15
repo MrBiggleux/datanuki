@@ -104,6 +104,9 @@ export const dialogs: Messages['dialogs'] = {
     teamLibraryConnection: 'Veza biblioteke',
     teamLibraryTable: 'Tabela (dozvoljeno šema.tabela)',
     teamLibraryMissing: 'Tabela još ne postoji u ovoj bazi: napravite je.',
+    blankLineSplit: 'Prazan red završava naredbu',
+    blankLineSplitDesc:
+      'Bez „;“, prazan red razdvaja dve naredbe (kao SQL Developer). Isključeno (kao Toad): naredbu završavaju samo „;“, „/“, GO ili nova naredba na početku reda.',
     highlightStatement: 'Istakni trenutnu naredbu',
     highlightStatementDesc: 'Prikazuje naredbu koju će {keys} izvršiti',
     statementGuides: 'Označi sve naredbe',

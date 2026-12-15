@@ -101,6 +101,9 @@ export const dialogs = {
     teamLibraryConnection: 'Connexion de la bibliothèque',
     teamLibraryTable: 'Table (schéma.table possible)',
     teamLibraryMissing: 'La table n’existe pas encore dans cette base : créez-la.',
+    blankLineSplit: 'Une ligne vide termine l’instruction',
+    blankLineSplitDesc:
+      'Sans « ; », une ligne vide sépare deux instructions (comme SQL Developer). Désactivé (comme Toad) : seuls « ; », « / », GO ou une nouvelle instruction en début de ligne la terminent.',
     highlightStatement: 'Surligner l’instruction courante',
     highlightStatementDesc: 'Montre l’instruction que {keys} exécutera',
     statementGuides: 'Délimiter toutes les instructions',

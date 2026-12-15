@@ -5,6 +5,13 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.8.0
+
+### ✨ Nouveautés
+
+* Éditeur : réglage « Une ligne vide termine l’instruction » (Éditeur et résultats) — désactivé, comme dans Toad, une ligne vide ne sépare plus deux instructions : seuls `;`, `/`, `GO` ou une nouvelle instruction en début de ligne la terminent
+* Résultats : une instruction exécutée de nouveau, même modifiée, remplace l’onglet de résultat affiché au lieu d’en ouvrir un de plus ; la punaise (à côté de Rejouer, ou menu de l’onglet) l’épingle pour le garder
+
 ## 0.7.0 (2026-12-10)
 
 ### ✨ Nouveautés

@@ -7,6 +7,7 @@ import type { AiService, ExportFormat, Provider } from '../lib/types';
 import { DEFAULT_KEYMAP, setKeymap, type Keymap } from '../lib/shortcuts';
 import type { LiteMode } from '../lib/renderMode';
 import type { AiSamplesMode } from '../lib/aiSamples';
+import { setSplitOptions } from '../lib/sql/split';
 
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type Density = 'compact' | 'normal' | 'comfortable';
@@ -100,6 +101,12 @@ export interface SettingsState {
   /** Source « base » : connexion enregistrée et table (vide : `DATANUKI_SNIPPETS`). */
   teamLibraryConnection: string;
   teamLibraryTable: string;
+  /**
+   * Une ligne vide termine une instruction sans `;` (comme SQL Developer) ; sinon (habitude de
+   * Toad) seuls `;`, `/`, `GO` et une nouvelle instruction en tête de ligne la terminent
+   * (`lib/sql/split.ts`).
+   */
+  blankLineSplit: boolean;
   /** Surligne l'instruction que Ctrl+Entrée exécutera. */
   highlightStatement: boolean;
   /** Avec `highlightStatement` : toutes les instructions délimitées (fine bordure à gauche). */
@@ -205,6 +212,7 @@ export const useSettings = create<SettingsState>()(
       teamLibrarySource: 'folder',
       teamLibraryConnection: '',
       teamLibraryTable: '',
+      blankLineSplit: true,
       highlightStatement: true,
       statementGuides: false,
       lineNumbers: true,
@@ -246,3 +254,9 @@ export function autoCommitFor(provider: Provider | undefined): boolean {
 // valeurs gardées dès leur relecture.
 setKeymap(useSettings.getState().keymap ?? DEFAULT_KEYMAP);
 useSettings.subscribe((s) => setKeymap(s.keymap ?? DEFAULT_KEYMAP));
+// Découpage des scripts (Ctrl+Entrée, scripts, structure…) : la règle de la ligne vide suit le
+// réglage.
+const splitSetting = (s: SettingsState) =>
+  setSplitOptions({ blankLines: s.blankLineSplit ?? true });
+splitSetting(useSettings.getState());
+useSettings.subscribe(splitSetting);

@@ -668,6 +668,11 @@
 .run-chip .ellipsis {
   max-width: 220px;
 }
+/* Onglet épinglé : une petite épingle, il ne sera pas remplacé par la prochaine exécution. */
+.run-chip-pin {
+  flex: none;
+  color: var(--accent);
+}
 .run-chip-elapsed {
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;

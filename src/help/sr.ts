@@ -216,7 +216,7 @@ export const sr: HelpContent = {
         },
         {
           type: 'p',
-          text: '`;` nije obavezan: **prazan red** razdvaja dve naredbe, kao i red koji **počinje novu naredbu** (`SELECT`, `INSERT`, `UPDATE`…). Naredba se nikada ne seče na pola: prazan red posle zareza ili `AND`, pre `FROM`, `WHERE` ili `UNION`, unutar zagrada, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blokovi i procedure (koji zadržavaju `/` ili `GO`).',
+          text: '`;` nije obavezan: **prazan red** razdvaja dve naredbe, kao i red koji **počinje novu naredbu** (`SELECT`, `INSERT`, `UPDATE`…). Naredba se nikada ne seče na pola: prazan red posle zareza ili `AND`, pre `FROM`, `WHERE` ili `UNION`, unutar zagrada, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blokovi i procedure (koji zadržavaju `/` ili `GO`). Navikli ste na Toad? Podešavanja › Editor i rezultati › **Prazan red završava naredbu**, isključeno: prazan red je samo razmak, naredbu završavaju samo `;`, `/`, `GO` ili nova naredba na početku reda.',
         },
         { type: 'h', text: 'Brže pisanje' },
         {
@@ -252,7 +252,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Svako izvršavanje otvara **karticu rezultata** (prethodne ostaju otvorene). Mreža se sortira, menja joj se veličina, kopira se (vrednost, red, kolona, kao INSERT) i izvozi (dugme **Izvoz**) u **Excel**, **CSV**, **JSON**, **SQL** (jedna INSERT naredba po redu, za tabelu po izboru) ili **Markdown**. Kada mreža nije pročitala sve, **Svi redovi** ponovo čita upit i upisuje ga kako stiže, bez ograničenja i bez prolaska kroz mrežu (prikazan napredak, dugme Zaustavi; Excel staje na 1.048.575 redova). Cela tabela ili pogled se izvozi iz menija stabla (**Izvezi…**).',
+          text: 'Naredba izvršena ponovo, čak i izmenjena, **zamenjuje prikazanu karticu rezultata**; **zakačite je** (čioda pored dugmeta Ponovi, ili meni kartice) da biste je zadržali: sledeće izvršavanje otvara drugu. Skripta otvara jednu karticu po rezultatu, a identičan upit ažurira svoju karticu. Mreža se sortira, menja joj se veličina, kopira se (vrednost, red, kolona, kao INSERT) i izvozi (dugme **Izvoz**) u **Excel**, **CSV**, **JSON**, **SQL** (jedna INSERT naredba po redu, za tabelu po izboru) ili **Markdown**. Kada mreža nije pročitala sve, **Svi redovi** ponovo čita upit i upisuje ga kako stiže, bez ograničenja i bez prolaska kroz mrežu (prikazan napredak, dugme Zaustavi; Excel staje na 1.048.575 redova). Cela tabela ili pogled se izvozi iz menija stabla (**Izvezi…**).',
         },
         {
           type: 'list',

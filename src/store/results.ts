@@ -2,8 +2,9 @@ import { create } from 'zustand';
 import type { ExecOutcome, Plan, Row } from '../lib/types';
 
 /**
- * Exécution d'une instruction dans une feuille : un onglet de résultats. Les résultats des
- * exécutions précédentes restent ouverts (onglets), jusqu'à `MAX_RUNS`.
+ * Exécution d'une instruction dans une feuille : un onglet de résultats. Une instruction seule
+ * exécutée de nouveau remplace l'onglet affiché (comme SQL Developer ou Toad) ; un onglet
+ * épinglé reste, comme les résultats d'un script, jusqu'à `MAX_RUNS`.
  */
 export interface Run {
   id: number;
@@ -26,6 +27,8 @@ export interface Run {
   fetching?: boolean;
   /** Début de la lecture de toutes les lignes (temps écoulé affiché). */
   fetchStartedAt?: number;
+  /** Épinglé : jamais remplacé par une nouvelle exécution, ni fermé faute de place. */
+  pinned?: boolean;
 }
 
 /** Onglets de résultats gardés au plus, par feuille (les plus anciens sont fermés). */
@@ -43,25 +46,52 @@ export function keptRuns(runs: Run[]): { runs: Run[]; removed: Run[] } {
 const sameSql = (a: string, b: string) =>
   a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
+/** Même instruction d'une même exécution (ses jeux de résultats). */
+const sameStatement = (a: Run, b: Run) => a.batch === b.batch && a.index === b.index;
+
 /**
- * Ajoute l'onglet d'une instruction. La même requête (même jeu) d'une exécution précédente
- * est remplacée à sa place : réexécuter un SELECT met son onglet à jour. Au-delà de
- * `max`, les plus anciens onglets des exécutions précédentes sont retirés.
+ * Ajoute l'onglet d'une instruction, à la place, dans l'ordre :
+ * - de la même requête (même jeu) d'une exécution précédente : réexécuter un SELECT met son
+ *   onglet à jour ;
+ * - sinon de l'onglet `replace` (celui affiché quand une instruction seule est exécutée de
+ *   nouveau, même modifiée), avec ses autres jeux de résultats ;
+ * - sinon à la suite (après les jeux déjà là de la même instruction).
+ * Un onglet épinglé n'est jamais remplacé. Au-delà de `max`, les plus anciens onglets non
+ * épinglés des exécutions précédentes sont retirés.
  */
-export function withRun(runs: Run[], run: Run, max = MAX_RUNS): { runs: Run[]; removed: Run[] } {
+export function withRun(
+  runs: Run[],
+  run: Run,
+  replace?: number,
+  max = MAX_RUNS,
+): { runs: Run[]; removed: Run[] } {
   const removed: Run[] = [];
-  const at = runs.findIndex(
-    (r) => r.batch !== run.batch && (r.set ?? 1) === (run.set ?? 1) && sameSql(r.sql, run.sql),
+  const replaceable = (r: Run) => r.batch !== run.batch && !r.pinned;
+  let at = runs.findIndex(
+    (r) => replaceable(r) && (r.set ?? 1) === (run.set ?? 1) && sameSql(r.sql, run.sql),
   );
-  let next: Run[];
+  let next = runs;
+  if (at < 0 && replace !== undefined && (run.set ?? 1) === 1) {
+    at = runs.findIndex((r) => r.id === replace && replaceable(r));
+    if (at >= 0) {
+      // Ses autres jeux de résultats partent avec lui.
+      const target = runs[at];
+      const siblings = (r: Run) => r !== target && sameStatement(r, target) && !r.pinned;
+      removed.push(...runs.filter(siblings));
+      next = runs.filter((r) => !siblings(r));
+      at = next.indexOf(target);
+    }
+  }
   if (at >= 0) {
-    removed.push(runs[at]);
-    next = runs.map((r, i) => (i === at ? run : r));
+    removed.push(next[at]);
+    next = next.map((r, i) => (i === at ? run : r));
   } else {
-    next = [...runs, run];
+    // Jeu suivant d'une instruction : à côté des précédents.
+    const last = next.findLastIndex((r) => sameStatement(r, run));
+    next = last < 0 ? [...next, run] : [...next.slice(0, last + 1), run, ...next.slice(last + 1)];
   }
   while (next.length > max) {
-    const oldest = next.findIndex((r) => r.batch !== run.batch);
+    const oldest = next.findIndex(replaceable);
     if (oldest < 0) break;
     removed.push(next[oldest]);
     next = next.filter((_, i) => i !== oldest);
@@ -121,8 +151,11 @@ interface ResultsState {
   bySheet: Record<string, SheetResults>;
   patch: (sheetId: string, patch: Partial<SheetResults>) => void;
   patchRun: (sheetId: string, runId: number, patch: Partial<Run>) => void;
-  /** Ajoute l'onglet d'une instruction (voir `withRun`), affiché ; renvoie ceux retirés. */
-  addRun: (sheetId: string, run: Run) => Run[];
+  /**
+   * Ajoute l'onglet d'une instruction (voir `withRun`, `replace` : onglet à remplacer), affiché ;
+   * renvoie ceux retirés.
+   */
+  addRun: (sheetId: string, run: Run, replace?: number) => Run[];
   /** Retire des onglets de résultats ; renvoie ceux retirés. */
   removeRuns: (sheetId: string, remove: (run: Run) => boolean) => Run[];
   appendRows: (sheetId: string, runId: number, rows: Row[]) => void;
@@ -147,10 +180,10 @@ export const useResults = create<ResultsState>()((set) => {
       update(sheetId, (r) => ({
         runs: r.runs.map((x) => (x.id === runId ? { ...x, ...patch } : x)),
       })),
-    addRun: (sheetId, run) => {
+    addRun: (sheetId, run, replace) => {
       let removed: Run[] = [];
       update(sheetId, (r) => {
-        const next = withRun(r.runs, run);
+        const next = withRun(r.runs, run, replace);
         removed = next.removed;
         return { runs: next.runs, activeRun: run.id };
       });

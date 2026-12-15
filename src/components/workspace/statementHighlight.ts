@@ -12,7 +12,12 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import type { Dialect } from '../../lib/sql/dialect';
-import { splitStatements, statementAt, type Statement } from '../../lib/sql/split';
+import {
+  splitStatements,
+  statementAt,
+  type SplitOptions,
+  type Statement,
+} from '../../lib/sql/split';
 
 /** Au-delà, pas de découpage à chaque frappe (script énorme collé). */
 const MAX_LENGTH = 500_000;
@@ -48,9 +53,14 @@ function lineDecoration(current: boolean, start: boolean, end: boolean) {
 
 /**
  * `guides` : toutes les instructions délimitées, pas seulement la courante. Avec une
- * sélection, c'est elle qui partira : pas d'instruction courante.
+ * sélection, c'est elle qui partira : pas d'instruction courante. `split` : options du
+ * découpage (réglage de la ligne vide), passées pour que l'extension soit refaite quand il change.
  */
-export function statementHighlight(dialect: Dialect, guides: boolean): Extension {
+export function statementHighlight(
+  dialect: Dialect,
+  guides: boolean,
+  split: SplitOptions,
+): Extension {
   return ViewPlugin.fromClass(
     class {
       spans: Span[] = [];
@@ -62,7 +72,9 @@ export function statementHighlight(dialect: Dialect, guides: boolean): Extension
       split(view: EditorView) {
         const { doc } = view.state;
         this.spans =
-          doc.length > MAX_LENGTH ? [] : spansOf(doc, splitStatements(doc.toString(), dialect));
+          doc.length > MAX_LENGTH
+            ? []
+            : spansOf(doc, splitStatements(doc.toString(), dialect, split));
       }
       update(update: ViewUpdate) {
         if (update.docChanged) this.split(update.view);

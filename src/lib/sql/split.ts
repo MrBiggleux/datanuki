@@ -27,6 +27,9 @@ export interface Statement {
  *   FROM…) ou si ce qui suit en est une (FROM, WHERE, JOIN, UNION…) ; une **ligne qui commence
  *   par une nouvelle instruction** (SELECT, INSERT, UPDATE, DELETE, WITH…) aussi, sauf
  *   `INSERT INTO t … SELECT`, `CREATE … AS SELECT`, `WITH x AS (…) SELECT`, `IF … SELECT`…
+ *   La règle de la ligne vide se désactive (`SplitOptions.blankLines`, réglage
+ *   `blankLineSplit`) : comme Toad sans « ligne vide = fin d'instruction », une ligne vide
+ *   n'est alors qu'un blanc.
  */
 /**
  * Commande SQL*Plus d'une ligne de script Oracle (mot-clé en minuscules, `@` pour un script
@@ -159,7 +162,25 @@ const QUERY_INSIDE = new Set([
 /** Instructions dont la ligne suivante appartient encore à elles (droits, flux de contrôle). */
 const NEVER_SPLIT_AFTER = new Set(['grant', 'revoke', 'if', 'else', 'while', 'explain']);
 
-export function splitStatements(text: string, dialect: Dialect): Statement[] {
+/** Options du découpage. */
+export interface SplitOptions {
+  /** Une ligne vide termine une instruction sans `;` (voir `splitStatements`). */
+  blankLines: boolean;
+}
+
+/** Options par défaut : celles des réglages (`store/settings.ts`), sinon la ligne vide compte. */
+let defaults: SplitOptions = { blankLines: true };
+
+/** Options du découpage par défaut, suivies par les réglages (comme `setKeymap`). */
+export function setSplitOptions(options: SplitOptions) {
+  defaults = options;
+}
+
+export function splitStatements(
+  text: string,
+  dialect: Dialect,
+  options: SplitOptions = defaults,
+): Statement[] {
   const statements: Statement[] = [];
   let hasContent = false;
   let firstContent = -1;
@@ -206,6 +227,8 @@ export function splitStatements(text: string, dialect: Dialect): Statement[] {
     if (lineEnd < 0) lineEnd = n;
     const line = text.slice(at, lineEnd).trim();
     if (line === '') {
+      // Ligne vide sans effet (réglage) : l'instruction continue.
+      if (!options.blankLines) return false;
       // Ce qui suit les lignes vides : la suite de l'instruction, ou une autre.
       const rest = text.slice(lineEnd).trimStart();
       if (!rest || rest.startsWith('--') || rest.startsWith('/*')) return true;

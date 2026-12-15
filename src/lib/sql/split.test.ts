@@ -242,6 +242,25 @@ WHERE u.LOGINID = 'administrator'`;
     ]);
   });
 
+  it('ligne vide sans effet si le réglage le demande (habitude de Toad)', () => {
+    const off = (sql: string, dialect: Dialect = 'plsql') =>
+      splitStatements(sql, dialect, { blankLines: false }).map((s) => s.text);
+    // Une ligne vide au milieu d'une requête : elle ne coupe plus.
+    const commented = 'SELECT a, b\nFROM t\n\n-- filtre\nWHERE x = 1';
+    expect(off(commented)).toEqual([commented]);
+    expect(off('UPDATE t SET a = 1\n\n\nWHERE id = 2;\nSELECT 1 FROM dual')).toEqual([
+      'UPDATE t SET a = 1\n\n\nWHERE id = 2',
+      'SELECT 1 FROM dual',
+    ]);
+    // Une nouvelle instruction en tête de ligne termine toujours la précédente.
+    expect(off('SELECT 1 FROM a\n\nSELECT 2 FROM b', 'tsql')).toEqual([
+      'SELECT 1 FROM a',
+      'SELECT 2 FROM b',
+    ]);
+    // Avec la règle (par défaut) : la ligne vide coupe.
+    expect(texts(commented, 'plsql')).toEqual(['SELECT a, b\nFROM t', 'WHERE x = 1']);
+  });
+
   it('positions des instructions', () => {
     const sql = 'select 1;\n\n  select 2 ;';
     const [a, b] = splitStatements(sql, 'postgres');
