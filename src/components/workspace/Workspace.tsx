@@ -57,6 +57,7 @@ import {
   unwrapSheet,
 } from '../../lib/actions';
 import { isWrapped } from '../../lib/sql/unwrap';
+import { directoryOf } from '../../lib/sql/sqlplus';
 import { firewallBlock } from '../../lib/azureFirewall';
 import { AzureSignIn } from '../AzureSignIn';
 import { backend } from '../../lib/backend';
@@ -749,7 +750,9 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
     const view = editorOf(sheetId);
     const sql = view ? scriptToRun(view, d) : '';
     if (!sql.trim()) return notify.flash(t('multiRun.nothing'));
-    useUi.getState().open({ kind: 'multi-run', sql });
+    // Dossier du fichier de la feuille : chemins relatifs des `@script` qu'elle appelle.
+    const file = tab.sheets.find((s) => s.id === sheetId)?.file;
+    useUi.getState().open({ kind: 'multi-run', sql, dir: file ? directoryOf(file.path) : null });
   };
   const plan = (analyze: boolean) => {
     const view = editorOf(sheet.id);

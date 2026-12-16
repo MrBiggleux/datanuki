@@ -27,6 +27,19 @@ export const multiRun = {
     one: '{count} commande SQL*Plus ignorée',
     other: '{count} commandes SQL*Plus ignorées',
   },
+  calls: { one: '{count} script appelé', other: '{count} scripts appelés' },
+  callsHint:
+    'Scripts appelés (@, @@, START) : lus une seule fois au lancement, leurs variables (&, DEFINE, ACCEPT) demandées une seule fois ; chaque base reçoit les mêmes instructions.',
+  files: { one: '{count} fichier lu', other: '{count} fichiers lus' },
+  preparing: 'Lecture des scripts…',
+  prepare: {
+    missing: '« @ » sans chemin de fichier',
+    relative:
+      'Chemin relatif « {path} » : ouvrez la fenêtre depuis une feuille enregistrée en fichier, ou indiquez le chemin complet',
+    depth:
+      'Plus de {max} scripts appelés les uns dans les autres : un script s’appelle-t-il lui-même ?',
+    read: 'Lecture impossible : {path}',
+  },
   intro:
     'Chaque base est ouverte dans sa propre session, {parallel} à la fois, puis refermée. « Simuler » exécute le script dans une transaction annulée ensuite : on voit les lignes touchées sans rien changer. « Appliquer » valide chaque base seulement si toutes ses instructions ont réussi.',
   introRead:

@@ -116,6 +116,20 @@ describe('exécution sur plusieurs bases', () => {
     expect(read.RO.status).toBe('done');
   });
 
+  it('instructions préparées (scripts appelés déroulés) : les mêmes sur chaque base', async () => {
+    const outcomes: Record<string, BaseOutcome> = {};
+    const prepared = { 'sql-server': ['UPDATE a SET x = 1', 'SELECT x FROM a'] };
+    await runOnConnections(
+      [conn('Dupont'), conn('Acme')],
+      '@licence.sql',
+      'apply',
+      (id, o) => (outcomes[id] = o),
+      prepared,
+    ).done;
+    for (const id of ['Dupont', 'Acme'])
+      expect(of(id)).toEqual(['open', 'auto=false', 'UPDATE', 'SELECT', 'commit', 'close']);
+  });
+
   it('simulation impossible d’un DDL validé d’office (Oracle) : base laissée de côté', async () => {
     const outcomes = await run(
       [conn('Ora', { provider: 'oracle' })],

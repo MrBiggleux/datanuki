@@ -32,6 +32,26 @@ export const multiRun: Messages['multiRun'] = {
     few: '{count} SQL*Plus komande zanemarene',
     other: '{count} SQL*Plus komandi zanemareno',
   },
+  calls: {
+    one: '{count} pozvana skripta',
+    few: '{count} pozvane skripte',
+    other: '{count} pozvanih skripti',
+  },
+  callsHint:
+    'Pozvane skripte (@, @@, START): čitaju se jednom pri pokretanju, njihove promenljive (&, DEFINE, ACCEPT) traže se jednom; svaka baza dobija iste naredbe.',
+  files: {
+    one: '{count} pročitana datoteka',
+    few: '{count} pročitane datoteke',
+    other: '{count} pročitanih datoteka',
+  },
+  preparing: 'Čitanje skripti…',
+  prepare: {
+    missing: '„@” bez putanje datoteke',
+    relative:
+      'Relativna putanja „{path}”: otvorite prozor iz radnog lista sačuvanog kao datoteka ili navedite punu putanju',
+    depth: 'Više od {max} skripti koje pozivaju jedna drugu: da li skripta poziva samu sebe?',
+    read: 'Nije moguće pročitati {path}',
+  },
   intro:
     'Svaka baza se otvara u sopstvenoj sesiji, po {parallel} istovremeno, pa se zatvara. „Simuliraj” izvršava skript u transakciji koja se zatim poništava: vidite izmenjene redove a da se ništa ne menja. „Primeni” potvrđuje svaku bazu samo ako su sve njene naredbe uspele.',
   introRead:

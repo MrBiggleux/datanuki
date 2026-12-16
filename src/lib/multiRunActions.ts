@@ -12,7 +12,7 @@ import {
   skipReason,
   type BaseOutcome,
 } from './multiRun';
-import type { SavedConnection } from './types';
+import type { Provider, SavedConnection } from './types';
 
 /** `read` : script sans modification ; `simulate` : transaction annulée ; `apply` : validée. */
 export type MultiRunMode = 'read' | 'simulate' | 'apply';
@@ -31,12 +31,15 @@ export interface MultiRunJob {
 /**
  * Lance `sql` sur `connections` ; chaque changement d'état d'une base est donné à `update`.
  * Les bases à laisser de côté (lecture seule, mot de passe manquant…) le sont sans connexion.
+ * `prepared` : instructions déjà préparées par type de base (`prepareScript` : scripts
+ * appelés déroulés, variables remplacées) ; sinon `sql` est découpé pour chaque base.
  */
 export function runOnConnections(
   connections: SavedConnection[],
   sql: string,
   mode: MultiRunMode,
   update: (id: string, outcome: BaseOutcome) => void,
+  prepared?: Partial<Record<Provider, string[]>>,
 ): MultiRunJob {
   let cancelled = false;
   const running = new Map<string, string>();
@@ -46,7 +49,8 @@ export function runOnConnections(
     const writes = mode !== 'read';
     const skip = skipReason(connection, writes);
     if (skip) return update(connection.id, { status: 'skipped', skip });
-    const { statements } = scriptStatements(connection.provider, sql);
+    const statements =
+      prepared?.[connection.provider] ?? scriptStatements(connection.provider, sql).statements;
     // Simulation : un DDL validé d'office (Oracle, MySQL) l'appliquerait pour de bon.
     if (mode === 'simulate' && statements.some((s) => autoCommits(connection.provider, s)))
       return update(connection.id, { status: 'skipped', skip: 'auto-commit' });

@@ -451,7 +451,7 @@ export const en: HelpContent = {
       summary:
         'The same script on the databases of a folder, of a tag or chosen one by one, simulated then applied.',
       keywords:
-        'several databases all databases multi deployment customers tenants folder tag simulate simulation apply script setting',
+        'sqlplus @ @@ start file package licence define accept several databases all databases multi deployment customers tenants folder tag simulate simulation apply script setting',
       blocks: [
         {
           type: 'p',
@@ -466,6 +466,7 @@ export const en: HelpContent = {
             '**Copy the report**: one line per database, for a ticket or a summary.',
             'Without AI or a sheet: Home › **Tools** › **Run on several databases…**, and write the script in the window (it stays editable there in every case).',
             '**Pick**: besides a folder or a tag, tick the databases one by one (search by name, folder, tag or server; tick or untick all).',
+            '**SQL*Plus scripts** (Oracle): `@file`, `@@file` and `START` are read **once** at launch and expanded in place, variables (`&name`, `DEFINE`, `ACCEPT`, `&1` arguments) asked once; every database receives the same statements — handy to install a package delivered as files (`@"C:\\Delivery\\licence.sql"`) on all development databases. A relative path starts from the folder of the worksheet’s file. PROMPT, SPOOL, SET… are left out; a compilation error stops that database.',
           ],
         },
         {

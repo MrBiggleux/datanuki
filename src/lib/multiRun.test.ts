@@ -86,8 +86,10 @@ describe('instructions du script', () => {
 UPDATE GlobalSetting SET Value = 'smtp.new.com' WHERE SectionName = 'Mail';
 EXEC refresh_cache;
 SELECT Value FROM GlobalSetting WHERE SectionName = 'Mail';`;
-    const oracle = scriptStatements('oracle', sql);
+    const oracle = scriptStatements('oracle', `${sql}\n@"C:\\Livraison\\licence.sql"`);
     expect(oracle.ignored).toBe(1);
+    // Script appelé : compté à part, lu au lancement (`prepareScript`).
+    expect(oracle.calls).toBe(1);
     expect(oracle.statements).toHaveLength(3);
     expect(oracle.statements[1]).toMatch(/BEGIN\s+refresh_cache;\s+END;/i);
     expect(scriptStatements('postgres', 'SELECT 1;\n\nSELECT 2').statements).toEqual([

@@ -453,7 +453,7 @@ export const sr: HelpContent = {
       summary:
         'Isti skript na bazama fascikle, oznake ili izabranim jednu po jednu, simuliran pa primenjen.',
       keywords:
-        'više baza sve baze multi isporuka klijenti fascikla oznaka tag simuliraj simulacija primeni skript podešavanje',
+        'sqlplus @ @@ start datoteka paket licenca define accept više baza sve baze multi isporuka klijenti fascikla oznaka tag simuliraj simulacija primeni skript podešavanje',
       blocks: [
         {
           type: 'p',
@@ -468,6 +468,7 @@ export const sr: HelpContent = {
             '**Kopiraj izveštaj**: po jedan red za svaku bazu, za tiket ili izveštaj.',
             'Bez AI i bez lista: Početna › **Alati** › **Izvrši na više baza…**, pa napišite skript u prozoru (tamo ostaje izmenljiv u svakom slučaju).',
             '**Izbor**: pored fascikle ili oznake, označite baze jednu po jednu (pretraga po nazivu, fascikli, oznaci ili serveru; označi ili poništi sve).',
+            '**SQL*Plus skripte** (Oracle): `@datoteka`, `@@datoteka` i `START` čitaju se **jednom** pri pokretanju i razvijaju na svom mestu, promenljive (`&ime`, `DEFINE`, `ACCEPT`, argumenti `&1`) traže se jednom; tako svaka baza dobija iste naredbe — zgodno za instaliranje paketa isporučenog u datotekama (`@"C:\\Isporuka\\licenca.sql"`) na sve razvojne baze. Relativna putanja polazi od fascikle datoteke radnog lista. PROMPT, SPOOL, SET… se preskaču; greška pri kompajliranju zaustavlja tu bazu.',
           ],
         },
         {

@@ -452,7 +452,7 @@ export const fr: HelpContent = {
       summary:
         'Le même script sur les bases d’un dossier, d’une étiquette ou choisies une à une, simulé puis appliqué.',
       keywords:
-        'plusieurs bases toutes les bases multi déploiement clients dossier étiquette tag simuler simulation appliquer script réglage choix manuel outils accueil',
+        'sqlplus @ @@ start fichier package licence define accept plusieurs bases toutes les bases multi déploiement clients dossier étiquette tag simuler simulation appliquer script réglage choix manuel outils accueil',
       blocks: [
         {
           type: 'p',
@@ -467,6 +467,7 @@ export const fr: HelpContent = {
             '**Copier le rapport** : une ligne par base, pour un ticket ou un compte rendu.',
             'Sans IA ni feuille : Accueil › **Outils** › **Exécuter sur plusieurs bases…**, et écrivez le script dans la fenêtre (il y reste modifiable dans tous les cas).',
             '**Choix** : en plus d’un dossier ou d’une étiquette, cochez les bases une à une (recherche par nom, dossier, étiquette ou serveur ; tout cocher ou décocher).',
+            '**Scripts SQL*Plus** (Oracle) : `@fichier`, `@@fichier` et `START` sont lus **une seule fois** au lancement et déroulés à leur place, les variables (`&nom`, `DEFINE`, `ACCEPT`, `&1` des arguments) demandées une seule fois ; chaque base reçoit ainsi les mêmes instructions — pratique pour installer un package livré en fichiers (`@"C:\\Livraison\\licence.sql"`) sur toutes les bases de développement. Un chemin relatif part du dossier du fichier de la feuille. PROMPT, SPOOL, SET… sont laissés de côté ; une erreur de compilation arrête la base concernée.',
           ],
         },
         {

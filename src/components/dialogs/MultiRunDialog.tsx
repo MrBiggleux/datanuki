@@ -6,6 +6,7 @@ import {
   CircleX,
   ChevronDown,
   ClipboardCopy,
+  FileCode,
   FlaskConical,
   Folder,
   Layers,
@@ -31,13 +32,21 @@ import {
   type MultiTarget,
 } from '../../lib/multiRun';
 import { runOnConnections, type MultiRunJob, type MultiRunMode } from '../../lib/multiRunActions';
+import {
+  PrepareFailure,
+  prepareScript,
+  type PrepareError,
+  type ScriptIo,
+} from '../../lib/multiRunScript';
+import { backend } from '../../lib/backend';
+import type { RiskKind } from '../../lib/sql/risk';
 import { isProduction } from '../../lib/safeguards';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
-import type { SavedConnection } from '../../lib/types';
+import type { Provider, SavedConnection } from '../../lib/types';
 import { useConnections } from '../../store/connections';
 import { useMultiRun } from '../../store/multiRun';
 import { errorText, notify } from '../../store/toasts';
-import { confirm } from '../../store/ui';
+import { askText, confirm } from '../../store/ui';
 import { Select, type SelectItem } from '../Select';
 import { ProviderBadge } from '../objectIcons';
 import { Modal, Segmented, Spinner } from '../ui';
@@ -332,6 +341,35 @@ const ask = (confirmation: Omit<Parameters<typeof confirm>[0], 'onConfirm' | 'on
     confirm({ ...confirmation, onConfirm: () => resolve(true), onCancel: () => resolve(false) }),
   );
 
+/** Script préparé (`prepareScript`) : scripts appelés déroulés, variables remplacées. */
+interface Prepared {
+  /** Script et types de bases pour lesquels il a été préparé. */
+  key: string;
+  byProvider: Partial<Record<Provider, string[]>>;
+  /** Instructions montrées à la confirmation (type de la première base). */
+  provider: Provider;
+  statements: string[];
+  writes: boolean;
+  risks: RiskKind[];
+  /** Commandes SQL*Plus sans effet (PROMPT, SPOOL…), scripts appelés compris. */
+  ignored: number;
+  files: string[];
+}
+
+/** Message d'un échec de préparation (codes de `lib/multiRunScript.ts`). */
+function prepareMessage(t: Translate, failure: PrepareError) {
+  switch (failure.code) {
+    case 'missing':
+      return t('multiRun.prepare.missing');
+    case 'relative':
+      return t('multiRun.prepare.relative', { path: failure.path });
+    case 'depth':
+      return t('multiRun.prepare.depth', { max: failure.max });
+    case 'read':
+      return t('multiRun.prepare.read', { path: failure.path });
+  }
+}
+
 /**
  * « Exécuter sur plusieurs bases » : le même script sur toutes les bases d'un dossier ou d'une
  * étiquette de l'accueil, ou choisies une à une ; ouverte depuis une feuille (son script) ou
@@ -343,10 +381,13 @@ const ask = (confirmation: Omit<Parameters<typeof confirm>[0], 'onConfirm' | 'on
 export function MultiRunDialog({
   sql: initialSql,
   target: wanted,
+  dir = null,
   onClose,
 }: {
   sql: string;
   target?: MultiTarget | null;
+  /** Dossier du fichier de la feuille d'origine : chemins relatifs des `@script`. */
+  dir?: string | null;
   onClose: () => void;
 }) {
   const t = useT();
@@ -362,6 +403,10 @@ export function MultiRunDialog({
   const [sql, setSql] = useState(initialSql);
   const [phase, setPhase] = useState<{ mode: MultiRunMode; running: boolean } | null>(null);
   const job = useRef<MultiRunJob | null>(null);
+  // Dernière préparation (scripts lus, variables demandées) : « Appliquer » reprend celle de
+  // la simulation, pour valider exactement ce qui a été simulé.
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [preparing, setPreparing] = useState(false);
   // Fenêtre fermée pendant l'exécution : les bases en cours sont arrêtées (et annulées).
   useEffect(() => {
     return () => job.current?.cancel();
@@ -373,17 +418,72 @@ export function MultiRunDialog({
   );
   // Nature et taille du script, d'après la première base (les dialectes découpent pareil
   // un script simple) ; chaque base le redécoupe selon sa base à l'exécution.
+  // Scripts appelés (`@fichier`) : lus au lancement seulement, leur contenu est encore
+  // inconnu ; le script est alors traité comme une modification (simulation, confirmation).
   const script = useMemo(() => {
-    const { statements, ignored } = scriptStatements(bases[0]?.provider ?? 'postgres', sql);
-    return { statements, ignored, ...scriptNature(statements) };
+    const { statements, ignored, calls } = scriptStatements(bases[0]?.provider ?? 'postgres', sql);
+    return { statements, ignored, calls, ...scriptNature(statements) };
   }, [bases, sql]);
-  const writes = script.writes;
   const chosen = bases.filter((c) => !excluded.has(c.id));
+  const providers = [...new Set(chosen.map((c) => c.provider))].sort();
+  const key = `${providers.join(',')}\n${sql}`;
+  const current = prepared?.key === key ? prepared : null;
+  const writes = current ? current.writes : script.writes || script.calls > 0;
   const runnable = chosen.filter((c) => !skipReason(c, writes));
   const production = runnable.filter(isProduction);
   const running = !!phase?.running;
   const ids = chosen.map((c) => c.id);
   const counts = countStatuses(outcomes, ids);
+
+  /**
+   * Prépare le script pour chaque type de base visé : scripts appelés lus une fois, variables
+   * demandées une fois (Oracle). `null` si l'utilisateur renonce ou si un fichier manque.
+   */
+  const prepare = async (): Promise<Prepared | null> => {
+    const io: ScriptIo = {
+      read: (path) => backend.readSqlFile(path),
+      ask: (name, prompt, initial) =>
+        askText({
+          title: t('workspace.substitution.title'),
+          label: prompt || t('workspace.substitution.label', { name }),
+          value: initial ?? '',
+          confirm: t('common.ok'),
+          raw: true,
+        }),
+    };
+    // Démo (fichiers ouverts retrouvés par leur nom) : chemins relatifs acceptés.
+    const baseDir = dir ?? (backend.filesByPath ? null : '.');
+    setPreparing(true);
+    try {
+      const byProvider: Partial<Record<Provider, string[]>> = {};
+      const files: string[] = [];
+      let ignored = 0;
+      for (const provider of providers) {
+        const result = await prepareScript(provider, sql, baseDir, io);
+        if (!result) return null;
+        byProvider[provider] = result.statements;
+        ignored = Math.max(ignored, result.ignored);
+        for (const file of result.files) if (!files.includes(file)) files.push(file);
+      }
+      const provider = runnable[0]?.provider ?? providers[0] ?? 'postgres';
+      const statements = byProvider[provider] ?? [];
+      const nature = scriptNature(Object.values(byProvider).flat());
+      const next: Prepared = { key, byProvider, provider, statements, ignored, files, ...nature };
+      setPrepared(next);
+      return next;
+    } catch (error) {
+      if (error instanceof PrepareFailure) {
+        const { failure } = error;
+        notify.error(
+          prepareMessage(t, failure),
+          failure.code === 'read' ? failure.error : undefined,
+        );
+      } else notify.error(t('multiRun.title'), error);
+      return null;
+    } finally {
+      setPreparing(false);
+    }
+  };
 
   const setTarget = (next: MultiTarget) => {
     setTargetState(next);
@@ -401,14 +501,21 @@ export function MultiRunDialog({
     }
   };
 
-  const start = async (mode: MultiRunMode) => {
+  /** Lance le script préparé ; sans préparation donnée, il est préparé d'abord. */
+  const start = async (mode: MultiRunMode, ready?: Prepared) => {
+    const script = ready ?? (await prepare());
+    if (!script) return;
     setOutcomes({});
     setPhase({ mode, running: true });
-    const current = runOnConnections(chosen, sql, mode, (id, outcome) =>
-      setOutcomes((all) => ({ ...all, [id]: outcome })),
+    const launched = runOnConnections(
+      chosen,
+      sql,
+      mode,
+      (id, outcome) => setOutcomes((all) => ({ ...all, [id]: outcome })),
+      script.byProvider,
     );
-    job.current = current;
-    await current.done;
+    job.current = launched;
+    await launched.done;
     job.current = null;
     setPhase({ mode, running: false });
   };
@@ -424,6 +531,9 @@ export function MultiRunDialog({
 
   const apply = async () => {
     const simulated = phase?.mode === 'simulate' && !phase.running;
+    // Après une simulation : les mêmes instructions (fichiers et réponses compris).
+    const ready = (simulated && current) || (await prepare());
+    if (!ready) return;
     const lines = [
       simulated
         ? t('multiRun.confirmSimulated', { done: counts.done, failed: counts.failed })
@@ -439,12 +549,12 @@ export function MultiRunDialog({
       confirm: t('multiRun.confirm'),
       danger: true,
       script: {
-        dialect: PROVIDER_DIALECTS[runnable[0]?.provider ?? 'postgres'],
-        statements: script.statements,
-        warnings: script.risks.map((kind) => t(`safeguards.risks.${kind}`)),
+        dialect: PROVIDER_DIALECTS[ready.provider],
+        statements: ready.statements,
+        warnings: ready.risks.map((kind) => t(`safeguards.risks.${kind}`)),
       },
     });
-    if (ok) await start('apply');
+    if (ok) await start('apply', ready);
   };
 
   const copyReport = async () => {
@@ -459,6 +569,7 @@ export function MultiRunDialog({
   };
 
   const noTarget = connections.length === 0;
+  const busy = preparing || !runnable.length || !(script.statements.length + script.calls);
   return (
     <Modal
       open
@@ -478,6 +589,11 @@ export function MultiRunDialog({
               <ClipboardCopy size={14} /> {t('multiRun.copy')}
             </button>
           )}
+          {preparing && (
+            <span className="faint multi-run-preparing">
+              <Spinner size={12} /> {t('multiRun.preparing')}
+            </span>
+          )}
           {running ? (
             <button type="button" className="btn" onClick={() => job.current?.cancel()}>
               <Square size={12} /> {t('multiRun.stop')}
@@ -487,7 +603,7 @@ export function MultiRunDialog({
               <button
                 type="button"
                 className={`btn${phase?.mode === 'simulate' ? '' : ' primary'}`}
-                disabled={!runnable.length || !script.statements.length}
+                disabled={busy}
                 onClick={() => void start('simulate')}
               >
                 <FlaskConical size={14} /> {t('multiRun.simulate')}
@@ -495,7 +611,7 @@ export function MultiRunDialog({
               <button
                 type="button"
                 className={`btn ${phase?.mode === 'simulate' && !running && !counts.failed ? 'danger' : 'danger-outline'}`}
-                disabled={!runnable.length || !script.statements.length}
+                disabled={busy}
                 onClick={() => void apply()}
               >
                 <Play size={14} /> {t('multiRun.apply')}
@@ -505,7 +621,7 @@ export function MultiRunDialog({
             <button
               type="button"
               className="btn primary"
-              disabled={!runnable.length || !script.statements.length}
+              disabled={busy}
               onClick={() => void start('read')}
             >
               <Play size={14} /> {t('multiRun.run')}
@@ -525,9 +641,20 @@ export function MultiRunDialog({
                 {t(writes ? 'multiRun.writes' : 'multiRun.reads')}
               </span>
               <span className="faint">
-                {t('multiRun.statements', { count: script.statements.length })}
-                {script.ignored > 0 && ` · ${t('multiRun.ignored', { count: script.ignored })}`}
+                {current
+                  ? t('multiRun.statements', { count: current.statements.length })
+                  : t('multiRun.statements', { count: script.statements.length })}
+                {!current &&
+                  script.calls > 0 &&
+                  ` · ${t('multiRun.calls', { count: script.calls })}`}
+                {(current?.ignored ?? script.ignored) > 0 &&
+                  ` · ${t('multiRun.ignored', { count: current?.ignored ?? script.ignored })}`}
               </span>
+              {current && current.files.length > 0 && (
+                <span className="multi-run-files faint" title={current.files.join('\n')}>
+                  <FileCode size={13} /> {t('multiRun.files', { count: current.files.length })}
+                </span>
+              )}
             </span>
           </div>
           <div className="multi-run-script modal-grow">
@@ -546,6 +673,7 @@ export function MultiRunDialog({
           </div>
           <p className="check-intro muted">
             {t(writes ? 'multiRun.intro' : 'multiRun.introRead', { parallel: PARALLEL })}
+            {script.calls > 0 && ` ${t('multiRun.callsHint')}`}
           </p>
           <div className="check-summary" aria-live="polite">
             <span className="check-chip">

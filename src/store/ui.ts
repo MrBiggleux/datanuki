@@ -51,7 +51,7 @@ export type Dialog =
   /** Vérification des connexions : celles d'un dossier, une seule, ou toutes (`ids` absent). */
   | { kind: 'check-connections'; ids?: string[] }
   /** Le même script sur les bases d'un dossier ou d'une étiquette (`MultiRunDialog`). */
-  | { kind: 'multi-run'; sql: string; target?: MultiTarget | null }
+  | { kind: 'multi-run'; sql: string; target?: MultiTarget | null; dir?: string | null }
   /** Schémas affichés d'une connexion, choisis parmi `schemas` (tous ceux de la base). */
   | { kind: 'schema-filter'; connectionId: string; schemas: SchemaInfo[] }
   | {

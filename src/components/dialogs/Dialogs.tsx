@@ -201,7 +201,7 @@ export function Dialogs() {
         <ConnectionCheckDialog ids={dialog.ids} onClose={close} />
       )}
       {dialog?.kind === 'multi-run' && (
-        <MultiRunDialog sql={dialog.sql} target={dialog.target} onClose={close} />
+        <MultiRunDialog sql={dialog.sql} target={dialog.target} dir={dialog.dir} onClose={close} />
       )}
       {dialog?.kind === 'schema-filter' && (
         <SchemaFilterDialog

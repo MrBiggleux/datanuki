@@ -27,6 +27,18 @@ export const multiRun: Messages['multiRun'] = {
     one: '{count} SQL*Plus command ignored',
     other: '{count} SQL*Plus commands ignored',
   },
+  calls: { one: '{count} script called', other: '{count} scripts called' },
+  callsHint:
+    'Called scripts (@, @@, START): read once at launch, their variables (&, DEFINE, ACCEPT) asked once; every database receives the same statements.',
+  files: { one: '{count} file read', other: '{count} files read' },
+  preparing: 'Reading the scripts…',
+  prepare: {
+    missing: '“@” without a file path',
+    relative:
+      'Relative path “{path}”: open the window from a worksheet saved as a file, or give the full path',
+    depth: 'More than {max} scripts calling one another: does a script call itself?',
+    read: 'Cannot read {path}',
+  },
   intro:
     'Each database is opened in its own session, {parallel} at a time, then closed. “Simulate” runs the script in a transaction rolled back afterwards: you see the rows affected without changing anything. “Apply” commits each database only if all its statements succeeded.',
   introRead:

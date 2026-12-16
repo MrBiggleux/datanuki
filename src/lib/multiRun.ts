@@ -90,26 +90,35 @@ export function autoCommits(provider: Provider, sql: string): boolean {
   return DDL.has(firstWord(sql));
 }
 
+/** Commandes SQL*Plus des variables de substitution, utilisées par `prepareScript`. */
+const VARIABLE_COMMANDS = new Set(['define', 'undefine', 'accept']);
+const isDefineSet = (command: NonNullable<ReturnType<typeof parseSqlPlus>>) =>
+  command.kind === 'set' && command.options.define !== undefined;
+
 /**
- * Instructions du script pour une base : découpées selon son dialecte ; sous Oracle, `EXEC`
- * devient son bloc et les autres commandes SQL*Plus (PROMPT, SPOOL…) sont laissées de côté
- * (`ignored`).
+ * Instructions du script pour une base, telles qu'écrites : découpées selon son dialecte ;
+ * sous Oracle, `EXEC` devient son bloc, les scripts appelés (`@fichier`, START) sont comptés
+ * (`calls` : lus et déroulés au lancement par `prepareScript`) et les autres commandes
+ * SQL*Plus (PROMPT, SPOOL…) laissées de côté (`ignored`).
  */
 export function scriptStatements(
   provider: Provider,
   sql: string,
-): { statements: string[]; ignored: number } {
+): { statements: string[]; ignored: number; calls: number } {
   const statements: string[] = [];
   let ignored = 0;
+  let calls = 0;
   for (const s of splitStatements(sql, PROVIDER_DIALECTS[provider])) {
     const text = s.text.trim();
     if (!text) continue;
     const command = provider === 'oracle' ? parseSqlPlus(text) : null;
     if (command?.kind === 'exec') statements.push(command.sql);
-    else if (command) ignored++;
+    else if (command?.kind === 'run') calls++;
+    // Variables (DEFINE, ACCEPT, SET DEFINE…) : servent à la préparation, pas « ignorées ».
+    else if (command && !VARIABLE_COMMANDS.has(command.kind) && !isDefineSet(command)) ignored++;
     else statements.push(text);
   }
-  return { statements, ignored };
+  return { statements, ignored, calls };
 }
 
 /** Nature du script : modifie-t-il les bases, et ses risques (confirmés avant d'appliquer). */

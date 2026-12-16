@@ -387,7 +387,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   Salesforce, missing password —, DDL auto-committed by Oracle / MySQL that a simulation would
   apply, statements per dialect, result preview, report), `lib/multiRunActions.ts` (tested with a
   fake engine: one session per database, 4 at a time, manual commit; simulation rolled back,
-  apply committed only if every statement succeeded, rollback on error; `cancel`), `store/multiRun.ts`
+  apply committed only if every statement succeeded, rollback on error; `cancel`), Oracle SQL*Plus
+  scripts prepared once before the launch by `lib/multiRunScript.ts` (tested: `@` / `@@` / START
+  files read once, `&` / DEFINE / ACCEPT asked once, same statements on every database), `store/multiRun.ts`
   (last target), `MultiRunDialog` (+ `MultiTargetPicker`, reused by `SqlAiPanel`); AI: `targets`
   of `AiSqlRequest` (count and kinds only, never names nor data), `targets_rules` in `ai.rs`.
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
