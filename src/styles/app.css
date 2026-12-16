@@ -131,6 +131,10 @@ textarea {
   .diagram-node.selected {
     outline: 2px solid Highlight;
   }
+  .grid-cell.in-range {
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 .mono {

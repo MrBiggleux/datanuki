@@ -33,6 +33,8 @@ import {
   FileText,
   Link2,
   Download,
+  Table2,
+  BoxSelect,
 } from 'lucide-react';
 import {
   lazy,
@@ -73,6 +75,22 @@ import {
 import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
 import { horizontalScrollFor } from '../../lib/gridScroll';
 import { applyPaste, parseClipboard } from '../../lib/gridPaste';
+import {
+  boundsOf,
+  cellCount,
+  inBounds,
+  rangeColumns,
+  rangeValues,
+  selectAll,
+  selectCell,
+  selectColumns,
+  selectRows,
+  single,
+  summarize,
+  type Bounds,
+  type GridCell,
+  type GridRange,
+} from '../../lib/gridSelection';
 import type { ColumnProfile } from '../../lib/columnProfile';
 import { ColumnProfileCard } from './ColumnProfile';
 import { enumLabel, enumSummary, type EnumLabels } from '../../lib/enumLabels';
@@ -104,6 +122,7 @@ import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import { connectionById } from '../../store/connections';
 import { openMenu } from '../Menu';
 import { SearchBar } from '../SearchBar';
+import { Keys } from '../ui';
 import { Select } from '../Select';
 
 type Sort = { column: number; dir: 'asc' | 'desc' } | null;
@@ -253,7 +272,19 @@ export const ResultGrid = memo(function ResultGrid({
   const rowHeight = ROW_HEIGHTS[density];
   const scrollRef = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState<Sort>(null);
-  const [selected, setSelected] = useState<{ row: number; col: number } | null>(null);
+  // Sélection façon tableur (`lib/gridSelection.ts`) : plage entre l'ancrage et la cellule
+  // active (`selected`, celle que les flèches déplacent et que la saisie modifie).
+  const [selection, setSelection] = useState<GridRange | null>(null);
+  const selected = selection?.focus ?? null;
+  /** Une cellule seule (ou rien) : la plage se réduit. */
+  const setSelected = (cell: GridCell | null) => setSelection(cell ? single(cell) : null);
+  // Glisser en cours depuis une cellule ou un numéro de ligne (plage étendue au survol).
+  const dragging = useRef<'cells' | 'rows' | null>(null);
+  useEffect(() => {
+    const stop = () => (dragging.current = null);
+    window.addEventListener('mouseup', stop);
+    return () => window.removeEventListener('mouseup', stop);
+  }, []);
   const [widths, setWidths] = useState(() => initialWidths(columns, rows, codeSize * 0.62));
   // Recherche : texte, casse et accents respectés, colonne, lignes trouvées seules.
   const [searching, setSearching] = useState(false);
@@ -367,6 +398,10 @@ export const ResultGrid = memo(function ResultGrid({
     [active, viewRows, order, options],
   );
   const needle = needleOf(active, exact);
+  // Plage sélectionnée, bornée à la grille affichée ; plusieurs cellules : surlignées, copiées
+  // ensemble, résumées sous la grille.
+  const bounds = selection ? boundsOf(selection, order.length, columns.length) : null;
+  const multi = cellCount(bounds) > 1;
   const currentMatch = selected
     ? matches.findIndex((m) => m.visual === selected.row && m.col === selected.col) + 1
     : 0;
@@ -510,6 +545,11 @@ export const ResultGrid = memo(function ResultGrid({
     void navigator.clipboard.writeText(text);
     notify.flash(t('common.copied', { what }));
   };
+  /** Cellules copiées (message accordé au nombre). */
+  const copyCells = (text: string, count: number) => {
+    void navigator.clipboard.writeText(text);
+    notify.flash(t('workspace.results.cellsCopied', { count }));
+  };
   // Base du résultat : littéraux et noms écrits pour elle (barres obliques de MySQL…).
   const provider = connectionId ? connectionById(connectionId)?.provider : undefined;
   // Texte copié d'une cellule : celui qu'elle affiche. Valeur binaire courte : son hexadécimal
@@ -535,6 +575,44 @@ export const ResultGrid = memo(function ResultGrid({
       ),
       columns[col].name,
     );
+  /**
+   * Copie de la sélection : la valeur d'une cellule seule telle quelle, sinon un tableau tabulé
+   * (collé dans Excel, cellule par cellule), avec ou sans la ligne des noms de colonnes.
+   */
+  const copySelection = (headers = false) => {
+    if (!bounds) return;
+    if (!headers && !multi)
+      return copy(
+        copyValue(rowAt(bounds.top)[bounds.left], bounds.left),
+        t('workspace.results.value'),
+      );
+    copyCells(
+      toTsv(
+        headers ? rangeColumns(bounds).map((c) => columns[c].name) : null,
+        rangeValues(bounds, (r, c) => copyValue(rowAt(r)[c], c)),
+      ),
+      cellCount(bounds),
+    );
+  };
+  /** Sélection sur une ligne, séparée par des virgules (une liste IN (…)), ligne par ligne. */
+  const copySelectionList = (quote: "'" | '"') => {
+    if (!bounds) return;
+    const items = rangeValues(bounds, (r, c) =>
+      columnList([rowAt(r)[c]], columns[c].kind, quote, provider),
+    );
+    copyCells(items.flat().join(', '), cellCount(bounds));
+  };
+  /** Cellules modifiables de la sélection mises à NULL, en une seule modification. */
+  const clearSelection = () => {
+    if (!edit || !bounds) return;
+    let changes = edit.changes;
+    for (let r = bounds.top; r <= bounds.bottom; r++)
+      for (let c = bounds.left; c <= bounds.right; c++) {
+        const row = order[r];
+        if (row !== undefined && editable(row, c)) changes = withEdit(changes, rows, row, c, null);
+      }
+    if (changes !== edit.changes) edit.onChange(changes);
+  };
   const copyAll = () =>
     copy(
       toTsv(
@@ -575,7 +653,26 @@ export const ResultGrid = memo(function ResultGrid({
   const cellHandlers = useRef<CellHandlers>(null);
   useLayoutEffect(() => {
     cellHandlers.current = {
-      select: (visual, col) => setSelected({ row: visual, col }),
+      press: (e, visual, col) => {
+        const cell = { row: visual, col };
+        // Clic droit dans la plage : elle reste (son menu copie la sélection).
+        if (e.button !== 0) {
+          if (!inBounds(bounds, visual, col)) setSelected(cell);
+          return;
+        }
+        // Pas de sélection du texte au glisser : c'est la plage de cellules qui s'étend. Le
+        // focus, que l'appel empêche, est donné à la grille (flèches, copie).
+        e.preventDefault();
+        scrollRef.current?.focus({ preventScroll: true });
+        setSelection((s) => selectCell(s, cell, e.shiftKey));
+        dragging.current = 'cells';
+      },
+      hover: (visual, col) => {
+        if (dragging.current === 'cells')
+          setSelection((s) => (s ? { anchor: s.anchor, focus: { row: visual, col } } : s));
+        else if (dragging.current === 'rows')
+          setSelection((s) => (s ? selectRows(s, visual, columns.length, true) : s));
+      },
       // Texte long : modifié dans la visionneuse ; valeur binaire (jamais modifiable) : le
       // double-clic l'ouvre.
       edit: (visual, real, col) => {
@@ -592,8 +689,18 @@ export const ResultGrid = memo(function ResultGrid({
       toggle: (real, col) => setValue(real, col, toggled(viewRows[real][col])),
     };
   });
+  /** Numéro de ligne pressé : la ligne entière (Maj : les lignes depuis l'ancrage), glisser. */
+  const pressRow = (e: React.MouseEvent, visual: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    scrollRef.current?.focus({ preventScroll: true });
+    setSelection((s) => selectRows(s, visual, columns.length, e.shiftKey));
+    dragging.current = 'rows';
+  };
   const cellMenu = (e: React.MouseEvent, visual: number, col: number) => {
-    setSelected({ row: visual, col });
+    // Clic droit dans une plage de plusieurs cellules : le menu porte sur elle.
+    const onRange = multi && inBounds(bounds, visual, col);
+    if (!onRange) setSelected({ row: visual, col });
     const row = order[visual];
     const viewItems = viewable(row, col)
       ? [
@@ -633,10 +740,10 @@ export const ResultGrid = memo(function ResultGrid({
             icon: <Pencil size={15} />,
             onClick: () => startEdit(visual, col),
           },
-          editable(row, col) && {
+          (onRange || editable(row, col)) && {
             label: t('workspace.edit.setNull'),
             icon: <CircleSlash size={15} />,
-            onClick: () => setValue(row, col, null),
+            onClick: () => (onRange ? clearSelection() : setValue(row, col, null)),
           },
           {
             label: deleted.has(row)
@@ -692,12 +799,39 @@ export const ResultGrid = memo(function ResultGrid({
       ...linkItems,
       ...historyItems,
       ...editItems,
-      {
-        label: t('workspace.results.copyCell'),
-        icon: <Copy size={15} />,
-        shortcut: shortcutText('copy', t),
-        onClick: () => copy(copyValue(rowAt(visual)[col], col), t('workspace.results.value')),
-      },
+      ...(onRange
+        ? [
+            {
+              label: t('workspace.results.copySelection', { count: cellCount(bounds) }),
+              icon: <Copy size={15} />,
+              shortcut: shortcutText('copy', t),
+              onClick: () => copySelection(),
+            },
+            {
+              label: t('workspace.results.copySelectionHeaders'),
+              icon: <Table2 size={15} />,
+              onClick: () => copySelection(true),
+            },
+            {
+              label: t('workspace.results.copySelectionList', { quote: "'" }),
+              icon: <Rows2 size={15} />,
+              onClick: () => copySelectionList("'"),
+            },
+            {
+              label: t('workspace.results.copySelectionList', { quote: '"' }),
+              icon: <Rows2 size={15} />,
+              onClick: () => copySelectionList('"'),
+            },
+            '-' as const,
+          ]
+        : [
+            {
+              label: t('workspace.results.copyCell'),
+              icon: <Copy size={15} />,
+              shortcut: shortcutText('copy', t),
+              onClick: () => copy(copyValue(rowAt(visual)[col], col), t('workspace.results.value')),
+            },
+          ]),
       {
         label: t('workspace.results.copyRow'),
         icon: <Rows3 size={15} />,
@@ -770,7 +904,8 @@ export const ResultGrid = memo(function ResultGrid({
     if (!edit || !text) return;
     const cells = parseClipboard(text);
     if (!cells.length) return;
-    const start = selected ? { row: order[selected.row], col: selected.col } : null;
+    // Collage à partir du coin supérieur gauche de la sélection, comme dans un tableur.
+    const start = bounds ? { row: order[bounds.top], col: bounds.left } : null;
     const result = applyPaste(edit.target, columns, rows, edit.changes, cells, start);
     edit.onChange(result.changes);
     notify.flash(t('workspace.edit.pasted', { updated: result.updated, added: result.added }));
@@ -808,25 +943,37 @@ export const ResultGrid = memo(function ResultGrid({
       e.preventDefault();
       return closeSearch();
     }
+    // Tout sélectionner (puis copier, coller par-dessus, mettre à NULL…), comme un tableur.
+    if (hasMod(e) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      if (order.length && columns.length) setSelection(selectAll(order.length, columns.length));
+      return;
+    }
     if (!selected) return;
-    const move = (row: number, col: number) => {
+    // Maj + flèches (Page, Début, Fin) : la plage s'étend depuis l'ancrage.
+    const move = (row: number, col: number, extend = e.shiftKey) => {
       const next = {
         row: Math.max(0, Math.min(order.length - 1, row)),
         col: Math.max(0, Math.min(columns.length - 1, col)),
       };
-      setSelected(next);
+      setSelection(selectCell(selection, next, extend));
       scrollToRow(next.row, 'auto');
       scrollToColumn(next.col);
       e.preventDefault();
     };
+    if (e.key === 'Escape' && multi) {
+      e.preventDefault();
+      return setSelected(selected);
+    }
     const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 300) / rowHeight) - 1);
     switch (e.key) {
       case 'ArrowDown':
         return move(selected.row + 1, selected.col);
       case 'ArrowUp':
         return move(selected.row - 1, selected.col);
-      case 'ArrowRight':
       case 'Tab':
+        return move(selected.row, selected.col + (e.shiftKey ? -1 : 1), false);
+      case 'ArrowRight':
         return move(selected.row, selected.col + 1);
       case 'ArrowLeft':
         return move(selected.row, selected.col - 1);
@@ -845,6 +992,10 @@ export const ResultGrid = memo(function ResultGrid({
         if (startEdit(selected.row, selected.col)) e.preventDefault();
         return;
       }
+      if (e.key === 'Delete' && multi) {
+        e.preventDefault();
+        return clearSelection();
+      }
       if (e.key === 'Delete' && editable(row, selected.col)) {
         e.preventDefault();
         return setValue(row, selected.col, null);
@@ -855,16 +1006,11 @@ export const ResultGrid = memo(function ResultGrid({
         return;
       }
     }
-    if (hasMod(e) && e.key === 'c') {
+    // Copie de la sélection, en lecture comme en modification (aucune saisie à ouvrir). Pas de
+    // variante avec Maj : ⌘⇧C valide la transaction sur macOS.
+    if (hasMod(e) && !e.shiftKey && e.key.toLowerCase() === 'c') {
       e.preventDefault();
-      copy(
-        copyValue(rowAt(selected.row)[selected.col], selected.col),
-        t('workspace.results.value'),
-      );
-    }
-    if (hasMod(e) && e.key === 'a') {
-      e.preventDefault();
-      copyAll();
+      copySelection();
     }
   };
 
@@ -1001,7 +1147,7 @@ export const ResultGrid = memo(function ResultGrid({
           {columns.map((column, col) => (
             <div
               key={col}
-              className={`grid-cell grid-head kind-${column.kind}`}
+              className={`grid-cell grid-head kind-${column.kind}${multi && bounds && col >= bounds.left && col <= bounds.right ? ' in-range' : ''}`}
               style={{ width: widths[col] }}
               title={`${column.name} · ${column.typeName}${column.masked ? `\n${t('masking.column_masked')}` : ''}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
               onClick={() => toggleSort(col)}
@@ -1077,6 +1223,15 @@ export const ResultGrid = memo(function ResultGrid({
                       setFormulas((f) => ({ ...f, [col]: f[col] ?? defaultFormula(column) })),
                   },
                   '-',
+                  {
+                    label: t('workspace.results.selectColumn'),
+                    icon: <BoxSelect size={15} />,
+                    disabled: order.length === 0,
+                    onClick: () => {
+                      setSelection((s) => selectColumns(s, col, order.length, false));
+                      scrollRef.current?.focus({ preventScroll: true });
+                    },
+                  },
                   {
                     label: t('workspace.results.copyColumn'),
                     icon: <Columns3 size={15} />,
@@ -1202,7 +1357,13 @@ export const ResultGrid = memo(function ResultGrid({
                   width: totalWidth,
                 }}
               >
-                <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
+                <div
+                  className={`grid-cell grid-number${multi && bounds && visual >= bounds.top && visual <= bounds.bottom ? ' in-range' : ''}`}
+                  style={{ width: NUMBER_WIDTH }}
+                  title={t('workspace.results.selectRow')}
+                  onMouseDown={(e) => pressRow(e, visual)}
+                  onMouseEnter={() => cellHandlers.current?.hover(visual, 0)}
+                >
                   {added ? '+' : real + 1}
                 </div>
                 {row.map((value, col) =>
@@ -1240,6 +1401,7 @@ export const ResultGrid = memo(function ResultGrid({
                       zoned={zoned[col]}
                       width={widths[col]}
                       selected={selected?.row === visual && selected.col === col}
+                      inRange={multi && inBounds(bounds, visual, col)}
                       needle={column === null || column === col ? needle : null}
                       exact={exact}
                       edited={!!cells && col in cells}
@@ -1297,6 +1459,15 @@ export const ResultGrid = memo(function ResultGrid({
           </div>
         )}
       </div>
+      {multi && bounds && (
+        <SelectionBar
+          bounds={bounds}
+          rows={viewRows}
+          order={order}
+          columns={columns}
+          onCopy={copySelection}
+        />
+      )}
       {textView && typeof viewRows[textView.row]?.[textView.col] === 'string' && (
         <Suspense fallback={null}>
           <TextViewer
@@ -1351,6 +1522,91 @@ function formatAggregate(value: AggregateValue | undefined): string {
   if (typeof value === 'number')
     return value.toLocaleString(currentLocale(), { maximumFractionDigits: 4 });
   return cellText(value);
+}
+
+/**
+ * Barre de la sélection (plusieurs cellules), comme la barre d'état d'Excel : nombre de
+ * cellules, et somme, moyenne, minimum, maximum des nombres des colonnes numériques ; boutons
+ * de copie, sans passer par la saisie.
+ */
+function SelectionBar({
+  bounds,
+  rows,
+  order,
+  columns,
+  onCopy,
+}: {
+  bounds: Bounds;
+  /** Lignes du résultat (modifications comprises) et ordre affiché. */
+  rows: Row[];
+  order: readonly number[];
+  columns: ColumnMeta[];
+  onCopy: (headers?: boolean) => void;
+}) {
+  const t = useT();
+  // Astuce React : les bornes sont un objet recréé à chaque rendu de la grille ; `useMemo` en
+  // dépend par leurs nombres, et le résumé (toute une grille sélectionnée : des millions de
+  // cellules) n'est recalculé que si la sélection ou les données changent.
+  const { top, bottom, left, right } = bounds;
+  const summary = useMemo(
+    () =>
+      summarize(
+        { top, bottom, left, right },
+        (r, c) => rows[order[r]]?.[c],
+        (c) => columns[c]?.kind === 'number',
+      ),
+    [top, bottom, left, right, rows, order, columns],
+  );
+  const number = (n: number | null) =>
+    n === null ? '—' : n.toLocaleString(currentLocale(), { maximumFractionDigits: 4 });
+  return (
+    <div className="grid-selection-bar" role="status">
+      <span>{t('workspace.results.cells', { count: summary.cells })}</span>
+      {summary.values !== summary.cells && (
+        <span className="faint">
+          {t('workspace.results.selectionValues', { count: summary.values })}
+        </span>
+      )}
+      {summary.numbers > 0 && (
+        <>
+          <span>
+            <span className="faint">{t('workspace.results.formulas.sum')}</span>{' '}
+            {number(summary.sum)}
+          </span>
+          <span>
+            <span className="faint">{t('workspace.results.formulas.avg')}</span>{' '}
+            {number(summary.avg)}
+          </span>
+          <span>
+            <span className="faint">{t('workspace.results.formulas.min')}</span>{' '}
+            {number(summary.min)}
+          </span>
+          <span>
+            <span className="faint">{t('workspace.results.formulas.max')}</span>{' '}
+            {number(summary.max)}
+          </span>
+        </>
+      )}
+      <span className="grow" />
+      <button
+        type="button"
+        className="btn small ghost"
+        title={t('workspace.results.copySelection', { count: summary.cells })}
+        onClick={() => onCopy()}
+      >
+        <Copy size={13} /> {t('workspace.results.copy')}
+        <Keys name="copy" />
+      </button>
+      <button
+        type="button"
+        className="btn small ghost"
+        title={t('workspace.results.copySelectionHeaders')}
+        onClick={() => onCopy(true)}
+      >
+        <Table2 size={13} /> {t('workspace.results.copyHeaders')}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -1419,7 +1675,10 @@ function GroupRow({
 
 /** Actions d'une cellule, lues au moment de l'événement (voir `cellHandlers`). */
 interface CellHandlers {
-  select: (visual: number, col: number) => void;
+  /** Bouton pressé sur la cellule : sélection (Maj : plage), début d'un glisser. */
+  press: (e: React.MouseEvent, visual: number, col: number) => void;
+  /** Survol pendant un glisser : la plage s'étend jusqu'à la cellule. */
+  hover: (visual: number, col: number) => void;
   edit: (visual: number, real: number, col: number) => void;
   menu: (e: React.MouseEvent, visual: number, col: number) => void;
   link: (visual: number, col: number, anchor: HTMLElement) => void;
@@ -1435,7 +1694,10 @@ interface CellProps {
   /** Date avec fuseau : montrée dans celui du poste, la valeur stockée en infobulle. */
   zoned?: boolean;
   width: number;
+  /** Cellule active (contour). */
   selected: boolean;
+  /** Dans la plage sélectionnée de plusieurs cellules (fond). */
+  inRange?: boolean;
   /** Texte cherché (préparé), surligné dans la cellule. */
   needle: string | null;
   exact: boolean;
@@ -1492,6 +1754,7 @@ function CellView({
   kind,
   width,
   selected,
+  inRange,
   needle,
   exact,
   edited,
@@ -1548,14 +1811,15 @@ function CellView({
   const content = ranges.length ? <Marked text={shown} ranges={ranges} /> : shown;
   return (
     <div
-      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${masked ? ' masked' : ''}${formatClass(format)}`}
+      className={`grid-cell kind-${kind}${value === null || fallback ? ' null' : ''}${selected ? ' selected' : ''}${inRange ? ' in-range' : ''}${ranges.length ? ' found' : ''}${typeof value === 'boolean' ? ` bool-${value}` : ''}${edited ? ' edited' : ''}${link || view ? ' has-link' : ''}${masked ? ' masked' : ''}${formatClass(format)}`}
       style={formatStyle(width, format)}
       title={
         (enumLabel ? `${text} = ${enumLabel}` : undefined) ??
         zonedHint ??
         (blob ? (shortHex !== null ? blobSummary! : text) : long ? text.slice(0, 2000) : undefined)
       }
-      onMouseDown={() => handlers.current?.select(visual, col)}
+      onMouseDown={(e) => handlers.current?.press(e, visual, col)}
+      onMouseEnter={() => handlers.current?.hover(visual, col)}
       onDoubleClick={() => handlers.current?.edit(visual, real, col)}
       onContextMenu={(e) => handlers.current?.menu(e, visual, col)}
     >
@@ -1623,7 +1887,7 @@ function CellView({
           aria-checked={value}
           aria-label={text}
           onMouseDown={(e) => {
-            handlers.current?.select(visual, col);
+            handlers.current?.press(e, visual, col);
             if (toggle) e.stopPropagation();
           }}
           onDoubleClick={(e) => toggle && e.stopPropagation()}

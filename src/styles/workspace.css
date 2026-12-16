@@ -798,6 +798,38 @@
   outline-offset: -2px;
   background: var(--accent-soft);
 }
+/* Plage de plusieurs cellules (comme un tableur) : fond d'accent, la cellule active garde son
+   contour ; numéros de ligne et en-têtes des colonnes de la plage en couleur d'accent. */
+.grid-cell.in-range {
+  background: var(--accent-soft);
+}
+.grid-number.in-range {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elev));
+}
+.grid-head.in-range {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.grid-row .grid-number {
+  cursor: pointer;
+}
+/* Barre de la sélection, sous la grille : nombre de cellules, somme, moyenne, copie. */
+.grid-selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  min-height: 28px;
+  padding: 0 6px 0 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .grid-number {
   position: sticky;
   left: 0;

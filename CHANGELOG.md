@@ -9,6 +9,7 @@ visible.
 
 ### ✨ Nouveautés
 
+* Grille de résultats : sélection façon tableur — glisser sur les cellules, Maj + clic ou Maj + flèches pour une plage, clic sur un numéro de ligne pour la ligne entière, « Sélectionner la colonne » dans le menu de l’en-tête, Ctrl+A (⌘A) pour tout ; Ctrl+C (⌘C) copie la sélection sans passer par la saisie, en tableau qui se colle dans Excel, et son menu la copie aussi avec les noms des colonnes ou en liste ; une barre sous la grille donne le nombre de cellules, la somme, la moyenne, le minimum et le maximum ; dans une grille modifiable, Suppr met la sélection à NULL
 * Éditeur : réglage « Une ligne vide termine l’instruction » (Éditeur et résultats) — désactivé, comme dans Toad, une ligne vide ne sépare plus deux instructions : seuls `;`, `/`, `GO` ou une nouvelle instruction en début de ligne la terminent
 * Résultats : une instruction exécutée de nouveau, même modifiée, remplace l’onglet de résultat affiché au lieu d’en ouvrir un de plus ; la punaise (à côté de Rejouer, ou menu de l’onglet) l’épingle pour le garder
 
