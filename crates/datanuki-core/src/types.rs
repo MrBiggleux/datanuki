@@ -477,13 +477,54 @@ pub struct TableStats {
     pub locked: Option<bool>,
 }
 
-/// Index, clés étrangères et contraintes CHECK d'une table (fenêtre de conception).
+/// Index, clés étrangères et contraintes CHECK d'une table (fenêtre de conception) ;
+/// déclencheurs seulement sur demande (`DesignPart::Triggers`), jamais dans la comparaison.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TableDesign {
     pub indexes: Vec<IndexInfo>,
     pub foreign_keys: Vec<ForeignKeyInfo>,
     pub checks: Vec<CheckInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<TriggerInfo>,
+}
+
+/// Moment où un déclencheur s'exécute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TriggerTiming {
+    Before,
+    After,
+    InsteadOf,
+    /// Oracle : déclencheur composé (plusieurs moments dans un même corps).
+    Compound,
+}
+
+/// Opération qui déclenche.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TriggerEvent {
+    Insert,
+    Update,
+    Delete,
+    Truncate,
+}
+
+/// Déclencheur d'une table (onglet « Déclencheurs » du concepteur).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TriggerInfo {
+    pub name: String,
+    /// `None` : moment non reconnu.
+    pub timing: Option<TriggerTiming>,
+    pub events: Vec<TriggerEvent>,
+    /// Une fois par ligne (`FOR EACH ROW`) plutôt qu'une fois par instruction.
+    pub for_each_row: bool,
+    /// Désactivé (PostgreSQL, SQL Server, Oracle) : n'est plus déclenché.
+    pub enabled: bool,
+    /// Script de création (avec la fonction appelée sous PostgreSQL) ; `None` si illisible
+    /// (SQL Server WITH ENCRYPTION).
+    pub definition: Option<String>,
 }
 
 /// Sens des dépendances d'un objet, lus chacun à part (`dependencies_part`).
@@ -503,6 +544,8 @@ pub enum DesignPart {
     Indexes,
     ForeignKeys,
     Checks,
+    /// Déclencheurs : seulement par `table_design_part`, hors de `ALL`.
+    Triggers,
 }
 
 impl DesignPart {

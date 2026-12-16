@@ -91,6 +91,12 @@ import { refreshConstants, toggleConstantPackage } from '../../lib/constantActio
 import { bookmarksOf, isBookmarked, useBookmarks, type Bookmark } from '../../store/bookmarks';
 import { ColumnIcon, ObjectIcon } from '../objectIcons';
 import { Spinner } from '../ui';
+import {
+  categoryCommands,
+  objectCommands,
+  schemaCommands,
+  subfolderCommands,
+} from './treeCommandMenus';
 
 /** Ligne affichée de l'arborescence (aplatie pour la virtualisation). */
 type TreeRow =
@@ -570,6 +576,7 @@ function TreeRowView({
                     .getState()
                     .open({ kind: 'invalid-objects', tabId, schema: row.schema.name }),
               },
+              ...schemaCommands(t, tabId, provider, row.schema.name),
               '-',
               ...designItems(t, tabId, provider, row.schema.name),
               {
@@ -693,6 +700,14 @@ function TreeRowView({
             const items = designItems(t, tabId, provider, row.schema).filter(
               (item) => item && item.kind === row.kind,
             );
+            const commands = categoryCommands(
+              t,
+              tabId,
+              provider,
+              row.schema,
+              row.kind,
+              row.loaded?.status === 'done' ? row.loaded.items : undefined,
+            );
             // Rafraîchissement partiel : cette catégorie seulement (et ses objets dépliés).
             openMenu(e, [
               {
@@ -700,6 +715,7 @@ function TreeRowView({
                 icon: <RefreshCw size={15} />,
                 onClick: () => refreshCategories(tabId, row.schema, [row.kind]),
               },
+              ...(commands.length ? ['-' as const, ...commands] : []),
               ...(items.length ? ['-' as const, ...items] : []),
             ]);
           }}
@@ -720,7 +736,25 @@ function TreeRowView({
     }
     case 'subfolder':
       return (
-        <div {...common} aria-expanded={expanded} onClick={onToggle}>
+        <div
+          {...common}
+          aria-expanded={expanded}
+          onClick={onToggle}
+          onContextMenu={(e) => {
+            const commands = subfolderCommands(t, tabId, provider, row.schema, row.table, row.kind);
+            openMenu(e, [
+              {
+                label: t('workspace.tree.menu.refresh'),
+                icon: <RefreshCw size={15} />,
+                onClick: () =>
+                  void useTree
+                    .getState()
+                    .loadTableObjects(tabId, row.schema, row.table, row.kind, true),
+              },
+              ...(commands.length ? ['-' as const, ...commands] : []),
+            ]);
+          }}
+        >
           {chevron}
           <ObjectIcon kind={row.kind} size={14} />
           <span className="ellipsis muted">{t(`common.folders.${row.kind}`)}</span>
@@ -757,6 +791,7 @@ function TreeRowView({
       const hasSource = !['column', 'foreign-key', 'constraint'].includes(object.kind);
       const marked = isBookmarked(bookmarks, object);
       const constants = object.kind === 'package' && isConstants(object.schema, object.name);
+      const commands = objectCommands(t, tabId, provider, object);
       const menu: MenuItem[] = [
         isData && {
           label: t('workspace.tree.menu.showData'),
@@ -800,8 +835,8 @@ function TreeRowView({
           icon: <FileCode2 size={15} />,
           onClick: () => void openSource(tabId, object),
         },
+        // Recompiler : aussi un objet valide (après un changement de ce dont il dépend).
         provider === 'oracle' &&
-          object.invalid &&
           COMPILE_TYPES[object.kind] && {
             label: t('invalid.recompile'),
             icon: <Hammer size={15} />,
@@ -888,6 +923,8 @@ function TreeRowView({
           icon: <Network size={15} />,
           onClick: () => openDependencies(tabId, object),
         },
+        // Administration (déclencheurs, contraintes, index, statistiques) : groupe à part.
+        ...(commands.length ? ['-' as const, ...commands] : []),
         '-',
         insertItem(t, tabId, qualified),
         copyItem(t, object.name),

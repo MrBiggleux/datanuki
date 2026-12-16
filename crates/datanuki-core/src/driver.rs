@@ -109,6 +109,12 @@ pub trait Driver: Send {
         table: &str,
         part: DesignPart,
     ) -> Result<TableDesign> {
+        if part == DesignPart::Triggers {
+            return Ok(TableDesign {
+                triggers: self.table_triggers(schema, table).await?,
+                ..TableDesign::default()
+            });
+        }
         let design = self.table_design(schema, table).await?;
         Ok(TableDesign {
             indexes: if part == DesignPart::Indexes {
@@ -126,7 +132,13 @@ pub trait Driver: Send {
             } else {
                 Vec::new()
             },
+            triggers: Vec::new(),
         })
+    }
+    /// Déclencheurs d'une table, avec leur script (fenêtre de conception) ; par défaut aucun
+    /// (DuckDB, Salesforce).
+    async fn table_triggers(&mut self, _schema: &str, _table: &str) -> Result<Vec<TriggerInfo>> {
+        Ok(Vec::new())
     }
     /// `table_design` de plusieurs tables d'un schéma, dans l'ordre de `tables` (comparaison
     /// de schémas) ; `None` pour une table illisible. Par défaut une lecture par table ; les

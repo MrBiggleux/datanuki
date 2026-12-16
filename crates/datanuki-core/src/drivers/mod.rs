@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use crate::types::{
     ActivitySession, CheckInfo, ColumnInfo, ForeignKeyInfo, IndexInfo, ObjectKind,
-    ReferentialAction, TableColumnInfo, TableColumns, TableDesign,
+    ReferentialAction, TableColumnInfo, TableColumns, TableDesign, TriggerEvent, TriggerTiming,
 };
 
 pub(crate) use crate::types::hex_preview;
@@ -289,9 +289,138 @@ pub(crate) fn designs(
                 indexes: group_indexes(indexes.remove(table).unwrap_or_default()),
                 foreign_keys: group_foreign_keys(keys.remove(table).unwrap_or_default()),
                 checks: checks.remove(table).unwrap_or_default(),
+                triggers: Vec::new(),
             })
         })
         .collect()
+}
+
+/// En-tête d'un `CREATE TRIGGER` (SQLite, qui ne l'expose pas autrement) : moment,
+/// opérations et `FOR EACH ROW`, lus avant `BEGIN`, hors chaînes et commentaires.
+pub(crate) fn parse_trigger_header(sql: &str) -> (Option<TriggerTiming>, Vec<TriggerEvent>, bool) {
+    let code = strip_literals(sql);
+    let words: Vec<String> = code
+        .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_ascii_uppercase())
+        .take_while(|w| w != "BEGIN")
+        .collect();
+    // Après TRIGGER [IF NOT EXISTS] nom : moment et opérations jusqu'à ON.
+    let Some(start) = words.iter().position(|w| w == "TRIGGER") else {
+        return (None, Vec::new(), false);
+    };
+    let mut rest = &words[start + 1..];
+    if rest.len() >= 3 && rest[0] == "IF" && rest[1] == "NOT" && rest[2] == "EXISTS" {
+        rest = &rest[3..];
+    }
+    // Nom (éventuellement qualifié : schema.nom donne deux mots, le premier n'est jamais un
+    // mot-clé attendu ici).
+    let rest = rest.get(1..).unwrap_or_default();
+    let on = rest.iter().position(|w| w == "ON").unwrap_or(rest.len());
+    let (head, tail) = rest.split_at(on);
+    let mut timing = None;
+    let mut events = Vec::new();
+    for (i, word) in head.iter().enumerate() {
+        match word.as_str() {
+            "BEFORE" => timing = Some(TriggerTiming::Before),
+            "AFTER" => timing = Some(TriggerTiming::After),
+            "INSTEAD" if head.get(i + 1).is_some_and(|w| w == "OF") => {
+                timing = Some(TriggerTiming::InsteadOf)
+            }
+            // UPDATE OF colonnes : des noms, jamais ces mots-clés (sinon entre guillemets).
+            "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" => {
+                let event = match word.as_str() {
+                    "INSERT" => TriggerEvent::Insert,
+                    "UPDATE" => TriggerEvent::Update,
+                    "DELETE" => TriggerEvent::Delete,
+                    _ => TriggerEvent::Truncate,
+                };
+                if !events.contains(&event) {
+                    events.push(event);
+                }
+            }
+            _ => {}
+        }
+    }
+    let each_row = tail
+        .windows(3)
+        .any(|w| w[0] == "FOR" && w[1] == "EACH" && w[2] == "ROW");
+    (timing, events, each_row)
+}
+
+/// Opérations d'une liste (`INSERT,UPDATE` de SQL Server, `INSERT OR UPDATE OR DELETE`
+/// d'Oracle, `INSERT` de MySQL) ; les autres mots sont ignorés.
+pub(crate) fn trigger_events(list: &str) -> Vec<TriggerEvent> {
+    let mut events = Vec::new();
+    for word in list.split(|c: char| !c.is_ascii_alphabetic()) {
+        let event = match word.to_ascii_uppercase().as_str() {
+            "INSERT" => TriggerEvent::Insert,
+            "UPDATE" => TriggerEvent::Update,
+            "DELETE" => TriggerEvent::Delete,
+            "TRUNCATE" => TriggerEvent::Truncate,
+            _ => continue,
+        };
+        if !events.contains(&event) {
+            events.push(event);
+        }
+    }
+    events
+}
+
+/// `ALL_TRIGGERS.TRIGGER_TYPE` d'Oracle (`BEFORE EACH ROW`, `AFTER STATEMENT`, `INSTEAD OF`,
+/// `COMPOUND`) : moment et niveau.
+pub(crate) fn oracle_trigger_type(kind: &str) -> (Option<TriggerTiming>, bool) {
+    let kind = kind.to_ascii_uppercase();
+    let timing = if kind.starts_with("BEFORE") {
+        Some(TriggerTiming::Before)
+    } else if kind.starts_with("AFTER") {
+        Some(TriggerTiming::After)
+    } else if kind.starts_with("INSTEAD") {
+        Some(TriggerTiming::InsteadOf)
+    } else if kind.starts_with("COMPOUND") {
+        Some(TriggerTiming::Compound)
+    } else {
+        None
+    };
+    // INSTEAD OF : toujours par ligne.
+    let each_row = kind.contains("EACH ROW") || timing == Some(TriggerTiming::InsteadOf);
+    (timing, each_row)
+}
+
+/// Texte sans chaînes, identifiants entre guillemets ni commentaires (remplacés par une
+/// espace) : les mots-clés y sont lus sans risque.
+fn strip_literals(sql: &str) -> String {
+    let chars: Vec<char> = sql.chars().collect();
+    let mut out = String::with_capacity(sql.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '-' && chars.get(i + 1) == Some(&'-') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            out.push(' ');
+        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                i += 1;
+            }
+            i += 2;
+            out.push(' ');
+        } else if matches!(c, '\'' | '"' | '`' | '[') {
+            let close = if c == '[' { ']' } else { c };
+            i += 1;
+            while i < chars.len() && chars[i] != close {
+                i += 1;
+            }
+            i += 1;
+            out.push_str(" x ");
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// Contraintes CHECK d'un CREATE TABLE (SQLite, qui ne les expose pas autrement) :
@@ -474,6 +603,57 @@ pub(crate) fn activity_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trigger_header_of_sqlite() {
+        use TriggerEvent::*;
+        assert_eq!(
+            parse_trigger_header(
+                "CREATE TRIGGER IF NOT EXISTS trg_orders_audit AFTER UPDATE OF status, total ON orders
+                 FOR EACH ROW WHEN NEW.status <> 'BEFORE' BEGIN INSERT INTO audit VALUES (1); END"
+            ),
+            (Some(TriggerTiming::After), vec![Update], true)
+        );
+        // Moment absent, nom entre guillemets contenant des mots-clés, commentaire.
+        assert_eq!(
+            parse_trigger_header(
+                "create temp trigger \"after delete\" -- AFTER\n insert on main.clients begin select 1; end"
+            ),
+            (None, vec![Insert], false)
+        );
+        assert_eq!(
+            parse_trigger_header("CREATE TRIGGER v_ins INSTEAD OF INSERT ON v BEGIN SELECT 1; END"),
+            (Some(TriggerTiming::InsteadOf), vec![Insert], false)
+        );
+        assert_eq!(parse_trigger_header("not a trigger"), (None, vec![], false));
+    }
+
+    #[test]
+    fn trigger_lists_and_oracle_types() {
+        use TriggerEvent::*;
+        assert_eq!(
+            trigger_events("INSERT OR UPDATE OR DELETE"),
+            vec![Insert, Update, Delete]
+        );
+        assert_eq!(trigger_events("UPDATE,INSERT,UPDATE"), vec![Update, Insert]);
+        assert_eq!(trigger_events("LOGON"), vec![]);
+        assert_eq!(
+            oracle_trigger_type("BEFORE EACH ROW"),
+            (Some(TriggerTiming::Before), true)
+        );
+        assert_eq!(
+            oracle_trigger_type("AFTER STATEMENT"),
+            (Some(TriggerTiming::After), false)
+        );
+        assert_eq!(
+            oracle_trigger_type("INSTEAD OF"),
+            (Some(TriggerTiming::InsteadOf), true)
+        );
+        assert_eq!(
+            oracle_trigger_type("COMPOUND"),
+            (Some(TriggerTiming::Compound), false)
+        );
+    }
 
     #[test]
     fn unwraps_parentheses() {

@@ -491,6 +491,7 @@ impl OracleDriver {
             indexes,
             foreign_keys,
             checks,
+            triggers: Vec::new(),
         })
     }
 
@@ -2263,7 +2264,61 @@ impl Driver for OracleDriver {
         table: &str,
         part: DesignPart,
     ) -> Result<TableDesign> {
+        if part == DesignPart::Triggers {
+            return Ok(TableDesign {
+                triggers: self.table_triggers(schema, table).await?,
+                ..TableDesign::default()
+            });
+        }
         self.design(schema, table, &[part]).await
+    }
+
+    async fn table_triggers(&mut self, schema: &str, table: &str) -> Result<Vec<TriggerInfo>> {
+        let params = vec![schema.to_string(), table.to_string()];
+        let triggers = self
+            .rows(
+                "SELECT owner, trigger_name, trigger_type, triggering_event, status
+                 FROM all_triggers WHERE table_owner = :1 AND table_name = :2
+                 ORDER BY trigger_name",
+                params.clone(),
+            )
+            .await?;
+        // Code : ALL_SOURCE (lisible sans privilège particulier), comme `source`.
+        let lines = self
+            .rows(
+                "SELECT s.owner, s.name, s.text FROM all_source s
+                 JOIN all_triggers t ON t.owner = s.owner AND t.trigger_name = s.name
+                 WHERE s.type = 'TRIGGER' AND t.table_owner = :1 AND t.table_name = :2
+                 ORDER BY s.owner, s.name, s.line",
+                params,
+            )
+            .await
+            .unwrap_or_default();
+        let text =
+            |r: &Vec<Option<String>>, i: usize| r.get(i).cloned().flatten().unwrap_or_default();
+        let mut sources: HashMap<(String, String), String> = HashMap::new();
+        for r in &lines {
+            sources
+                .entry((text(r, 0), text(r, 1)))
+                .or_default()
+                .push_str(&text(r, 2));
+        }
+        Ok(triggers
+            .iter()
+            .map(|r| {
+                let (timing, for_each_row) = super::oracle_trigger_type(&text(r, 2));
+                TriggerInfo {
+                    name: text(r, 1),
+                    timing,
+                    events: super::trigger_events(&text(r, 3)),
+                    for_each_row,
+                    enabled: text(r, 4) == "ENABLED",
+                    definition: sources
+                        .get(&(text(r, 0), text(r, 1)))
+                        .map(|code| format!("CREATE OR REPLACE {}\n/\n", code.trim_end())),
+                }
+            })
+            .collect())
     }
 
     async fn schema_design(

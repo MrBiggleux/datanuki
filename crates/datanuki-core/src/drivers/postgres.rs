@@ -164,6 +164,7 @@ impl PostgresDriver {
             indexes,
             foreign_keys,
             checks,
+            triggers: Vec::new(),
         })
     }
 
@@ -1460,7 +1461,44 @@ impl Driver for PostgresDriver {
         table: &str,
         part: DesignPart,
     ) -> Result<TableDesign> {
+        if part == DesignPart::Triggers {
+            return Ok(TableDesign {
+                triggers: self.table_triggers(schema, table).await?,
+                ..TableDesign::default()
+            });
+        }
         self.design(schema, table, &[part]).await
+    }
+
+    async fn table_triggers(&mut self, schema: &str, table: &str) -> Result<Vec<TriggerInfo>> {
+        // Script : la fonction appelée d'abord (elle doit exister), puis le CREATE TRIGGER.
+        let rows = self
+            .rows(
+                "SELECT t.tgname::text, t.tgtype::int4, t.tgenabled::text,
+                        COALESCE(pg_get_functiondef(t.tgfoid) || E';\n\n', '')
+                          || pg_get_triggerdef(t.oid, true) || ';'
+                 FROM pg_trigger t
+                 JOIN pg_class c ON c.oid = t.tgrelid
+                 JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = $1 AND c.relname = $2 AND NOT t.tgisinternal
+                 ORDER BY t.tgname",
+                &[&schema, &table],
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let (timing, events, for_each_row) = trigger_type(r.get(1));
+                TriggerInfo {
+                    name: r.get(0),
+                    timing: Some(timing),
+                    events,
+                    for_each_row,
+                    enabled: r.get::<_, String>(2) != "D",
+                    definition: r.get(3),
+                }
+            })
+            .collect())
     }
 
     async fn schema_design(
@@ -1936,9 +1974,54 @@ impl Canceller for PostgresCanceller {
     }
 }
 
+/// `pg_trigger.tgtype` : moment, opérations et niveau (bits de `pg_trigger.h`).
+fn trigger_type(tgtype: i32) -> (TriggerTiming, Vec<TriggerEvent>, bool) {
+    let timing = if tgtype & 64 != 0 {
+        TriggerTiming::InsteadOf
+    } else if tgtype & 2 != 0 {
+        TriggerTiming::Before
+    } else {
+        TriggerTiming::After
+    };
+    let events = [
+        (4, TriggerEvent::Insert),
+        (16, TriggerEvent::Update),
+        (8, TriggerEvent::Delete),
+        (32, TriggerEvent::Truncate),
+    ]
+    .into_iter()
+    .filter(|(bit, _)| tgtype & bit != 0)
+    .map(|(_, event)| event)
+    .collect();
+    (timing, events, tgtype & 1 != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trigger_type_bits() {
+        // BEFORE INSERT OR UPDATE FOR EACH ROW : 1 + 2 + 4 + 16.
+        assert_eq!(
+            trigger_type(23),
+            (
+                TriggerTiming::Before,
+                vec![TriggerEvent::Insert, TriggerEvent::Update],
+                true
+            )
+        );
+        // AFTER TRUNCATE (par instruction).
+        assert_eq!(
+            trigger_type(32),
+            (TriggerTiming::After, vec![TriggerEvent::Truncate], false)
+        );
+        // INSTEAD OF DELETE ON vue : 1 + 8 + 64.
+        assert_eq!(
+            trigger_type(73),
+            (TriggerTiming::InsteadOf, vec![TriggerEvent::Delete], true)
+        );
+    }
 
     fn numeric_bytes(ndigits: i16, weight: i16, sign: u16, scale: u16, digits: &[i16]) -> Vec<u8> {
         let mut raw = Vec::new();

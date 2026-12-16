@@ -617,6 +617,25 @@ export interface TableDesign {
   indexes: IndexInfo[];
   foreignKeys: ForeignKeyInfo[];
   checks: CheckInfo[];
+  /** Seulement pour la partie `triggers` (`tableDesignPart`). */
+  triggers?: TriggerInfo[];
+}
+
+/** Moment d'un déclencheur ; `compound` : déclencheur composé d'Oracle. */
+export type TriggerTiming = 'before' | 'after' | 'instead-of' | 'compound';
+export type TriggerEvent = 'insert' | 'update' | 'delete' | 'truncate';
+
+/** Déclencheur d'une table (onglet « Déclencheurs » du concepteur). */
+export interface TriggerInfo {
+  name: string;
+  /** `null` : moment non reconnu. */
+  timing: TriggerTiming | null;
+  events: TriggerEvent[];
+  /** Une fois par ligne plutôt qu'une fois par instruction. */
+  forEachRow: boolean;
+  enabled: boolean;
+  /** Script de création ; `null` s'il est illisible (SQL Server WITH ENCRYPTION). */
+  definition: string | null;
 }
 
 /* ── Comparaison de schémas (moteur : `compare.rs`) ─────────────────────── */
@@ -1222,7 +1241,7 @@ export interface ObjectDependency {
 export type DependencyDirection = 'uses' | 'used-by';
 
 /** Partie de la conception d'une table, lue à part par le concepteur. */
-export type DesignPart = 'indexes' | 'foreign-keys' | 'checks';
+export type DesignPart = 'indexes' | 'foreign-keys' | 'checks' | 'triggers';
 
 /** État d'une exécution nommée (`runState`). */
 export type RunStatus = 'waiting' | 'started' | 'unknown';

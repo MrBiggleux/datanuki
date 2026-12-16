@@ -928,6 +928,93 @@
 .designer-row.check-row {
   grid-template-columns: minmax(160px, 0.7fr) 2fr 40px;
 }
+/* Onglet Déclencheurs : une carte par déclencheur, code déplié dessous. */
+.trigger-row {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+.trigger-head {
+  display: grid;
+  grid-template-columns: 24px 16px minmax(120px, 0.9fr) 2fr auto 56px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 4px;
+}
+.trigger-expand svg {
+  transition: transform 0.15s ease;
+}
+.trigger-expand.open svg {
+  transform: rotate(90deg);
+}
+.trigger-icon {
+  color: var(--ft-yellow);
+}
+.trigger-name {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.trigger-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  min-width: 0;
+}
+.trigger-timing,
+.trigger-event {
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+.trigger-timing {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.trigger-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.trigger-state.dropped {
+  color: var(--error);
+  font-weight: 600;
+}
+.trigger-row.disabled:not(.dropped) .trigger-name,
+.trigger-row.disabled:not(.dropped) .trigger-icon {
+  color: var(--text-faint);
+}
+.trigger-row.dropped .trigger-name {
+  text-decoration: line-through;
+  color: var(--text-faint);
+}
+.trigger-code {
+  border-top: 1px solid var(--border);
+  max-height: 280px;
+  overflow: auto;
+  font-size: 12px;
+}
+.trigger-code pre {
+  margin: 0;
+  padding: 8px 10px;
+}
+.trigger-hint {
+  font-size: 12px;
+}
 .designer-row.index-row.invalid .input,
 .designer-row.check-row.invalid .input:first-child {
   border-color: var(--error);

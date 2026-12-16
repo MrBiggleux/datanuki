@@ -30,6 +30,7 @@ import type {
   ReferentialAction,
   SqlFile,
   TableDesign,
+  TriggerInfo,
   SchemaInfo,
   ValueKind,
   InvalidObject,
@@ -47,6 +48,7 @@ import {
 import { DEMO_DATABASES, type DemoDatabase } from './demoData';
 import { exportText } from '../exportText';
 import { COMMENTS } from '../ddl/comment';
+import { triggerHeader } from '../ddl/trigger';
 import { demoComment, interceptComment, seedComments } from './demoComments';
 import { demoPlan, type QueryPlanRow } from './demoPlan';
 import {
@@ -890,6 +892,22 @@ const droppedKeys = new Map<string, Set<string>>();
 const DROP_FOREIGN_KEY =
   /^\s*alter\s+table\s+(\S+)\s+drop\s+(?:constraint|foreign\s+key)\s+(\S+?)\s*;?\s*$/i;
 const DROP_TABLE = /^\s*drop\s+table\s+(\S+?)\s*;?\s*$/i;
+/** Activation d'un déclencheur, écrite par chaque base (`lib/ddl/trigger.ts`). */
+const TOGGLE_TRIGGER =
+  /^\s*(?:alter\s+table\s+\S+\s+(enable|disable)\s+trigger\s+(\S+)|(enable|disable)\s+trigger\s+(\S+)\s+on\s+\S+|alter\s+trigger\s+(\S+)\s+(enable|disable))\s*;?\s*$/i;
+/** DROP TRIGGER (… ON table sous PostgreSQL, inconnu de SQLite). */
+const DROP_TRIGGER = /^\s*drop\s+trigger\s+(\S+)\s+on\s+\S+\s*;?\s*$/i;
+/** Tous les déclencheurs d'une table (PostgreSQL USER, SQL Server ALL ON, Oracle ALL TRIGGERS). */
+const TOGGLE_TABLE_TRIGGERS =
+  /^\s*(?:alter\s+table\s+(\S+)\s+(enable|disable)\s+(?:trigger\s+(?:user|all)|all\s+triggers)|(enable|disable)\s+trigger\s+all\s+on\s+(\S+))\s*;?\s*$/i;
+/**
+ * Maintenance acceptée sans effet par la démonstration : index reconstruits, contraintes
+ * activées, statistiques, vues matérialisées rafraîchies.
+ */
+const MAINTENANCE =
+  /^\s*(?:alter\s+index\s+.+\s+rebuild|reindex\b|alter\s+table\s+\S+\s+(?:(?:enable|disable)\s+constraint|(?:with\s+check\s+)?(?:no)?check\s+constraint)\b|optimize\s+table\b|analyze\b|update\s+statistics\b|refresh\s+materialized\s+view\b)/i;
+/** Déclencheurs désactivés de la démonstration (SQLite ne sait pas le faire), par connexion. */
+const disabledTriggers = new Map<string, Set<string>>();
 const keyId = (k: { table: string; name: string }) =>
   `${k.table.toLowerCase()}|${k.name.toLowerCase()}`;
 const kept = (connectionId: string) => {
@@ -1859,6 +1877,56 @@ export const demoBackend: Backend = {
         elapsedMs: performance.now() - started,
       } satisfies ExecOutcome;
     }
+    const done = (affected: number | null): ExecOutcome => ({
+      resultId: null,
+      columns: [],
+      firstRows: [],
+      rowCount: 0,
+      truncated: false,
+      affected,
+      messages: [],
+      elapsedMs: performance.now() - started,
+    });
+    if (MAINTENANCE.test(sql)) return done(null);
+    // Tous les déclencheurs d'une table, retenus un par un.
+    const tableToggle = TOGGLE_TABLE_TRIGGERS.exec(sql);
+    if (tableToggle) {
+      const action = (tableToggle[2] ?? tableToggle[4]).toLowerCase();
+      const table = bareName(tableToggle[1] ?? tableToggle[5]);
+      const names = db.exec(
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND lower(tbl_name) = lower(?)",
+        [table],
+      );
+      const set = disabledTriggers.get(demo.connection.id) ?? new Set<string>();
+      for (const [name] of names[0]?.values ?? []) {
+        if (action === 'disable') set.add(String(name).toLowerCase());
+        else set.delete(String(name).toLowerCase());
+      }
+      disabledTriggers.set(demo.connection.id, set);
+      return done(null);
+    }
+    // Déclencheur activé ou désactivé : retenu pour le concepteur (il se déclenche toujours).
+    const toggle = TOGGLE_TRIGGER.exec(sql);
+    if (toggle) {
+      const action = (toggle[1] ?? toggle[3] ?? toggle[6]).toLowerCase();
+      const name = bareName(toggle[2] ?? toggle[4] ?? toggle[5]).toLowerCase();
+      const set = disabledTriggers.get(demo.connection.id) ?? new Set<string>();
+      if (action === 'disable') set.add(name);
+      else set.delete(name);
+      disabledTriggers.set(demo.connection.id, set);
+      return {
+        resultId: null,
+        columns: [],
+        firstRows: [],
+        rowCount: 0,
+        truncated: false,
+        affected: null,
+        messages: [],
+        elapsedMs: performance.now() - started,
+      } satisfies ExecOutcome;
+    }
+    const dropTrigger = DROP_TRIGGER.exec(sql);
+    if (dropTrigger) sql = `DROP TRIGGER ${dropTrigger[1]}`;
     // ALL_ERRORS (SHOW ERRORS) : la démonstration ne compile pas le PL/SQL, aucune erreur.
     if (provider === 'oracle' && /\bfrom\s+all_errors\b/i.test(sql))
       return runQuery(
@@ -2336,6 +2404,29 @@ export const demoBackend: Backend = {
   async tableDesignPart(sessionId, schema, table, part) {
     // Lectures plus ou moins longues, comme sur un serveur : chaque partie arrive à son tour.
     await latency(part === 'indexes' ? 150 : part === 'foreign-keys' ? 400 : 700);
+    if (part === 'triggers') {
+      const { db, demo } = session(sessionId);
+      const provider = demo.connection.provider;
+      const disabled = disabledTriggers.get(demo.connection.id);
+      const rows =
+        db.exec(
+          `SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND lower(tbl_name) = lower(?) ORDER BY name`,
+          [table],
+        )[0]?.values ?? [];
+      // Script SQLite tel quel : la démonstration n'a pas d'autre texte.
+      const triggers = rows.map(([name, sql]): TriggerInfo => {
+        const { timing, events } = triggerHeader(String(sql));
+        return {
+          name: upper(provider, String(name)),
+          timing: timing ?? 'before',
+          events,
+          forEachRow: provider !== 'sql-server',
+          enabled: !disabled?.has(String(name).toLowerCase()),
+          definition: `${String(sql).trim().replace(/;$/, '')};\n`,
+        };
+      });
+      return { indexes: [], foreignKeys: [], checks: [], triggers };
+    }
     const design = await demoBackend.tableDesign(sessionId, schema, table);
     return {
       indexes: part === 'indexes' ? design.indexes : [],

@@ -7,7 +7,7 @@ import {
   RefreshCw,
   TriangleAlert,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { allowStatements } from '../../lib/safeguards';
 import { openSource } from '../../lib/actions';
@@ -31,10 +31,16 @@ type Load = { status: 'loading' } | { status: 'error'; error: string } | { statu
 export function InvalidObjectsDialog({
   tabId,
   schema,
+  kinds,
+  autoRun = false,
   onClose,
 }: {
   tabId: string;
   schema: string;
+  /** Dossier de l'arborescence (Packages, Types, Déclencheurs…) : ces objets seulement. */
+  kinds?: ObjectKind[];
+  /** « Recompiler les objets invalides » : « Tout recompiler » lancé dès la lecture. */
+  autoRun?: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -60,13 +66,14 @@ export function InvalidObjectsDialog({
       })
       .then((list) => {
         if (!live) return;
-        setObjects(list);
+        setObjects(kinds ? list.filter((o) => kinds.includes(o.object.kind)) : list);
         setLoad({ status: 'done' });
       })
       .catch((error: unknown) => live && setLoad({ status: 'error', error: errorText(error) }));
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dossier fixé à l'ouverture
   }, [tabId, schema, reloads]);
 
   const reload = () => {
@@ -126,6 +133,16 @@ export function InvalidObjectsDialog({
     if (report.remaining.length)
       notify.flash(t('invalid.remaining', { count: report.remaining.length }));
   };
+
+  // Lancement automatique, une seule fois : à la première lecture terminée.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoRun || started.current || load.status !== 'done') return;
+    started.current = true;
+    // Hors du rendu de l'effet : la recompilation met l'état à jour dès son premier objet.
+    if (objects.length) queueMicrotask(() => void recompileEverything());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun, load.status]);
 
   const toggle = (key: string) =>
     setOpen((s) => {

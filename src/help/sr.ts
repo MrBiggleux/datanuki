@@ -670,12 +670,13 @@ export const sr: HelpContent = {
       title: 'Dizajn i dijagrami',
       summary: 'Tabele, pogledi, dijagrami, Entity Framework.',
       keywords:
-        'tabela pogled kolona indeks strani ključ dijagram edmx entity framework ef core komentar view foreign key',
+        'okidač trigger tabela pogled kolona indeks strani ključ dijagram edmx entity framework ef core komentar view foreign key',
       blocks: [
         {
           type: 'list',
           items: [
             '**Prozori za dizajn** tabela (kolone, primarni ključ, automatsko povećanje, podrazumevane vrednosti — i njihovo automatsko ažuriranje `ON UPDATE CURRENT_TIMESTAMP` u MySQL-u i MariaDB-u —, indeksi, strani ključevi, CHECK, komentari) i pogleda: SQL skripta se prikazuje u dijalektu baze, izvršava ili kopira u radni list. Tabela se uvek otvara u radnom listu kartice, kao radni list (jedan po tabeli); kolone se prikazuju odmah, indeksi, strani ključevi i CHECK čim stignu.',
+            '**Okidači** (kartica tabele; SQLite, PostgreSQL, SQL Server, Oracle, MySQL, MariaDB): svaki okidač sa svojim trenutkom (pre, posle, umesto), operacijama, nivoom (po redu ili po naredbi) i kodom, koji se rasklapa klikom — pod PostgreSQL-om sa funkcijom koju poziva. Isključivanje (PostgreSQL, SQL Server, Oracle) ili brisanje dodaje se skripti tabele i izvršava sa ostatkom; „Izmeni u radnom listu” otvara njegov kod, „Novi okidač…” šablon za dopunu na dijalektu baze.',
             '**Statistike tabele** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB): ispod njenog naziva, kada su statistike optimizatora poslednji put prikupljene (vreme servera, i pre koliko vremena), procenjeni broj redova i redovi izmenjeni od tada; „Zastarele” kada ih baza tako označi ili se promenilo više od 10% redova, „Stare” posle 30 dana, „Zaključane” pod Oracle-om. „Skripta za prikupljanje” otvara komandu (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) u radnom listu, da je pregledate pre izvršavanja.',
             '**Dijagrami**: tabele prevučene iz stabla, veze iscrtane mišem, poravnavanje, opoziv / ponavljanje, izvoz u PNG, SVG ili SQL skriptu.',
             '**Entity Framework 6**: EDMX model generisan iz dijagrama ili šeme, ažuriran iz baze uz čuvanje preimenovanja iz Visual Studija.',
@@ -705,7 +706,7 @@ export const sr: HelpContent = {
       title: 'Alati baze',
       summary: 'Zavisnosti, aktivnost, uvoz podataka, obeleživači.',
       keywords:
-        'zavisnosti aktivnost sesije zaključavanja uvoz csv excel obeleživači brisanje dependencies locks bookmarks',
+        'zavisnosti aktivnost sesije zaključavanja uvoz csv excel obeleživači brisanje dependencies locks bookmarks okidač trigger ograničenje indeks rebuild statistika kompajliranje',
       blocks: [
         {
           type: 'list',
@@ -714,6 +715,7 @@ export const sr: HelpContent = {
             '**Aktivnost baza** (dugme pored zvonceta): sesije, upiti u toku, blokirane i blokirajuće sesije; upit se otkazuje ili sesija zatvara jednim klikom.',
             '**Uvezi podatke…** (meni tabele): CSV fajl ili Excel radna sveska, pregled, kolone uparene po nazivu, sve ili ništa.',
             '**Obeleživači** (zvezdica pri prelasku mišem preko objekta, ili njegov meni): objekti zadržani na vrhu stabla, iz svih šema; klik na punu zvezdicu ih uklanja.',
+            '**Administrativne komande** (desni klik u stablu, zavisno od baze): uključi ili isključi okidač, sve okidače tabele (njen meni ili njen podfolder Okidači) ili sve iz foldera Okidači šeme (PostgreSQL, SQL Server, Oracle); uključi ili isključi ograničenje ili strani ključ, jedno po jedno ili sva ograničenja tabele (Oracle, SQL Server, koji ponovo proverava redove pri uključivanju); ponovo izgradi indeks ili indekse tabele; ponovo izračunaj statistiku tabele; osveži materijalizovani pogled ili sve poglede šeme (PostgreSQL, Oracle). Skripta se prikazuje pre izvršavanja u sesiji kartice, uz zaštite veze, a zatim se stablo ponovo čita. Oracle: „Ponovo kompajliraj neispravne objekte” na šemi ili na folderu (Paketi, Tipovi, Okidači…).',
           ],
         },
       ],

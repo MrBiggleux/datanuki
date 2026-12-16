@@ -225,6 +225,7 @@ impl SqlServerDriver {
             indexes,
             foreign_keys,
             checks,
+            triggers: Vec::new(),
         })
     }
 
@@ -1430,7 +1431,44 @@ impl Driver for SqlServerDriver {
         table: &str,
         part: DesignPart,
     ) -> Result<TableDesign> {
+        if part == DesignPart::Triggers {
+            return Ok(TableDesign {
+                triggers: self.table_triggers(schema, table).await?,
+                ..TableDesign::default()
+            });
+        }
         self.design(schema, table, &[part]).await
+    }
+
+    async fn table_triggers(&mut self, schema: &str, table: &str) -> Result<Vec<TriggerInfo>> {
+        // Opérations par FOR XML PATH (STRING_AGG n'existe qu'à partir de SQL Server 2017).
+        let sql = format!(
+            "SELECT t.name, t.is_disabled, t.is_instead_of_trigger, OBJECT_DEFINITION(t.object_id),
+                    CAST(STUFF((SELECT ',' + e.type_desc FROM sys.trigger_events e
+                                WHERE e.object_id = t.object_id FOR XML PATH('')), 1, 1, '')
+                         AS nvarchar(200))
+             FROM sys.triggers t WHERE t.parent_id = {OBJECT_ID} ORDER BY t.name"
+        );
+        let rows = self.rows(&sql, &[&schema, &table]).await?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let text = |i: usize| r.try_get::<&str, _>(i).ok().flatten().map(str::to_string);
+                let flag = |i: usize| r.try_get::<bool, _>(i).ok().flatten().unwrap_or(false);
+                TriggerInfo {
+                    name: text(0).unwrap_or_default(),
+                    timing: Some(if flag(2) {
+                        TriggerTiming::InsteadOf
+                    } else {
+                        TriggerTiming::After
+                    }),
+                    events: super::trigger_events(&text(4).unwrap_or_default()),
+                    for_each_row: false,
+                    enabled: !flag(1),
+                    definition: text(3).map(|d| format!("{}\nGO\n", d.trim_end())),
+                }
+            })
+            .collect())
     }
 
     async fn schema_design(

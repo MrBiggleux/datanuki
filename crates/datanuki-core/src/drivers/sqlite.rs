@@ -572,7 +572,40 @@ impl Driver for SqliteDriver {
                 indexes,
                 foreign_keys,
                 checks: super::parse_checks(&table, &ddl),
+                triggers: Vec::new(),
             })
+        })
+        .await
+    }
+
+    async fn table_triggers(&mut self, schema: &str, table: &str) -> Result<Vec<TriggerInfo>> {
+        let (schema, table) = (schema.to_string(), table.to_string());
+        self.with(move |conn| {
+            let sql = format!(
+                "SELECT name, sql FROM {}.sqlite_master WHERE type = 'trigger' AND tbl_name = ?1 ORDER BY name",
+                quote(&schema)
+            );
+            let mut stmt = conn.prepare(&sql).map_err(sql_error)?;
+            let rows = stmt
+                .query_map([&table], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+                .map_err(sql_error)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(sql_error)?;
+            Ok(rows
+                .into_iter()
+                .map(|(name, sql)| {
+                    let (timing, events, _) = super::parse_trigger_header(sql.as_deref().unwrap_or(""));
+                    TriggerInfo {
+                        name,
+                        // Sans moment écrit : BEFORE ; toujours par ligne (seul niveau de SQLite).
+                        timing: Some(timing.unwrap_or(TriggerTiming::Before)),
+                        events,
+                        for_each_row: true,
+                        enabled: true,
+                        definition: sql.map(|s| format!("{};\n", s.trim_end().trim_end_matches(';'))),
+                    }
+                })
+                .collect())
         })
         .await
     }

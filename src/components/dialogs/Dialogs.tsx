@@ -117,7 +117,13 @@ export function Dialogs() {
         <UtplsqlSetupDialog tabId={dialog.tabId} onClose={close} />
       )}
       {dialog?.kind === 'invalid-objects' && (
-        <InvalidObjectsDialog tabId={dialog.tabId} schema={dialog.schema} onClose={close} />
+        <InvalidObjectsDialog
+          tabId={dialog.tabId}
+          schema={dialog.schema}
+          kinds={dialog.kinds}
+          autoRun={dialog.autoRun}
+          onClose={close}
+        />
       )}
       {dialog?.kind === 'export' && <ExportDialog source={dialog.source} onClose={close} />}
       {dialog?.kind === 'import-data' && provider && (

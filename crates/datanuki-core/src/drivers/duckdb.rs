@@ -782,6 +782,7 @@ impl Driver for DuckDbDriver {
             indexes,
             foreign_keys,
             checks,
+            triggers: Vec::new(),
         })
     }
 

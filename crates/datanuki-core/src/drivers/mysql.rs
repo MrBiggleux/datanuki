@@ -1199,7 +1199,44 @@ impl Driver for MySqlDriver {
             indexes,
             foreign_keys,
             checks,
+            triggers: Vec::new(),
         })
+    }
+
+    async fn table_triggers(&mut self, schema: &str, table: &str) -> Result<Vec<TriggerInfo>> {
+        // Toujours actifs, une opération chacun, une fois par ligne.
+        let rows = self
+            .strings(
+                "SELECT TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT \
+                 FROM information_schema.TRIGGERS \
+                 WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? ORDER BY TRIGGER_NAME",
+                vec![schema.to_string(), table.to_string()],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let (timing, event) = (r[1].to_ascii_uppercase(), r[2].to_ascii_uppercase());
+                let definition = format!(
+                    "CREATE TRIGGER {} {timing} {event} ON {} FOR EACH ROW\n{};\n",
+                    quote(&r[0]),
+                    quote(table),
+                    r[3].trim_end().trim_end_matches(';')
+                );
+                TriggerInfo {
+                    name: r[0].clone(),
+                    timing: match timing.as_str() {
+                        "BEFORE" => Some(TriggerTiming::Before),
+                        "AFTER" => Some(TriggerTiming::After),
+                        _ => None,
+                    },
+                    events: super::trigger_events(&event),
+                    for_each_row: true,
+                    enabled: true,
+                    definition: Some(definition),
+                }
+            })
+            .collect())
     }
 
     async fn schema_design(

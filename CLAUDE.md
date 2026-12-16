@@ -73,7 +73,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `DesignPart`: indexes, foreign keys, CHECK, each on its own reading connection; network
   drivers: `design(parts)`), columns shown first; `TableDesigner` always in a worksheet,
   never a modal (`Sheet.design`, with the diagram's `foreignKey` / `tab`; `openTableDesign` in
-  `lib/worksheetActions.ts` for every entry point, `isEditorSheet`). Optimizer statistics of a table (last
+  `lib/worksheetActions.ts` for every entry point, `isEditorSheet`). Triggers of a table: part
+  `DesignPart::Triggers` (never in `ALL` nor in the comparison), `Driver::table_triggers` (`TriggerInfo`, one
+  query per driver; SQLite header read by `parse_trigger_header`), tab `TriggerList`, `lib/ddl/trigger.ts`
+  (tested: enable / disable / drop added to the designer's script, template of a new trigger). Optimizer statistics of a table (last
   gathered, rows, stale): `Driver::table_stats` (`TableStats`), command `table_stats`,
   `lib/tableStats.ts` (tested: latest date, warning, gathering script per database),
   `TableStatsBar`. Column defaults are SQL
@@ -312,7 +315,13 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   ALL_ERRORS, `compile_statement` and `invalid_rows` tested; recompiled on a reading connection,
   never the worksheet's one in manual commit), commands `invalid_objects` and `recompile`;
   `lib/invalidObjects.ts` (tested: passes of "Recompile all"), `lib/invalidActions.ts` (object
-  menu), `InvalidObjectsDialog` (schema menu).
+  menu), `InvalidObjectsDialog` (schema menu; `kinds` + `autoRun` for "Recompile invalid
+  objects" of a schema or a folder).
+- Administration commands of the tree menus (enable / disable triggers and constraints, rebuild
+  indexes, gather statistics, refresh materialized views; per database): SQL in
+  `lib/treeCommands.ts` (tested), run after a confirmation showing the script by `runTreeCommand`
+  (`lib/treeCommandActions.ts`, tab session through `runScript`), menu entries in
+  `components/workspace/treeCommandMenus.tsx`; demo: accepted by `MAINTENANCE` in `demo.ts`.
 - Runbooks (#38): `Sheet.runbook` (Markdown text in `sql`, `RUNBOOK_MARK`), `lib/runbook.ts` (tested: cells,
   file detection, template), `RunbookSheet` (cells run by `runStatements` in the tab's session, preview from
   the last run of `store/results`), `newRunbookSheet` in `lib/worksheetActions.ts`, `.md` save in

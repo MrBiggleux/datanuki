@@ -670,12 +670,13 @@ export const fr: HelpContent = {
       title: 'Conception et diagrammes',
       summary: 'Tables, vues, diagrammes, Entity Framework.',
       keywords:
-        'table vue colonne index clé étrangère diagramme edmx entity framework ef core commentaire',
+        'commentaire déclencheur trigger table vue colonne index clé étrangère diagramme edmx entity framework ef core commentaire',
       blocks: [
         {
           type: 'list',
           items: [
             '**Fenêtres de conception** des tables (colonnes, clé primaire, auto-incrément, valeurs par défaut — et leur mise à jour automatique `ON UPDATE CURRENT_TIMESTAMP` sous MySQL et MariaDB —, index, clés étrangères, CHECK, commentaires) et des vues : le script SQL est affiché dans le dialecte de la base, exécuté ou copié dans la feuille. Une table s’ouvre toujours dans une feuille de l’onglet, comme une feuille de calcul (une seule par table) ; les colonnes s’affichent tout de suite, index, clés étrangères et CHECK dès qu’ils arrivent.',
+            '**Déclencheurs** (onglet de la table ; SQLite, PostgreSQL, SQL Server, Oracle, MySQL, MariaDB) : chaque déclencheur avec son moment (avant, après, à la place de), ses opérations, son niveau (par ligne ou par instruction) et son code, déplié d’un clic — sous PostgreSQL avec la fonction qu’il appelle. Désactiver (PostgreSQL, SQL Server, Oracle) ou supprimer s’ajoute au script de la table, exécuté avec le reste ; « Modifier dans une feuille » ouvre son code, « Nouveau déclencheur… » un modèle à compléter dans le dialecte de la base.',
             '**Statistiques de la table** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB) : sous son nom, la date du dernier calcul des statistiques de l’optimiseur (heure du serveur, et son âge), les lignes estimées et celles modifiées depuis ; « Périmées » quand la base les dit périmées ou que plus de 10 % des lignes ont changé, « Anciennes » au-delà de 30 jours, « Verrouillées » sous Oracle. « Script de recalcul » ouvre la commande (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) dans une feuille, à relire avant de l’exécuter.',
             '**Diagrammes** : tables glissées depuis l’arborescence, relations dessinées à la souris, alignement, annuler / rétablir, export PNG, SVG ou script SQL.',
             '**Entity Framework 6** : modèle EDMX généré depuis un diagramme ou un schéma, mis à jour depuis la base en gardant les renommages de Visual Studio.',
@@ -704,7 +705,8 @@ export const fr: HelpContent = {
     tools: {
       title: 'Outils de la base',
       summary: 'Dépendances, activité, import de données, signets.',
-      keywords: 'dépendances activité sessions verrous import csv excel signets supprimer',
+      keywords:
+        'dépendances activité sessions verrous import csv excel signets supprimer déclencheur trigger désactiver contrainte index reconstruire rebuild statistiques recompiler',
       blocks: [
         {
           type: 'list',
@@ -713,6 +715,7 @@ export const fr: HelpContent = {
             '**Activité des bases** (bouton à côté de la cloche) : sessions, requêtes en cours, sessions bloquées et bloquantes ; requête annulée ou session fermée d’un clic.',
             '**Importer des données…** (menu d’une table) : fichier CSV ou classeur Excel, aperçu, colonnes rapprochées par leur nom, tout ou rien.',
             '**Signets** (étoile au survol d’un objet, ou son menu) : objets gardés en tête de l’arborescence, tous schémas confondus ; un clic sur l’étoile pleine les retire.',
+            '**Commandes d’administration** (clic droit dans l’arborescence, selon la base) : activer ou désactiver un déclencheur, tous ceux d’une table (son menu ou son sous-dossier Déclencheurs) ou tous ceux du dossier Déclencheurs du schéma (PostgreSQL, SQL Server, Oracle) ; activer ou désactiver une contrainte ou une clé étrangère, une à une ou toutes celles d’une table (Oracle, SQL Server, qui revérifie les lignes en les réactivant) ; reconstruire un index ou ceux d’une table ; recalculer les statistiques d’une table ; rafraîchir une vue matérialisée ou toutes celles du schéma (PostgreSQL, Oracle). Le script s’affiche avant d’être exécuté dans la session de l’onglet, garde-fous de la connexion compris, puis l’arborescence se relit. Oracle : « Recompiler les objets invalides » sur le schéma ou sur un dossier (Packages, Types, Déclencheurs…).',
           ],
         },
       ],

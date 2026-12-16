@@ -665,12 +665,14 @@ export const en: HelpContent = {
     design: {
       title: 'Design and diagrams',
       summary: 'Tables, views, diagrams, Entity Framework.',
-      keywords: 'table view column index foreign key diagram edmx entity framework ef core comment',
+      keywords:
+        'trigger table view column index foreign key diagram edmx entity framework ef core comment',
       blocks: [
         {
           type: 'list',
           items: [
             '**Design windows** for tables (columns, primary key, auto-increment, default values — and their automatic update `ON UPDATE CURRENT_TIMESTAMP` on MySQL and MariaDB —, indexes, foreign keys, CHECK, comments) and views: the SQL script is shown in the database’s dialect, then run or copied into the sheet. A table always opens in a sheet of the tab, like a worksheet (one per table); columns show right away, indexes, foreign keys and CHECKs as soon as they arrive.',
+            '**Triggers** (tab of the table; SQLite, PostgreSQL, SQL Server, Oracle, MySQL, MariaDB): each trigger with its timing (before, after, instead of), its operations, its level (per row or per statement) and its code, unfolded with a click — on PostgreSQL with the function it calls. Disabling (PostgreSQL, SQL Server, Oracle) or dropping is added to the table’s script and run with the rest; “Edit in a worksheet” opens its code, “New trigger…” a template to complete in the database’s dialect.',
             '**Table statistics** (Oracle, PostgreSQL, SQL Server, MySQL, MariaDB): under its name, when the optimizer statistics were last gathered (server time, and how long ago), the estimated rows and those modified since; “Stale” when the database flags them or more than 10% of the rows changed, “Old” after 30 days, “Locked” on Oracle. “Gathering script” opens the command (`DBMS_STATS.GATHER_TABLE_STATS`, `ANALYZE`, `UPDATE STATISTICS`) in a worksheet, to review before running it.',
             '**Diagrams**: tables dragged from the object tree, relationships drawn with the mouse, alignment, undo / redo, export to PNG, SVG or SQL script.',
             '**Entity Framework 6**: EDMX model generated from a diagram or a schema, updated from the database while keeping the renames made in Visual Studio.',
@@ -699,7 +701,8 @@ export const en: HelpContent = {
     tools: {
       title: 'Database tools',
       summary: 'Dependencies, activity, data import, bookmarks.',
-      keywords: 'dependencies activity sessions locks import csv excel bookmarks drop delete',
+      keywords:
+        'dependencies activity sessions locks import csv excel bookmarks drop delete trigger disable constraint index rebuild statistics recompile',
       blocks: [
         {
           type: 'list',
@@ -708,6 +711,7 @@ export const en: HelpContent = {
             '**Database activity** (button next to the bell): sessions, running queries, blocked and blocking sessions; cancel a query or end a session with one click.',
             '**Import data…** (a table’s menu): CSV file or Excel workbook, preview, columns matched by name, all or nothing.',
             '**Bookmarks** (the star shown when hovering an object, or its menu): objects kept at the top of the object tree, across schemas; a click on the filled star removes them.',
+            '**Administration commands** (right-click in the object tree, depending on the database): enable or disable a trigger, all those of a table (its menu or its Triggers subfolder) or all those of the schema’s Triggers folder (PostgreSQL, SQL Server, Oracle); enable or disable a constraint or a foreign key, one by one or all those of a table (Oracle, SQL Server, which checks the rows again when re-enabling them); rebuild an index or those of a table; gather a table’s statistics; refresh a materialized view or all those of the schema (PostgreSQL, Oracle). The script is shown before it runs in the tab’s session, connection safeguards included, then the tree is read again. Oracle: “Recompile invalid objects” on the schema or on a folder (Packages, Types, Triggers…).',
           ],
         },
       ],

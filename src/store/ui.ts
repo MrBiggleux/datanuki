@@ -9,6 +9,7 @@ import type { MultiTarget } from '../lib/multiRun';
 import type {
   ColumnMeta,
   DbObject,
+  ObjectKind,
   Provider,
   Row,
   SavedConnection,
@@ -101,7 +102,13 @@ export type Dialog =
   /** Assistant « Préparer les tests » (Oracle) : utPLSQL et schéma de tests de l'onglet. */
   | { kind: 'utplsql-setup'; tabId: string }
   /** Objets invalides d'un schéma (Oracle), à recompiler. */
-  | { kind: 'invalid-objects'; tabId: string; schema: string }
+  | {
+      kind: 'invalid-objects';
+      tabId: string;
+      schema: string;
+      kinds?: ObjectKind[];
+      autoRun?: boolean;
+    }
   | {
       /** Commentaires proposés par l'IA : tables et vues du schéma (ou `object` seul). */
       kind: 'comments';
@@ -240,7 +247,7 @@ export const askConnection = (prompt: { title: string; message: string }) =>
   );
 
 /** Onglets du concepteur de table. */
-export type TableDesignerTab = 'columns' | 'indexes' | 'foreign-keys' | 'checks';
+export type TableDesignerTab = 'columns' | 'indexes' | 'foreign-keys' | 'checks' | 'triggers';
 
 /** Clé étrangère proposée au concepteur de table (colonnes de la table → table référencée). */
 export interface NewForeignKey {

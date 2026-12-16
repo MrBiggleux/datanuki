@@ -43,7 +43,13 @@ import { refreshSchema, runScript, type ScriptFailure } from '../../lib/ddlActio
 import { insertIntoSheet } from '../../lib/editors';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import { joinStatements } from '../../lib/sql/split';
-import type { DesignPart, Provider, TableDesign } from '../../lib/types';
+import type { DesignPart, Provider, TableDesign, TriggerInfo } from '../../lib/types';
+import {
+  changedTriggers,
+  hasTriggers,
+  triggerStatements,
+  type TriggerChange,
+} from '../../lib/ddl/trigger';
 import { openSource } from '../../lib/actions';
 import { sessionOf } from '../../store/sessions';
 import { TableStatsBar } from './TableStatsBar';
@@ -52,14 +58,17 @@ import { errorText, notify } from '../../store/toasts';
 import { Segmented, Spinner } from '../ui';
 import { SqlPreview } from './SqlPreview';
 import { CheckList, ForeignKeyList, IndexList, type RefTable } from './TableConstraints';
+import { TriggerList } from './TableTriggers';
 import { Combobox } from '../Select';
 
 type Tab = TableDesignerTab;
 type Part = 'indexes' | 'foreignKeys' | 'checks';
 
-const DESIGN_PARTS: DesignPart[] = ['indexes', 'foreign-keys', 'checks'];
+/** Parties du brouillon (les déclencheurs sont lus à part, hors du brouillon). */
+type DraftPart = Exclude<DesignPart, 'triggers'>;
+const DESIGN_PARTS: DraftPart[] = ['indexes', 'foreign-keys', 'checks'];
 /** Champ du brouillon de chaque partie lue à part. */
-const PART_FIELDS: Record<DesignPart, Part> = {
+const PART_FIELDS: Record<DraftPart, Part> = {
   indexes: 'indexes',
   'foreign-keys': 'foreignKeys',
   checks: 'checks',
@@ -125,8 +134,17 @@ export function TableDesigner({
   const [tables, setTables] = useState<RefTable[]>([]);
   const [loading, setLoading] = useState(!!table);
   // Index, clés étrangères et CHECK : lus chacun à part, affichés dès qu'ils arrivent.
+  const withTriggers = !!table && hasTriggers(provider);
   const [partsLoading, setPartsLoading] = useState<ReadonlySet<DesignPart>>(
-    () => new Set(table ? DESIGN_PARTS : []),
+    () =>
+      new Set<DesignPart>(
+        table ? [...DESIGN_PARTS, ...(withTriggers ? ['triggers' as const] : [])] : [],
+      ),
+  );
+  // Déclencheurs de la table et changements demandés (activer, désactiver, supprimer).
+  const [triggers, setTriggers] = useState<TriggerInfo[]>([]);
+  const [triggerChanges, setTriggerChanges] = useState<ReadonlyMap<string, TriggerChange>>(
+    () => new Map(),
   );
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<ScriptFailure | null>(null);
@@ -165,6 +183,18 @@ export function TableDesigner({
         );
         if (foreignKey) setTab('foreign-keys');
         setLoading(false);
+        const partLoaded = (part: DesignPart) =>
+          setPartsLoading((set) => {
+            const next = new Set(set);
+            next.delete(part);
+            return next;
+          });
+        if (hasTriggers(provider))
+          backend
+            .tableDesignPart(sessionId, schema, table, 'triggers')
+            .then((design) => !cancelled && setTriggers(design.triggers ?? []))
+            .catch((error) => !cancelled && notify.error(t('designer.trigger.readFailed'), error))
+            .finally(() => !cancelled && partLoaded('triggers'));
         for (const part of DESIGN_PARTS)
           backend
             .tableDesignPart(sessionId, schema, table, part)
@@ -180,11 +210,7 @@ export function TableDesigner({
               setDraft((d) =>
                 withAutoNames({ ...d, [field]: [...(parts[field] ?? []), ...(d[field] ?? [])] }),
               );
-              setPartsLoading((set) => {
-                const next = new Set(set);
-                next.delete(part);
-                return next;
-              });
+              partLoaded(part);
             });
       })
       .catch((error) => {
@@ -194,7 +220,7 @@ export function TableDesigner({
     return () => {
       cancelled = true;
     };
-  }, [tabId, schema, table, foreignKey, t]);
+  }, [tabId, provider, schema, table, foreignKey, t]);
 
   // Tables du schéma (avec leurs colonnes), proposées comme références des clés étrangères.
   useEffect(() => {
@@ -220,12 +246,24 @@ export function TableDesigner({
   const invalid = useMemo(() => invalidColumns(draft), [draft]);
   const invalidParts = useMemo(() => invalidConstraints(draft), [draft]);
   const { statements, warnings } = useMemo(() => {
+    // Déclencheurs d'abord : désactivés ou supprimés avant que la table change (et de nom).
+    const onTriggers = table
+      ? triggerStatements(provider, schema, table, changedTriggers(triggers, triggerChanges))
+      : [];
     if (!draft.name.trim() || invalid.size || invalidParts.size)
-      return { statements: [], warnings: [] };
-    return before
+      return { statements: onTriggers, warnings: [] };
+    const result = before
       ? alterTable(provider, before, draft)
       : { statements: createStatements(provider, draft), warnings: [] };
-  }, [provider, before, draft, invalid, invalidParts]);
+    return { ...result, statements: [...onTriggers, ...result.statements] };
+  }, [provider, schema, table, before, draft, invalid, invalidParts, triggers, triggerChanges]);
+  const changeTrigger = (name: string, change: TriggerChange | null) =>
+    setTriggerChanges((map) => {
+      const next = new Map(map);
+      if (change) next.set(name, change);
+      else next.delete(name);
+      return next;
+    });
 
   // Toute modification passe par ici : les noms proposés suivent la table et les colonnes.
   const change = (fn: (d: TableDraft) => TableDraft) => setDraft((d) => withAutoNames(fn(d)));
@@ -440,6 +478,19 @@ export function TableDesigner({
               </>
             ),
           },
+          ...(withTriggers
+            ? [
+                {
+                  value: 'triggers' as const,
+                  label: (
+                    <>
+                      {t('designer.table.tabs.triggers')} {count(triggers.length)}
+                      {partSpinner('triggers')}
+                    </>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
 
@@ -463,6 +514,17 @@ export function TableDesigner({
             onReference={(key, ref) => void reference(key, ref)}
             onAdd={() => addPart('foreignKeys', blankForeignKey(schema))}
             onRemove={removePart('foreignKeys')}
+          />
+        )}
+        {tab === 'triggers' && table && (
+          <TriggerList
+            tabId={tabId}
+            provider={provider}
+            schema={schema}
+            table={table}
+            triggers={triggers}
+            changes={triggerChanges}
+            onChange={changeTrigger}
           />
         )}
         {tab === 'checks' && (

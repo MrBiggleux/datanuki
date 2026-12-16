@@ -1,0 +1,26 @@
+export const treeCommands = {
+  confirm: {
+    one: 'Cette instruction va être exécutée dans la session de l’onglet :',
+    other: 'Ces {count} instructions vont être exécutées dans la session de l’onglet :',
+  },
+  run: 'Exécuter',
+  nothing: 'Rien à faire ici.',
+  done: { one: '{count} instruction exécutée', other: '{count} instructions exécutées' },
+  failed: '{title} : échec à l’instruction {index}',
+  enableTrigger: 'Activer le déclencheur',
+  disableTrigger: 'Désactiver le déclencheur',
+  enableAllTriggers: 'Activer tous les déclencheurs',
+  disableAllTriggers: 'Désactiver tous les déclencheurs',
+  enableConstraint: 'Activer la contrainte',
+  disableConstraint: 'Désactiver la contrainte',
+  enableAllConstraints: 'Activer toutes les contraintes',
+  disableAllConstraints: 'Désactiver toutes les contraintes',
+  rebuildIndex: 'Reconstruire l’index',
+  rebuildIndexes: 'Reconstruire les index',
+  refreshView: 'Rafraîchir les données',
+  refreshAllViews: 'Rafraîchir toutes les vues matérialisées',
+  gatherStats: 'Recalculer les statistiques',
+  recompileInvalid: 'Recompiler les objets invalides',
+  recompileInvalidHint:
+    'Recompile tous les objets invalides de ce dossier, en plusieurs passes, sur une connexion à part',
+};
