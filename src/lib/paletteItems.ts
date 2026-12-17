@@ -4,6 +4,8 @@
 
 import { adminSupported } from './admin/model';
 import { openAdministration } from './adminActions';
+import { openDiagnosis } from './diagnosisActions';
+import { diagnosisSupported } from './diagnosis/tools';
 import { t } from '../i18n';
 import { PANEL_INFO } from '../components/workspace/dockMenu';
 import { connectionTarget } from './format';
@@ -167,6 +169,16 @@ function commands(): PaletteItem[] {
           icon: 'admin',
         }),
       );
+    if (ai && diagnosisSupported(connection.provider))
+      list.push(
+        command(
+          'diagnosis',
+          t('diagnosis.menu'),
+          () =>
+            openDiagnosis(active.id, active.schema || session?.info?.server.defaultSchema || ''),
+          { keywords: 'diagnosis diagnostic slow lent ai ia dba', icon: 'diagnosis' },
+        ),
+      );
   } else {
     list.push(
       command(
@@ -222,7 +234,9 @@ function sheets(): PaletteItem[] {
               ? 'checkup'
               : sheet.admin
                 ? 'admin'
-                : 'sheet',
+                : sheet.diagnosis
+                  ? 'diagnosis'
+                  : 'sheet',
       run: () => {
         const store = useTabs.getState();
         store.activate(tab.id);

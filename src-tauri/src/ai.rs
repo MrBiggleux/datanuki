@@ -820,6 +820,22 @@ pub enum SqlTask {
     /// Constats d'un bilan de santé (même préparation) : plan d'action priorisé.
     #[serde(rename_all = "camelCase")]
     CheckupSummary { findings: String },
+    /// Diagnostic guidé d'un symptôme (`lib/diagnosis/`) : le modèle ne fait que nommer des
+    /// lectures du catalogue (`tools`, en JSON), que l'interface exécute en lecture seule et
+    /// dont elle rend les résultats (`steps`, littéraux remplacés par `?`, jamais de données),
+    /// jusqu'au diagnostic ; `last` : plus de lecture possible, conclure.
+    #[serde(rename_all = "camelCase")]
+    Diagnose {
+        symptom: String,
+        /// Heure locale de l'utilisateur (« 2026-12-17 10:42, UTC+01:00 »).
+        #[serde(default)]
+        now: String,
+        tools: String,
+        #[serde(default)]
+        steps: Vec<DiagnoseStep>,
+        #[serde(default)]
+        last: bool,
+    },
     /// Commentaires proposés pour des tables, des vues et leurs colonnes, d'après leur
     /// structure (noms, types, clés, relations, commentaires existants), en JSON : relus,
     /// approuvés ou refusés par l'utilisateur avant le script.
@@ -879,6 +895,16 @@ pub struct ChatTurn {
     pub question: String,
     #[serde(default)]
     pub answer: String,
+}
+
+/// Étape d'un diagnostic guidé : ce que le modèle voulait vérifier et ce qui a été lu.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnoseStep {
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub results: String,
 }
 
 /// Échanges précédents gardés au plus (les plus anciens sont oubliés d'abord).
@@ -1315,6 +1341,86 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
             let user = format!(
                 "{schema}Health check findings:\n<findings>\n{}\n</findings>",
                 bounded(findings.trim(), budget * 2 / 5)
+            );
+            (system, user, 6000, "medium")
+        }
+        SqlTask::Diagnose {
+            symptom,
+            now,
+            tools,
+            steps,
+            last,
+        } => {
+            let next = if *last {
+                "- You cannot run more checks now: reply with the diagnosis, from the results \
+                 you have."
+                    .to_string()
+            } else {
+                format!(
+                    "- To run checks, reply with only one JSON object in a ```json block, \
+                     nothing else: {{\"reason\": \"<what you want to verify, one short \
+                     sentence in {language}>\", \"tools\": [\"<id>\", …]}}, with at most \
+                     4 ids from the catalog. Never ask again for a check already read, except \
+                     the live ones (`sessions`, `activityTrend`).\n\
+                     - Ask first for the checks most likely to confirm or rule out a cause; \
+                     stop as soon as the evidence is enough (usually after one to three \
+                     rounds)."
+                )
+            };
+            let system = format!(
+                "{intro}\nYou lead a guided diagnosis of a symptom the user reports on this \
+                 database server. You cannot run SQL: you can only ask Datanuki to run \
+                 read-only checks from the catalog, and Datanuki gives you their results \
+                 (metrics, settings, object names; never row data; `?` stands for a literal \
+                 removed before sending).\n\
+                 Rules:\n\
+                 {next}\n\
+                 - When the evidence is enough, or no remaining check would help, reply with \
+                 the diagnosis instead, without JSON:\n\
+                 {}\n\
+                 - Start the diagnosis with the most likely cause in one or two sentences, and \
+                 how sure you are; then the evidence from the results (values and checks); \
+                 then what to do, most urgent first, with the statements to review in ```sql \
+                 blocks (the user runs them; never claim to have run anything); then, briefly, \
+                 what could not be checked and what would tell more (a privilege, an \
+                 extension, the Diagnostics Pack, a reading while the problem happens).\n\
+                 - Top statements and waits are usually cumulative since the server started \
+                 (or since the statement entered the cache), not limited to the period of the \
+                 symptom; the live sessions show this moment only: say so when it matters.\n\
+                 - Never invent values, objects or results that the checks did not return.",
+                markdown_rules(language)
+            );
+            let earlier: String = steps
+                .iter()
+                .enumerate()
+                .map(|(i, step)| {
+                    format!(
+                        "<step n=\"{}\">\nReason: {}\n\n{}\n</step>\n",
+                        i + 1,
+                        step.reason.trim(),
+                        bounded(step.results.trim(), budget / 6)
+                    )
+                })
+                .collect();
+            let done = if earlier.is_empty() {
+                "Checks already run: none yet.".to_string()
+            } else {
+                format!(
+                    "Checks already run, with their results:\n{}",
+                    bounded(earlier.trim(), budget * 2 / 5)
+                )
+            };
+            let now = if now.trim().is_empty() {
+                String::new()
+            } else {
+                format!("Local time of the user now: {}\n\n", now.trim())
+            };
+            let user = format!(
+                "{schema}Catalog of read-only checks (id: what it reads):\n<catalog>\n{}\n\
+                 </catalog>\n\n{now}Symptom reported by the user:\n<symptom>\n{}\n</symptom>\
+                 \n\n{done}",
+                bounded(tools.trim(), budget / 6),
+                bounded(symptom.trim(), 2_000)
             );
             (system, user, 6000, "medium")
         }
@@ -2278,6 +2384,51 @@ mod tests {
         let parsed: SqlTask =
             serde_json::from_str(r#"{"kind":"checkup-summary","sql":"","findings":"z"}"#).unwrap();
         assert!(matches!(parsed, SqlTask::CheckupSummary { .. }));
+    }
+
+    #[test]
+    fn consignes_du_diagnostic_guide() {
+        let task = |last, steps| SqlTask::Diagnose {
+            symptom: " Slow since 10 am ".into(),
+            now: "2026-12-17 10:42".into(),
+            tools: "- sessions: live sessions".into(),
+            steps,
+            last,
+        };
+        let first = sql_prompt(&sql_request(Provider::Anthropic, task(false, vec![])));
+        assert!(first.system.contains("```json block"));
+        assert!(first.system.contains("cannot run SQL"));
+        assert!(first.system.contains("`?` stands for a literal"));
+        assert!(first
+            .user
+            .contains("<catalog>\n- sessions: live sessions\n</catalog>"));
+        assert!(first
+            .user
+            .contains("Local time of the user now: 2026-12-17 10:42"));
+        assert!(first
+            .user
+            .contains("<symptom>\nSlow since 10 am\n</symptom>"));
+        assert!(first.user.ends_with("Checks already run: none yet."));
+
+        let step = DiagnoseStep {
+            reason: "Look at the sessions".into(),
+            results: "[sessions]\n3 active".into(),
+        };
+        let last = sql_prompt(&sql_request(Provider::Openai, task(true, vec![step])));
+        assert!(last.system.contains("You cannot run more checks now"));
+        assert!(!last.system.contains("```json block"));
+        assert!(last.user.contains(
+            "<step n=\"1\">\nReason: Look at the sessions\n\n[sessions]\n3 active\n</step>"
+        ));
+        assert_eq!(last.max_tokens, 6000);
+
+        let parsed: SqlTask = serde_json::from_str(
+            r#"{"kind":"diagnose","symptom":"s","tools":"t","steps":[{"reason":"r","results":"x"}]}"#,
+        )
+        .unwrap();
+        assert!(
+            matches!(parsed, SqlTask::Diagnose { ref steps, last: false, .. } if steps.len() == 1)
+        );
     }
 
     #[test]

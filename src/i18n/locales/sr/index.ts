@@ -54,6 +54,7 @@ import { palette } from './palette';
 import { exports } from './exports';
 import { entra } from './entra';
 import { checkup } from './checkup';
+import { diagnosis } from './diagnosis';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const sr: Messages = {
@@ -112,4 +113,5 @@ export const sr: Messages = {
   exports,
   entra,
   checkup,
+  diagnosis,
 };

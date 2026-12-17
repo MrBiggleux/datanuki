@@ -46,6 +46,7 @@ import {
   ListChecks,
   Waypoints,
   HeartPulse,
+  Stethoscope,
   Server,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -151,6 +152,7 @@ import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
 import { AdminSheet } from './AdminSheet';
 import { CheckupSheet } from './CheckupSheet';
+import { DiagnosisSheet } from './DiagnosisSheet';
 import { RunbookSheet } from './RunbookSheet';
 import { DebugSheet } from './DebugSheet';
 import { DataSheet } from './DataSheet';
@@ -290,6 +292,10 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                 ) : s.checkup ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
                     <CheckupSheet tabId={tab.id} sheetId={s.id} schema={s.checkup.schema} />
+                  </div>
+                ) : s.diagnosis ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <DiagnosisSheet tabId={tab.id} sheetId={s.id} schema={s.diagnosis.schema} />
                   </div>
                 ) : s.admin ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
@@ -647,6 +653,8 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                 <HeartPulse size={13} className="sheet-icon checkup" />
               ) : s.admin ? (
                 <Server size={13} className="sheet-icon admin" />
+              ) : s.diagnosis ? (
+                <Stethoscope size={13} className="sheet-icon diagnosis" />
               ) : s.file ? (
                 <FileText size={13} className="sheet-icon file" />
               ) : (

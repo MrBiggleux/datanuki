@@ -800,6 +800,38 @@ export const sr: HelpContent = {
         },
       ],
     },
+    diagnosis: {
+      title: 'Vođena dijagnoza',
+      summary: 'Opišite simptom i pustite AI da potraži uzrok, samo čitanjem.',
+      keywords:
+        'vođena dijagnoza agent ai sporo sporost usporavanje od blokirano zaključavanja blokiranje čekanje uzrok simptom istraga sesije aktivnost skladište puno posao neuspeh produkcija saglasnost samo čitanje katalog dba',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Meni šeme › „**Vođena dijagnoza…**” (i u paleti komandi i na listu [provere stanja](#checkup), uz uključene AI pomoćnike): opišite šta primećujete — „baza je spora od 10 časova”, „upiti ostaju blokirani” — pa „**Dijagnostikuj**”. PostgreSQL, SQL Server, Oracle, MySQL i MariaDB.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Korak po korak, AI bira **čitanja** iz zatvorenog kataloga: trenutne sesije (čekanja, blokiranja, najduži upiti), aktivnost poslednjih minuta (koju čita centar aktivnosti dok je otvoren), provere stanja baze (najskuplji upiti, dominantna čekanja…), provere strukture, izmenjeni parametri, skladište, zakazani poslovi.',
+            'Datanuki ih izvršava **samo za čitanje**, u zasebnoj sesiji, i vraća joj rezultate; svaki korak pokazuje šta AI želi da proveri, čitanja i njihov rezultat. Otvaranje čitanja pokazuje njegove nalaze i tačan tekst **poslat AI**.',
+            'Najviše četiri koraka, zatim **dijagnoza**: najverovatniji uzrok, šta ga potkrepljuje, šta uraditi (skripte za pregled, „Ubaci” ih otvara u novom listu) i šta nije moglo da se proveri. Ikona za kopiranje je daje kao Markdown, sa simptomom i čitanjima.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'AI sama ništa ne izvršava i nikada ne piše SQL koji se izvršava: samo imenuje čitanja iz kataloga, a nepoznato ime se ne izvršava. Ništa od poslatog ne nosi podatke: mere, podešavanja i imena objekata, tekst upita bez vrednosti (zamenjenih sa `?`), nikada imena naloga, računara ni programa sesija. Primenjuje se pravilo računara `DATANUKI_AI`.',
+        },
+        {
+          type: 'p',
+          text: 'Na **produkcionoj** vezi svaki korak čeka vašu saglasnost: „**Pročitaj**” izvršava tražena čitanja, „**Zaključi bez čitanja**” traži dijagnozu na osnovu već pročitanog. „**Zaustavi**” prekida dijagnozu u bilo kom trenutku.',
+        },
+        {
+          type: 'tip',
+          text: 'Skupi upiti i čekanja servera su obično zbirni od njegovog pokretanja, a sesije pokazuju samo trenutak: pokrenite dijagnozu tokom usporavanja, sa centrom aktivnosti otvorenim nekoliko minuta, da bi videla problem.',
+        },
+      ],
+    },
     admin: {
       title: 'Administracija servera',
       summary: 'Parametri servera, korisnici i uloge, zakazani poslovi, skladište.',

@@ -796,6 +796,38 @@ export const en: HelpContent = {
         },
       ],
     },
+    diagnosis: {
+      title: 'Guided diagnosis',
+      summary: 'Describe a symptom and let the AI look for its cause, read-only.',
+      keywords:
+        'guided diagnosis agent ai slow slowness slowdown since blocked locks blocking wait cause symptom investigation sessions activity storage full job failure production approval read-only catalog dba',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Schema menu › “**Guided diagnosis…**” (also in the command palette and in the [health check](#checkup) sheet, with the AI helpers turned on): describe what you see — “the database has been slow since 10 am”, “queries stay blocked” — then “**Diagnose**”. PostgreSQL, SQL Server, Oracle, MySQL and MariaDB.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Step by step, the AI picks **reads** from a closed catalog: current sessions (waits, blocking, longest statements), activity of the last minutes (read by the activity center while it was open), the database’s health check checks (most expensive queries, dominant waits…), structure checks, changed parameters, storage, scheduled jobs.',
+            'Datanuki runs them **read-only**, on a separate session, and gives it their results; each step shows what the AI wants to verify, the reads and their result. Unfolding a read shows its findings and the exact text **sent to the AI**.',
+            'At most four steps, then the **diagnosis**: the most likely cause, what supports it, what to do (scripts to review, “Insert” opens them in a new sheet) and what could not be checked. The copy icon gives it as Markdown, with the symptom and the reads.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'The AI never runs anything itself and never writes SQL that is run: it only names reads of the catalog, and an unknown name is not run. Nothing sent carries data: metrics, settings and object names, the text of statements without their values (replaced by `?`), never the names of the sessions’ accounts, machines or programs. The `DATANUKI_AI` machine policy applies.',
+        },
+        {
+          type: 'p',
+          text: 'On a **production** connection, every step waits for your approval: “**Read**” runs the requested reads, “**Conclude without reading**” asks for the diagnosis from what was already read. “**Stop**” interrupts the diagnosis at any time.',
+        },
+        {
+          type: 'tip',
+          text: 'The server’s expensive queries and waits are usually cumulative since it started, and the sessions only show this moment: run the diagnosis during the slowdown, with the activity center open for a few minutes, so that it sees the problem.',
+        },
+      ],
+    },
     admin: {
       title: 'Server administration',
       summary: 'Server parameters, users and roles, scheduled jobs, storage.',

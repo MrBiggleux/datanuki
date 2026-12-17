@@ -212,6 +212,16 @@ async function sqlContext(
 const forEngine = ({ sampled: _, ...context }: SqlContext) => context;
 
 /**
+ * Contexte d'une demande sans instruction SQL (diagnostic guidé) : base, schéma courant et
+ * structure des tables, celles citées par `instruction` d'abord, avec leurs index ; jamais
+ * d'échantillon. `null` sans session.
+ */
+export async function requestContext(tabId: string, instruction: string) {
+  const context = await sqlContext(tabId, '', instruction, true);
+  return context ? forEngine(context) : null;
+}
+
+/**
  * Demande écrite dans l'éditeur (« Écrire avec l'IA ») : la requête du modèle. `targets` :
  * script écrit pour plusieurs bases (`lib/multiRun.ts`) ; la structure reste celle de la base
  * de l'onglet, seuls leur nombre et leur nature sont ajoutés. `samples` : échantillon joint.

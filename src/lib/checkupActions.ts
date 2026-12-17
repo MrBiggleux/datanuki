@@ -386,7 +386,7 @@ export function chooseBaseline(tabId: string, sheetId: string, id: string) {
 }
 
 /** Lecture des lignes d'un contrôle par requête dans une session (exécution nommée). */
-const reader = (sessionId: string) => async (sql: string) => {
+export const reader = (sessionId: string) => async (sql: string) => {
   const outcome = await backend.execute(sessionId, sql, MAX_ROWS, undefined, RUN);
   if (outcome.resultId) void backend.releaseResult(outcome.resultId).catch(() => undefined);
   return rowObjects(outcome.columns, outcome.firstRows);

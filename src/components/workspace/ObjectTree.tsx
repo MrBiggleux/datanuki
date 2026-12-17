@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Boxes,
   HeartPulse,
+  Stethoscope,
   Server,
   Bug,
   TableProperties,
@@ -45,6 +46,8 @@ import { openDebugger, openDependencies, openTableDesign } from '../../lib/works
 import { openCheckup } from '../../lib/checkupActions';
 import { adminSupported } from '../../lib/admin/model';
 import { openAdministration } from '../../lib/adminActions';
+import { openDiagnosis } from '../../lib/diagnosisActions';
+import { diagnosisSupported } from '../../lib/diagnosis/tools';
 import { checkupSupported } from '../../lib/checkup/model';
 import { DEBUGGABLE } from '../../lib/plsqlDebug';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
@@ -521,7 +524,8 @@ function TreeRowView({
   const bookmarks = useBookmarks((s) => bookmarksOf(s, connectionId));
   const isConstants = useIsConstantPackage(connectionId);
   // « Documenter avec l'IA » : aides IA affichées, et base qui a des commentaires.
-  const documentable = useAiEnabled() && COMMENTS[provider].table;
+  const ai = useAiEnabled();
+  const documentable = ai && COMMENTS[provider].table;
   const indent = { paddingLeft: 6 + row.depth * 14 };
   const chevron = (
     <ChevronRight size={13} className={`tree-chevron${expanded ? ' open' : ''}`} aria-hidden />
@@ -588,6 +592,12 @@ function TreeRowView({
                 icon: <HeartPulse size={15} />,
                 onClick: () => openCheckup(tabId, row.schema.name),
               },
+              ai &&
+                diagnosisSupported(provider) && {
+                  label: t('diagnosis.menu'),
+                  icon: <Stethoscope size={15} />,
+                  onClick: () => openDiagnosis(tabId, row.schema.name),
+                },
               adminSupported(provider) && {
                 label: t('admin.menu'),
                 icon: <Server size={15} />,

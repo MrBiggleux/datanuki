@@ -19,6 +19,7 @@ import {
   Trash2,
   TriangleAlert,
   Wrench,
+  Stethoscope,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocale, useT } from '../../i18n';
@@ -48,6 +49,8 @@ import {
   unavailableText,
 } from '../../lib/checkup/report';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
+import { openDiagnosis } from '../../lib/diagnosisActions';
+import { diagnosisSupported } from '../../lib/diagnosis/tools';
 import type { SavedCheckupSnapshot } from '../../lib/types';
 import {
   applyFixes,
@@ -254,6 +257,16 @@ export function CheckupSheet({
               onClick={() => summarizeCheckup(tabId, sheetId, schema)}
             >
               <Sparkles size={13} /> {t('checkup.ai.summary')}
+            </button>
+          )}
+          {ai && provider && diagnosisSupported(provider) && (
+            <button
+              type="button"
+              className="btn small"
+              title={t('diagnosis.checkupHint')}
+              onClick={() => openDiagnosis(tabId, schema)}
+            >
+              <Stethoscope size={13} /> {t('diagnosis.checkupButton')}
             </button>
           )}
           <button

@@ -1128,7 +1128,20 @@ export type AiSqlTask =
    * la réponse dans le panneau. Littéraux des requêtes remplacés par `?`.
    */
   | { kind: 'explain-finding'; sql: string; title: string; finding: string }
-  | { kind: 'checkup-summary'; sql: string; title: string; findings: string };
+  | { kind: 'checkup-summary'; sql: string; title: string; findings: string }
+  /**
+   * Diagnostic guidé (`lib/diagnosis/`) : le symptôme, l'heure locale, le catalogue des lectures
+   * permises et les étapes déjà faites (résultats sans littéraux) ; `last` : conclure sans
+   * nouvelle lecture. Le modèle répond par une demande de lectures (JSON) ou le diagnostic.
+   */
+  | {
+      kind: 'diagnose';
+      symptom: string;
+      now: string;
+      tools: string;
+      steps: { reason: string; results: string }[];
+      last: boolean;
+    };
 
 /** Objets choisis par l'IA pour un modèle Entity Framework, ou pour un diagramme. */
 export type AiPickTarget = 'model' | 'diagram';

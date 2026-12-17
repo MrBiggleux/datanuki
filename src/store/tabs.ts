@@ -93,13 +93,18 @@ export interface Sheet {
    * à la place de l'éditeur ; une par onglet, sa section gardée avec l'espace de travail.
    */
   admin?: { section: AdminSection };
+  /**
+   * Feuille « Diagnostic guidé » (`DiagnosisSheet`, #110) : symptôme, lectures choisies par
+   * l'IA et diagnostic, à la place de l'éditeur ; le symptôme est gardé, les étapes non.
+   */
+  diagnosis?: { schema: string; symptom?: string };
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
 export const isEditorSheet = (
   sheet: Pick<
     Sheet,
-    'diagramId' | 'design' | 'dependencies' | 'debug' | 'data' | 'checkup' | 'admin'
+    'diagramId' | 'design' | 'dependencies' | 'debug' | 'data' | 'checkup' | 'admin' | 'diagnosis'
   >,
 ) =>
   !sheet.diagramId &&
@@ -108,7 +113,8 @@ export const isEditorSheet = (
   !sheet.debug &&
   !sheet.data &&
   !sheet.checkup &&
-  !sheet.admin;
+  !sheet.admin &&
+  !sheet.diagnosis;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

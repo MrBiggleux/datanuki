@@ -456,6 +456,18 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   both checked on real servers; sections `AdminJobs.tsx` and `AdminStorage.tsx` (`useLoad` in
   `hooks/useLoad.ts`, `SectionState` in `adminCommon.tsx`). Demo: `demoAdmin.ts` and
   `demoAdminJobs.ts` (tested: rows changed by the screens' statements).
+- Guided diagnosis (#110 phase 3, agent; schema menu, palette, `CheckupSheet` button; AI on): sheet
+  `Sheet.diagnosis` (`openDiagnosis` in `lib/diagnosisActions.ts`), `DiagnosisSheet`, store
+  `store/diagnosis.ts` (in memory). `lib/diagnosis/tools.ts` (tested): closed catalog of reads
+  (`diagnosisTools`: health check query checks of the provider, `sessions`, `activityTrend`,
+  `structure`, `parameters`, `storage`, `jobs`), `parseReply` (JSON request limited to the catalog and
+  `MAX_TOOLS`, otherwise the Markdown diagnosis), result texts sent to the model without data
+  (`sessionsBrief` without user / host / program, `jobsBrief` without command or message, literals
+  through `stripLiterals` / `withoutData`); `report.ts` (tested: labels, Markdown). Engine task
+  `SqlTask::Diagnose` in `ai.rs` (text protocol, no native tool call: works with every provider);
+  loop `startDiagnosis` (at most `MAX_STEPS` reading steps, non-live reads never repeated, reads on
+  their own session), production connections wait for `answerStep`. Demo: `demoDiagnosis` in
+  `demoAi.ts`. A new read: `READ_TOOLS`, its brief (tested), `readStep`, texts `diagnosis.tools.*`.
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

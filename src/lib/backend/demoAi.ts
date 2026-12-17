@@ -346,7 +346,52 @@ function demoAnswer(request: AiSqlRequest): string {
       return t('assist.demo.summary', {
         count: /^Findings \((\d+)/m.exec(task.findings)?.[1] ?? '0',
       });
+    case 'diagnose':
+      return demoDiagnosis(task);
   }
+}
+
+/**
+ * Diagnostic guidé de démonstration : deux étapes de lecture choisies dans le catalogue reçu
+ * (sessions et activité, puis structure et réglages), puis un diagnostic préparé qui cite ce
+ * qui a été lu.
+ */
+function demoDiagnosis(task: Extract<AiSqlRequest['task'], { kind: 'diagnose' }>): string {
+  const catalog = new Set([...task.tools.matchAll(/^- (\w+):/gm)].map((m) => m[1]));
+  const pick = (ids: string[]) => ids.filter((id) => catalog.has(id)).slice(0, 4);
+  const request = (reason: string, tools: string[]) =>
+    `\`\`\`json\n${JSON.stringify({ reason, tools })}\n\`\`\``;
+  if (!task.last && task.steps.length === 0)
+    return request(
+      t('diagnosis.demo.reason1'),
+      pick([
+        'sessions',
+        'activityTrend',
+        'mssqlTopWaits',
+        'oraTopWaits',
+        'pgTopSql',
+        'mssqlTopSql',
+      ]),
+    );
+  if (!task.last && task.steps.length === 1)
+    return request(t('diagnosis.demo.reason2'), pick(['structure', 'parameters', 'jobs']));
+  const results = task.steps.map((s) => s.results).join('\n');
+  // Sessions lues : leur décompte, dans la langue de l'interface.
+  const counts = /(\d+) open, (\d+) active, (\d+) blocked/.exec(results);
+  const evidence = counts
+    ? t('diagnosis.result.sessions', {
+        count: Number(counts[1]),
+        active: counts[2],
+        blocked: counts[3],
+      })
+    : '—';
+  // Correction proposée par un contrôle lu (index d'une clé étrangère d'abord).
+  const fixes = [...results.matchAll(/^ {2}Proposed fix: (.+)$/gm)].map((m) => m[1]);
+  const fix = fixes.find((f) => /^CREATE INDEX/i.test(f)) ?? fixes[0];
+  return t('diagnosis.demo.answer', {
+    evidence,
+    sql: fix ?? '-- …',
+  });
 }
 
 export const demoAi = {

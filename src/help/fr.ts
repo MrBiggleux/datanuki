@@ -799,6 +799,38 @@ export const fr: HelpContent = {
         },
       ],
     },
+    diagnosis: {
+      title: 'Diagnostic guidé',
+      summary: 'Décrire un symptôme et laisser l’IA en chercher la cause, en lecture seule.',
+      keywords:
+        'diagnostic guidé agent ia lent lenteur ralentissement depuis bloqué verrous blocage attente cause symptôme enquête sessions activité stockage plein tâche échec production accord lecture seule catalogue dba',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Menu du schéma › « **Diagnostic guidé…** » (aussi dans la palette de commandes et dans la feuille du [bilan de santé](#checkup), avec les aides IA activées) : décrivez ce que vous constatez — « la base est lente depuis 10 h », « des requêtes restent bloquées » — puis « **Diagnostiquer** ». PostgreSQL, SQL Server, Oracle, MySQL et MariaDB.',
+        },
+        {
+          type: 'list',
+          items: [
+            'L’IA choisit, étape par étape, des **lectures** dans un catalogue fermé : sessions en cours (attentes, blocages, requêtes les plus longues), activité des dernières minutes (lue par le centre d’activité tant qu’il était ouvert), contrôles du bilan de santé de la base (requêtes coûteuses, attentes dominantes…), contrôles de structure, paramètres modifiés, stockage, tâches planifiées.',
+            'Datanuki les exécute en **lecture seule**, sur une session à part, et lui rend leurs résultats ; chaque étape montre ce que l’IA veut vérifier, les lectures et leur résultat. Déplier une lecture montre ses constats et le texte exact **envoyé à l’IA**.',
+            'Au plus quatre étapes, puis le **diagnostic** : la cause la plus probable, ce qui l’appuie, quoi faire (scripts à relire, « Insérer » les ouvre dans une nouvelle feuille) et ce qui n’a pas pu être vérifié. L’icône de copie le donne en Markdown, avec le symptôme et les lectures.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'L’IA n’exécute rien elle-même et n’écrit jamais de SQL exécuté : elle ne fait que nommer des lectures du catalogue, un nom inconnu n’est pas exécuté. Rien de ce qui part ne porte de données : mesures, réglages et noms d’objets, le texte des requêtes sans ses valeurs (remplacées par `?`), jamais le nom des comptes, des machines ni des programmes des sessions. La règle du poste `DATANUKI_AI` s’applique.',
+        },
+        {
+          type: 'p',
+          text: 'Sur une connexion de **production**, chaque étape attend votre accord : « **Lire** » exécute les lectures demandées, « **Conclure sans lire** » demande le diagnostic à partir de ce qui a déjà été lu. « **Arrêter** » interrompt le diagnostic à tout moment.',
+        },
+        {
+          type: 'tip',
+          text: 'Les requêtes coûteuses et les attentes du serveur sont en général cumulées depuis son démarrage, et les sessions ne montrent que l’instant présent : lancez le diagnostic pendant le ralentissement, centre d’activité ouvert depuis quelques minutes, pour qu’il voie le problème.',
+        },
+      ],
+    },
     admin: {
       title: 'Administration du serveur',
       summary: 'Paramètres du serveur, utilisateurs et rôles, tâches planifiées, stockage.',
