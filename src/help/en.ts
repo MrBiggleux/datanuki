@@ -706,13 +706,13 @@ export const en: HelpContent = {
       title: 'Database tools',
       summary: 'Dependencies, activity, data import, bookmarks.',
       keywords:
-        'dependencies activity sessions locks import csv excel bookmarks drop delete trigger disable constraint index rebuild statistics recompile',
+        'dependencies activity sessions locks import csv excel bookmarks drop delete trigger disable constraint index rebuild statistics recompile active sessions chart live waits',
       blocks: [
         {
           type: 'list',
           items: [
             '**Dependencies…** (an object’s menu): a worksheet of the tab, like the table designer, with what it uses and what uses it as a mini-diagram (a click recentres on another object, “Back” returns to the previous one; reopened at the next launch); “**Drop…**” shows what dropping it affects, before you confirm.',
-            '**Database activity** (button next to the bell): sessions, running queries, blocked and blocking sessions; cancel a query or end a session with one click.',
+            '**Database activity** (button next to the bell): sessions, running queries, blocked and blocking sessions; cancel a query or end a session with one click. Above it, the **Active sessions** chart fills in with each reading (every 5 s, while the panel is open): the working sessions, stacked by what they do or wait for (CPU, disk, commits, network, other waits, locks), over 5 or 15 minutes; hovering gives the detail of an instant. Nothing more is read on the server, and the history stays in memory until Datanuki closes.',
             '**Import data…** (a table’s menu): CSV file or Excel workbook, preview, columns matched by name, all or nothing.',
             '**Bookmarks** (the star shown when hovering an object, or its menu): objects kept at the top of the object tree, across schemas; a click on the filled star removes them.',
             '**Administration commands** (right-click in the object tree, depending on the database): enable or disable a trigger, all those of a table (its menu or its Triggers subfolder) or all those of the schema’s Triggers folder (PostgreSQL, SQL Server, Oracle); enable or disable a constraint or a foreign key, one by one or all those of a table (Oracle, SQL Server, which checks the rows again when re-enabling them); rebuild an index or those of a table; gather a table’s statistics; refresh a materialized view or all those of the schema (PostgreSQL, Oracle). The script is shown before it runs in the tab’s session, connection safeguards included, then the tree is read again. Oracle: “Recompile invalid objects” on the schema or on a folder (Packages, Types, Triggers…).',

@@ -710,13 +710,13 @@ export const sr: HelpContent = {
       title: 'Alati baze',
       summary: 'Zavisnosti, aktivnost, uvoz podataka, obeleživači.',
       keywords:
-        'zavisnosti aktivnost sesije zaključavanja uvoz csv excel obeleživači brisanje dependencies locks bookmarks okidač trigger ograničenje indeks rebuild statistika kompajliranje',
+        'zavisnosti aktivnost sesije zaključavanja uvoz csv excel obeleživači brisanje dependencies locks bookmarks okidač trigger ograničenje indeks rebuild statistika kompajliranje aktivne sesije grafikon uživo čekanja',
       blocks: [
         {
           type: 'list',
           items: [
             '**Zavisnosti…** (meni objekta): radni list kartice, kao dizajner tabele, sa onim što objekat koristi i što njega koristi u mini-dijagramu (klik centrira na drugi objekat, „Nazad” vraća na prethodni; ponovo otvoren pri sledećem pokretanju); „**Obriši…**” pokazuje na šta brisanje utiče, pre potvrde.',
-            '**Aktivnost baza** (dugme pored zvonceta): sesije, upiti u toku, blokirane i blokirajuće sesije; upit se otkazuje ili sesija zatvara jednim klikom.',
+            '**Aktivnost baza** (dugme pored zvonceta): sesije, upiti u toku, blokirane i blokirajuće sesije; upit se otkazuje ili sesija zatvara jednim klikom. Iznad, grafikon **Aktivne sesije** se popunjava pri svakom čitanju (svakih 5 s, dok je panel otvoren): sesije koje rade, složene prema tome šta rade ili čekaju (procesor, disk, potvrde, mreža, ostala čekanja, zaključavanja), za 5 ili 15 minuta; prelazak mišem daje detalje jednog trenutka. Sa servera se ne čita ništa više, a istorija ostaje u memoriji dok se Datanuki ne zatvori.',
             '**Uvezi podatke…** (meni tabele): CSV fajl ili Excel radna sveska, pregled, kolone uparene po nazivu, sve ili ništa.',
             '**Obeleživači** (zvezdica pri prelasku mišem preko objekta, ili njegov meni): objekti zadržani na vrhu stabla, iz svih šema; klik na punu zvezdicu ih uklanja.',
             '**Administrativne komande** (desni klik u stablu, zavisno od baze): uključi ili isključi okidač, sve okidače tabele (njen meni ili njen podfolder Okidači) ili sve iz foldera Okidači šeme (PostgreSQL, SQL Server, Oracle); uključi ili isključi ograničenje ili strani ključ, jedno po jedno ili sva ograničenja tabele (Oracle, SQL Server, koji ponovo proverava redove pri uključivanju); ponovo izgradi indeks ili indekse tabele; ponovo izračunaj statistiku tabele; osveži materijalizovani pogled ili sve poglede šeme (PostgreSQL, Oracle). Skripta se prikazuje pre izvršavanja u sesiji kartice, uz zaštite veze, a zatim se stablo ponovo čita. Oracle: „Ponovo kompajliraj neispravne objekte” na šemi ili na folderu (Paketi, Tipovi, Okidači…).',

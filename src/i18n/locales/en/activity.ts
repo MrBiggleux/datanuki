@@ -32,4 +32,21 @@ export const activity: Messages['activity'] = {
     'The session of {user} ({program}) is stopped by the server: its open transaction is rolled back.',
   cancelled: 'Query of session #{id} cancelled',
   ended: 'Session #{id} ended',
+  chart: {
+    title: 'Active sessions',
+    active: { one: '{count} active', other: '{count} active' },
+    blocked: { one: '{count} blocked', other: '{count} blocked' },
+    sessions: { one: '{count} open', other: '{count} open' },
+    minutes: { one: '{count} min', other: '{count} min' },
+    waiting:
+      'The chart fills in with each reading of the list, every {seconds} s, while this panel is open.',
+    families: {
+      cpu: 'CPU',
+      io: 'Disk',
+      commit: 'Commits',
+      network: 'Network, client',
+      other: 'Other waits',
+      lock: 'Locks',
+    },
+  },
 };

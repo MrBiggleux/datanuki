@@ -709,13 +709,13 @@ export const fr: HelpContent = {
       title: 'Outils de la base',
       summary: 'Dépendances, activité, import de données, signets.',
       keywords:
-        'dépendances activité sessions verrous import csv excel signets supprimer déclencheur trigger désactiver contrainte index reconstruire rebuild statistiques recompiler',
+        'dépendances activité sessions actives graphique temps réel attentes verrous import csv excel signets supprimer déclencheur trigger désactiver contrainte index reconstruire rebuild statistiques recompiler',
       blocks: [
         {
           type: 'list',
           items: [
             '**Dépendances…** (menu d’un objet) : une feuille de l’onglet, comme le concepteur d’une table, avec ce qu’il emploie et ce qui l’emploie en mini-diagramme (un clic recentre sur un autre objet, « Revenir » reprend le précédent ; rouverte au prochain lancement) ; « **Supprimer…** » montre ce que la suppression touche, avant de confirmer.',
-            '**Activité des bases** (bouton à côté de la cloche) : sessions, requêtes en cours, sessions bloquées et bloquantes ; requête annulée ou session fermée d’un clic.',
+            '**Activité des bases** (bouton à côté de la cloche) : sessions, requêtes en cours, sessions bloquées et bloquantes ; requête annulée ou session fermée d’un clic. Au-dessus, le graphique **Sessions actives** se remplit à chaque lecture (toutes les 5 s, panneau ouvert) : les sessions qui travaillent, empilées selon ce qu’elles font ou attendent (processeur, disque, validations, réseau, autres attentes, verrous), sur 5 ou 15 minutes ; le survol donne le détail d’un instant. Rien de plus n’est lu sur le serveur, et l’historique reste en mémoire jusqu’à la fermeture de Datanuki.',
             '**Importer des données…** (menu d’une table) : fichier CSV ou classeur Excel, aperçu, colonnes rapprochées par leur nom, tout ou rien.',
             '**Signets** (étoile au survol d’un objet, ou son menu) : objets gardés en tête de l’arborescence, tous schémas confondus ; un clic sur l’étoile pleine les retire.',
             '**Commandes d’administration** (clic droit dans l’arborescence, selon la base) : activer ou désactiver un déclencheur, tous ceux d’une table (son menu ou son sous-dossier Déclencheurs) ou tous ceux du dossier Déclencheurs du schéma (PostgreSQL, SQL Server, Oracle) ; activer ou désactiver une contrainte ou une clé étrangère, une à une ou toutes celles d’une table (Oracle, SQL Server, qui revérifie les lignes en les réactivant) ; reconstruire un index ou ceux d’une table ; recalculer les statistiques d’une table ; rafraîchir une vue matérialisée ou toutes celles du schéma (PostgreSQL, Oracle). Le script s’affiche avant d’être exécuté dans la session de l’onglet, garde-fous de la connexion compris, puis l’arborescence se relit. Oracle : « Recompiler les objets invalides » sur le schéma ou sur un dossier (Packages, Types, Déclencheurs…).',

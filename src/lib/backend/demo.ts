@@ -979,6 +979,45 @@ const isSqlName = (name: string) => /\.(sql|pls|pks|pkb|prc|fnc|trg|ddl)$/i.test
 /** Activité de démonstration : sessions d'applications, dont une qui en bloque deux. */
 const demoStarted = Date.now();
 const endedSessions = new Set<string>();
+/** Attentes des sessions de passage de la démo, par base (graphique du centre d'activité). */
+const DEMO_WAITS: Partial<Record<Provider, (string | null)[]>> = {
+  'sql-server': [null, null, 'PAGEIOLATCH_SH', 'WRITELOG', 'ASYNC_NETWORK_IO', 'CXPACKET', null],
+  postgres: [null, null, 'IO:DataFileRead', 'LWLock:WALWrite', 'Client:ClientWrite', null],
+  oracle: [null, null, 'db file sequential read', 'log file sync', 'SQL*Net more data to client'],
+  mysql: [null, 'executing', 'Sending to client', 'waiting for handler commit'],
+  mariadb: [null, 'executing', 'Sending to client', 'waiting for handler commit'],
+};
+
+/**
+ * Sessions de passage de la démo : quelques requêtes courtes qui vont et viennent d'une lecture à
+ * l'autre (5 s), pour que le graphique des sessions actives bouge ; même tirage pour un même
+ * instant.
+ */
+function demoPassingSessions(provider: Provider, now: number): ActivitySession[] {
+  const waits = DEMO_WAITS[provider];
+  if (!waits) return [];
+  const tick = Math.floor(now / 5000);
+  const count = Math.round(2 + 1.6 * Math.sin(tick / 4) + ((tick * 7) % 3));
+  return Array.from({ length: Math.max(0, count) }, (_, i) => {
+    const id = String(200 + ((tick + i * 13) % 50));
+    return {
+      id,
+      killId: id,
+      user: 'app_ventes',
+      program: 'Ventes.Api',
+      host: `web-0${(i % 3) + 1}`,
+      database: null,
+      state: 'running',
+      active: true,
+      query: 'SELECT id, status FROM orders WHERE customer_id = @p1',
+      elapsedMs: 40 + ((tick * 31 + i * 17) % 900),
+      wait: waits[(tick + i * 5) % waits.length],
+      blockedBy: [],
+      current: false,
+    };
+  });
+}
+
 const demoActivity: ActivitySession[] = [
   {
     id: '52',
@@ -2690,7 +2729,10 @@ export const demoBackend: Backend = {
         blockedBy: s.blockedBy.filter((b) => !endedSessions.has(b)),
         active: s.active || s.blockedBy.some((b) => !endedSessions.has(b)),
       }));
-    return { sessions, limited: false };
+    return {
+      sessions: [...sessions, ...demoPassingSessions(demo.connection.provider, now)],
+      limited: false,
+    };
   },
   async endSession(_sessionId, killId) {
     await latency(120);

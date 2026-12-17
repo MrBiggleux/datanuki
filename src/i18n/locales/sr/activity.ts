@@ -32,4 +32,21 @@ export const activity: Messages['activity'] = {
     'Server zaustavlja sesiju korisnika {user} ({program}): njena otvorena transakcija se poništava.',
   cancelled: 'Upit sesije #{id} otkazan',
   ended: 'Sesija #{id} zatvorena',
+  chart: {
+    title: 'Aktivne sesije',
+    active: { one: '{count} aktivna', few: '{count} aktivne', other: '{count} aktivnih' },
+    blocked: { one: '{count} blokirana', few: '{count} blokirane', other: '{count} blokiranih' },
+    sessions: { one: '{count} otvorena', few: '{count} otvorene', other: '{count} otvorenih' },
+    minutes: { one: '{count} min', other: '{count} min' },
+    waiting:
+      'Grafikon se popunjava pri svakom čitanju spiska, svakih {seconds} s, dok je ovaj panel otvoren.',
+    families: {
+      cpu: 'Procesor',
+      io: 'Disk',
+      commit: 'Potvrde',
+      network: 'Mreža, klijent',
+      other: 'Ostala čekanja',
+      lock: 'Zaključavanja',
+    },
+  },
 };

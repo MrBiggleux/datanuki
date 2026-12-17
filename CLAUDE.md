@@ -440,7 +440,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the
-  bell, `TabStrip`); demo: simulated sessions in `demo.ts`.
+  bell, `TabStrip`); demo: simulated sessions in `demo.ts` (+ passing ones, `demoPassingSessions`).
+  Live chart of active sessions (#110 phase 3): `lib/activityChart.ts` (tested: wait families per
+  database, sample per reading, bounded history, stacked areas with gaps), `store/activityHistory.ts`
+  (in memory, 15 min per connection), `ActivityChart`; no extra query on the server.
 - Dropped connections: Oracle and SQL Server reopen a dropped connection before the next call
   (idle check) and run a worksheet statement again on it when safe (`retrying` in
   `drivers/oracle.rs`: not sent, DPI-1010 / DPI-1080, or read-only; SQL Server: read-only),

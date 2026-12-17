@@ -30,4 +30,21 @@ export const activity = {
     'La session de {user} ({program}) est arrêtée par le serveur : sa transaction en cours est annulée.',
   cancelled: 'Requête de la session #{id} annulée',
   ended: 'Session #{id} fermée',
+  chart: {
+    title: 'Sessions actives',
+    active: { one: '{count} active', other: '{count} actives' },
+    blocked: { one: '{count} bloquée', other: '{count} bloquées' },
+    sessions: { one: '{count} ouverte', other: '{count} ouvertes' },
+    minutes: { one: '{count} min', other: '{count} min' },
+    waiting:
+      'Le graphique se remplit à chaque lecture de la liste, toutes les {seconds} s, tant que ce panneau est ouvert.',
+    families: {
+      cpu: 'Processeur',
+      io: 'Disque',
+      commit: 'Validations',
+      network: 'Réseau, client',
+      other: 'Autres attentes',
+      lock: 'Verrous',
+    },
+  },
 };

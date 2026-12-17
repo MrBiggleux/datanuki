@@ -15,13 +15,16 @@ import { useShallow } from 'zustand/react/shallow';
 import { useT } from '../i18n';
 import { backend } from '../lib/backend';
 import { formatDuration } from '../lib/format';
+import { activitySample } from '../lib/activityChart';
 import type { ActivitySession } from '../lib/types';
 import { isFileProvider } from '../lib/types';
+import { useActivityHistory } from '../store/activityHistory';
 import { useConnections } from '../store/connections';
 import { useSessions } from '../store/sessions';
 import { useTabs } from '../store/tabs';
 import { errorText, notify } from '../store/toasts';
 import { confirm } from '../store/ui';
+import { ActivityChart } from './ActivityChart';
 import { openMenuBelow } from './Menu';
 import { Select } from './Select';
 import { Segmented, Spinner } from './ui';
@@ -99,6 +102,8 @@ function ActivityPanel({ anchor, onClose }: { anchor: HTMLElement | null; onClos
   const ref = useRef<HTMLDivElement>(null);
 
   const sessionId = target?.sessionId;
+  const connectionId = target?.connection.id;
+  const provider = target?.connection.provider;
   const refresh = useCallback(async () => {
     if (!sessionId) return;
     setLoading(true);
@@ -107,12 +112,17 @@ function ActivityPanel({ anchor, onClose }: { anchor: HTMLElement | null; onClos
       setList(activity.sessions);
       setLimited(activity.limited);
       setError(null);
+      // Un point du graphique par lecture (rien de plus n'est lu sur le serveur).
+      if (connectionId && provider && !activity.limited)
+        useActivityHistory
+          .getState()
+          .record(connectionId, activitySample(provider, activity.sessions, Date.now()));
     } catch (e) {
       setError(errorText(e));
     } finally {
       setLoading(false);
     }
-  }, [sessionId]);
+  }, [sessionId, connectionId, provider]);
 
   // Liste relue toutes les 5 s tant que le panneau est ouvert (connexion de catalogue :
   // jamais derrière une requête de la feuille). Astuce React : l'intervalle est défait au
@@ -292,6 +302,7 @@ function ActivityPanel({ anchor, onClose }: { anchor: HTMLElement | null; onClos
         </p>
       ) : (
         <>
+          <ActivityChart connectionId={target.connection.id} refreshMs={REFRESH_MS} />
           {blockedCount > 0 && (
             <div className="activity-alert">
               <Lock size={14} /> {t('activity.blocked', { count: blockedCount })}
