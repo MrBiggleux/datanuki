@@ -2,10 +2,12 @@
  * Terminal du moteur de démonstration (`npm run dev`, captures d'écran) : un navigateur ne
  * lance aucun programme, donc un petit interpréteur simulé répond à quelques commandes
  * (`help`, `echo`, `ls`, `date`, `clear`, `exit`…). Mêmes profils que sur un vrai poste :
- * PowerShell et cmd sous Windows, bash, zsh et sh ailleurs, et SQL*Plus (connecté à une
- * connexion Oracle de la démo, ou sans connexion), refusé comme par le moteur.
+ * PowerShell et cmd sous Windows, bash, zsh et sh ailleurs, SQL*Plus (connecté à une
+ * connexion Oracle de la démo, ou sans connexion) et les outils des autres bases (psql, sqlcmd,
+ * mysql, sqlite3, connectés), refusés comme par le moteur.
  */
 import type { EngineError } from '../../i18n/errors';
+import { PROVIDER_TOOLS, toolName } from '../terminal';
 import type {
   SavedConnection,
   TerminalEvent,
@@ -18,22 +20,31 @@ const ESC = '\x1b';
 const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
 const color = (code: number, s: string) => `${ESC}[${code}m${s}${ESC}[0m`;
 
+/** Outils des bases simulés (nom affiché, `mariadb` pour MariaDB). */
+const TOOLS = ['psql', 'sqlcmd', 'mysql', 'mariadb', 'sqlite3'] as const;
+type DemoTool = (typeof TOOLS)[number];
+
 /** Style d'invite et de messages d'un interpréteur simulé. */
-type Flavor = 'unix' | 'powershell' | 'cmd' | 'sqlplus';
+type Flavor = 'unix' | 'powershell' | 'cmd' | 'sqlplus' | DemoTool;
 
 const flavorOf = (shell: string): Flavor =>
-  shell === 'sqlplus'
-    ? 'sqlplus'
+  shell === 'sqlplus' || (TOOLS as readonly string[]).includes(shell)
+    ? (shell as Flavor)
     : shell === 'cmd'
       ? 'cmd'
       : shell === 'pwsh' || shell === 'powershell'
         ? 'powershell'
         : 'unix';
 
-/** SQL*Plus simulé : compte connecté (`null` : `/nolog`), schéma courant appliqué au départ. */
+/**
+ * Outil connecté simulé (SQL*Plus, psql…) : compte connecté (`null` : SQL*Plus `/nolog`),
+ * base, schéma courant appliqué au départ.
+ */
 export interface DemoSqlPlus {
   user: string | null;
   schema?: string | null;
+  /** Base ou fichier (psql, sqlcmd, mysql, sqlite3). */
+  database?: string | null;
   /** Invite du mot de passe « répondue » (comme le moteur). */
   answered?: () => void;
 }
@@ -51,6 +62,8 @@ export class DemoShell {
   private line = '';
   private readonly decoder = new TextDecoder();
   private escape = false;
+  /** sqlcmd : lignes du lot en cours (exécuté par `GO`). */
+  private batch: string[] = [];
 
   constructor(
     private readonly flavor: Flavor,
@@ -62,6 +75,11 @@ export class DemoShell {
 
   prompt() {
     if (this.flavor === 'sqlplus') return 'SQL> ';
+    if (this.flavor === 'psql') return `${this.sqlplus.database ?? 'postgres'}=> `;
+    if (this.flavor === 'sqlcmd') return `${this.batch.length + 1}> `;
+    if (this.flavor === 'mysql') return 'mysql> ';
+    if (this.flavor === 'mariadb') return `MariaDB [${this.sqlplus.database ?? '(none)'}]> `;
+    if (this.flavor === 'sqlite3') return 'sqlite> ';
     if (this.flavor === 'powershell') return `PS C:\\Users\\demo> `;
     if (this.flavor === 'cmd') return `C:\\Users\\demo>`;
     return `${color(32, 'demo@datanuki')}:${color(34, '~')}$ `;
@@ -69,6 +87,7 @@ export class DemoShell {
 
   start() {
     if (this.flavor === 'sqlplus') return this.startSqlPlus();
+    if (this.isTool()) return this.startTool();
     const banner =
       this.flavor === 'powershell'
         ? 'PowerShell 7.5.4'
@@ -184,8 +203,127 @@ export class DemoShell {
     }
   }
 
+  private isTool(): boolean {
+    return (TOOLS as readonly string[]).includes(this.flavor);
+  }
+
+  private startTool() {
+    const out = (text: string) => this.write(`${text}\r\n`);
+    switch (this.flavor) {
+      case 'psql':
+        out('psql (17.2)');
+        out('Type "help" for help.\r\n');
+        break;
+      case 'mysql':
+      case 'mariadb':
+        // Mot de passe écrit par le moteur à l'invite, jamais affiché (écho coupé).
+        this.write('Enter password: ');
+        this.sqlplus.answered?.();
+        out('');
+        out(
+          this.flavor === 'mariadb'
+            ? 'Welcome to the MariaDB monitor.  Commands end with ; or \\g.'
+            : 'Welcome to the MySQL monitor.  Commands end with ; or \\g.',
+        );
+        out(
+          this.flavor === 'mariadb'
+            ? 'Server version: 11.4.4-MariaDB MariaDB Server'
+            : 'Server version: 8.4.3 MySQL Community Server - GPL',
+        );
+        out(
+          "\r\nType 'help;' or '\\h' for help. Type '\\c' to clear the current input statement.\r\n",
+        );
+        break;
+      case 'sqlite3':
+        out('SQLite version 3.46.1 2024-08-13 09:16:08');
+        out('Enter ".help" for usage hints.');
+        break;
+      default:
+        break;
+    }
+    this.write(this.prompt());
+  }
+
+  /** Tableau à la manière de psql (`border 1`). */
+  private psqlTable(heading: string, value: string) {
+    const width = Math.max(heading.length, value.length);
+    const pad = (text: string) => ` ${text}${' '.repeat(width - text.length)}`;
+    return `${pad(heading)}\r\n${'-'.repeat(width + 2)}\r\n${pad(value)}\r\n(1 row)\r\n`;
+  }
+
+  /** Tableau à la manière de mysql (cadre en `+---+`). */
+  private mysqlTable(heading: string, value: string) {
+    const width = Math.max(heading.length, value.length);
+    const line = `+${'-'.repeat(width + 2)}+`;
+    const row = (text: string) => `| ${text}${' '.repeat(width - text.length)} |`;
+    return [line, row(heading), line, row(value), line, '1 row in set (0.00 sec)', ''].join('\r\n');
+  }
+
+  private runTool(command: string): 'exit' | undefined {
+    const out = (text: string) => this.write(`${text}\r\n`);
+    const user = this.sqlplus.user ?? 'demo';
+    const db = this.sqlplus.database ?? '';
+    const lower = command.toLowerCase().replace(/\s+/g, ' ').replace(/;$/, '').trim();
+    const quit = () => {
+      if (this.flavor === 'mysql' || this.flavor === 'mariadb') out('Bye');
+      this.exit(0);
+      return 'exit' as const;
+    };
+    const unknown = () =>
+      out(dim('(demo) Only the current user and the exit commands are simulated.'));
+    switch (this.flavor) {
+      case 'psql':
+        if (lower === '\\q' || lower === 'exit' || lower === 'quit') return quit();
+        if (lower === '\\conninfo')
+          out(
+            `You are connected to database "${db}" as user "${user}" on host "db.demo" at port "5432".`,
+          );
+        else if (lower === 'select current_user') out(this.psqlTable('current_user', user));
+        else if (lower === 'show search_path')
+          out(
+            this.psqlTable(
+              'search_path',
+              this.sqlplus.schema ? `"${this.sqlplus.schema}", public` : '"$user", public',
+            ),
+          );
+        else unknown();
+        return;
+      case 'sqlcmd': {
+        if (lower === 'exit' || lower === 'quit') return quit();
+        if (lower !== 'go') {
+          this.batch.push(lower);
+          return;
+        }
+        const sql = this.batch.join(' ');
+        this.batch = [];
+        if (/^select (suser_sname\(\)|system_user|current_user)$/.test(sql)) {
+          out(`\r\n${'-'.repeat(Math.max(user.length, 12))}\r\n${user}\r\n\r\n(1 rows affected)`);
+        } else if (sql === 'select db_name()') {
+          out(`\r\n${'-'.repeat(Math.max(db.length, 12))}\r\n${db}\r\n\r\n(1 rows affected)`);
+        } else if (sql) unknown();
+        return;
+      }
+      case 'mysql':
+      case 'mariadb':
+        if (lower === 'exit' || lower === 'quit' || lower === '\\q') return quit();
+        if (lower === 'select current_user()') out(this.mysqlTable('current_user()', `${user}@%`));
+        else if (lower === 'select database()') out(this.mysqlTable('database()', db || 'NULL'));
+        else unknown();
+        return;
+      case 'sqlite3':
+        if (lower === '.quit' || lower === '.exit') return quit();
+        if (lower === '.databases') out(`main: ${db} r/w`);
+        else if (lower === 'select sqlite_version()') out('3.46.1');
+        else unknown();
+        return;
+      default:
+        return;
+    }
+  }
+
   private run(command: string): 'exit' | undefined {
     if (this.flavor === 'sqlplus') return this.runSqlPlus(command);
+    if (this.isTool()) return this.runTool(command);
     const [name = '', ...args] = command.split(/\s+/);
     const out = (text: string) => this.write(`${text}\r\n`);
     switch (name.toLowerCase()) {
@@ -250,6 +388,27 @@ export function demoProfiles(windows: boolean): TerminalProfile[] {
     program,
     default: i === 0,
   }));
+  const tools: [string, string][] = windows
+    ? [
+        ['psql', 'C:\\Program Files\\PostgreSQL\\17\\bin\\psql.exe'],
+        ['sqlcmd', 'C:\\Program Files\\SqlCmd\\sqlcmd.exe'],
+        ['mysql', 'C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysql.exe'],
+      ]
+    : [
+        ['psql', '/usr/bin/psql'],
+        ['sqlcmd', '/opt/mssql-tools18/bin/sqlcmd'],
+        ['mysql', '/usr/bin/mysql'],
+        ['sqlite3', '/usr/bin/sqlite3'],
+      ];
+  profiles.push(
+    ...tools.map(([tool, program]): TerminalProfile => ({
+      id: `tool:${tool}`,
+      kind: 'tool',
+      shell: tool,
+      program,
+      default: false,
+    })),
+  );
   profiles.push({
     id: 'sqlplus',
     kind: 'sqlplus',
@@ -270,21 +429,33 @@ export function setDemoConnectionLookup(lookup: typeof connectionLookup) {
   connectionLookup = lookup;
 }
 
-/** Compte de SQL*Plus connecté, refusé comme par le moteur (`check_connected`). */
+/**
+ * Compte de SQL*Plus ou d'un outil connecté (`tool` : `sqlplus`, `psql`…), refusé comme par le
+ * moteur (`check_connected`, outil de la base).
+ */
 export function demoSqlPlusLogin(
   connection: SavedConnection | undefined,
   id: string,
   confirmed: boolean,
+  tool = 'sqlplus',
 ): DemoSqlPlus {
   if (!connection) throw { code: 'sessionNotFound', subject: id } satisfies EngineError;
-  if (connection.provider !== 'oracle')
-    throw { code: 'terminalProfile', subject: 'sqlplus' } satisfies EngineError;
+  const expected =
+    connection.provider === 'oracle' ? 'sqlplus' : PROVIDER_TOOLS[connection.provider];
+  if (expected !== tool) throw { code: 'terminalProfile', subject: tool } satisfies EngineError;
   if (connection.readOnly)
     throw { code: 'terminalReadOnly', subject: connection.name } satisfies EngineError;
   if (connection.masking?.enabled)
     throw { code: 'terminalMasked', subject: connection.name } satisfies EngineError;
   if (connection.environment === 'production' && !confirmed)
     throw { code: 'terminalConfirm', subject: connection.name } satisfies EngineError;
+  if (tool !== 'sqlplus')
+    return {
+      user: connection.username.trim() || 'demo',
+      schema: connection.schema ?? null,
+      database:
+        (connection.provider === 'sqlite' ? connection.file : connection.database)?.trim() || null,
+    };
   const user = connection.username
     .replace(/\s+as\s+\w+$/i, '')
     .trim()
@@ -315,21 +486,25 @@ export const demoTerminal = {
   ): Promise<number> {
     const found = demoProfiles(windows).find((p) => p.id === profile);
     if (!found) throw { code: 'terminalProfile', subject: profile } satisfies EngineError;
+    // Un outil est toujours connecté ; SQL*Plus, au choix.
+    if (found.kind === 'tool' && !options.connection)
+      throw { code: 'terminalProfile', subject: profile } satisfies EngineError;
+    const connection = options.connection ? await connectionLookup(options.connection) : undefined;
     const sqlplus: DemoSqlPlus =
-      found.kind === 'sqlplus' && options.connection
-        ? demoSqlPlusLogin(
-            await connectionLookup(options.connection),
-            options.connection,
-            !!options.confirmed,
-          )
+      found.kind !== 'shell' && options.connection
+        ? demoSqlPlusLogin(connection, options.connection, !!options.confirmed, found.shell)
         : { user: null };
+    const shell =
+      found.kind === 'tool' && connection
+        ? toolName(found.shell, connection.provider)
+        : found.shell;
     sqlplus.answered = () => setTimeout(() => onEvent({ kind: 'answered' }), 0);
     const id = ++next;
     const encoder = new TextEncoder();
     const entry = {
       closed: false,
       shell: new DemoShell(
-        flavorOf(found.shell),
+        flavorOf(shell),
         (text) => onOutput(encoder.encode(text)),
         (code) => {
           entry.closed = true;

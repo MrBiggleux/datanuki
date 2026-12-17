@@ -1,11 +1,11 @@
 /**
  * Panneau Terminal (#112) : fonctions pures (testées dans `terminal.test.ts`) — noms des
- * interpréteurs, onglets numérotés, choix de l'onglet (SQL*Plus connecté ou non), touches que
- * le terminal laisse à l'application.
+ * interpréteurs, onglets numérotés, choix de l'onglet (SQL*Plus connecté ou non, outil de la
+ * base de l'onglet), touches que le terminal laisse à l'application.
  */
 import type { MessageKey, Translate } from '../i18n';
 import { matchesShortcut, type ShortcutName } from './shortcuts';
-import type { SavedConnection, TerminalInfo, TerminalProfile } from './types';
+import type { Provider, SavedConnection, TerminalInfo, TerminalProfile } from './types';
 
 /** Interpréteurs dont le nom est traduit (« Invite de commandes »…). */
 const SHELL_NAMES = [
@@ -24,17 +24,17 @@ const SHELL_NAMES = [
 export const shellName = (t: Translate, shell: string) =>
   SHELL_NAMES.includes(shell) ? t(`terminal.shells.${shell}` as MessageKey) : shell;
 
-/** Terminal vu par ses onglets : outil, connexion de SQL*Plus, titre du programme. */
+/** Terminal vu par ses onglets : outil, connexion de l'outil, titre du programme. */
 export interface LabeledTerminal {
   shell: string;
-  /** Connexion de SQL*Plus (« SQL*Plus · RH »). */
+  /** Connexion de l'outil (« SQL*Plus · RH », « psql · Ventes »). */
   connectionName?: string | null;
   title: string | null;
 }
 
 /**
  * Libellés des onglets : le titre demandé par le programme s'il y en a un, sinon le nom de
- * l'interpréteur (et de la connexion de SQL*Plus), numéroté quand il revient (« bash »,
+ * l'interpréteur (et de la connexion de l'outil), numéroté quand il revient (« bash »,
  * « bash (2) »).
  */
 export function terminalLabels(
@@ -54,8 +54,28 @@ export function terminalLabels(
   });
 }
 
-/** Raison d'un SQL*Plus connecté refusé (le moteur refuse de même, `check_connected`). */
-export type SqlPlusRefusal = 'readOnly' | 'masked';
+/**
+ * Outil de chaque type de base, toujours connecté (miroir de `Tool::for_provider` de
+ * `crates/datanuki-core/src/dbcli.rs`) ; Oracle : SQL*Plus. Ni DuckDB (un seul processus ouvre
+ * son fichier, et Datanuki le tient), ni Salesforce.
+ */
+export const PROVIDER_TOOLS: Partial<Record<Provider, string>> = {
+  postgres: 'psql',
+  'sql-server': 'sqlcmd',
+  mysql: 'mysql',
+  mariadb: 'mysql',
+  sqlite: 'sqlite3',
+};
+
+/** Nom affiché d'un outil pour une base : `mariadb` pour MariaDB (le moteur lance ce client d'abord). */
+export const toolName = (tool: string, provider: Provider) =>
+  tool === 'mysql' && provider === 'mariadb' ? 'mariadb' : tool;
+
+/**
+ * Raison d'un terminal connecté refusé (le moteur refuse de même, `check_connected`) ;
+ * `missing` : outil absent du poste.
+ */
+export type TerminalRefusal = 'readOnly' | 'masked' | 'missing';
 
 type TerminalConnection = Pick<
   SavedConnection,
@@ -63,13 +83,13 @@ type TerminalConnection = Pick<
 >;
 
 /**
- * SQL*Plus connecté permis ? Lecture seule : SQL*Plus peut tout modifier ; masquage (de la
- * connexion ou imposé au poste) : il montrerait les données en clair.
+ * Terminal connecté permis (SQL*Plus ou outil d'une base) ? Lecture seule : l'outil peut tout
+ * modifier ; masquage (de la connexion ou imposé au poste) : il montrerait les données en clair.
  */
-export function sqlplusRefusal(
+export function connectedRefusal(
   connection: TerminalConnection,
   maskForced: boolean,
-): SqlPlusRefusal | null {
+): 'readOnly' | 'masked' | null {
   if (connection.readOnly) return 'readOnly';
   if (maskForced || connection.masking?.enabled) return 'masked';
   return null;
@@ -77,15 +97,17 @@ export function sqlplusRefusal(
 
 /** Entrée du choix d'un terminal. */
 export interface TerminalChoice {
+  /** Profil du moteur ; pour un outil, `shell` est son nom affiché (`mariadb`). */
   profile: TerminalProfile;
-  /** SQL*Plus connecté à cette connexion ; `null` : interpréteur, ou SQL*Plus sans connexion. */
+  /** Outil connecté à cette connexion ; `null` : interpréteur, ou SQL*Plus sans connexion. */
   connection: TerminalConnection | null;
-  refusal: SqlPlusRefusal | null;
+  refusal: TerminalRefusal | null;
 }
 
 /**
- * Choix de l'onglet : les interpréteurs du poste, puis SQL*Plus connecté à la connexion de
- * l'onglet (Oracle) et SQL*Plus sans connexion (`/nolog`), s'il est installé.
+ * Choix de l'onglet : les interpréteurs du poste, puis l'outil de la base de l'onglet
+ * connecté à elle (SQL*Plus pour Oracle, psql, sqlcmd, mysql ou sqlite3 ; grisé s'il manque)
+ * et SQL*Plus sans connexion (`/nolog`), s'il est installé.
  */
 export function terminalChoices(
   info: Pick<TerminalInfo, 'profiles' | 'maskForced'>,
@@ -94,25 +116,54 @@ export function terminalChoices(
   const choices: TerminalChoice[] = info.profiles
     .filter((p) => p.kind === 'shell')
     .map((profile) => ({ profile, connection: null, refusal: null }));
+  const tool = connection && PROVIDER_TOOLS[connection.provider];
+  if (connection && tool) {
+    const found = info.profiles.find((p) => p.kind === 'tool' && p.shell === tool);
+    const shell = toolName(tool, connection.provider);
+    choices.push({
+      profile: found
+        ? { ...found, shell }
+        : { id: `tool:${tool}`, kind: 'tool', shell, program: '', default: false },
+      connection,
+      refusal: found ? connectedRefusal(connection, info.maskForced) : 'missing',
+    });
+  }
   const sqlplus = info.profiles.find((p) => p.kind === 'sqlplus');
   if (!sqlplus) return choices;
   if (connection?.provider === 'oracle')
     choices.push({
       profile: sqlplus,
       connection,
-      refusal: sqlplusRefusal(connection, info.maskForced),
+      refusal: connectedRefusal(connection, info.maskForced),
     });
   choices.push({ profile: sqlplus, connection: null, refusal: null });
   return choices;
 }
 
-/** Libellé d'un choix (« bash », « SQL*Plus · RH », « SQL*Plus sans connexion »). */
+/** Nom affiché de l'outil d'un choix (« SQL*Plus », « psql », « mariadb »). */
+export const choiceTool = (t: Translate, choice: TerminalChoice) =>
+  shellName(t, choice.profile.shell);
+
+/**
+ * Libellé d'un choix (« bash », « SQL*Plus · RH », « psql · Ventes », « SQL*Plus sans
+ * connexion »).
+ */
 export function choiceLabel(t: Translate, choice: TerminalChoice): string {
-  if (choice.profile.kind !== 'sqlplus') return shellName(t, choice.profile.shell);
-  return choice.connection
+  if (choice.profile.kind === 'shell') return shellName(t, choice.profile.shell);
+  if (!choice.connection) return t('terminal.sqlplusGeneric');
+  return choice.profile.kind === 'sqlplus'
     ? t('terminal.sqlplusConnected', { name: choice.connection.name })
-    : t('terminal.sqlplusGeneric');
+    : t('terminal.toolConnected', { tool: choiceTool(t, choice), name: choice.connection.name });
 }
+
+/** Infobulle d'un choix : raison d'un refus, sinon le programme lancé. */
+export const choiceTitle = (t: Translate, choice: TerminalChoice) =>
+  choice.refusal && choice.connection
+    ? t(`terminal.refused.${choice.refusal}`, {
+        name: choice.connection.name,
+        tool: choiceTool(t, choice),
+      })
+    : choice.profile.program;
 
 /**
  * Touche tapée dans un terminal que l'application peut prendre : sur macOS, les combinaisons

@@ -1410,10 +1410,17 @@ export interface Launcher {
 
 /** Profil du panneau Terminal : un interpréteur du système, ou SQL*Plus. */
 export interface TerminalProfile {
-  /** Identifiant demandé au moteur (`shell:pwsh`, `sqlplus`), jamais une ligne de commande. */
+  /**
+   * Identifiant demandé au moteur (`shell:pwsh`, `sqlplus`, `tool:psql`), jamais une ligne de
+   * commande.
+   */
   id: string;
-  kind: 'shell' | 'sqlplus';
-  /** `pwsh`, `powershell`, `cmd`, `git-bash`, `zsh`, `bash`, `fish`, `sh`, ou `sqlplus`. */
+  /** Interpréteur du système, SQL*Plus, ou outil d'une autre base (toujours connecté). */
+  kind: 'shell' | 'sqlplus' | 'tool';
+  /**
+   * `pwsh`, `powershell`, `cmd`, `git-bash`, `zsh`, `bash`, `fish`, `sh`, `sqlplus`, ou l'outil
+   * (`psql`, `sqlcmd`, `mysql`, `sqlite3`).
+   */
   shell: string;
   /** Programme lancé (infobulle). */
   program: string;

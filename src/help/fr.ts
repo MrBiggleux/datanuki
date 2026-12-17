@@ -523,9 +523,10 @@ export const fr: HelpContent = {
     },
     terminal: {
       title: 'Terminal',
-      summary: 'PowerShell, cmd, zsh, bash ou SQL*Plus dans un panneau, à côté des feuilles.',
+      summary:
+        'PowerShell, cmd, zsh, bash, SQL*Plus, psql, sqlcmd, mysql ou sqlite3 dans un panneau, à côté des feuilles.',
       keywords:
-        'terminal console invite de commandes shell interpréteur powershell pwsh cmd bash zsh fish sh git bash ligne de commande copier coller onglets sqlplus sql*plus oracle instant client nolog',
+        'terminal console invite de commandes shell interpréteur powershell pwsh cmd bash zsh fish sh git bash ligne de commande copier coller onglets sqlplus sql*plus oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite client outil',
       blocks: [
         {
           type: 'p',
@@ -554,8 +555,21 @@ export const fr: HelpContent = {
           ],
         },
         {
+          type: 'p',
+          text: '**Outils des autres bases** : pour une connexion PostgreSQL, SQL Server, MySQL, MariaDB ou SQLite, « **psql · nom de la connexion** » (ou **sqlcmd**, **mysql**, **mariadb**, **sqlite3**) ouvre le client en ligne de commande de la base, déjà connecté comme Datanuki : même chaîne de connexion ou mêmes champs, même mode TLS, même compte ; pour PostgreSQL, schéma courant appliqué (`search_path`). Le mot de passe enregistré n’est jamais sur la ligne de commande : psql et sqlcmd le lisent dans leur environnement (`PGPASSWORD`, `SQLCMDPASSWORD`), mysql et mariadb le reçoivent à leur invite, une fois l’écho coupé.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Comme SQL*Plus : **session à part**, confirmation sur une base de **production**, refusé pour une connexion **en lecture seule** ou aux **données masquées**.',
+            'L’outil doit être installé sur le poste : Datanuki le cherche dans le `PATH`, puis aux emplacements usuels (dossiers de PostgreSQL, MySQL ou MariaDB dans Program Files, Homebrew et Postgres.app sur macOS, `/opt/mssql-tools18`). Absent, son entrée est grisée et dit quoi faire.',
+            'sqlcmd : sqlcmd 18 ou go-sqlcmd (options de chiffrement actuelles), ou un sqlcmd plus ancien, reconnu par son aide ; authentification SQL Server ou Windows (`-E`). Microsoft Entra ID n’est pas encore proposé dans le terminal.',
+            'Pas d’outil pour DuckDB : un seul programme peut ouvrir un fichier DuckDB, et Datanuki le tient déjà ouvert.',
+          ],
+        },
+        {
           type: 'tip',
-          text: 'Couleurs et police suivent le thèmeCouleurs et police suivent le thème et la police du code ; en affichage allégé, le terminal se dessine sans carte graphique. Sur un poste verrouillé, la variable d’environnement `DATANUKI_TERMINAL=off` désactive les terminaux.',
+          text: 'Couleurs et police suivent le thème et la police du code ; en affichage allégé, le terminal se dessine sans carte graphique. Sur un poste verrouillé, la variable d’environnement `DATANUKI_TERMINAL=off` désactive les terminaux.',
         },
       ],
     },

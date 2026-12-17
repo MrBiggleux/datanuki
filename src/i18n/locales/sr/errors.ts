@@ -81,9 +81,12 @@ export const errors: Messages['errors'] = {
   terminalClosed: 'Terminal je već zatvoren',
   sqlplusMissing:
     'SQL*Plus nije pronađen na ovom računaru: instalirajte ga iz panela Terminal, ili navedite fasciklu Instant Client-a u podešavanjima',
-  terminalReadOnly: '„{subject}” je samo za čitanje: nema povezanog SQL*Plus-a',
-  terminalMasked: 'Podaci baze „{subject}” su maskirani: nema povezanog SQL*Plus-a',
-  terminalConfirm: '„{subject}” je produkciona baza: otvaranje SQL*Plus-a mora da se potvrdi',
+  terminalToolMissing:
+    '{subject} nije pronađen na ovom računaru: instalirajte ga (klijent baze) ili dodajte njegovu fasciklu u PATH',
+  terminalAuth: 'Ovaj način prijave još nije podržan za {subject} u terminalu',
+  terminalReadOnly: '„{subject}” je samo za čitanje: nema povezanog terminala',
+  terminalMasked: 'Podaci baze „{subject}” su maskirani: nema povezanog terminala',
+  terminalConfirm: '„{subject}” je produkciona baza: otvaranje terminala mora da se potvrdi',
   oracleClientArchive: 'Neispravna ili oštećena arhiva Oracle Instant Client-a: {subject}',
   utplsqlChecksum: 'Preuzeta arhiva utPLSQL-a je oštećena (SHA-256 se ne poklapa)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).

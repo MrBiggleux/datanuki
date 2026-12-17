@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { t as translate } from '../i18n';
 import {
+  choiceLabel,
+  choiceTitle,
   inTerminal,
-  sqlplusRefusal,
+  connectedRefusal,
   terminalAppKey,
   terminalChoices,
   terminalLabels,
   terminalLetsThrough,
 } from './terminal';
-import type { TerminalProfile } from './types';
+import type { Provider, TerminalProfile } from './types';
 
 const key = (
   k: string,
@@ -53,10 +56,14 @@ describe('terminalLabels', () => {
   });
 });
 
-const profile = (id: string, kind: 'shell' | 'sqlplus', isDefault = false): TerminalProfile => ({
+const profile = (
+  id: string,
+  kind: TerminalProfile['kind'],
+  isDefault = false,
+): TerminalProfile => ({
   id,
   kind,
-  shell: kind === 'sqlplus' ? 'sqlplus' : id.replace('shell:', ''),
+  shell: kind === 'sqlplus' ? 'sqlplus' : id.replace(/^(shell|tool):/, ''),
   program: `/bin/${id}`,
   default: isDefault,
 });
@@ -83,8 +90,8 @@ describe('terminalChoices', () => {
       ['sqlplus', 'c1', null],
       ['sqlplus', null, null],
     ]);
-    // Autre base, ou sans connexion : SQL*Plus générique seulement.
-    expect(terminalChoices(info, { ...oracle, provider: 'postgres' }).length).toBe(3);
+    // Base sans outil, ou sans connexion : SQL*Plus générique seulement.
+    expect(terminalChoices(info, { ...oracle, provider: 'duckdb' }).length).toBe(3);
     expect(terminalChoices(info, null).length).toBe(3);
   });
 
@@ -93,17 +100,71 @@ describe('terminalChoices', () => {
   });
 
   it('refus : lecture seule, masquage de la connexion ou du poste', () => {
-    expect(sqlplusRefusal(oracle, false)).toBeNull();
-    expect(sqlplusRefusal({ ...oracle, readOnly: true }, false)).toBe('readOnly');
-    expect(sqlplusRefusal({ ...oracle, masking: { enabled: true, auto: true } }, false)).toBe(
+    expect(connectedRefusal(oracle, false)).toBeNull();
+    expect(connectedRefusal({ ...oracle, readOnly: true }, false)).toBe('readOnly');
+    expect(connectedRefusal({ ...oracle, masking: { enabled: true, auto: true } }, false)).toBe(
       'masked',
     );
     expect(
-      sqlplusRefusal({ ...oracle, masking: { enabled: false, auto: true } }, false),
+      connectedRefusal({ ...oracle, masking: { enabled: false, auto: true } }, false),
     ).toBeNull();
-    expect(sqlplusRefusal(oracle, true)).toBe('masked');
+    expect(connectedRefusal(oracle, true)).toBe('masked');
     const info = { profiles: [sqlplus], maskForced: true };
     expect(terminalChoices(info, oracle)[0]!.refusal).toBe('masked');
+  });
+});
+
+describe('outils des autres bases', () => {
+  const shells = [profile('shell:bash', 'shell', true)];
+  const tools = ['psql', 'sqlcmd', 'mysql', 'sqlite3'].map((id) => profile(`tool:${id}`, 'tool'));
+  const info = {
+    profiles: [...shells, ...tools, profile('sqlplus', 'sqlplus')],
+    maskForced: false,
+  };
+  const of = (provider: Provider, extra = {}) => ({
+    ...oracle,
+    id: 'c2',
+    name: 'Ventes',
+    provider,
+    ...extra,
+  });
+
+  it('l’outil de la base de l’onglet, connecté, avant SQL*Plus sans connexion', () => {
+    const choices = terminalChoices(info, of('postgres'));
+    expect(choices.map((c) => [c.profile.id, c.connection?.id ?? null, c.refusal])).toEqual([
+      ['shell:bash', null, null],
+      ['tool:psql', 'c2', null],
+      ['sqlplus', null, null],
+    ]);
+    expect(choiceLabel(translate, choices[1]!)).toBe('psql · Ventes');
+    expect(choiceTitle(translate, choices[1]!)).toBe('/bin/tool:psql');
+    expect(terminalChoices(info, of('sql-server'))[1]!.profile.id).toBe('tool:sqlcmd');
+    expect(terminalChoices(info, of('sqlite'))[1]!.profile.id).toBe('tool:sqlite3');
+  });
+
+  it('MariaDB : client mysql, nommé mariadb', () => {
+    const choice = terminalChoices(info, of('mariadb'))[1]!;
+    expect([choice.profile.id, choice.profile.shell]).toEqual(['tool:mysql', 'mariadb']);
+    expect(terminalChoices(info, of('mysql'))[1]!.profile.shell).toBe('mysql');
+  });
+
+  it('DuckDB et Salesforce : aucun outil', () => {
+    expect(terminalChoices(info, of('duckdb')).map((c) => c.profile.id)).toEqual([
+      'shell:bash',
+      'sqlplus',
+    ]);
+    expect(terminalChoices(info, of('salesforce')).length).toBe(2);
+  });
+
+  it('outil absent du poste : proposé grisé, avec la raison', () => {
+    const choice = terminalChoices({ profiles: shells, maskForced: false }, of('postgres'))[1]!;
+    expect([choice.profile.id, choice.refusal]).toEqual(['tool:psql', 'missing']);
+    expect(choiceTitle(translate, choice)).toContain('psql');
+  });
+
+  it('mêmes refus que SQL*Plus', () => {
+    expect(terminalChoices(info, of('mysql', { readOnly: true }))[1]!.refusal).toBe('readOnly');
+    expect(terminalChoices({ ...info, maskForced: true }, of('sqlite'))[1]!.refusal).toBe('masked');
   });
 });
 

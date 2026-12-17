@@ -13,9 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { useT, type Translate } from '../../i18n';
+import { useT } from '../../i18n';
 import {
   choiceLabel,
+  choiceTitle,
   shellName,
   terminalChoices,
   terminalLabels,
@@ -60,13 +61,7 @@ function useTerminalLook() {
   }, [kind, contrast, lite, look]);
 }
 
-/** Raison d'un choix refusé (infobulle), sinon le programme lancé. */
-const choiceTitle = (t: Translate, choice: TerminalChoice) =>
-  choice.refusal && choice.connection
-    ? t(`terminal.refused.${choice.refusal}`, { name: choice.connection.name })
-    : choice.profile.program;
-
-/** Connexion enregistrée de l'onglet (SQL*Plus connecté), s'il en a une. */
+/** Connexion enregistrée de l'onglet (outil connecté), s'il en a une. */
 function useTabConnection(tabId: string): SavedConnection | undefined {
   // astuce React : un sélecteur qui rend une valeur simple (ici l'identifiant) ne fait
   // redessiner le composant que quand cette valeur change, pas à chaque frappe d'une feuille.
@@ -107,8 +102,9 @@ function SqlplusInstall({ size, progressOnly }: { size: number; progressOnly?: b
 }
 
 /**
- * Panneau « Terminal » (#112) : interpréteurs du système (PowerShell, cmd, zsh, bash…) et
- * SQL*Plus (connecté à la base de l'onglet, ou sans connexion) dans des onglets, propres à
+ * Panneau « Terminal » (#112) : interpréteurs du système (PowerShell, cmd, zsh, bash…),
+ * SQL*Plus (connecté à la base de l'onglet, ou sans connexion) et l'outil des autres bases
+ * (psql, sqlcmd, mysql, sqlite3, connecté à celle de l'onglet) dans des onglets, propres à
  * l'onglet de connexion. Chaque émulateur vit hors de React (`lib/terminalActions.ts`) :
  * seul celui affiché est accroché à l'écran.
  */
@@ -144,7 +140,7 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
 
   const choices = terminalChoices(info, connection);
   const icon = (choice: TerminalChoice) =>
-    choice.profile.kind === 'sqlplus' ? <Database size={14} /> : <SquareTerminal size={14} />;
+    choice.profile.kind === 'shell' ? <SquareTerminal size={14} /> : <Database size={14} />;
   const openChoice = (choice: TerminalChoice) =>
     open(choice.profile.id, choice.connection && connection);
 
@@ -152,7 +148,7 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
     openMenuBelow(anchor, [
       ...choices.flatMap((choice, i): MenuItem[] => [
         // Séparateur avant les outils des bases.
-        choice.profile.kind === 'sqlplus' && choices[i - 1]?.profile.kind === 'shell' && '-',
+        choice.profile.kind !== 'shell' && choices[i - 1]?.profile.kind === 'shell' && '-',
         {
           label: choiceLabel(t, choice),
           title: choiceTitle(t, choice),

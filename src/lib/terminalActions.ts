@@ -2,8 +2,8 @@
  * Terminaux du panneau (#112) : un émulateur xterm.js par terminal (`TerminalView` du kit,
  * gardé ici, hors de React : la sortie continue d'arriver quand le panneau est caché), relié au
  * programme lancé par le moteur. Chargé avec le panneau (`React.lazy`), pas au démarrage.
- * SQL*Plus connecté : le moteur lit la connexion et son mot de passe lui-même ; ici, la
- * confirmation d'une base de production et la note « session à part ».
+ * SQL*Plus et outils des bases connectés : le moteur lit la connexion et son mot de passe
+ * lui-même ; ici, la confirmation d'une base de production et la note « session à part ».
  */
 import { readTerminalTheme, TerminalView, type TerminalRenderer } from '@bestiaire/terminal';
 import { t } from '../i18n';
@@ -18,7 +18,7 @@ import { backend } from './backend';
 import { liteActive, useRenderEnv } from './renderMode';
 import { isProduction } from './safeguards';
 import { isMac } from './shortcuts';
-import { sqlplusRefusal, terminalAppKey } from './terminal';
+import { connectedRefusal, shellName, terminalAppKey, toolName } from './terminal';
 import type { SavedConnection, TerminalEvent, TerminalInfo } from './types';
 
 const views = new Map<string, TerminalView>();
@@ -108,9 +108,16 @@ async function launch(key: string) {
   if (!view || !current) return;
   const { patch } = useTerminals.getState();
   patch(key, { status: 'starting', exitCode: null, id: null });
-  // SQL*Plus connecté : sa propre session, pas celle des feuilles de l'onglet.
+  // Outil connecté : sa propre session, pas celle des feuilles de l'onglet.
   if (current.connectionName)
-    view.write(note(t('terminal.sessionNote', { name: current.connectionName })).slice(2));
+    view.write(
+      note(
+        t('terminal.sessionNote', {
+          tool: shellName(t, current.shell),
+          name: current.connectionName,
+        }),
+      ).slice(2),
+    );
   let id: number;
   try {
     id = await backend.terminalOpen(
@@ -166,8 +173,9 @@ const ask = (title: string, message: string, label: string) =>
 
 /**
  * Ouvre un terminal dans l'onglet `tabId` (profil par défaut si aucun n'est donné) et
- * montre le panneau. `connection` : SQL*Plus connecté à cette connexion (production :
- * confirmée d'abord ; lecture seule ou masquée : refusé, comme par le moteur).
+ * montre le panneau. `connection` : SQL*Plus ou l'outil de la base connecté à cette connexion
+ * (production : confirmée d'abord ; lecture seule ou masquée : refusé, comme par le moteur).
+ * Un outil (`tool:psql`…) est toujours connecté.
  */
 export async function openTerminal(
   tabId: string,
@@ -181,11 +189,17 @@ export async function openTerminal(
     info.profiles.find((p) => p.default) ??
     info.profiles[0];
   if (!profile) return;
-  const connected = profile.kind === 'sqlplus' && connection ? connection : null;
+  const connected = profile.kind !== 'shell' && connection ? connection : null;
+  if (profile.kind === 'tool' && !connected) return;
+  const shell =
+    profile.kind === 'tool' && connected
+      ? toolName(profile.shell, connected.provider)
+      : profile.shell;
+  const tool = shellName(t, shell);
   if (connected) {
-    const refusal = sqlplusRefusal(connected, info.maskForced);
+    const refusal = connectedRefusal(connected, info.maskForced);
     if (refusal) {
-      notify.warning(t(`terminal.refused.${refusal}`, { name: connected.name }));
+      notify.warning(t(`terminal.refused.${refusal}`, { name: connected.name, tool }));
       return;
     }
   }
@@ -193,9 +207,9 @@ export async function openTerminal(
     !!connected &&
     isProduction(connected) &&
     (await ask(
-      t('terminal.productionTitle'),
-      t('terminal.productionMessage', { name: connected.name }),
-      t('terminal.productionConfirm'),
+      t('terminal.productionTitle', { tool }),
+      t('terminal.productionMessage', { name: connected.name, tool }),
+      t('terminal.productionConfirm', { tool }),
     ));
   if (connected && isProduction(connected) && !confirmed) return;
   watchTabs();
@@ -213,7 +227,7 @@ export async function openTerminal(
     key,
     tabId,
     profile: profile.id,
-    shell: profile.shell,
+    shell,
     connection: connected?.id ?? null,
     connectionName: connected?.name ?? null,
     confirmed,

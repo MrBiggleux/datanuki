@@ -6,7 +6,7 @@ const typed = (text: string) => new TextEncoder().encode(text);
 /** Séquences de couleur retirées (CSI … lettre). */
 const CSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g');
 
-function shell(flavor: 'unix' | 'powershell' | 'cmd' | 'sqlplus' = 'unix', sqlplus?: DemoSqlPlus) {
+function shell(flavor: ConstructorParameters<typeof DemoShell>[0] = 'unix', sqlplus?: DemoSqlPlus) {
   let out = '';
   let exited: number | null = null;
   const s = new DemoShell(
@@ -123,10 +123,84 @@ describe('demoProfiles', () => {
       'shell:pwsh',
       'shell:powershell',
       'shell:cmd',
+      'tool:psql',
+      'tool:sqlcmd',
+      'tool:mysql',
       'sqlplus',
     ]);
     const unix = demoProfiles(false);
     expect(unix[0]).toMatchObject({ id: 'shell:bash', default: true });
     expect(unix.filter((p) => p.default)).toHaveLength(1);
+  });
+});
+
+describe('outils des bases de la démo', () => {
+  it('psql : invite de la base, utilisateur et search_path', () => {
+    const { s, out, exited } = shell('psql', { user: 'app', database: 'ventes', schema: 'stock' });
+    s.start();
+    expect(out()).toContain('ventes=> ');
+    s.input(typed('select current_user;\rshow search_path;\r\\q\r'));
+    expect(out()).toContain(' current_user\r\n--------------\r\n app');
+    expect(out()).toContain('"stock", public');
+    expect(exited()).toBe(0);
+  });
+
+  it('sqlcmd : lot exécuté par GO', () => {
+    const { s, out } = shell('sqlcmd', { user: 'sa', database: 'Compta' });
+    s.start();
+    s.input(typed('select db_name()\r'));
+    expect(out()).toContain('2> ');
+    s.input(typed('go\r'));
+    expect(out()).toContain('Compta\r\n\r\n(1 rows affected)');
+  });
+
+  it('mariadb : invite du mot de passe répondue, tableau, Bye', () => {
+    let answered = 0;
+    const { s, out, exited } = shell('mariadb', {
+      user: 'app',
+      database: 'shop',
+      answered: () => answered++,
+    });
+    s.start();
+    expect(answered).toBe(1);
+    expect(out()).toContain('MariaDB [shop]> ');
+    s.input(typed('select current_user();\rexit\r'));
+    expect(out()).toContain('| app@%          |');
+    expect(out()).toContain('Bye');
+    expect(exited()).toBe(0);
+  });
+
+  it('sqlite3 : fichier de la base, .quit', () => {
+    const { s, out, exited } = shell('sqlite3', { user: null, database: '/data/ventes.db' });
+    s.start();
+    s.input(typed('.databases\r.quit\r'));
+    expect(out()).toContain('main: /data/ventes.db r/w');
+    expect(exited()).toBe(0);
+  });
+
+  it('outil de la base, refusé comme par le moteur', () => {
+    const pg = {
+      id: 'p',
+      name: 'Ventes',
+      provider: 'postgres',
+      username: 'app',
+      database: 'ventes',
+      readOnly: false,
+      schema: null,
+    } as unknown as SavedConnection;
+    expect(demoSqlPlusLogin(pg, 'p', false, 'psql')).toEqual({
+      user: 'app',
+      schema: null,
+      database: 'ventes',
+    });
+    expect(() => demoSqlPlusLogin(pg, 'p', false, 'sqlcmd')).toThrow();
+    expect(() => demoSqlPlusLogin({ ...pg, readOnly: true }, 'p', false, 'psql')).toThrow();
+    const profiles = demoProfiles(false).filter((p) => p.kind === 'tool');
+    expect(profiles.map((p) => p.id)).toEqual([
+      'tool:psql',
+      'tool:sqlcmd',
+      'tool:mysql',
+      'tool:sqlite3',
+    ]);
   });
 });

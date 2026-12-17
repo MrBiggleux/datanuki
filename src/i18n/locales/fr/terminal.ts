@@ -2,7 +2,7 @@ export const terminal = {
   panel: 'Terminal',
   empty: 'Aucun terminal ouvert',
   emptyHint:
-    'Interpréteur du système ou SQL*Plus, ouvert dans votre dossier personnel. Afficher ou replier le panneau : {key}.',
+    'Interpréteur du système, ou outil de la base de l’onglet (SQL*Plus, psql, sqlcmd, mysql, sqlite3), ouvert dans votre dossier personnel. Afficher ou replier le panneau : {key}.',
   noShell: 'Aucun interpréteur de commandes trouvé sur ce poste.',
   disabled: 'Terminaux indisponibles',
   disabledPolicy: 'Les terminaux sont désactivés sur ce poste (DATANUKI_TERMINAL=off).',
@@ -16,17 +16,20 @@ export const terminal = {
   exited: 'Programme terminé (code {code})',
   sqlplusConnected: 'SQL*Plus · {name}',
   sqlplusGeneric: 'SQL*Plus sans connexion',
+  toolConnected: '{tool} · {name}',
   sessionNote:
-    'SQL*Plus connecté à « {name} » : session à part, ses transactions ne sont pas celles des feuilles.',
-  productionTitle: 'Ouvrir SQL*Plus sur la production ?',
+    '{tool} connecté à « {name} » : session à part, ses transactions ne sont pas celles des feuilles.',
+  productionTitle: 'Ouvrir {tool} sur la production ?',
   productionMessage:
-    '« {name} » est une base de production. SQL*Plus exécute tout ce que vous tapez, sans les garde-fous des feuilles (lecture des instructions risquées, confirmation avant validation).',
-  productionConfirm: 'Ouvrir SQL*Plus',
+    '« {name} » est une base de production. {tool} exécute tout ce que vous tapez, sans les garde-fous des feuilles (lecture des instructions risquées, confirmation avant validation).',
+  productionConfirm: 'Ouvrir {tool}',
   refused: {
     readOnly:
-      '« {name} » est en lecture seule : SQL*Plus pourrait la modifier, il n’est pas proposé.',
+      '« {name} » est en lecture seule : {tool} pourrait la modifier, il n’est pas proposé.',
     masked:
-      'Les données de « {name} » sont masquées : SQL*Plus les montrerait en clair, il n’est pas proposé.',
+      'Les données de « {name} » sont masquées : {tool} les montrerait en clair, il n’est pas proposé.',
+    missing:
+      '{tool} est introuvable sur ce poste : installez-le (client de la base), ou ajoutez son dossier au PATH.',
   },
   sqlplusInstall: 'Installer SQL*Plus ({size} Mo)',
   sqlplusInstallHint:

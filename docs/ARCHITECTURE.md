@@ -579,7 +579,10 @@ Baku's ADR 0018). After a clone: `git submodule update --init`.
   `store/terminals.ts`, `TerminalPanel` (loaded with `React.lazy`), demo shell
   `lib/backend/demoTerminal.ts` (tested). SQL*Plus connected to a saved Oracle connection uses
   the kit's `Prompt`: the command line (`datanuki_core::sqlplus`) never carries the password, the
-  engine writes it at SQL*Plus's prompt once the terminal's echo is off.
+  engine writes it at SQL*Plus's prompt once the terminal's echo is off. The other databases'
+  tools (psql, sqlcmd, mysql / mariadb, sqlite3; `datanuki_core::dbcli`) get it through their
+  environment (`PGPASSWORD`, `SQLCMDPASSWORD`: a process's environment is readable by its own
+  account only) or the same prompt answer (mysql), never their command line.
 - Resolution: alias `@bestiaire/*` → `vendor/bestiaire/packages/*/src/index.ts`
   (`vite.config.ts`, `paths` of `tsconfig.app.json`); the packages are TypeScript sources
   checked with Datanuki's own options. Their dependencies are peers installed by Datanuki

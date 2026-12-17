@@ -488,12 +488,20 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `NLS_LANG` charset, never a password), password written at `Enter password:` by the kit's `Prompt`
   once echo is off (real SQL*Plus checked by an ignored test, `DATANUKI_TEST_SQLPLUS`); refused for
   read-only or masked connections and under `DATANUKI_MASK=force`, production only with `confirmed`
-  (`check_connected`, mirrored by `sqlplusRefusal` / `terminalChoices` in `lib/terminal.ts`, tested);
+  (`check_connected`, mirrored by `connectedRefusal` / `terminalChoices` in `lib/terminal.ts`, tested);
   SQL*Plus found in the settings' Instant Client folder, Datanuki's own client, `ORACLE_HOME/bin`, then
   the `PATH` (`find_sqlplus`); download `terminal_sqlplus_install` (`SQLPLUS_PACKAGES` of
   `oracle_client_kit.rs`, same pinned version as the client, added to its folder); demo SQL*Plus in
-  `demoTerminal.ts`. Next steps of #112: the other database tools (psql, sqlcmd, mysql…: credentials in
-  the child environment), then "Run in SQL*Plus".
+  `demoTerminal.ts`. Other databases' tools (profiles `tool:psql`, `tool:sqlcmd`, `tool:mysql`,
+  `tool:sqlite3`, always connected; none for DuckDB, whose file Datanuki holds, nor SQLcl, whose password
+  prompt has no text): arguments and environment by `datanuki_core::dbcli` (tested: connection string or
+  fields, TLS mode, `PGOPTIONS` search_path, mysql vs MariaDB client and old vs current sqlcmd told apart
+  by `--version` / `-?` through `probe_tool`; password in `PGPASSWORD` / `SQLCMDPASSWORD` or at mysql's
+  `Enter password:`; Entra ID refused with `terminalAuth`), programs found by `find_tool` (`PATH`, then
+  `tool_dirs`: Program Files, Homebrew, Postgres.app, `/opt/mssql-tools18`; missing: `terminalToolMissing`),
+  same refusals; real psql and mariadb checked by an ignored test (`DATANUKI_TEST_PG`,
+  `DATANUKI_TEST_MYSQL`); UI `PROVIDER_TOOLS` / `toolName` mirror `Tool::for_provider` (missing tool:
+  greyed entry, refusal `missing`); demo tools in `demoTerminal.ts`. Next step of #112: "Run in SQL*Plus".
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

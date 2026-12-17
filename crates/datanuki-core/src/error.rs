@@ -123,9 +123,15 @@ pub enum ErrorCode {
     TerminalClosed,
     /// SQL*Plus introuvable sur ce poste (ni dans Instant Client, ni dans le PATH).
     SqlplusMissing,
-    /// Terminal connecté refusé : connexion en lecture seule (SQL*Plus peut tout modifier).
+    /// Outil de la base (psql, sqlcmd, mysql, sqlite3) introuvable sur ce poste (`subject` :
+    /// l'outil).
+    TerminalToolMissing,
+    /// Authentification de la connexion pas encore proposée par l'outil du terminal
+    /// (Microsoft Entra ID pour sqlcmd ; `subject` : l'outil).
+    TerminalAuth,
+    /// Terminal connecté refusé : connexion en lecture seule (l'outil peut tout modifier).
     TerminalReadOnly,
-    /// Terminal connecté refusé : données masquées (SQL*Plus les montrerait en clair).
+    /// Terminal connecté refusé : données masquées (l'outil les montrerait en clair).
     TerminalMasked,
     /// Terminal connecté à une base de production sans confirmation de l'utilisateur.
     TerminalConfirm,

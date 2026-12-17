@@ -3,7 +3,8 @@ import type { Messages } from '../../index';
 export const terminal: Messages['terminal'] = {
   panel: 'Terminal',
   empty: 'No terminal open',
-  emptyHint: 'System shell or SQL*Plus, opened in your home folder. Show or hide the panel: {key}.',
+  emptyHint:
+    'System shell, or the tab’s database tool (SQL*Plus, psql, sqlcmd, mysql, sqlite3), opened in your home folder. Show or hide the panel: {key}.',
   noShell: 'No command shell found on this computer.',
   disabled: 'Terminals unavailable',
   disabledPolicy: 'Terminals are disabled on this computer (DATANUKI_TERMINAL=off).',
@@ -17,16 +18,18 @@ export const terminal: Messages['terminal'] = {
   exited: 'Program ended (code {code})',
   sqlplusConnected: 'SQL*Plus · {name}',
   sqlplusGeneric: 'SQL*Plus without a connection',
+  toolConnected: '{tool} · {name}',
   sessionNote:
-    'SQL*Plus connected to “{name}”: a separate session, its transactions are not those of the worksheets.',
-  productionTitle: 'Open SQL*Plus on production?',
+    '{tool} connected to “{name}”: a separate session, its transactions are not those of the worksheets.',
+  productionTitle: 'Open {tool} on production?',
   productionMessage:
-    '“{name}” is a production database. SQL*Plus runs everything you type, without the worksheets’ safeguards (risky statements checked, confirmation before a commit).',
-  productionConfirm: 'Open SQL*Plus',
+    '“{name}” is a production database. {tool} runs everything you type, without the worksheets’ safeguards (risky statements checked, confirmation before a commit).',
+  productionConfirm: 'Open {tool}',
   refused: {
-    readOnly: '“{name}” is read-only: SQL*Plus could change it, so it is not offered.',
-    masked:
-      'The data of “{name}” is masked: SQL*Plus would show it in clear, so it is not offered.',
+    readOnly: '“{name}” is read-only: {tool} could change it, so it is not offered.',
+    masked: 'The data of “{name}” is masked: {tool} would show it in clear, so it is not offered.',
+    missing:
+      '{tool} was not found on this computer: install it (the database’s client), or add its folder to the PATH.',
   },
   sqlplusInstall: 'Install SQL*Plus ({size} MB)',
   sqlplusInstallHint:

@@ -521,9 +521,10 @@ export const en: HelpContent = {
     },
     terminal: {
       title: 'Terminal',
-      summary: 'PowerShell, cmd, zsh, bash or SQL*Plus in a panel, next to the worksheets.',
+      summary:
+        'PowerShell, cmd, zsh, bash, SQL*Plus, psql, sqlcmd, mysql or sqlite3 in a panel, next to the worksheets.',
       keywords:
-        'terminal console command prompt shell powershell pwsh cmd bash zsh fish sh git bash command line copy paste tabs sqlplus sql*plus oracle instant client nolog',
+        'terminal console command prompt shell powershell pwsh cmd bash zsh fish sh git bash command line copy paste tabs sqlplus sql*plus oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite client tool',
       blocks: [
         {
           type: 'p',
@@ -549,6 +550,19 @@ export const en: HelpContent = {
             'On a **production** database, opening it is confirmed first: SQL*Plus runs everything you type, without the worksheets’ safeguards.',
             'No connected SQL*Plus for a **read-only** connection or one with **masked data** (nor under `DATANUKI_MASK=force`): it could change the database or show the data in clear.',
             'SQL*Plus missing: “**Install SQL*Plus**” downloads it from Oracle’s website with Instant Client (size and SHA-256 checksum verified) into Datanuki’s data folder, on Windows and Linux. Otherwise Datanuki looks for it in the Instant Client folder of the settings, in `ORACLE_HOME`, then in the `PATH`.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '**Other databases’ tools**: for a PostgreSQL, SQL Server, MySQL, MariaDB or SQLite connection, “**psql · connection name**” (or **sqlcmd**, **mysql**, **mariadb**, **sqlite3**) opens the database’s command-line client, already connected like Datanuki: same connection string or same fields, same TLS mode, same account; for PostgreSQL, the current schema is applied (`search_path`). The saved password is never on the command line: psql and sqlcmd read it from their environment (`PGPASSWORD`, `SQLCMDPASSWORD`), mysql and mariadb get it at their prompt, once echo is off.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Like SQL*Plus: a **separate session**, confirmation on a **production** database, refused for a **read-only** connection or one with **masked data**.',
+            'The tool must be installed on the computer: Datanuki looks for it in the `PATH`, then in the usual places (PostgreSQL, MySQL or MariaDB folders in Program Files, Homebrew and Postgres.app on macOS, `/opt/mssql-tools18`). When it is missing, its entry is greyed out and says what to do.',
+            'sqlcmd: sqlcmd 18 or go-sqlcmd (current encryption options), or an older sqlcmd, recognized from its help; SQL Server or Windows authentication (`-E`). Microsoft Entra ID is not offered in the terminal yet.',
+            'No tool for DuckDB: only one program can open a DuckDB file, and Datanuki already holds it open.',
           ],
         },
         {

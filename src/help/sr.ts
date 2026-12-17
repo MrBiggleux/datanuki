@@ -524,9 +524,10 @@ export const sr: HelpContent = {
     },
     terminal: {
       title: 'Terminal',
-      summary: 'PowerShell, cmd, zsh, bash ili SQL*Plus u panelu, pored radnih listova.',
+      summary:
+        'PowerShell, cmd, zsh, bash, SQL*Plus, psql, sqlcmd, mysql ili sqlite3 u panelu, pored radnih listova.',
       keywords:
-        'terminal konzola komandna linija shell interpreter powershell pwsh cmd bash zsh fish sh git bash kopiraj nalepi kartice sqlplus sql*plus oracle instant client nolog',
+        'terminal konzola komandna linija shell interpreter powershell pwsh cmd bash zsh fish sh git bash kopiraj nalepi kartice sqlplus sql*plus oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite klijent alat',
       blocks: [
         {
           type: 'p',
@@ -552,6 +553,19 @@ export const sr: HelpContent = {
             'Na **produkcionoj** bazi otvaranje se prvo potvrđuje: SQL*Plus izvršava sve što otkucate, bez zaštita radnih listova.',
             'Nema povezanog SQL*Plus-a za vezu **samo za čitanje** ili sa **maskiranim podacima** (ni pod `DATANUKI_MASK=force`): mogao bi da izmeni bazu ili da prikaže podatke otvoreno.',
             'Ako SQL*Plus nedostaje: „**Instaliraj SQL*Plus**” ga preuzima sa Oracle-ovog sajta zajedno sa Instant Client-om (veličina i SHA-256 zbir se proveravaju) u fasciklu podataka Datanukija, na Windows-u i Linux-u. Inače ga Datanuki traži u fascikli Instant Client-a iz podešavanja, u `ORACLE_HOME`, pa u `PATH`.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '**Alati ostalih baza**: za PostgreSQL, SQL Server, MySQL, MariaDB ili SQLite vezu, „**psql · ime veze**” (ili **sqlcmd**, **mysql**, **mariadb**, **sqlite3**) otvara klijent baze za komandnu liniju, već povezan kao Datanuki: isti niz za povezivanje ili ista polja, isti TLS režim, isti nalog; za PostgreSQL se primenjuje tekuća šema (`search_path`). Sačuvana lozinka nikad nije u komandnoj liniji: psql i sqlcmd je čitaju iz svog okruženja (`PGPASSWORD`, `SQLCMDPASSWORD`), mysql i mariadb je dobijaju na svom odzivu, kada je eho isključen.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Kao SQL*Plus: **zasebna sesija**, potvrda na **produkcionoj** bazi, odbijeno za vezu **samo za čitanje** ili sa **maskiranim podacima**.',
+            'Alat mora biti instaliran na računaru: Datanuki ga traži u `PATH`, pa na uobičajenim mestima (fascikle PostgreSQL-a, MySQL-a ili MariaDB-a u Program Files, Homebrew i Postgres.app na macOS-u, `/opt/mssql-tools18`). Ako nedostaje, njegova stavka je posivljena i kaže šta treba uraditi.',
+            'sqlcmd: sqlcmd 18 ili go-sqlcmd (aktuelne opcije šifrovanja), ili stariji sqlcmd, prepoznat po svojoj pomoći; SQL Server ili Windows prijava (`-E`). Microsoft Entra ID još nije podržan u terminalu.',
+            'Nema alata za DuckDB: samo jedan program može da otvori DuckDB fajl, a Datanuki ga već drži otvorenim.',
           ],
         },
         {

@@ -7,6 +7,7 @@ pub mod azure_cli;
 pub mod blob;
 pub mod check;
 pub mod compare;
+pub mod dbcli;
 mod dependencies;
 pub mod driver;
 pub mod drivers;
