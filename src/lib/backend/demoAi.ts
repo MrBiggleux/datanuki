@@ -336,6 +336,16 @@ function demoAnswer(request: AiSqlRequest): string {
       return demoProposals(task.model);
     case 'propose-comments':
       return demoComments(request, task.targets, !!task.overwrite);
+    case 'explain-finding':
+      return t('assist.demo.finding', {
+        database: request.database,
+        check: /^Check: (.+?) \(/m.exec(task.finding)?.[1] ?? '',
+        script: task.sql.trim() ? `\n\n\`\`\`sql\n${task.sql.trim()}\n\`\`\`` : '',
+      });
+    case 'checkup-summary':
+      return t('assist.demo.summary', {
+        count: /^Findings \((\d+)/m.exec(task.findings)?.[1] ?? '0',
+      });
   }
 }
 

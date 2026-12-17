@@ -725,7 +725,7 @@ export const sr: HelpContent = {
       title: 'Provera stanja',
       summary: 'Slabe tačke šeme, sa ispravkama za pregled.',
       keywords:
-        'ispravi ispravka wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
+        'ispravi ispravka ai objasni plan akcija wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
       blocks: [
         {
           type: 'p',
@@ -770,6 +770,10 @@ export const sr: HelpContent = {
         {
           type: 'tip',
           text: 'Ono što traži ponovno pokretanje (SPFILE, shared_preload_libraries), dira bezbednost (nalog sa, zaključani nalozi) ili zahteva poznavanje baze (indeksi koji se nikad ne čitaju, slot replikacije, VACUUM cele baze) ostaje skripta za pregled.',
+        },
+        {
+          type: 'p',
+          text: 'Uz uključenu AI pomoć: „**Objasni**” na nalazu pita model šta on znači za ovu bazu, kako ga ispraviti na ovoj verziji (ponovno pokretanje, zaključavanja, termin održavanja) i kako to proveriti; „**AI plan akcija**” sažima proveru u najviše pet akcija, od najhitnije, svaku sa skriptom za pregled. Odgovori stižu u panel „AI asistent”. Šalju se nalazi, njihove skripte i struktura tabela o kojima je reč, nikad podaci: vrednosti skupih upita su zamenjene sa `?`. Pravila otkrivaju, AI samo objašnjava i ređa.',
         },
         {
           type: 'p',

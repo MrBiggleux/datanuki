@@ -17,11 +17,15 @@ const KINDS: readonly string[] = [
   'explain-plan',
   'optimize',
   'chat',
+  'explain-finding',
+  'checkup-summary',
 ];
 
 /** Titre d'une réponse : la question d'une discussion, sinon l'instruction concernée. */
 export const answerTitle = (a: Pick<AiAnswer, 'task' | 'sql' | 'kind'>) =>
-  (a.task.kind === 'chat' ? a.task.question : a.sql).replace(/\s+/g, ' ').trim();
+  (a.task.kind === 'chat' ? a.task.question : 'title' in a.task ? a.task.title : a.sql)
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** Réponse de l'IA : demande d'origine et texte (en cours de flux tant que `opId` est là). */
 export interface AiAnswer {

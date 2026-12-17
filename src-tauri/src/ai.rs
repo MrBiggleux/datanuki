@@ -812,6 +812,14 @@ pub enum SqlTask {
         #[serde(default)]
         review: String,
     },
+    /// Constat du bilan de santé à expliquer (texte préparé par l'interface :
+    /// `lib/checkup/ai.ts`) : contrôle, constat, correction proposée ; littéraux des requêtes
+    /// remplacés par `?`, jamais de données.
+    #[serde(rename_all = "camelCase")]
+    ExplainFinding { finding: String },
+    /// Constats d'un bilan de santé (même préparation) : plan d'action priorisé.
+    #[serde(rename_all = "camelCase")]
+    CheckupSummary { findings: String },
     /// Commentaires proposés pour des tables, des vues et leurs colonnes, d'après leur
     /// structure (noms, types, clés, relations, commentaires existants), en JSON : relus,
     /// approuvés ou refusés par l'utilisateur avant le script.
@@ -1257,6 +1265,54 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
                 _ => "\n\nExecution plan: not available.".to_string(),
             };
             let user = format!("{schema}{}{plan}", statement(sql));
+            (system, user, 6000, "medium")
+        }
+        SqlTask::ExplainFinding { finding } => {
+            let system = format!(
+                "{intro}\nDatanuki's health check (deterministic rules, read-only) reported \
+                 a finding on this database: explain it to the developer or DBA.\n\
+                 Rules:\n{}\n\
+                 - Start with what the finding means here, in two or three sentences: the \
+                 risk, and when it bites.\n\
+                 - Then how to fix it on {database}: the steps, with the statements in one \
+                 ```sql block (start from the proposed fix when there is one). Say what to \
+                 check first, and whether it needs a restart, a maintenance window or takes \
+                 locks.\n\
+                 - Then how to check that the fix worked.\n\
+                 - End with when the finding can be harmless or intended (test server, \
+                 replica, batch window…), only if it can.\n\
+                 - The finding gives the evidence: never invent values it does not show; \
+                 `?` stands for a literal removed before sending.",
+                markdown_rules(language)
+            );
+            let user = format!(
+                "{schema}Finding:\n<finding>\n{}\n</finding>",
+                bounded(finding.trim(), budget / 4)
+            );
+            (system, user, 4000, "medium")
+        }
+        SqlTask::CheckupSummary { findings } => {
+            let system = format!(
+                "{intro}\nDatanuki's health check (deterministic rules, read-only) listed its \
+                 findings on this database: turn them into a prioritized action plan for the \
+                 developer or DBA.\n\
+                 Rules:\n{}\n\
+                 - Start with one or two sentences on the overall state.\n\
+                 - Then at most five numbered actions, most urgent first: risk of outage or \
+                 data loss, then security, then performance, then hygiene. Group related \
+                 findings into one action. For each: what to do and why in one or two \
+                 sentences, the findings it addresses, and the statements to review in a \
+                 ```sql block when there are some.\n\
+                 - Then a short `-` list of what can wait or be ignored, and of the checks \
+                 that could not run and are worth enabling (privilege, extension).\n\
+                 - Use only the findings given: never invent values; `?` stands for a \
+                 literal removed before sending.",
+                markdown_rules(language)
+            );
+            let user = format!(
+                "{schema}Health check findings:\n<findings>\n{}\n</findings>",
+                bounded(findings.trim(), budget * 2 / 5)
+            );
             (system, user, 6000, "medium")
         }
         SqlTask::PickObjects {
@@ -2181,6 +2237,43 @@ mod tests {
         assert!(optimize.system.contains("CREATE INDEX"));
         assert!(optimize.user.ends_with("Execution plan: not available."));
         assert_eq!(optimize.max_tokens, 6000);
+    }
+
+    #[test]
+    fn consignes_du_bilan_de_sante() {
+        let finding = sql_prompt(&sql_request(
+            Provider::Anthropic,
+            SqlTask::ExplainFinding {
+                finding: " Check: Foreign keys without an index ".into(),
+            },
+        ));
+        assert!(finding.system.contains("health check"));
+        assert!(finding.system.contains("needs a restart"));
+        assert!(finding.system.contains("`?` stands for a literal"));
+        assert!(finding
+            .user
+            .ends_with("<finding>\nCheck: Foreign keys without an index\n</finding>"));
+
+        let summary = sql_prompt(&sql_request(
+            Provider::Openai,
+            SqlTask::CheckupSummary {
+                findings: "- critical: autovacuum is off".into(),
+            },
+        ));
+        assert!(summary.system.contains("at most five numbered actions"));
+        assert!(summary
+            .user
+            .ends_with("<findings>\n- critical: autovacuum is off\n</findings>"));
+        assert_eq!(summary.max_tokens, 6000);
+
+        let parsed: SqlTask = serde_json::from_str(
+            r#"{"kind":"explain-finding","sql":"","title":"x","finding":"y"}"#,
+        )
+        .unwrap();
+        assert!(matches!(parsed, SqlTask::ExplainFinding { ref finding } if finding == "y"));
+        let parsed: SqlTask =
+            serde_json::from_str(r#"{"kind":"checkup-summary","sql":"","findings":"z"}"#).unwrap();
+        assert!(matches!(parsed, SqlTask::CheckupSummary { .. }));
     }
 
     #[test]

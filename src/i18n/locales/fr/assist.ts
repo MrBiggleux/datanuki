@@ -174,7 +174,10 @@ export const assist = {
       'explain-plan': 'Plan expliqué',
       optimize: 'Pistes d’optimisation',
       chat: 'Question',
+      'explain-finding': 'Constat expliqué',
+      'checkup-summary': 'Plan d’action du bilan',
     },
+    sheetTitle: 'Proposition de l’IA',
     views: { sheet: 'Cette feuille', chat: 'Discussion', history: 'Historique' },
     historyFilter: 'Filtrer l’historique…',
     historyEmpty: 'Aucune réponse gardée pour cette connexion',
@@ -409,6 +412,10 @@ export const assist = {
       'Réponse de démonstration : la base a refusé l’instruction (`{error}`). La vraie explication est rédigée par le modèle choisi d’après l’erreur et le schéma.\n\nVoici l’instruction, à corriger :\n\n```sql\n{sql}\n```\n\n- Vérifiez les noms des tables et des colonnes dans l’arborescence.\n- Relancez l’instruction seule ({run}) pour reproduire l’erreur.',
     query:
       'Réponse de démonstration pour {database} : la vraie explication est rédigée par le modèle choisi.\n\n- `FROM` : les tables lues, et leurs jointures.\n- `WHERE` : les lignes gardées.\n- `ORDER BY` : l’ordre des résultats.',
+    finding:
+      'Réponse de démonstration : la vraie explication est rédigée par le modèle choisi, d’après le constat, la version de {database} et la structure des tables concernées.\n\n- **Ce que cela veut dire** : le contrôle « {check} » signale un risque à traiter.\n- **Comment corriger** : partir du script proposé, le relire, vérifier les verrous et la fenêtre de maintenance.\n- **Vérifier** : relancer le bilan, le constat doit disparaître.{script}',
+    summary:
+      'Réponse de démonstration : le vrai plan d’action est rédigé par le modèle choisi, d’après les {count} constats du bilan.\n\n1. **Traiter d’abord les constats critiques** (risque d’arrêt ou de perte de données).\n2. **Puis la sécurité**, ensuite les performances.\n3. **Regrouper** les constats d’une même cause (index, options des bases).\n\nCe qui peut attendre : les constats d’information.',
     plan: 'Réponse de démonstration : le plan commence par `{line}`. La vraie lecture du plan est rédigée par le modèle choisi.\n\n- Les opérations les plus coûteuses viennent en premier.\n- Un parcours complet d’une grande table mérite un index.',
     optimize:
       'Réponse de démonstration : les vraies pistes sont rédigées par le modèle choisi, plan à l’appui.\n\n- Ne lire que les colonnes utiles plutôt que `*`.\n- Indexer les colonnes des filtres et des jointures.\n\n```sql\n{sql}\n```\n\n```sql\n{index}\n```',

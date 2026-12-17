@@ -725,7 +725,7 @@ export const fr: HelpContent = {
       title: 'Bilan de santé',
       summary: 'Les points faibles d’un schéma, avec leur correction à relire.',
       keywords:
-        'bilan santé corriger correction audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
+        'bilan santé corriger correction ia expliquer plan action audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
       blocks: [
         {
           type: 'p',
@@ -770,6 +770,10 @@ export const fr: HelpContent = {
         {
           type: 'tip',
           text: 'Ce qui demande un redémarrage (SPFILE, shared_preload_libraries), touche à la sécurité (compte sa, comptes verrouillés) ou se décide en connaissant la base (index jamais lus, slot de réplication, VACUUM de toute la base) reste un script à relire.',
+        },
+        {
+          type: 'p',
+          text: 'Avec les aides IA activées : « **Expliquer** » sur un constat demande au modèle ce qu’il veut dire pour cette base, comment le corriger sur cette version (redémarrage, verrous, fenêtre de maintenance) et comment le vérifier ; « **Plan d’action IA** » résume le bilan en cinq actions au plus, de la plus urgente à la moins urgente, chacune avec son script à relire. Les réponses arrivent dans le panneau « Assistant IA ». Partent les constats, leurs scripts et la structure des tables concernées, jamais de données : les valeurs des requêtes coûteuses sont remplacées par `?`. Les règles détectent, l’IA ne fait qu’expliquer et ordonner.',
         },
         {
           type: 'p',

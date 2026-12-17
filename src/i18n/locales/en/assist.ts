@@ -176,7 +176,10 @@ export const assist: Messages['assist'] = {
       'explain-plan': 'Plan explained',
       optimize: 'Optimization leads',
       chat: 'Question',
+      'explain-finding': 'Finding explained',
+      'checkup-summary': 'Health check action plan',
     },
+    sheetTitle: 'AI proposal',
     views: { sheet: 'This sheet', chat: 'Chat', history: 'History' },
     historyFilter: 'Filter the history…',
     historyEmpty: 'No answer kept for this connection',
@@ -406,6 +409,10 @@ export const assist: Messages['assist'] = {
       'Demo answer: the database rejected the statement (`{error}`). The real explanation is written by the chosen model from the error and the schema.\n\nHere is the statement, to fix:\n\n```sql\n{sql}\n```\n\n- Check the table and column names in the tree.\n- Run the statement alone ({run}) to reproduce the error.',
     query:
       'Demo answer for {database}: the real explanation is written by the chosen model.\n\n- `FROM`: the tables read, and their joins.\n- `WHERE`: the rows kept.\n- `ORDER BY`: the order of the results.',
+    finding:
+      'Demo answer: the real explanation is written by the chosen model, from the finding, the {database} version and the structure of the tables involved.\n\n- **What it means**: the “{check}” check reports a risk to handle.\n- **How to fix it**: start from the proposed script, review it, check locks and the maintenance window.\n- **Check**: run the health check again, the finding should be gone.{script}',
+    summary:
+      'Demo answer: the real action plan is written by the chosen model, from the {count} findings of the health check.\n\n1. **Handle the critical findings first** (risk of outage or data loss).\n2. **Then security**, then performance.\n3. **Group** the findings that share a cause (indexes, database options).\n\nWhat can wait: the information findings.',
     plan: 'Demo answer: the plan starts with `{line}`. The real reading of the plan is written by the chosen model.\n\n- The most expensive operations come first.\n- A full scan of a large table deserves an index.',
     optimize:
       'Demo answer: the real leads are written by the chosen model, based on the plan.\n\n- Read only the useful columns instead of `*`.\n- Index the columns of filters and joins.\n\n```sql\n{sql}\n```\n\n```sql\n{index}\n```',

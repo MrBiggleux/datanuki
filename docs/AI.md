@@ -22,11 +22,17 @@ provider comes from Kodama.
 | Explain the changes         | Entity Framework window, after "Analyze" on an update                            | Model summary, changes, table structure                                                                                    |
 | Improve with AI             | Entity Framework window (attached or generated EDMX)                             | Model summary, request, displayed review, table structure                                                                  |
 | Document with AI            | Menu of a schema, table or view in the object tree                               | Structure and comments of the chosen objects, in batches; request                                                          |
+| Explain a finding           | Health check sheet, "Explain" on a finding (task `explain-finding`)              | Check, finding, proposed fix (`lib/checkup/ai.ts`), structure of the tables involved with indexes; query literals as `?`   |
+| Health check action plan    | Health check sheet, "AI action plan" (task `checkup-summary`)                    | Findings (60 at most, most severe first, ignored ones left out), checks not run and why, structure of the tables involved  |
 
 - **No data unless you attach a sample**: by default only the schema structure is sent (tables
   and views, columns and types, primary and foreign keys, indexes of the tables involved,
   database **comments** describing their meaning, at the end of the line; `lib/aiContext.ts`),
   along with the SQL and the error or plan. No result rows, no default values.
+- **Health check**: the findings carry object names, settings and measures only, except the
+  text of the most expensive queries, read from the server's cache with the application's values:
+  their literals are replaced by `?` before sending (`stripLiterals` in `lib/sql/literals.ts`,
+  tested; `withoutData` in `lib/checkup/ai.ts`). Detection never depends on AI.
 - **Data sample** (opt-in; Settings › AI › "Data sample": `never`, `ask` — the default, an
   unticked "Attach a data sample" checkbox — or `always`, ticked but can be unticked; setting
   `aiSamples`, rows per table `aiSampleRows`): for "Write with AI" and the chat only, the first

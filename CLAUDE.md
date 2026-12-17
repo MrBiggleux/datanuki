@@ -276,7 +276,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (tested: `APPLICABLE` list of safe fixes, no restart, no security change, no judgement call),
   `applyFixes` (script confirmed, `allowStatements`, own session in auto-commit, then the checks
   re-run with `replaceResults`; `fixing` of the store); demo: `demoCheckupFix` (tested). Sample rows of
-  the checks: `lib/checkup/samples.ts`. `store/checkup.ts` (runs per sheet with `pending`; ignored findings
+  the checks: `lib/checkup/samples.ts`. AI (phase 2): `lib/checkup/ai.ts` (tested: `withoutData`
+  strips the literals of query texts through `lib/sql/literals.ts`, tested; `findingBrief`,
+  `summaryBrief`), tasks `explain-finding` / `checkup-summary` (`SqlTask::ExplainFinding` /
+  `CheckupSummary` in `ai.rs`), `explainFinding` / `summarizeCheckup` in `lib/checkupActions.ts`,
+  answers in the assistant panel; demo answers in `demoAi.ts`. `store/checkup.ts` (runs per sheet with `pending`; ignored findings
   per connection, persisted `datanuki.checkupIgnored`), `Sheet.checkup`, `CheckupSheet`. Texts of a
   check: `checkup.checks.<id>.{title,why,requires?,<variant>}` with the finding's `params`. A new check:
   a `StructureCheck` or a `QueryCheck` (tried on a real server) + its test + its texts in the three

@@ -350,9 +350,13 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   return {
     // Diagramme : pas de résultats, toute la place pour le plan. Assistant IA : seulement
-    // avec les fonctions IA activées.
+    // avec les fonctions IA activées ; aussi pour le bilan de santé (« Expliquer », plan
+    // d'action).
     available: (panel) =>
-      (panel !== 'assistant' || ai) && (isEditorSheet(sheet) || !SQL_PANELS.includes(panel)),
+      (panel !== 'assistant' || ai) &&
+      (isEditorSheet(sheet) ||
+        !SQL_PANELS.includes(panel) ||
+        (panel === 'assistant' && !!sheet.checkup)),
     body: (panel) => {
       switch (panel) {
         case 'objects':

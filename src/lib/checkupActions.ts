@@ -10,7 +10,9 @@ import { errorText, notify } from '../store/toasts';
 import { askText, confirm } from '../store/ui';
 import { useTabs, tabById } from '../store/tabs';
 import { useTree } from '../store/tree';
+import { askAi } from './aiActions';
 import { backend } from './backend';
+import { findingBrief, summaryBrief, withoutData } from './checkup/ai';
 import {
   applicable,
   fixStatements,
@@ -28,10 +30,11 @@ import {
   runStructureChecks,
   type CheckContext,
   type CheckResult,
+  type CheckupCategory,
   type Finding,
 } from './checkup/model';
 import { QUERY_CHECKS } from './checkup/queries';
-import { checkScript, checkupMarkdown } from './checkup/report';
+import { checkScript, checkupMarkdown, findingText } from './checkup/report';
 import { STRUCTURE_CHECKS } from './checkup/structure';
 import { allowStatements, isWritable } from './safeguards';
 import { PROVIDER_DIALECTS } from './sql/dialect';
@@ -398,6 +401,43 @@ async function recheck(
   }
   // Une relecture refusée ne remplace pas un résultat lu.
   return results.filter((r) => r.status === 'passed' || r.status === 'findings');
+}
+
+/**
+ * Explique un constat avec l'IA (panneau « Assistant IA » de la feuille du bilan) : contrôle,
+ * constat et correction proposée, texte des requêtes sans ses littéraux, structure des tables
+ * concernées ; jamais de données.
+ */
+export function explainFinding(
+  tabId: string,
+  sheetId: string,
+  finding: Finding,
+  category: CheckupCategory,
+) {
+  const provider = useSessions.getState().byTab[tabId]?.info?.provider;
+  if (!provider) return;
+  const dialect = PROVIDER_DIALECTS[provider];
+  const safe = withoutData(finding, dialect);
+  void askAi(tabId, sheetId, {
+    kind: 'explain-finding',
+    sql: safe.script ?? '',
+    title: `${t(`checkup.checks.${finding.check}.title`)} — ${findingText(t, safe)}`,
+    finding: findingBrief(finding, category, dialect),
+  });
+}
+
+/** Résume le bilan d'une feuille avec l'IA : plan d'action priorisé (constats ignorés exclus). */
+export function summarizeCheckup(tabId: string, sheetId: string, schema: string) {
+  const provider = useSessions.getState().byTab[tabId]?.info?.provider;
+  const results = useCheckup.getState().runs[checkupKey(tabId, sheetId)]?.results;
+  if (!provider || !results) return;
+  const ignored = ignoredOf(useCheckupIgnored.getState(), connectionOf(tabId));
+  void askAi(tabId, sheetId, {
+    kind: 'checkup-summary',
+    sql: '',
+    title: t('checkup.ai.summaryTitle', { schema }),
+    findings: summaryBrief(results, (f) => findingKey(f) in ignored, PROVIDER_DIALECTS[provider]),
+  });
 }
 
 /** Ignore un constat pour cette connexion, avec un motif facultatif. */

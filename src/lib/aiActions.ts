@@ -21,7 +21,7 @@ import { useLayout } from '../store/layout';
 import { resultsOf, type Run } from '../store/results';
 import { sheetTitle, useSessions } from '../store/sessions';
 import { useSettings } from '../store/settings';
-import { tabById } from '../store/tabs';
+import { tabById, useTabs } from '../store/tabs';
 import { errorText, notify, record } from '../store/toasts';
 import {
   focusTables,
@@ -295,18 +295,24 @@ export async function askAi(tabId: string, sheetId: string, task: AnswerTask) {
   void store.load(connectionId);
   useLayout.getState().show('assistant');
   try {
-    // Discussion : les tables citées par la question (et les précédentes) sont décrites d'abord.
+    // Discussion : les tables citées par la question (et les précédentes) sont décrites d'abord ;
+    // bilan de santé : celles des constats.
     const instruction =
       task.kind === 'chat'
         ? [task.question, ...task.history.map((h) => h.question)].join('\n')
-        : '';
+        : task.kind === 'explain-finding'
+          ? task.finding
+          : task.kind === 'checkup-summary'
+            ? task.findings
+            : '';
     // Échantillon de données : pour la discussion, si la feuille le demande.
     const withSamples = task.kind === 'chat' && samplesFor(sheetId);
     const context = await sqlContext(
       tabId,
       task.sql,
       instruction,
-      task.kind === 'optimize',
+      // Index des tables utiles : pour une optimisation, ou un constat (index, clés).
+      task.kind === 'optimize' || task.kind === 'explain-finding',
       withSamples,
     );
     if (!context) {
@@ -473,7 +479,11 @@ function place(
 /** Insère le SQL d'une réponse à la suite de l'instruction sous le curseur. */
 export function insertSql(tabId: string, sheetId: string, sql: string) {
   const view = editorOf(sheetId);
-  if (!view) return;
+  // Feuille sans éditeur (bilan de santé…) : le SQL s'ouvre dans une nouvelle feuille.
+  if (!view) {
+    useTabs.getState().addSheet(tabId, { title: t('assist.panel.sheetTitle'), sql });
+    return;
+  }
   const { state } = view;
   const { from, to, head } = state.selection.main;
   const target = writeTarget(state.doc.toString(), dialectOf(tabId), { from, to, head }, 'new');

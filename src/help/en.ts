@@ -721,7 +721,7 @@ export const en: HelpContent = {
       title: 'Health check',
       summary: 'The weak spots of a schema, with fixes to review.',
       keywords:
-        'health check fix audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
+        'health check fix ai explain action plan audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
       blocks: [
         {
           type: 'p',
@@ -766,6 +766,10 @@ export const en: HelpContent = {
         {
           type: 'tip',
           text: 'What needs a restart (SPFILE, shared_preload_libraries), touches security (sa login, locked accounts) or needs knowledge of the database (indexes never read, replication slot, VACUUM of the whole database) stays a script to review.',
+        },
+        {
+          type: 'p',
+          text: 'With the AI helpers on: “**Explain**” on a finding asks the model what it means for this database, how to fix it on this version (restart, locks, maintenance window) and how to check it; “**AI action plan**” sums up the health check in five actions at most, most urgent first, each with its script to review. Answers arrive in the “AI assistant” panel. The findings, their scripts and the structure of the tables involved are sent, never data: the values of the expensive queries are replaced by `?`. The rules detect; AI only explains and orders.',
         },
         {
           type: 'p',

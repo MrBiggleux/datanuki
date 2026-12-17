@@ -37,6 +37,16 @@ export const checkup = {
   ignoreTitle: 'Ignorer ce constat',
   ignoreReason: 'Motif (facultatif), gardé avec la connexion',
   restore: 'Rétablir',
+  ai: {
+    explain: 'Expliquer',
+    explainHint:
+      'Expliquer ce constat avec l’IA : risque, correction pour cette version, vérification',
+    summary: 'Plan d’action IA',
+    summaryHint:
+      'Résumer le bilan avec l’IA : les cinq actions à mener, dans l’ordre, chacune avec son script à relire',
+    summaryTitle: 'Plan d’action du bilan de {schema}',
+    note: 'Envoyés au modèle : les constats, leurs scripts et la structure des tables concernées, jamais de données (les valeurs des requêtes sont remplacées par ?).',
+  },
   fix: {
     button: 'Corriger',
     all: { one: 'Corriger', other: 'Corriger les {count}' },

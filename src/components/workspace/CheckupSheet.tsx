@@ -11,6 +11,7 @@ import {
   FileCode2,
   HeartPulse,
   RefreshCw,
+  Sparkles,
   Square,
   TriangleAlert,
   Wrench,
@@ -33,12 +34,15 @@ import {
   cancelCheckup,
   checkupKey,
   copyCheckupReport,
+  explainFinding,
   exportCheckupReport,
   ignoreFinding,
   openFixScript,
   restoreFinding,
   runCheckup,
+  summarizeCheckup,
 } from '../../lib/checkupActions';
+import { useAiEnabled } from '../../store/assist';
 import { ignoredOf, useCheckup, useCheckupIgnored, type IgnoredFinding } from '../../store/checkup';
 import { useConnections } from '../../store/connections';
 import { useSessions } from '../../store/sessions';
@@ -102,6 +106,10 @@ export function CheckupSheet({
   const fixing = useMemo(() => new Set(fixingKeys), [fixingKeys]);
   // Corrections possibles une fois le bilan lu, une session ouverte.
   const canFix = !reading && !!sessionId;
+  // Aides IA (désactivables dans les réglages ou par la règle du poste) : expliquer, résumer.
+  const ai = useAiEnabled();
+  const anyFinding =
+    !!summary && summary.counts.critical + summary.counts.warning + summary.counts.info > 0;
 
   return (
     <div className="designer-sheet checkup-sheet">
@@ -144,6 +152,17 @@ export function CheckupSheet({
             </span>
           )}
           <span className="grow" />
+          {ai && (
+            <button
+              type="button"
+              className="btn small"
+              disabled={reading || !anyFinding}
+              title={t('checkup.ai.summaryHint')}
+              onClick={() => summarizeCheckup(tabId, sheetId, schema)}
+            >
+              <Sparkles size={13} /> {t('checkup.ai.summary')}
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn"
@@ -188,6 +207,7 @@ export function CheckupSheet({
           {provider === 'oracle' && (
             <> {t(diagnosticsPack ? 'checkup.oraclePack' : 'checkup.oracleNoPack')}</>
           )}
+          {ai && <> {t('checkup.ai.note')}</>}
         </p>
 
         {!run && (
@@ -225,6 +245,9 @@ export function CheckupSheet({
                       result={r}
                       isIgnored={isIgnored}
                       fixing={fixing}
+                      onExplain={
+                        ai ? (f) => explainFinding(tabId, sheetId, f, r.category) : undefined
+                      }
                       onFix={
                         canFix
                           ? (title, findings) =>
@@ -315,12 +338,15 @@ function CheckCard({
   result,
   isIgnored,
   fixing,
+  onExplain,
   onFix,
 }: {
   tabId: string;
   result: CheckResult;
   isIgnored: (f: Finding) => boolean;
   fixing: ReadonlySet<string>;
+  /** Explication par l'IA (absent quand les aides IA sont coupées). */
+  onExplain?: (finding: Finding) => void;
   onFix?: (title: string, findings: Finding[]) => void;
 }) {
   const t = useT();
@@ -411,6 +437,16 @@ function CheckCard({
                     <span className="checkup-dot" title={t(`checkup.severity.${f.severity}`)} />
                     <FindingText finding={f} />
                     <span className="grow" />
+                    {onExplain && (
+                      <button
+                        type="button"
+                        className="btn small ghost"
+                        title={t('checkup.ai.explainHint')}
+                        onClick={() => onExplain(f)}
+                      >
+                        <Sparkles size={13} /> {t('checkup.ai.explain')}
+                      </button>
+                    )}
                     {fixing.has(findingKey(f)) ? (
                       <span className="faint checkup-fixing">
                         <Spinner size={12} /> {t('checkup.fix.running')}

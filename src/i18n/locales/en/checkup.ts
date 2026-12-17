@@ -39,6 +39,15 @@ export const checkup: Messages['checkup'] = {
   ignoreTitle: 'Ignore this finding',
   ignoreReason: 'Reason (optional), kept with the connection',
   restore: 'Restore',
+  ai: {
+    explain: 'Explain',
+    explainHint: 'Explain this finding with AI: risk, fix for this version, how to check it',
+    summary: 'AI action plan',
+    summaryHint:
+      'Summarize the health check with AI: the five actions to take, in order, each with its script to review',
+    summaryTitle: 'Action plan of the {schema} health check',
+    note: 'Sent to the model: the findings, their scripts and the structure of the tables involved, never data (query values are replaced by ?).',
+  },
   fix: {
     button: 'Fix',
     all: { one: 'Fix', other: 'Fix all {count}' },

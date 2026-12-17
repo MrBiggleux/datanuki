@@ -43,6 +43,15 @@ export const checkup: Messages['checkup'] = {
   ignoreTitle: 'Zanemari ovaj nalaz',
   ignoreReason: 'Razlog (nije obavezan), čuva se uz vezu',
   restore: 'Vrati',
+  ai: {
+    explain: 'Objasni',
+    explainHint: 'Objasni ovaj nalaz pomoću AI-ja: rizik, ispravka za ovu verziju, provera',
+    summary: 'AI plan akcija',
+    summaryHint:
+      'Sažmi proveru pomoću AI-ja: pet akcija koje treba preduzeti, redom, svaka sa skriptom za pregled',
+    summaryTitle: 'Plan akcija provere šeme {schema}',
+    note: 'Modelu se šalju nalazi, njihove skripte i struktura tabela o kojima je reč, nikad podaci (vrednosti upita su zamenjene sa ?).',
+  },
   fix: {
     button: 'Ispravi',
     all: { one: 'Ispravi', few: 'Ispravi sve ({count})', other: 'Ispravi sve ({count})' },

@@ -177,7 +177,10 @@ export const assist: Messages['assist'] = {
       'explain-plan': 'Objašnjen plan',
       optimize: 'Smernice za optimizaciju',
       chat: 'Pitanje',
+      'explain-finding': 'Objašnjen nalaz',
+      'checkup-summary': 'Plan akcija provere',
     },
+    sheetTitle: 'Predlog AI-ja',
     views: { sheet: 'Ovaj list', chat: 'Razgovor', history: 'Istorija' },
     historyFilter: 'Filtriraj istoriju…',
     historyEmpty: 'Nema sačuvanih odgovora za ovu konekciju',
@@ -425,6 +428,10 @@ export const assist: Messages['assist'] = {
       'Demo odgovor: baza je odbila naredbu (`{error}`). Pravo objašnjenje piše izabrani model na osnovu greške i šeme.\n\nEvo naredbe za ispravku:\n\n```sql\n{sql}\n```\n\n- Proverite nazive tabela i kolona u stablu.\n- Izvršite samo tu naredbu ({run}) da biste ponovili grešku.',
     query:
       'Demo odgovor za {database}: pravo objašnjenje piše izabrani model.\n\n- `FROM`: tabele koje se čitaju i njihova spajanja.\n- `WHERE`: redovi koji se zadržavaju.\n- `ORDER BY`: redosled rezultata.',
+    finding:
+      'Demo odgovor: pravo objašnjenje piše izabrani model, na osnovu nalaza, verzije baze {database} i strukture tabela o kojima je reč.\n\n- **Šta to znači**: provera „{check}” prijavljuje rizik koji treba rešiti.\n- **Kako ispraviti**: krenite od predložene skripte, pregledajte je, proverite zaključavanja i termin održavanja.\n- **Provera**: ponovo pokrenite proveru stanja, nalaz bi trebalo da nestane.{script}',
+    summary:
+      'Demo odgovor: pravi plan akcija piše izabrani model, na osnovu {count} nalaza provere.\n\n1. **Prvo kritični nalazi** (rizik prekida rada ili gubitka podataka).\n2. **Zatim bezbednost**, pa performanse.\n3. **Grupišite** nalaze istog uzroka (indeksi, opcije baza).\n\nŠta može da sačeka: informativni nalazi.',
     plan: 'Demo odgovor: plan počinje sa `{line}`. Pravo tumačenje plana piše izabrani model.\n\n- Najskuplje operacije dolaze prve.\n- Potpuno skeniranje velike tabele zaslužuje indeks.',
     optimize:
       'Demo odgovor: prave smernice piše izabrani model, na osnovu plana.\n\n- Čitajte samo potrebne kolone umesto `*`.\n- Indeksirajte kolone filtera i spajanja.\n\n```sql\n{sql}\n```\n\n```sql\n{index}\n```',
