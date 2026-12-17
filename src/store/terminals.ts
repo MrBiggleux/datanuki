@@ -6,9 +6,14 @@ export interface TerminalItem {
   /** Clé locale (l'émulateur xterm.js est gardé sous cette clé, `lib/terminalActions.ts`). */
   key: string;
   tabId: string;
-  /** Profil demandé au moteur (`shell:pwsh`). */
+  /** Profil demandé au moteur (`shell:pwsh`, `sqlplus`). */
   profile: string;
   shell: string;
+  /** SQL*Plus connecté : connexion enregistrée (le moteur lit adresse et mot de passe). */
+  connection: string | null;
+  connectionName: string | null;
+  /** Base de production : connexion confirmée par l'utilisateur (relances comprises). */
+  confirmed: boolean;
   /** Identifiant du moteur, une fois le programme lancé. */
   id: number | null;
   status: 'starting' | 'running' | 'exited' | 'failed';
@@ -23,7 +28,9 @@ interface TerminalsState {
   items: TerminalItem[];
   /** Terminal affiché, par onglet. */
   active: Record<string, string>;
-  setInfo: (info: TerminalInfo) => void;
+  /** Téléchargement de SQL*Plus en cours (octets reçus, total). */
+  installing: { received: number; total: number } | null;
+  setInfo: (info: TerminalInfo | null) => void;
   add: (item: TerminalItem) => void;
   patch: (key: string, patch: Partial<TerminalItem>) => void;
   remove: (key: string) => void;
@@ -35,6 +42,7 @@ export const useTerminals = create<TerminalsState>()((set) => ({
   info: null,
   items: [],
   active: {},
+  installing: null,
   setInfo: (info) => set({ info }),
   add: (item) =>
     set((s) => ({ items: [...s.items, item], active: { ...s.active, [item.tabId]: item.key } })),

@@ -1,13 +1,30 @@
 import '@xterm/xterm/css/xterm.css';
 import '../../../vendor/bestiaire/packages/terminal/src/terminal.css';
 import { TerminalHost } from '@bestiaire/terminal';
-import { ChevronDown, Eraser, Plus, RotateCcw, ShieldOff, SquareTerminal, X } from 'lucide-react';
+import {
+  ChevronDown,
+  Database,
+  Download,
+  Eraser,
+  Plus,
+  RotateCcw,
+  ShieldOff,
+  SquareTerminal,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { useT } from '../../i18n';
-import { shellName, terminalLabels } from '../../lib/terminal';
+import { useT, type Translate } from '../../i18n';
+import {
+  choiceLabel,
+  shellName,
+  terminalChoices,
+  terminalLabels,
+  type TerminalChoice,
+} from '../../lib/terminal';
 import {
   clearTerminal,
   closeTerminal,
+  installSqlplus,
   loadTerminalProfiles,
   openTerminal,
   refreshTerminalLook,
@@ -15,11 +32,14 @@ import {
   viewOf,
 } from '../../lib/terminalActions';
 import { shortcutText } from '../../lib/shortcuts';
+import type { SavedConnection } from '../../lib/types';
 import { useHighContrast, useLiteMode, useThemeKind } from '../../hooks/useTheme';
+import { useConnections } from '../../store/connections';
 import { useSettings } from '../../store/settings';
+import { useTabs } from '../../store/tabs';
 import { useTerminals } from '../../store/terminals';
 import { notify } from '../../store/toasts';
-import { openMenuBelow } from '../Menu';
+import { openMenuBelow, type MenuItem } from '../Menu';
 import { Empty } from '../ui';
 
 /**
@@ -40,16 +60,64 @@ function useTerminalLook() {
   }, [kind, contrast, lite, look]);
 }
 
+/** Raison d'un choix refusé (infobulle), sinon le programme lancé. */
+const choiceTitle = (t: Translate, choice: TerminalChoice) =>
+  choice.refusal && choice.connection
+    ? t(`terminal.refused.${choice.refusal}`, { name: choice.connection.name })
+    : choice.profile.program;
+
+/** Connexion enregistrée de l'onglet (SQL*Plus connecté), s'il en a une. */
+function useTabConnection(tabId: string): SavedConnection | undefined {
+  // astuce React : un sélecteur qui rend une valeur simple (ici l'identifiant) ne fait
+  // redessiner le composant que quand cette valeur change, pas à chaque frappe d'une feuille.
+  const connectionId = useTabs((s) => s.tabs.find((tab) => tab.id === tabId)?.connectionId);
+  return useConnections((s) => s.list.find((c) => c.id === connectionId));
+}
+
 /**
- * Panneau « Terminal » (#112) : interpréteurs du système (PowerShell, cmd, zsh, bash…) dans
- * des onglets, propres à l'onglet de connexion. Chaque émulateur vit hors de React
- * (`lib/terminalActions.ts`) : seul celui affiché est accroché à l'écran.
+ * Téléchargement de SQL*Plus : bouton, puis barre d'avancement ; `progressOnly` : rien tant
+ * qu'il n'a pas commencé (barre des onglets, lancé depuis le menu).
+ */
+function SqlplusInstall({ size, progressOnly }: { size: number; progressOnly?: boolean }) {
+  const t = useT();
+  const installing = useTerminals((s) => s.installing);
+  if (installing) {
+    const part = installing.total ? installing.received / installing.total : 0;
+    return (
+      <div className="terminal-install">
+        <span className="faint">{t('terminal.sqlplusInstalling')}</span>
+        <div className="prereq-progress" role="progressbar" aria-valuenow={Math.round(part * 100)}>
+          <span style={{ width: `${Math.round(part * 100)}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (progressOnly) return null;
+  return (
+    <button
+      type="button"
+      className="btn small"
+      title={t('terminal.sqlplusInstallHint')}
+      onClick={() => void installSqlplus()}
+    >
+      <Download size={14} />
+      {t('terminal.sqlplusInstall', { size: Math.round(size / 1_000_000) })}
+    </button>
+  );
+}
+
+/**
+ * Panneau « Terminal » (#112) : interpréteurs du système (PowerShell, cmd, zsh, bash…) et
+ * SQL*Plus (connecté à la base de l'onglet, ou sans connexion) dans des onglets, propres à
+ * l'onglet de connexion. Chaque émulateur vit hors de React (`lib/terminalActions.ts`) :
+ * seul celui affiché est accroché à l'écran.
  */
 export default function TerminalPanel({ tabId }: { tabId: string }) {
   const t = useT();
   const info = useTerminals((s) => s.info);
   const all = useTerminals((s) => s.items);
   const activeKey = useTerminals((s) => s.active[tabId]);
+  const connection = useTabConnection(tabId);
   const items = useMemo(() => all.filter((i) => i.tabId === tabId), [all, tabId]);
   const active = items.find((i) => i.key === activeKey) ?? items[items.length - 1];
   const labels = terminalLabels(items, (shell) => shellName(t, shell));
@@ -59,8 +127,8 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
     loadTerminalProfiles().catch((error: unknown) => notify.error(t('terminal.failed'), error));
   }, [t]);
 
-  const open = (profile?: string) =>
-    void openTerminal(tabId, profile).catch((error: unknown) =>
+  const open = (profile?: string, connected?: SavedConnection | null) =>
+    void openTerminal(tabId, profile, connected).catch((error: unknown) =>
       notify.error(t('terminal.failed'), error),
     );
 
@@ -74,34 +142,59 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
       </Empty>
     );
 
+  const choices = terminalChoices(info, connection);
+  const icon = (choice: TerminalChoice) =>
+    choice.profile.kind === 'sqlplus' ? <Database size={14} /> : <SquareTerminal size={14} />;
+  const openChoice = (choice: TerminalChoice) =>
+    open(choice.profile.id, choice.connection && connection);
+
   const profileMenu = (anchor: HTMLElement) =>
-    openMenuBelow(
-      anchor,
-      info.profiles.map((p) => ({
-        label: shellName(t, p.shell),
-        title: p.program,
-        icon: <SquareTerminal size={14} />,
-        onClick: () => open(p.id),
-      })),
-    );
+    openMenuBelow(anchor, [
+      ...choices.flatMap((choice, i): MenuItem[] => [
+        // Séparateur avant les outils des bases.
+        choice.profile.kind === 'sqlplus' && choices[i - 1]?.profile.kind === 'shell' && '-',
+        {
+          label: choiceLabel(t, choice),
+          title: choiceTitle(t, choice),
+          icon: icon(choice),
+          disabled: !!choice.refusal,
+          onClick: () => openChoice(choice),
+        },
+      ]),
+      ...(info.sqlplusDownload
+        ? [
+            '-' as const,
+            {
+              label: t('terminal.sqlplusInstall', {
+                size: Math.round(info.sqlplusDownload / 1_000_000),
+              }),
+              title: t('terminal.sqlplusInstallHint'),
+              icon: <Download size={14} />,
+              onClick: () => void installSqlplus(),
+            },
+          ]
+        : []),
+    ]);
 
   if (!active)
     return (
       <div className="terminal-panel">
         <Empty icon={<SquareTerminal size={26} />} title={t('terminal.empty')}>
           <div className="terminal-profiles">
-            {info.profiles.map((p) => (
+            {choices.map((choice) => (
               <button
-                key={p.id}
+                key={`${choice.profile.id}|${choice.connection?.id ?? ''}`}
                 type="button"
-                className={p.default ? 'btn small primary' : 'btn small'}
-                title={p.program}
-                onClick={() => open(p.id)}
+                className={choice.profile.default ? 'btn small primary' : 'btn small'}
+                title={choiceTitle(t, choice)}
+                disabled={!!choice.refusal}
+                onClick={() => openChoice(choice)}
               >
-                <SquareTerminal size={14} />
-                {shellName(t, p.shell)}
+                {icon(choice)}
+                {choiceLabel(t, choice)}
               </button>
             ))}
+            {!!info.sqlplusDownload && <SqlplusInstall size={info.sqlplusDownload} />}
           </div>
           <span className="faint">
             {info.profiles.length
@@ -172,6 +265,7 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
           </button>
         </div>
         <span className="grow" />
+        {!!info.sqlplusDownload && <SqlplusInstall size={info.sqlplusDownload} progressOnly />}
         {ended && (
           <button
             type="button"

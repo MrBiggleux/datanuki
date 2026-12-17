@@ -77,6 +77,11 @@ export const errors: Messages['errors'] = {
   terminalProfile: 'Shell not found on this computer: {subject}',
   terminalSpawn: 'Could not start {subject}',
   terminalClosed: 'The terminal is already closed',
+  sqlplusMissing:
+    'SQL*Plus not found on this computer: install it from the Terminal panel, or set the Instant Client folder in the settings',
+  terminalReadOnly: '“{subject}” is read-only: no connected SQL*Plus',
+  terminalMasked: 'The data of “{subject}” is masked: no connected SQL*Plus',
+  terminalConfirm: '“{subject}” is a production database: opening SQL*Plus must be confirmed',
   oracleClientArchive: 'Invalid or damaged Oracle Instant Client archive: {subject}',
   utplsqlChecksum: 'The downloaded utPLSQL archive is damaged (SHA-256 mismatch)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).

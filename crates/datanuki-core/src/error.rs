@@ -121,6 +121,14 @@ pub enum ErrorCode {
     TerminalSpawn,
     /// Terminal déjà fermé (programme terminé).
     TerminalClosed,
+    /// SQL*Plus introuvable sur ce poste (ni dans Instant Client, ni dans le PATH).
+    SqlplusMissing,
+    /// Terminal connecté refusé : connexion en lecture seule (SQL*Plus peut tout modifier).
+    TerminalReadOnly,
+    /// Terminal connecté refusé : données masquées (SQL*Plus les montrerait en clair).
+    TerminalMasked,
+    /// Terminal connecté à une base de production sans confirmation de l'utilisateur.
+    TerminalConfirm,
     /* Génériques */
     Io,
     Export,

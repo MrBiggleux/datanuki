@@ -38,7 +38,7 @@ import type {
   LaunchAction,
 } from '../types';
 import { needsPassword } from '../types';
-import { demoTerminal } from './demoTerminal';
+import { demoTerminal, setDemoConnectionLookup } from './demoTerminal';
 import { textDependencies } from '../dependencies';
 import {
   DEMO_SNIPPETS,
@@ -2842,3 +2842,8 @@ export const demoBackend: Backend = {
   ...demoAi,
   ...demoTerminal,
 };
+
+// SQL*Plus connecté de la démo : connexions de la démo (refus et compte comme le moteur).
+setDemoConnectionLookup(async (id) =>
+  (await demoBackend.listConnections()).find((c) => c.id === id),
+);

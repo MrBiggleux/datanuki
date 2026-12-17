@@ -22,7 +22,8 @@ pub fn set_directory(dir: Option<PathBuf>) {
 /// Dossier avec lequel le client a été chargé (`Some(None)` : emplacements du système).
 static LOADED_FROM: Mutex<Option<Option<PathBuf>>> = Mutex::new(None);
 
-fn directory() -> Option<PathBuf> {
+/// Dossier d'Instant Client choisi dans les réglages (aussi pour trouver SQL*Plus).
+pub fn directory() -> Option<PathBuf> {
     DIRECTORY.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 

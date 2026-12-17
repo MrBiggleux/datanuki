@@ -524,9 +524,9 @@ export const sr: HelpContent = {
     },
     terminal: {
       title: 'Terminal',
-      summary: 'PowerShell, cmd, zsh ili bash u panelu, pored radnih listova.',
+      summary: 'PowerShell, cmd, zsh, bash ili SQL*Plus u panelu, pored radnih listova.',
       keywords:
-        'terminal konzola komandna linija shell interpreter powershell pwsh cmd bash zsh fish sh git bash kopiraj nalepi kartice',
+        'terminal konzola komandna linija shell interpreter powershell pwsh cmd bash zsh fish sh git bash kopiraj nalepi kartice sqlplus sql*plus oracle instant client nolog',
       blocks: [
         {
           type: 'p',
@@ -539,6 +539,19 @@ export const sr: HelpContent = {
             'Kopiranje: Ctrl+Shift+C, ili Ctrl+C sa izborom (bez izbora, Ctrl+C prekida program); nalepljivanje: Ctrl+Shift+V, Shift+Insert, Ctrl+V na Windowsu. Na macOS-u: ⌘C i ⌘V.',
             'U terminalu, sam Ctrl pripada programu (Ctrl+W briše reč, Ctrl+R pretražuje istoriju); prečice Datanukija sa Ctrl+Shift ili Ctrl+Alt (paleta, paneli), F1 i Ctrl+Tab i dalje rade. Na macOS-u, prečice sa ⌘ ostaju Datanukiju.',
             'Završen program zadržava svoj ekran; „**Pokreni ponovo**” otvara novi na istom mestu, gumica briše ekran.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '**SQL*Plus**: za Oracle vezu, „**SQL*Plus · ime veze**” otvara SQL*Plus već povezan sa bazom kartice (ista adresa, isti nalog, ista SYSDBA… privilegija; tekuća šema primenjena na početku), „**SQL*Plus bez veze**” ga otvara sa `/nolog` da sami otkucate `CONNECT`. Datanuki upisuje sačuvanu lozinku na odzivu SQL*Plus-a kada je eho isključen: nikad u komandnoj liniji, nikad prikazana.',
+        },
+        {
+          type: 'list',
+          items: [
+            'To je **zasebna sesija**, ne sesija radnih listova: njene transakcije, promenljive i zaključavanja su njeni; potvrda ili poništavanje u radnom listu ne utiče na SQL*Plus, niti obrnuto.',
+            'Na **produkcionoj** bazi otvaranje se prvo potvrđuje: SQL*Plus izvršava sve što otkucate, bez zaštita radnih listova.',
+            'Nema povezanog SQL*Plus-a za vezu **samo za čitanje** ili sa **maskiranim podacima** (ni pod `DATANUKI_MASK=force`): mogao bi da izmeni bazu ili da prikaže podatke otvoreno.',
+            'Ako SQL*Plus nedostaje: „**Instaliraj SQL*Plus**” ga preuzima sa Oracle-ovog sajta zajedno sa Instant Client-om (veličina i SHA-256 zbir se proveravaju) u fasciklu podataka Datanukija, na Windows-u i Linux-u. Inače ga Datanuki traži u fascikli Instant Client-a iz podešavanja, u `ORACLE_HOME`, pa u `PATH`.',
           ],
         },
         {

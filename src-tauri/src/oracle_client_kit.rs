@@ -59,6 +59,77 @@ pub fn current_package() -> Option<&'static ClientPackage> {
     package_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
+/// Paquet SQL*Plus d'Instant Client 23.26.4, de la même version que le client ci-dessus (il
+/// se décompresse dans le même dossier `instantclient_23_26` et s'appuie sur ses
+/// bibliothèques), tels que publiés sur les pages de téléchargement d'Oracle (taille et
+/// SHA-256 relevés le 17/12/2026). Terminal SQL*Plus du panneau Terminal (#112).
+pub const SQLPLUS_PACKAGES: &[ClientPackage] = &[
+    ClientPackage {
+        os: "linux",
+        arch: "x86_64",
+        url: "https://download.oracle.com/otn_software/linux/instantclient/2326400/instantclient-sqlplus-linux.x64-23.26.4.0.0.zip",
+        size: 5_804_958,
+        sha256: "3cd43219cbaad59bb75cee18e7af074ada707446f13397b6f93ec7e4ca870490",
+    },
+    ClientPackage {
+        os: "linux",
+        arch: "aarch64",
+        url: "https://download.oracle.com/otn_software/linux/instantclient/2326400/instantclient-sqlplus-linux.arm64-23.26.4.0.0.zip",
+        size: 5_771_474,
+        sha256: "712783f24a6bf72e3498ff2c0cdc9e73691416bdf90344d8e97b4c8e616227e7",
+    },
+    ClientPackage {
+        os: "windows",
+        arch: "x86_64",
+        url: "https://download.oracle.com/otn_software/nt/instantclient/2326400/instantclient-sqlplus-windows.x64-23.26.4.0.0.zip",
+        size: 6_038_615,
+        sha256: "e3600a5a56cf174232731f0874cf9f9cb4a6b0334a68fae9b585dc40ab244b05",
+    },
+];
+
+pub fn sqlplus_package_for(os: &str, arch: &str) -> Option<&'static ClientPackage> {
+    SQLPLUS_PACKAGES
+        .iter()
+        .find(|p| p.os == os && p.arch == arch)
+}
+
+pub fn current_sqlplus_package() -> Option<&'static ClientPackage> {
+    sqlplus_package_for(std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// Nom du programme SQL*Plus sur ce système.
+pub const SQLPLUS: &str = if cfg!(windows) {
+    "sqlplus.exe"
+} else {
+    "sqlplus"
+};
+
+/// Dossier `instantclient_*` de `root` (installé par Datanuki) qui contient le client, le plus
+/// récent d'abord ; `with_sqlplus` : seulement s'il a aussi SQL*Plus.
+pub fn installed_client(root: &Path, with_sqlplus: bool) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
+        .ok()?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("instantclient"))
+        })
+        .filter(|p| has_client_library(p) && (!with_sqlplus || p.join(SQLPLUS).is_file()))
+        .collect();
+    dirs.sort();
+    dirs.pop()
+}
+
+/// Dossier d'Instant Client : sa bibliothèque principale y est.
+pub fn has_client_library(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .filter_map(|e| e.ok())
+            .any(|e| is_client_library(&e.file_name().to_string_lossy()))
+    })
+}
+
 /// Taille au plus d'une archive choisie, et une fois décompressée.
 const MAX_ARCHIVE: u64 = 512 * 1024 * 1024;
 const MAX_EXTRACTED: u64 = 1024 * 1024 * 1024;
@@ -101,9 +172,59 @@ fn hex(bytes: &[u8]) -> String {
 /// SHA-256, puis la décompresse dans `root`.
 pub async fn download(
     root: &Path,
-    on_progress: impl Fn(Progress) + Send,
+    on_progress: impl Fn(Progress) + Send + Sync,
 ) -> Result<ClientInstall, Error> {
     let package = current_package().ok_or_else(|| err!(Unsupported).subject("oracle-client"))?;
+    let part = fetch(root, package, 0, package.size, &on_progress).await?;
+    let installed = unpack(root, &part, Archive::Client);
+    let _ = std::fs::remove_file(&part);
+    installed
+}
+
+/// Taille à télécharger pour avoir SQL*Plus dans `root` : son paquet, et le client s'il n'y
+/// est pas encore ; `None` : pas de paquet pour ce poste (macOS : installation manuelle).
+pub fn sqlplus_download_size(root: &Path) -> Option<u64> {
+    let sqlplus = current_sqlplus_package()?;
+    let client = match installed_client(root, false) {
+        Some(_) => 0,
+        None => current_package()?.size,
+    };
+    Some(sqlplus.size + client)
+}
+
+/// Installe SQL*Plus dans `root` : le client d'abord s'il n'y est pas (même version), puis le
+/// paquet SQL*Plus, décompressé dans le dossier du client. Avancement sur l'ensemble.
+pub async fn install_sqlplus(
+    root: &Path,
+    on_progress: impl Fn(Progress) + Send + Sync,
+) -> Result<ClientInstall, Error> {
+    let sqlplus = current_sqlplus_package().ok_or_else(|| err!(Unsupported).subject("sqlplus"))?;
+    let total = sqlplus_download_size(root).unwrap_or(sqlplus.size);
+    let mut done = 0;
+    if installed_client(root, false).is_none() {
+        let package =
+            current_package().ok_or_else(|| err!(Unsupported).subject("oracle-client"))?;
+        let part = fetch(root, package, 0, total, &on_progress).await?;
+        let installed = unpack(root, &part, Archive::Client);
+        let _ = std::fs::remove_file(&part);
+        installed?;
+        done = package.size;
+    }
+    let part = fetch(root, sqlplus, done, total, &on_progress).await?;
+    let installed = unpack(root, &part, Archive::SqlPlus);
+    let _ = std::fs::remove_file(&part);
+    installed
+}
+
+/// Télécharge une archive (en flux, dans un fichier `.part` de `root`) et vérifie sa taille et
+/// sa somme SHA-256 ; avancement décalé de `offset` sur `total` (plusieurs archives).
+async fn fetch(
+    root: &Path,
+    package: &ClientPackage,
+    offset: u64,
+    total: u64,
+    on_progress: &(impl Fn(Progress) + Send + Sync),
+) -> Result<PathBuf, Error> {
     crate::ai::install_tls();
     let client = reqwest::Client::builder()
         .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
@@ -112,7 +233,12 @@ pub async fn download(
         .build()
         .unwrap_or_default();
     std::fs::create_dir_all(root)?;
-    let part = root.join("instantclient.zip.part");
+    let name = package
+        .url
+        .rsplit('/')
+        .next()
+        .unwrap_or("instantclient.zip");
+    let part = root.join(format!("{name}.part"));
     let mut file = File::create(&part)?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
     let mut response = client
@@ -132,8 +258,8 @@ pub async fn download(
         digest.update(&chunk);
         file.write_all(&chunk)?;
         on_progress(Progress {
-            received,
-            total: package.size,
+            received: offset + received,
+            total,
         });
     }
     file.flush()?;
@@ -146,9 +272,7 @@ pub async fn download(
             format!("taille {received}, SHA-256 {sum}"),
         ));
     }
-    let installed = unpack(root, &part);
-    let _ = std::fs::remove_file(&part);
-    installed
+    Ok(part)
 }
 
 /// Archive .zip choisie sur le poste (sans somme à vérifier : elle doit contenir le client).
@@ -160,7 +284,16 @@ pub fn install_zip(root: &Path, archive: &Path) -> Result<ClientInstall, Error> 
             "archive trop grande",
         ));
     }
-    unpack(root, archive)
+    unpack(root, archive, Archive::Client)
+}
+
+/// Contenu attendu d'une archive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Archive {
+    /// Le client (Basic, Basic Light) : son dossier est remplacé.
+    Client,
+    /// Paquet SQL*Plus : ajouté au dossier du client, qui doit déjà être là.
+    SqlPlus,
 }
 
 /// Bibliothèque principale d'un client, pour reconnaître une archive d'Instant Client.
@@ -171,7 +304,7 @@ fn is_client_library(name: &str) -> bool {
 
 /// Décompresse l'archive dans `root` (dossier `instantclient_xx_y` remplacé), liens
 /// symboliques et droits d'exécution compris (Linux : `libclntsh.so` est un lien).
-fn unpack(root: &Path, archive: &Path) -> Result<ClientInstall, Error> {
+fn unpack(root: &Path, archive: &Path, kind: Archive) -> Result<ClientInstall, Error> {
     let subject = archive.to_string_lossy().to_string();
     let mut zip =
         zip::ZipArchive::new(File::open(archive)?).map_err(|e| archive_error(&subject, e))?;
@@ -182,7 +315,13 @@ fn unpack(root: &Path, archive: &Path) -> Result<ClientInstall, Error> {
         .file_names()
         .filter_map(|n| n.ok().map(|n| n.to_string()))
         .collect();
-    if !names.iter().any(|n| is_client_library(n)) {
+    let expected = match kind {
+        Archive::Client => names.iter().any(|n| is_client_library(n)),
+        Archive::SqlPlus => names
+            .iter()
+            .any(|n| matches!(n.rsplit('/').next(), Some("sqlplus" | "sqlplus.exe"))),
+    };
+    if !expected {
         return Err(archive_error(
             &subject,
             "pas d'Instant Client dans l'archive",
@@ -196,8 +335,12 @@ fn unpack(root: &Path, archive: &Path) -> Result<ClientInstall, Error> {
         .unwrap_or("instantclient")
         .to_string();
     let target = root.join(&top);
-    if target.exists() {
-        std::fs::remove_dir_all(&target)?;
+    match kind {
+        Archive::Client if target.exists() => std::fs::remove_dir_all(&target)?,
+        Archive::SqlPlus if !has_client_library(&target) => {
+            return Err(archive_error(&subject, "client absent de son dossier"));
+        }
+        _ => {}
     }
     let mut total = 0u64;
     for i in 0..zip.len() {
@@ -361,6 +504,75 @@ mod tests {
             zip.finish().unwrap();
         }
         assert!(install_zip(&root, &other).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn paquets_sqlplus() {
+        for p in SQLPLUS_PACKAGES {
+            assert_eq!(p.sha256.len(), 64);
+            assert!(p.url.contains("instantclient-sqlplus-"));
+            // Même version que le client (même dossier `instantclient_23_26`).
+            let client = package_for(p.os, p.arch).unwrap();
+            assert_eq!(
+                client.url.rsplit('-').next(),
+                p.url.rsplit('-').next(),
+                "{}",
+                p.url
+            );
+        }
+        assert!(sqlplus_package_for("macos", "aarch64").is_none());
+    }
+
+    #[test]
+    fn ajoute_sqlplus_au_client() {
+        let dir = std::env::temp_dir().join(format!("dnk-sqlplus-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip_of = |name: &str, files: &[&str]| {
+            let path = dir.join(name);
+            let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+            let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+            for file in files {
+                zip.start_file(*file, options).unwrap();
+                zip.write_all(b"x").unwrap();
+            }
+            zip.finish().unwrap();
+            path
+        };
+        let root = dir.join("client");
+        let sqlplus = zip_of(
+            "sqlplus.zip",
+            &[
+                "META-INF/MANIFEST.MF",
+                "instantclient_23_26/sqlplus",
+                "instantclient_23_26/libsqlplus.so",
+                "instantclient_23_26/glogin.sql",
+            ],
+        );
+        // Sans le client : refusé (SQL*Plus a besoin de ses bibliothèques).
+        assert!(unpack(&root, &sqlplus, Archive::SqlPlus).is_err());
+        assert_eq!(installed_client(&root, false), None);
+        let client = zip_of(
+            "client.zip",
+            &[
+                "instantclient_23_26/libclntsh.so.23.1",
+                "instantclient_23_26/libnnz.so",
+            ],
+        );
+        install_zip(&root, &client).unwrap();
+        let target = root.join("instantclient_23_26");
+        assert_eq!(installed_client(&root, false), Some(target.clone()));
+        assert_eq!(installed_client(&root, true), None);
+        // Le paquet SQL*Plus s'ajoute au dossier sans le vider.
+        let installed = unpack(&root, &sqlplus, Archive::SqlPlus).unwrap();
+        assert_eq!(installed.dir, target.to_string_lossy());
+        assert!(target.join("libclntsh.so.23.1").is_file());
+        assert!(target.join("sqlplus").is_file());
+        assert_eq!(installed_client(&root, true).is_some(), !cfg!(windows));
+        // Une archive SQL*Plus prise pour un client est refusée, et inversement.
+        assert!(install_zip(&root, &sqlplus).is_err());
+        assert!(unpack(&root, &client, Archive::SqlPlus).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

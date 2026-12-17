@@ -2,6 +2,8 @@
  * Terminaux du panneau (#112) : un émulateur xterm.js par terminal (`TerminalView` du kit,
  * gardé ici, hors de React : la sortie continue d'arriver quand le panneau est caché), relié au
  * programme lancé par le moteur. Chargé avec le panneau (`React.lazy`), pas au démarrage.
+ * SQL*Plus connecté : le moteur lit la connexion et son mot de passe lui-même ; ici, la
+ * confirmation d'une base de production et la note « session à part ».
  */
 import { readTerminalTheme, TerminalView, type TerminalRenderer } from '@bestiaire/terminal';
 import { t } from '../i18n';
@@ -10,11 +12,14 @@ import { useLayout } from '../store/layout';
 import { useSettings } from '../store/settings';
 import { useTabs } from '../store/tabs';
 import { useTerminals, type TerminalItem } from '../store/terminals';
+import { notify } from '../store/toasts';
+import { confirm } from '../store/ui';
 import { backend } from './backend';
 import { liteActive, useRenderEnv } from './renderMode';
+import { isProduction } from './safeguards';
 import { isMac } from './shortcuts';
-import { terminalAppKey } from './terminal';
-import type { TerminalEvent, TerminalInfo } from './types';
+import { sqlplusRefusal, terminalAppKey } from './terminal';
+import type { SavedConnection, TerminalEvent, TerminalInfo } from './types';
 
 const views = new Map<string, TerminalView>();
 /** Abonnements d'un terminal à son émulateur (saisie, taille, titre). */
@@ -103,6 +108,9 @@ async function launch(key: string) {
   if (!view || !current) return;
   const { patch } = useTerminals.getState();
   patch(key, { status: 'starting', exitCode: null, id: null });
+  // SQL*Plus connecté : sa propre session, pas celle des feuilles de l'onglet.
+  if (current.connectionName)
+    view.write(note(t('terminal.sessionNote', { name: current.connectionName })).slice(2));
   let id: number;
   try {
     id = await backend.terminalOpen(
@@ -110,6 +118,9 @@ async function launch(key: string) {
       view.size,
       (bytes) => view.write(bytes),
       (event) => onEvent(key, event),
+      current.connection
+        ? { connection: current.connection, confirmed: current.confirmed }
+        : undefined,
     );
   } catch (error) {
     patch(key, { status: 'failed' });
@@ -140,11 +151,29 @@ async function launch(key: string) {
 
 let counter = 0;
 
+/** Confirmation attendue : `true` si l'utilisateur accepte. */
+const ask = (title: string, message: string, label: string) =>
+  new Promise<boolean>((resolve) =>
+    confirm({
+      title,
+      message,
+      confirm: label,
+      danger: true,
+      onConfirm: () => resolve(true),
+      onCancel: () => resolve(false),
+    }),
+  );
+
 /**
  * Ouvre un terminal dans l'onglet `tabId` (profil par défaut si aucun n'est donné) et
- * montre le panneau.
+ * montre le panneau. `connection` : SQL*Plus connecté à cette connexion (production :
+ * confirmée d'abord ; lecture seule ou masquée : refusé, comme par le moteur).
  */
-export async function openTerminal(tabId: string, profileId?: string) {
+export async function openTerminal(
+  tabId: string,
+  profileId?: string,
+  connection?: SavedConnection | null,
+) {
   const info = await loadTerminalProfiles();
   if (!info.allowed) return;
   const profile =
@@ -152,6 +181,23 @@ export async function openTerminal(tabId: string, profileId?: string) {
     info.profiles.find((p) => p.default) ??
     info.profiles[0];
   if (!profile) return;
+  const connected = profile.kind === 'sqlplus' && connection ? connection : null;
+  if (connected) {
+    const refusal = sqlplusRefusal(connected, info.maskForced);
+    if (refusal) {
+      notify.warning(t(`terminal.refused.${refusal}`, { name: connected.name }));
+      return;
+    }
+  }
+  const confirmed =
+    !!connected &&
+    isProduction(connected) &&
+    (await ask(
+      t('terminal.productionTitle'),
+      t('terminal.productionMessage', { name: connected.name }),
+      t('terminal.productionConfirm'),
+    ));
+  if (connected && isProduction(connected) && !confirmed) return;
   watchTabs();
   const key = `term-${Date.now().toString(36)}-${(counter++).toString(36)}`;
   const view = new TerminalView({
@@ -168,6 +214,9 @@ export async function openTerminal(tabId: string, profileId?: string) {
     tabId,
     profile: profile.id,
     shell: profile.shell,
+    connection: connected?.id ?? null,
+    connectionName: connected?.name ?? null,
+    confirmed,
     id: null,
     status: 'starting',
     exitCode: null,
@@ -176,6 +225,29 @@ export async function openTerminal(tabId: string, profileId?: string) {
   useTerminals.getState().add(entry);
   useLayout.getState().show('terminal');
   await launch(key);
+}
+
+/**
+ * Télécharge SQL*Plus depuis le site d'Oracle (taille et SHA-256 vérifiées par le moteur),
+ * puis relit les profils : SQL*Plus apparaît dans le choix des terminaux.
+ */
+export async function installSqlplus() {
+  const store = useTerminals.getState();
+  if (store.installing) return;
+  useTerminals.setState({ installing: { received: 0, total: store.info?.sqlplusDownload ?? 0 } });
+  try {
+    const installed = await backend.terminalSqlplusInstall((progress) =>
+      useTerminals.setState({ installing: progress }),
+    );
+    infoRequest = null;
+    useTerminals.getState().setInfo(null);
+    await loadTerminalProfiles();
+    notify.success(t('terminal.sqlplusInstalled', { version: installed.version ?? '' }));
+  } catch (error) {
+    notify.error(t('terminal.sqlplusInstallFailed'), error);
+  } finally {
+    useTerminals.setState({ installing: null });
+  }
 }
 
 /** Relance le programme d'un terminal terminé (même émulateur, écran effacé). */

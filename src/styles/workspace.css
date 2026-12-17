@@ -5896,6 +5896,16 @@ button.profile-row:hover .profile-filter {
   gap: 6px;
   margin: 4px 0 8px;
 }
+.terminal-install {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  font-size: 0.85em;
+}
+.terminal-install .prereq-progress {
+  margin-top: 0;
+}
 .terminal-bar {
   display: flex;
   flex: none;

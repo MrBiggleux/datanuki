@@ -1842,16 +1842,8 @@ impl Driver for OracleDriver {
 
     async fn use_schema(&mut self, schema: &str) -> Result<()> {
         // Nom simple : majuscules d'Oracle (« hr » désigne HR) ; sinon tel quel, entre
-        // guillemets.
-        let simple = schema
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '#'))
-            && schema.starts_with(|c: char| c.is_ascii_alphabetic());
-        let name = if simple {
-            schema.to_ascii_uppercase()
-        } else {
-            format!("\"{}\"", schema.replace('"', "\"\""))
-        };
+        // guillemets (même règle pour SQL*Plus).
+        let name = crate::sqlplus::oracle_name(schema);
         *lock(&self.link.schema) = Some(name.clone());
         self.with(move |conn| {
             conn.execute(&format!("ALTER SESSION SET CURRENT_SCHEMA = {name}"), &[])

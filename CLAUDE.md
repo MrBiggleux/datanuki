@@ -481,9 +481,19 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `terminalLetsThrough` / `terminalAppKey`: Ctrl alone belongs to the program, `useShortcuts` skips the
   other keys inside `.bl-terminal`), `lib/terminalActions.ts` (views per terminal, closed with their tab,
   look refreshed with the theme), `store/terminals.ts`, `TerminalPanel` (`React.lazy`), `TerminalBadge`;
-  ANSI colors `--terminal-*` per family in `themes.css`; demo shell `demoTerminal.ts` (tested). Next steps
-  of #112: SQL*Plus and the database tools connected to the tab (credentials never on the command line:
-  `Prompt` of the kit, child environment), then "Run in SQL*Plus".
+  ANSI colors `--terminal-*` per family in `themes.css`; demo shell `demoTerminal.ts` (tested). SQL*Plus:
+  profile `sqlplus`, generic (`/nolog`) or connected to a saved connection (`connection` of `terminal_open`:
+  the engine reads the connection and its keyring password itself); command line built by
+  `datanuki_core::sqlplus` (tested: `-L user@"address"`, privilege, start script for the current schema,
+  `NLS_LANG` charset, never a password), password written at `Enter password:` by the kit's `Prompt`
+  once echo is off (real SQL*Plus checked by an ignored test, `DATANUKI_TEST_SQLPLUS`); refused for
+  read-only or masked connections and under `DATANUKI_MASK=force`, production only with `confirmed`
+  (`check_connected`, mirrored by `sqlplusRefusal` / `terminalChoices` in `lib/terminal.ts`, tested);
+  SQL*Plus found in the settings' Instant Client folder, Datanuki's own client, `ORACLE_HOME/bin`, then
+  the `PATH` (`find_sqlplus`); download `terminal_sqlplus_install` (`SQLPLUS_PACKAGES` of
+  `oracle_client_kit.rs`, same pinned version as the client, added to its folder); demo SQL*Plus in
+  `demoTerminal.ts`. Next steps of #112: the other database tools (psql, sqlcmd, mysql…: credentials in
+  the child environment), then "Run in SQL*Plus".
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

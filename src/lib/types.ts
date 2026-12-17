@@ -1408,12 +1408,12 @@ export interface Launcher {
 
 /* ── Terminal (#112, src-tauri/src/terminal.rs) ─────────────────────────── */
 
-/** Profil du panneau Terminal : un interpréteur du système pour l'instant. */
+/** Profil du panneau Terminal : un interpréteur du système, ou SQL*Plus. */
 export interface TerminalProfile {
-  /** Identifiant demandé au moteur (`shell:pwsh`), jamais une ligne de commande. */
+  /** Identifiant demandé au moteur (`shell:pwsh`, `sqlplus`), jamais une ligne de commande. */
   id: string;
-  kind: 'shell';
-  /** `pwsh`, `powershell`, `cmd`, `git-bash`, `zsh`, `bash`, `fish`, `sh`. */
+  kind: 'shell' | 'sqlplus';
+  /** `pwsh`, `powershell`, `cmd`, `git-bash`, `zsh`, `bash`, `fish`, `sh`, ou `sqlplus`. */
   shell: string;
   /** Programme lancé (infobulle). */
   program: string;
@@ -1426,6 +1426,21 @@ export interface TerminalInfo {
   allowed: boolean;
   policy: { disabled: boolean };
   profiles: TerminalProfile[];
+  /**
+   * SQL*Plus absent mais téléchargeable depuis le site d'Oracle : octets à télécharger (le
+   * client compris s'il manque) ; `null` : déjà là, ou à installer soi-même (macOS).
+   */
+  sqlplusDownload: number | null;
+  /** Masquage imposé sur ce poste (`DATANUKI_MASK=force`) : pas de SQL*Plus connecté. */
+  maskForced: boolean;
+}
+
+/** Ouverture d'un terminal : SQL*Plus connecté à une connexion enregistrée. */
+export interface TerminalOpenOptions {
+  /** Connexion enregistrée (le moteur lit son adresse et son mot de passe lui-même). */
+  connection?: string;
+  /** Base de production : l'utilisateur a confirmé. */
+  confirmed?: boolean;
 }
 
 /** Évènement d'un terminal (la sortie arrive à part, en octets). */

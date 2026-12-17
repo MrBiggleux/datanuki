@@ -331,6 +331,7 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,
+            terminal::terminal_sqlplus_install,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Datanuki");

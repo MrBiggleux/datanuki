@@ -346,7 +346,7 @@ export const tauriBackend: Backend = {
     return () => void unlisten.then((stop) => stop());
   },
   terminalProfiles: () => invoke('terminal_profiles'),
-  terminalOpen(profile, size, onOutput, onEvent) {
+  terminalOpen(profile, size, onOutput, onEvent, options = {}) {
     // Sortie en octets bruts (`InvokeResponseBody::Raw`) : reçue en ArrayBuffer, sans JSON.
     const output = new Channel<ArrayBuffer>();
     output.onmessage = (buffer) => onOutput(new Uint8Array(buffer));
@@ -354,6 +354,8 @@ export const tauriBackend: Backend = {
     events.onmessage = onEvent;
     return invoke('terminal_open', {
       profile,
+      connection: options.connection ?? null,
+      confirmed: options.confirmed ?? false,
       cols: size.cols,
       rows: size.rows,
       onOutput: output,
@@ -363,4 +365,9 @@ export const tauriBackend: Backend = {
   terminalWrite: (id, data) => invoke('terminal_write', { id, data: Array.from(data) }),
   terminalResize: (id, cols, rows) => invoke('terminal_resize', { id, cols, rows }),
   terminalClose: (id) => invoke('terminal_close', { id }),
+  terminalSqlplusInstall(onProgress) {
+    const channel = new Channel<{ received: number; total: number }>();
+    channel.onmessage = onProgress;
+    return invoke('terminal_sqlplus_install', { onProgress: channel });
+  },
 };

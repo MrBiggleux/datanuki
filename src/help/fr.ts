@@ -523,9 +523,9 @@ export const fr: HelpContent = {
     },
     terminal: {
       title: 'Terminal',
-      summary: 'PowerShell, cmd, zsh ou bash dans un panneau, à côté des feuilles.',
+      summary: 'PowerShell, cmd, zsh, bash ou SQL*Plus dans un panneau, à côté des feuilles.',
       keywords:
-        'terminal console invite de commandes shell interpréteur powershell pwsh cmd bash zsh fish sh git bash ligne de commande copier coller onglets',
+        'terminal console invite de commandes shell interpréteur powershell pwsh cmd bash zsh fish sh git bash ligne de commande copier coller onglets sqlplus sql*plus oracle instant client nolog',
       blocks: [
         {
           type: 'p',
@@ -541,8 +541,21 @@ export const fr: HelpContent = {
           ],
         },
         {
+          type: 'p',
+          text: '**SQL*Plus** : pour une connexion Oracle, « **SQL*Plus · nom de la connexion** » ouvre SQL*Plus déjà connecté à la base de l’onglet (même adresse, même compte, même privilège SYSDBA… ; schéma courant appliqué au départ), « **SQL*Plus sans connexion** » l’ouvre en `/nolog` pour taper soi-même `CONNECT`. Le mot de passe enregistré est écrit par Datanuki à l’invite de SQL*Plus, une fois l’écho coupé : jamais sur la ligne de commande, jamais affiché.',
+        },
+        {
+          type: 'list',
+          items: [
+            'C’est une **session à part**, pas celle des feuilles : ses transactions, ses variables et ses verrous sont les siens ; valider ou annuler dans une feuille n’agit pas sur SQL*Plus, ni l’inverse.',
+            'Sur une base de **production**, l’ouverture est confirmée d’abord : SQL*Plus exécute tout ce que vous tapez, sans les garde-fous des feuilles.',
+            'Pas de SQL*Plus connecté pour une connexion **en lecture seule** ou aux **données masquées** (ni sous `DATANUKI_MASK=force`) : il pourrait modifier la base ou montrer les données en clair.',
+            'SQL*Plus absent : « **Installer SQL*Plus** » le télécharge depuis le site d’Oracle avec Instant Client (taille et somme SHA-256 vérifiées) dans le dossier des données de Datanuki, sous Windows et Linux. Sinon, Datanuki le cherche dans le dossier d’Instant Client des réglages, dans `ORACLE_HOME`, puis dans le `PATH`.',
+          ],
+        },
+        {
           type: 'tip',
-          text: 'Couleurs et police suivent le thème et la police du code ; en affichage allégé, le terminal se dessine sans carte graphique. Sur un poste verrouillé, la variable d’environnement `DATANUKI_TERMINAL=off` désactive les terminaux.',
+          text: 'Couleurs et police suivent le thèmeCouleurs et police suivent le thème et la police du code ; en affichage allégé, le terminal se dessine sans carte graphique. Sur un poste verrouillé, la variable d’environnement `DATANUKI_TERMINAL=off` désactive les terminaux.',
         },
       ],
     },

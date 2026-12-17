@@ -83,6 +83,7 @@ import type {
   Launcher,
   TerminalEvent,
   TerminalInfo,
+  TerminalOpenOptions,
 } from '../types';
 
 /**
@@ -591,15 +592,21 @@ export interface Backend {
   /** Panneau Terminal (#112) : profils trouvés sur ce poste, règle `DATANUKI_TERMINAL`. */
   terminalProfiles(): Promise<TerminalInfo>;
   /**
-   * Ouvre un terminal du profil `profile` (jamais une ligne de commande) : rend son
-   * identifiant ; sa sortie arrive en octets par `onOutput`, sa fin par `onEvent`.
+   * Ouvre un terminal du profil `profile` (jamais une ligne de commande), SQL*Plus connecté
+   * à `options.connection` : rend son identifiant ; sa sortie arrive en octets par
+   * `onOutput`, l'invite du mot de passe et sa fin par `onEvent`.
    */
   terminalOpen(
     profile: string,
     size: { cols: number; rows: number },
     onOutput: (bytes: Uint8Array) => void,
     onEvent: (event: TerminalEvent) => void,
+    options?: TerminalOpenOptions,
   ): Promise<number>;
+  /** Télécharge SQL*Plus depuis le site d'Oracle (et le client s'il manque). */
+  terminalSqlplusInstall(
+    onProgress: (progress: { received: number; total: number }) => void,
+  ): Promise<{ dir: string; version: string | null }>;
   /** Saisie de l'utilisateur (octets). */
   terminalWrite(id: number, data: Uint8Array): Promise<void>;
   terminalResize(id: number, cols: number, rows: number): Promise<void>;

@@ -39,11 +39,28 @@ ways out and records what was chosen.
 Checked on Linux x64: download, checksum, unpack, then ODPI-C loads the client
 (`cargo test -p datanuki --lib oracle_client_kit -- --ignored`, see the test's comment).
 
+### SQL*Plus (Terminal panel, #112)
+
+The Terminal panel offers SQL*Plus. When it is not found (Instant Client folder of the settings,
+the client installed by Datanuki, `ORACLE_HOME/bin`, `PATH`), “Install SQL*Plus” downloads the
+**SQL\*Plus package 23.26.4** (`SQLPLUS_PACKAGES`, same rules: versioned URL, size and SHA-256 from
+Oracle's pages) and unpacks it **into** the client folder `instantclient_23_26` (it uses the client's
+libraries), after downloading Basic Light first if Datanuki has not installed it yet. The
+`oracleClientDirectory` setting is left unchanged: the driver keeps the client the user chose.
+SQL*Plus is started with that folder in `LD_LIBRARY_PATH` (Linux) or `PATH` (Windows), `NLS_LANG`
+set to the terminal's character set (UTF-8; on Windows the console's OEM code page) and `TNS_ADMIN`
+pointing at the `tnsnames.ora` Datanuki uses.
+
+Checked on Linux x64 with the real package: the password prompt is recognized and answered once
+echo is off, never displayed (`DATANUKI_TEST_SQLPLUS=<instantclient folder> cargo test -p datanuki
+--lib vrai_sqlplus -- --ignored`).
+
 ## When to revisit
 
 - Updating the pinned version: take the new URLs, sizes and SHA-256 from Oracle's download pages
   (`linux-x86-64-downloads`, `linux-arm-aarch64-downloads`, `winx64-64-downloads`), update
-  `PACKAGES` and the version shown by `oracle_client_package`.
+  `PACKAGES`, `SQLPLUS_PACKAGES` (same version: they share the folder) and the version shown by
+  `oracle_client_package`.
 - If many users cannot reach `download.oracle.com` and cannot bring a zip either, option B (or E,
   once licensing is confirmed) is the next step. The engine's `Driver` trait already isolates the
   Oracle driver; a companion would implement it over a local protocol.

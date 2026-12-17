@@ -521,9 +521,9 @@ export const en: HelpContent = {
     },
     terminal: {
       title: 'Terminal',
-      summary: 'PowerShell, cmd, zsh or bash in a panel, next to the worksheets.',
+      summary: 'PowerShell, cmd, zsh, bash or SQL*Plus in a panel, next to the worksheets.',
       keywords:
-        'terminal console command prompt shell powershell pwsh cmd bash zsh fish sh git bash command line copy paste tabs',
+        'terminal console command prompt shell powershell pwsh cmd bash zsh fish sh git bash command line copy paste tabs sqlplus sql*plus oracle instant client nolog',
       blocks: [
         {
           type: 'p',
@@ -536,6 +536,19 @@ export const en: HelpContent = {
             'Copy: Ctrl+Shift+C, or Ctrl+C with a selection (without one, Ctrl+C interrupts the program); paste: Ctrl+Shift+V, Shift+Insert, Ctrl+V on Windows. On macOS: ⌘C and ⌘V.',
             'In the terminal, Ctrl alone belongs to the program (Ctrl+W deletes a word, Ctrl+R searches the history); Datanuki shortcuts with Ctrl+Shift or Ctrl+Alt (palette, panels), F1 and Ctrl+Tab still work. On macOS, ⌘ shortcuts stay with Datanuki.',
             'A program that ended keeps its screen; “**Restart**” opens a new one in the same place, the eraser clears the screen.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '**SQL*Plus**: for an Oracle connection, “**SQL*Plus · connection name**” opens SQL*Plus already connected to the tab’s database (same address, same account, same SYSDBA… privilege; current schema applied at start), “**SQL*Plus without a connection**” opens it with `/nolog` so you type `CONNECT` yourself. Datanuki writes the saved password at SQL*Plus’s prompt once echo is off: never on the command line, never shown.',
+        },
+        {
+          type: 'list',
+          items: [
+            'It is a **separate session**, not the worksheets’ one: its transactions, variables and locks are its own; a commit or rollback in a worksheet does not affect SQL*Plus, nor the other way round.',
+            'On a **production** database, opening it is confirmed first: SQL*Plus runs everything you type, without the worksheets’ safeguards.',
+            'No connected SQL*Plus for a **read-only** connection or one with **masked data** (nor under `DATANUKI_MASK=force`): it could change the database or show the data in clear.',
+            'SQL*Plus missing: “**Install SQL*Plus**” downloads it from Oracle’s website with Instant Client (size and SHA-256 checksum verified) into Datanuki’s data folder, on Windows and Linux. Otherwise Datanuki looks for it in the Instant Client folder of the settings, in `ORACLE_HOME`, then in the `PATH`.',
           ],
         },
         {

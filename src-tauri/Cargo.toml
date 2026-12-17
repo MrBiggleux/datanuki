@@ -50,9 +50,11 @@ ring = "0.17"
 # Secret Service (Linux : GNOME Keyring, KWallet…), avec cache noyau.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-# Import : mots de passe de SSMS et de MySQL Workbench, protégés par DPAPI (même compte).
+# Import : mots de passe de SSMS et de MySQL Workbench, protégés par DPAPI (même compte) ;
+# page de code OEM de la console (`NLS_LANG` de SQL*Plus, terminal.rs).
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_Globalization",
   "Win32_Security_Cryptography",
   "Win32_UI_WindowsAndMessaging",
 ] }

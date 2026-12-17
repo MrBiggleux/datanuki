@@ -3,18 +3,37 @@ import type { Messages } from '../../index';
 export const terminal: Messages['terminal'] = {
   panel: 'Terminal',
   empty: 'No terminal open',
-  emptyHint: 'System shell, opened in your home folder. Show or collapse the panel: {key}.',
+  emptyHint: 'System shell or SQL*Plus, opened in your home folder. Show or hide the panel: {key}.',
   noShell: 'No command shell found on this computer.',
   disabled: 'Terminals unavailable',
   disabledPolicy: 'Terminals are disabled on this computer (DATANUKI_TERMINAL=off).',
   unsupported: 'This version of Datanuki does not run programs (iPad).',
   new: 'New terminal',
-  choose: 'Choose the shell…',
+  choose: 'Choose the terminal…',
   close: 'Close the terminal',
   clear: 'Clear the screen',
   restart: 'Restart',
   failed: 'Could not open the terminal',
   exited: 'Program ended (code {code})',
+  sqlplusConnected: 'SQL*Plus · {name}',
+  sqlplusGeneric: 'SQL*Plus without a connection',
+  sessionNote:
+    'SQL*Plus connected to “{name}”: a separate session, its transactions are not those of the worksheets.',
+  productionTitle: 'Open SQL*Plus on production?',
+  productionMessage:
+    '“{name}” is a production database. SQL*Plus runs everything you type, without the worksheets’ safeguards (risky statements checked, confirmation before a commit).',
+  productionConfirm: 'Open SQL*Plus',
+  refused: {
+    readOnly: '“{name}” is read-only: SQL*Plus could change it, so it is not offered.',
+    masked:
+      'The data of “{name}” is masked: SQL*Plus would show it in clear, so it is not offered.',
+  },
+  sqlplusInstall: 'Install SQL*Plus ({size} MB)',
+  sqlplusInstallHint:
+    'Downloads Oracle Instant Client and SQL*Plus from Oracle’s website (size and checksum verified) into Datanuki’s data folder.',
+  sqlplusInstalling: 'Downloading SQL*Plus…',
+  sqlplusInstalled: 'SQL*Plus {version} installed',
+  sqlplusInstallFailed: 'SQL*Plus could not be installed',
   shells: {
     pwsh: 'PowerShell 7',
     powershell: 'Windows PowerShell',
@@ -24,5 +43,6 @@ export const terminal: Messages['terminal'] = {
     bash: 'bash',
     fish: 'fish',
     sh: 'sh',
+    sqlplus: 'SQL*Plus',
   },
 };

@@ -77,6 +77,11 @@ export const errors = {
   terminalProfile: 'Interpréteur introuvable sur ce poste : {subject}',
   terminalSpawn: 'Impossible de lancer {subject}',
   terminalClosed: 'Terminal déjà fermé',
+  sqlplusMissing:
+    'SQL*Plus introuvable sur ce poste : installez-le depuis le panneau Terminal, ou indiquez le dossier d’Instant Client dans les réglages',
+  terminalReadOnly: '« {subject} » est en lecture seule : pas de SQL*Plus connecté',
+  terminalMasked: 'Les données de « {subject} » sont masquées : pas de SQL*Plus connecté',
+  terminalConfirm: '« {subject} » est une base de production : ouverture de SQL*Plus à confirmer',
   oracleClientArchive: 'Archive d’Oracle Instant Client invalide ou abîmée : {subject}',
   utplsqlChecksum: 'Archive d’utPLSQL téléchargée abîmée (somme SHA-256 différente)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).
