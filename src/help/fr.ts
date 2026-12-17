@@ -725,7 +725,7 @@ export const fr: HelpContent = {
       title: 'Bilan de santé',
       summary: 'Les points faibles d’un schéma, avec leur correction à relire.',
       keywords:
-        'bilan santé audit dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
+        'bilan santé audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
       blocks: [
         {
           type: 'p',
@@ -738,6 +738,22 @@ export const fr: HelpContent = {
             '**Index redondants** : doublon d’un autre index, début d’un index plus long, ou seule colonne de la clé primaire ; DROP INDEX proposé, jamais pour un index unique ou de contrainte.',
             '**Tables sans clé primaire**, en information si un index unique sur des colonnes obligatoires peut en tenir lieu.',
           ],
+        },
+        {
+          type: 'p',
+          text: 'Sous **PostgreSQL**, **SQL Server** et **Oracle**, le bilan lit aussi la configuration et les vues d’administration, sur une session à part (la transaction de la feuille n’est jamais touchée), en même temps que la structure ; les résultats s’affichent à mesure :',
+        },
+        {
+          type: 'list',
+          items: [
+            '**PostgreSQL** : paramètres risqués (autovacuum, fsync…), **bouclage des identifiants de transaction**, **slots de réplication inactifs** et le journal qu’ils retiennent, lignes `trust` de pg_hba.conf, lignes mortes, index jamais lus, pg_stat_statements absent.',
+            '**SQL Server** : options du serveur (mémoire, parallélisme), options des bases (AUTO_SHRINK, AUTO_CLOSE, PAGE_VERIFY, statistiques), sauvegardes complètes et du journal d’après msdb, croissance des fichiers en pourcentage, compte sa actif, index jamais lus.',
+            '**Oracle** : journal non archivé, tablespaces presque pleins, limites de processus et de sessions, mots de passe d’installation, index inutilisables, tâches planifiées en échec, sauvegardes RMAN — uniquement V$ et le dictionnaire, jamais les vues des packs payants (AWR, ASH).',
+          ],
+        },
+        {
+          type: 'p',
+          text: 'Un contrôle qui demande un droit que le compte n’a pas (superutilisateur, VIEW SERVER STATE, SELECT_CATALOG_ROLE…), ou une version plus récente, est marqué « **Non vérifié** » avec la raison : ce n’est pas une erreur. « **Arrêter** » interrompt la lecture en cours.',
         },
         {
           type: 'p',

@@ -6,11 +6,16 @@ export const checkup = {
   reading: 'Lecture de la structure : {step}…',
   waiting: 'En attente de la connexion…',
   allPassed: 'Les contrôles de {schema} n’ont rien relevé.',
-  readFailed: 'Structure illisible :',
   failed: 'Contrôle impossible :',
   passed: 'Aucun constat.',
   noFindings: 'Aucun constat',
   passedCount: 'Contrôles sans constat : {passed} sur {total}',
+  unavailable: 'Non vérifié.',
+  notChecked: 'Non vérifié',
+  unavailableCount: { one: '{count} non vérifié', other: '{count} non vérifiés' },
+  minVersion: 'Demande la version {version} ou plus récente.',
+  transactionOpen:
+    'Une transaction est ouverte dans l’onglet et le bilan n’a pas pu ouvrir sa propre session : valider ou annuler, puis relancer.',
   at: 'Lu à {time} en {elapsed} s',
   rerun: 'Relancer',
   cancel: 'Arrêter',
@@ -28,7 +33,14 @@ export const checkup = {
   ignoreTitle: 'Ignorer ce constat',
   ignoreReason: 'Motif (facultatif), gardé avec la connexion',
   restore: 'Rétablir',
-  categories: { structure: 'Structure' },
+  categories: {
+    configuration: 'Configuration',
+    storage: 'Stockage',
+    backup: 'Sauvegardes et tâches planifiées',
+    security: 'Sécurité',
+    performance: 'Performances',
+    structure: 'Structure',
+  },
   severity: { critical: 'Critique', warning: 'Avertissement', info: 'Information' },
   counts: {
     critical: { one: '{count} critique', other: '{count} critiques' },
@@ -40,6 +52,154 @@ export const checkup = {
     count: { one: '{count} constat ignoré', other: '{count} constats ignorés' },
   },
   checks: {
+    pgSettings: {
+      title: 'Paramètres du serveur',
+      why: 'Quelques paramètres mettent les données ou les performances en danger : sans autovacuum ni comptage des statistiques, les tables gonflent et le bouclage des identifiants de transaction approche ; sans fsync ni full_page_writes, une panne peut corrompre la base.',
+      autovacuumOff:
+        'Le paramètre {setting} est coupé : plus aucun nettoyage automatique des tables.',
+      trackCountsOff:
+        'Le paramètre {setting} est coupé : l’autovacuum ne sait plus quelles tables nettoyer.',
+      fsyncOff:
+        'Le paramètre {setting} est coupé : une panne du serveur peut corrompre la base de façon irréparable.',
+      fullPageWritesOff:
+        'Le paramètre {setting} est coupé : une page à moitié écrite pendant une panne ne pourra pas être réparée.',
+      sharedBuffersDefault:
+        'Le paramètre {setting} a gardé sa valeur d’installation ({value}) : en général trop peu pour un serveur dédié (le quart de la mémoire est un point de départ courant). À régler dans postgresql.conf, avec un redémarrage.',
+    },
+    pgWraparound: {
+      title: 'Bouclage des identifiants de transaction',
+      why: 'Quand le plus ancien identifiant non « gelé » d’une base approche 2 milliards, PostgreSQL finit par refuser toute écriture pour protéger les données. Un VACUUM (FREEZE) dans la base en cause l’éloigne ; il faut aussi comprendre pourquoi l’autovacuum n’y suffit pas (transaction restée ouverte, slot de réplication, table géante).',
+      transactions:
+        'La base {database} a {age} transactions non gelées ({percent} % de la limite).',
+      multixact:
+        'La base {database} a {age} identifiants MultiXact non gelés ({percent} % de la limite).',
+    },
+    pgReplicationSlots: {
+      title: 'Slots de réplication inactifs',
+      why: 'Un slot de réplication sans consommateur oblige le serveur à garder tout le journal (WAL) depuis sa dernière lecture, jusqu’à remplir le disque et bloquer le nettoyage des tables. Supprimer le slot si son consommateur n’existe plus.',
+      inactive: 'Le slot {slot} ({type}) est inactif.',
+      inactiveRetained: 'Le slot {slot} ({type}) est inactif et retient {retained} de journal.',
+    },
+    pgHbaTrust: {
+      title: 'Connexions sans mot de passe (pg_hba.conf)',
+      why: 'La méthode trust accepte une connexion sans aucun mot de passe : depuis le réseau, n’importe qui peut se connecter sous les rôles indiqués. Remplacer trust par scram-sha-256 dans pg_hba.conf, puis recharger la configuration.',
+      requires:
+        'Lire pg_hba_file_rules demande d’être superutilisateur (ou un droit accordé sur la vue).',
+      local:
+        'La ligne {line} de pg_hba.conf ({type}) accepte sans mot de passe les bases {databases} pour les rôles {roles}.',
+      network:
+        'La ligne {line} de pg_hba.conf ({type}, {range}) accepte depuis le réseau, sans mot de passe, les bases {databases} pour les rôles {roles}.',
+    },
+    pgDeadTuples: {
+      title: 'Lignes mortes',
+      why: 'Les lignes supprimées ou modifiées restent dans la table jusqu’au passage de VACUUM : quand elles s’accumulent, les lectures ralentissent et la place est perdue. L’autovacuum ne suit pas : lancer un VACUUM, puis régler l’autovacuum de la table.',
+      finding: 'La table {table} contient {dead} lignes mortes ({percent} % de ses lignes).',
+    },
+    pgUnusedIndexes: {
+      title: 'Index jamais lus',
+      why: 'Un index jamais lu ralentit chaque écriture et occupe de la place. Les statistiques ne comptent que ce serveur : vérifier qu’un serveur secondaire ou un traitement rare (fin de mois) ne s’en sert pas avant de le supprimer.',
+      finding: 'L’index {index} de {table} ({size}) n’a jamais été lu.',
+      since: 'L’index {index} de {table} ({size}) n’a pas été lu depuis le {since}.',
+    },
+    pgStatStatements: {
+      title: 'Statistiques des requêtes (pg_stat_statements)',
+      why: 'Sans l’extension pg_stat_statements, impossible de savoir quelles requêtes coûtent le plus. Elle est fournie avec PostgreSQL et doit être chargée au démarrage du serveur.',
+      notCreated:
+        'L’extension pg_stat_statements est chargée par le serveur mais n’est pas créée dans cette base.',
+      notLoaded:
+        'L’extension pg_stat_statements n’est pas chargée : la créer après avoir ajouté la bibliothèque et redémarré le serveur.',
+    },
+    mssqlSettings: {
+      title: 'Options du serveur',
+      why: 'Quelques options gardent leur valeur d’installation alors qu’elles se règlent presque toujours : la mémoire du serveur sans plafond, le parallélisme déclenché par les plus petites requêtes.',
+      maxMemory:
+        'La mémoire du serveur (max server memory) n’a pas de plafond : le système et les autres services peuvent en manquer. La régler en laissant quelques gigaoctets au système.',
+      costThreshold:
+        'Le seuil de parallélisme (cost threshold for parallelism) est resté à 5 : de petites requêtes sont parallélisées pour rien. 50 est un point de départ courant.',
+      maxdop:
+        'Le degré de parallélisme (max degree of parallelism) est à 0 : une requête peut prendre tous les processeurs. Le régler d’après le nombre de cœurs par nœud NUMA.',
+    },
+    mssqlDatabaseOptions: {
+      title: 'Options des bases',
+      why: 'Certaines options des bases nuisent presque toujours : la réduction automatique fragmente les fichiers et cause des à-coups, la fermeture automatique rouvre la base à chaque connexion, une vérification des pages sans CHECKSUM laisse passer la corruption, des statistiques non tenues à jour faussent les plans.',
+      autoShrink: 'La base {database} se réduit automatiquement (AUTO_SHRINK).',
+      autoClose: 'La base {database} se ferme automatiquement (AUTO_CLOSE).',
+      pageVerify: 'La base {database} vérifie ses pages par {value}, pas par CHECKSUM.',
+      autoStats:
+        'La base {database} ne crée ou ne met pas à jour ses statistiques automatiquement.',
+    },
+    mssqlBackups: {
+      title: 'Sauvegardes',
+      why: 'D’après l’historique de msdb : une base jamais sauvegardée, ou dont la dernière sauvegarde est ancienne, se perd avec son disque. En mode de récupération FULL, le journal doit être sauvegardé lui aussi : sinon il grossit sans fin et la restauration à un instant précis est impossible.',
+      requires:
+        'Lire l’historique des sauvegardes de msdb demande un droit sur msdb.dbo.backupset.',
+      neverFull: 'La base {database} n’a jamais été sauvegardée.',
+      oldFull: 'La dernière sauvegarde de la base {database} date de {days} jours.',
+      neverLog: 'La base {database} est en mode FULL, mais son journal n’a jamais été sauvegardé.',
+      oldLog:
+        'La base {database} est en mode FULL et la dernière sauvegarde de son journal date de {hours} h.',
+    },
+    mssqlFileGrowth: {
+      title: 'Croissance des fichiers en pourcentage',
+      why: 'Un fichier qui grandit en pourcentage grandit de plus en plus à chaque fois : les croissances deviennent longues et bloquantes, et le journal se découpe en trop de fichiers virtuels. Une croissance fixe est préférable.',
+      percent: 'Le fichier {file} de la base courante grandit de {percent} % à chaque fois.',
+    },
+    mssqlSaLogin: {
+      title: 'Compte sa actif',
+      why: 'Le compte sa existe sur tous les serveurs : c’est le premier visé par les attaques par mot de passe. Le désactiver (ou le renommer), après s’être assuré qu’un autre compte sysadmin existe.',
+      finding: 'Le compte {login} (sa) est actif.',
+    },
+    mssqlUnusedIndexes: {
+      title: 'Index jamais lus',
+      why: 'Un index jamais lu ralentit chaque écriture et occupe de la place. Les statistiques d’utilisation repartent de zéro au redémarrage du serveur : vérifier qu’un traitement rare (fin de mois) ne s’en sert pas avant de le supprimer.',
+      requires: 'Lire l’utilisation des index demande le droit VIEW SERVER STATE.',
+      finding:
+        'L’index {index} de {table} n’a pas été lu en {days} jours, pour {writes} écritures.',
+    },
+    oraArchiveLog: {
+      title: 'Archivage du journal',
+      why: 'En mode NOARCHIVELOG, seule une sauvegarde à froid est possible et tout ce qui suit la dernière sauvegarde est perdu si un disque tombe. Le changement demande d’arrêter la base : pas de script proposé.',
+      requires: 'Lire V$DATABASE demande un droit sur le dictionnaire (SELECT_CATALOG_ROLE…).',
+      finding: 'La base {database} n’archive pas son journal (NOARCHIVELOG).',
+    },
+    oraTablespaces: {
+      title: 'Tablespaces presque pleins',
+      why: 'Un tablespace plein bloque les insertions (ORA-01653). Le taux tient compte de l’extension automatique des fichiers jusqu’à leur taille maximale ; le tablespace d’annulation (UNDO), plein par nature, n’est pas compté.',
+      requires: 'Lire DBA_TABLESPACE_USAGE_METRICS demande un droit sur le dictionnaire.',
+      finding: 'Le tablespace {tablespace} est rempli à {percent} %.',
+    },
+    oraResourceLimits: {
+      title: 'Limites de processus et de sessions',
+      why: 'À la limite, les nouvelles connexions sont refusées (ORA-00020, ORA-00018). Le pic est celui depuis le démarrage de l’instance ; relever le paramètre demande un redémarrage.',
+      requires: 'Lire V$RESOURCE_LIMIT demande un droit sur le dictionnaire.',
+      pluggable:
+        'Les limites de l’instance ne se lisent pas depuis une base enfichable (PDB) : se connecter au conteneur racine.',
+      finding: 'La ressource {resource} a atteint {peak} pour une limite de {limit}.',
+    },
+    oraDefaultPasswords: {
+      title: 'Mots de passe d’installation',
+      why: 'Ces comptes ouverts ont gardé le mot de passe connu de l’installation d’Oracle : n’importe qui peut s’y connecter.',
+      requires: 'Lire DBA_USERS_WITH_DEFPWD demande un droit sur le dictionnaire.',
+      finding: 'Le compte {account} est ouvert avec son mot de passe d’installation.',
+    },
+    oraUnusableIndexes: {
+      title: 'Index inutilisables',
+      why: 'Un index inutilisable (après un déplacement de table ou un chargement direct) fait échouer les requêtes qui en dépendent (ORA-01502) ou leur fait parcourir toute la table. Correction : le reconstruire.',
+      finding: 'L’index {index} de {table} est inutilisable.',
+      partition: 'La partition {partition} de l’index {index} de {table} est inutilisable.',
+    },
+    oraFailedJobs: {
+      title: 'Tâches planifiées en échec',
+      why: 'Tâches du planificateur (DBMS_SCHEDULER) en échec ces sept derniers jours, parmi celles que ce compte peut voir : sauvegardes, purges ou calculs qui ne se font plus.',
+      finding: 'La tâche {job} a échoué {failures} fois ; dernier échec il y a {hours} h.',
+    },
+    oraBackups: {
+      title: 'Sauvegardes RMAN',
+      why: 'D’après l’historique de RMAN : une base sans sauvegarde récente se perd avec son disque. Les sauvegardes faites par d’autres moyens (instantanés du stockage) n’y figurent pas.',
+      requires: 'Lire V$RMAN_BACKUP_JOB_DETAILS demande un droit sur le dictionnaire.',
+      never: 'Aucune sauvegarde RMAN complète ou incrémentale réussie n’est connue.',
+      old: 'La dernière sauvegarde RMAN réussie date de {days} jours.',
+    },
     fkWithoutIndex: {
       title: 'Clés étrangères sans index',
       why: 'Sans index sur ses colonnes, chaque suppression ou modification d’une ligne de la table parente parcourt toute la table enfant, et peut verrouiller bien plus que nécessaire (Oracle, SQL Server).',

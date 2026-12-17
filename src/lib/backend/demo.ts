@@ -59,6 +59,7 @@ import {
   withFunctionCalls,
 } from './demoRoutines';
 import { demoAi } from './demoAi';
+import { demoCheckup } from './demoCheckup';
 import { demoUtplsql } from './demoUtplsql';
 import { demoDataChanged, demoListen, demoListenStop, demoNotify } from './demoListen';
 import { compareResultRows, demoSnapshot, matchRows } from './demoCompare';
@@ -1718,6 +1719,22 @@ export const demoBackend: Backend = {
         };
     }
     const provider = demo.connection.provider;
+    // Bilan de santé : vues d'administration simulées (droit refusé : erreur du serveur).
+    const checkup = demoCheckup(provider, statement);
+    if (checkup) {
+      await demoSleep(sessionId, run, 0.15);
+      if ('denied' in checkup) throw engineError('sql', checkup.denied);
+      return {
+        resultId: null,
+        columns: checkup.columns,
+        firstRows: checkup.rows,
+        rowCount: checkup.rows.length,
+        truncated: false,
+        affected: null,
+        messages: [],
+        elapsedMs: performance.now() - started,
+      };
+    }
     // utPLSQL (Oracle) : version, suites et exécution simulées.
     const ut = provider === 'oracle' ? demoUtplsql(statement) : null;
     if (ut) {

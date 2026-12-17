@@ -8,10 +8,12 @@ import {
   summarize,
   type CheckupSummary,
   withoutIgnored,
+  type CheckId,
   type CheckResult,
   type Finding,
   type Severity,
 } from './model';
+import { QUERY_CHECKS } from './queries';
 
 /** Morceau d'un texte : texte simple, ou valeur d'un paramètre (nom d'objet, colonnes…). */
 export type TextPart = { text: string } | { value: string };
@@ -73,7 +75,11 @@ export function checkupMarkdown(t: Translate, input: ReportInput): string {
     '',
     `${input.connection} · ${input.date}`,
     '',
-    `**${summaryText(t, summary)}** — ${t('checkup.passedCount', { passed: summary.passed, total: summary.total })}`,
+    `**${summaryText(t, summary)}** — ${t('checkup.passedCount', { passed: summary.passed, total: summary.total })}${
+      summary.unavailable
+        ? ` · ${t('checkup.unavailableCount', { count: summary.unavailable })}`
+        : ''
+    }`,
   ];
   const ignored: Finding[] = [];
   for (const category of CHECKUP_CATEGORIES) {
@@ -86,6 +92,10 @@ export function checkupMarkdown(t: Translate, input: ReportInput): string {
       const title = t(`checkup.checks.${r.id}.title`);
       if (r.status === 'failed') {
         lines.push('', `### ⚪ ${title}`, '', `${t('checkup.failed')} ${r.error ?? ''}`.trim());
+        continue;
+      }
+      if (r.status === 'unavailable') {
+        lines.push('', `### ⚪ ${title}`, '', unavailableText(t, r));
         continue;
       }
       if (!split.kept.length) {
@@ -114,6 +124,28 @@ export function checkupMarkdown(t: Translate, input: ReportInput): string {
   }
   return `${lines.join('\n')}\n`;
 }
+
+/**
+ * Pourquoi un contrôle n'a pas été vérifié : version trop ancienne, raison connue de
+ * l'évaluation, ou lecture refusée (droits demandés par le contrôle, puis l'erreur lue).
+ */
+export function unavailableText(t: Translate, r: CheckResult): string {
+  const detail =
+    r.version !== undefined
+      ? t('checkup.minVersion', { version: r.version })
+      : r.reason
+        ? t(`checkup.checks.${r.id}.${r.reason}` as MessageKey)
+        : [
+            hasRequires(r.id) ? t(`checkup.checks.${r.id}.requires` as MessageKey) : '',
+            r.error ?? '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+  return `${t('checkup.unavailable')} ${detail}`.trim();
+}
+
+/** Le contrôle déclare-t-il les droits qu'il demande ? (texte `requires`) */
+const hasRequires = (id: CheckId) => QUERY_CHECKS.some((c) => c.id === id && c.requires);
 
 /** Texte d'un constat sans mise en forme (commentaire d'un script). */
 export const findingText = (t: Translate, f: Finding) =>

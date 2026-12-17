@@ -8,11 +8,20 @@ export const checkup: Messages['checkup'] = {
   reading: 'Čitanje strukture: {step}…',
   waiting: 'Čeka se veza…',
   allPassed: 'Provere nisu ništa pronašle u {schema}.',
-  readFailed: 'Struktura nije čitljiva:',
   failed: 'Provera nije uspela:',
   passed: 'Nema nalaza.',
   noFindings: 'Nema nalaza',
   passedCount: 'Provere bez nalaza: {passed} od {total}',
+  unavailable: 'Nije provereno.',
+  notChecked: 'Nije provereno',
+  unavailableCount: {
+    one: '{count} neproverena',
+    few: '{count} neproverene',
+    other: '{count} neproverenih',
+  },
+  minVersion: 'Zahteva verziju {version} ili noviju.',
+  transactionOpen:
+    'U kartici je otvorena transakcija, a provera nije mogla da otvori svoju sesiju: potvrdite ili poništite, pa pokrenite ponovo.',
   at: 'Pročitano u {time} za {elapsed} s',
   rerun: 'Pokreni ponovo',
   cancel: 'Zaustavi',
@@ -30,7 +39,14 @@ export const checkup: Messages['checkup'] = {
   ignoreTitle: 'Zanemari ovaj nalaz',
   ignoreReason: 'Razlog (nije obavezan), čuva se uz vezu',
   restore: 'Vrati',
-  categories: { structure: 'Struktura' },
+  categories: {
+    configuration: 'Konfiguracija',
+    storage: 'Skladište',
+    backup: 'Rezervne kopije i planirani poslovi',
+    security: 'Bezbednost',
+    performance: 'Performanse',
+    structure: 'Struktura',
+  },
   severity: { critical: 'Kritično', warning: 'Upozorenje', info: 'Informacija' },
   counts: {
     critical: { one: '{count} kritičan', few: '{count} kritična', other: '{count} kritičnih' },
@@ -46,6 +62,146 @@ export const checkup: Messages['checkup'] = {
     },
   },
   checks: {
+    pgSettings: {
+      title: 'Parametri servera',
+      why: 'Nekoliko parametara ugrožava podatke ili performanse: bez autovacuum-a i brojanja statistike tabele bubre i približava se prelivanje identifikatora transakcija; bez fsync-a i full_page_writes-a, pad može da ošteti bazu.',
+      autovacuumOff: 'Parametar {setting} je isključen: tabele se više ne čiste automatski.',
+      trackCountsOff:
+        'Parametar {setting} je isključen: autovacuum više ne zna koje tabele da čisti.',
+      fsyncOff: 'Parametar {setting} je isključen: pad servera može nepopravljivo da ošteti bazu.',
+      fullPageWritesOff:
+        'Parametar {setting} je isključen: stranica napola upisana tokom pada ne može da se popravi.',
+      sharedBuffersDefault:
+        'Parametar {setting} je zadržao vrednost iz instalacije ({value}): obično premalo za namenski server (četvrtina memorije je uobičajena polazna tačka). Podesite ga u postgresql.conf, uz ponovno pokretanje.',
+    },
+    pgWraparound: {
+      title: 'Prelivanje identifikatora transakcija',
+      why: 'Kada se najstariji nezamrznuti identifikator transakcije baze približi 2 milijarde, PostgreSQL na kraju odbija svaki upis da bi zaštitio podatke. VACUUM (FREEZE) u toj bazi ga udaljava; treba i otkriti zašto autovacuum ne stiže (otvorena transakcija, slot replikacije, ogromna tabela).',
+      transactions: 'Baza {database} ima {age} nezamrznutih transakcija ({percent} % granice).',
+      multixact:
+        'Baza {database} ima {age} nezamrznutih MultiXact identifikatora ({percent} % granice).',
+    },
+    pgReplicationSlots: {
+      title: 'Neaktivni slotovi replikacije',
+      why: 'Slot replikacije bez potrošača primorava server da čuva ceo dnevnik (WAL) od poslednjeg čitanja, dok se disk ne napuni, i koči čišćenje tabela. Uklonite slot ako njegov potrošač više ne postoji.',
+      inactive: 'Slot {slot} ({type}) je neaktivan.',
+      inactiveRetained: 'Slot {slot} ({type}) je neaktivan i zadržava {retained} dnevnika.',
+    },
+    pgHbaTrust: {
+      title: 'Veze bez lozinke (pg_hba.conf)',
+      why: 'Metoda trust prihvata vezu bez ikakve lozinke: sa mreže se bilo ko može povezati kao navedene uloge. Zamenite trust sa scram-sha-256 u pg_hba.conf, pa ponovo učitajte konfiguraciju.',
+      requires: 'Čitanje pg_hba_file_rules zahteva superkorisnika (ili pravo dodeljeno na pogled).',
+      local:
+        'Red {line} datoteke pg_hba.conf ({type}) prihvata baze {databases} za uloge {roles} bez lozinke.',
+      network:
+        'Red {line} datoteke pg_hba.conf ({type}, {range}) prihvata baze {databases} za uloge {roles} sa mreže bez lozinke.',
+    },
+    pgDeadTuples: {
+      title: 'Mrtvi redovi',
+      why: 'Obrisani ili izmenjeni redovi ostaju u tabeli dok ne prođe VACUUM: kada se nagomilaju, čitanje se usporava, a prostor se gubi. Autovacuum ne stiže: pokrenite VACUUM, pa podesite autovacuum tabele.',
+      finding: 'Tabela {table} sadrži {dead} mrtvih redova ({percent} % njenih redova).',
+    },
+    pgUnusedIndexes: {
+      title: 'Indeksi koji se nikad ne čitaju',
+      why: 'Indeks koji se nikad ne čita usporava svaki upis i zauzima prostor. Statistika broji samo ovaj server: proverite da ga sekundarni server ili retka obrada (kraj meseca) ne koriste pre uklanjanja.',
+      finding: 'Indeks {index} tabele {table} ({size}) nikad nije pročitan.',
+      since: 'Indeks {index} tabele {table} ({size}) nije pročitan od {since}.',
+    },
+    pgStatStatements: {
+      title: 'Statistika upita (pg_stat_statements)',
+      why: 'Bez proširenja pg_stat_statements ne može se znati koji upiti najviše koštaju. Isporučuje se uz PostgreSQL i mora da se učita pri pokretanju servera.',
+      notCreated: 'Proširenje pg_stat_statements server učitava, ali nije napravljeno u ovoj bazi.',
+      notLoaded:
+        'Proširenje pg_stat_statements nije učitano: napravite ga nakon dodavanja biblioteke i ponovnog pokretanja servera.',
+    },
+    mssqlSettings: {
+      title: 'Opcije servera',
+      why: 'Neke opcije zadržavaju vrednost iz instalacije iako ih gotovo uvek treba podesiti: memorija servera bez gornje granice, paralelizam koji pokreću i najmanji upiti.',
+      maxMemory:
+        'Memorija servera (max server memory) nema gornju granicu: sistemu i drugim servisima može da ponestane. Podesite je tako da sistemu ostane nekoliko gigabajta.',
+      costThreshold:
+        'Prag paralelizma (cost threshold for parallelism) je ostao 5: mali upiti se paralelizuju bez potrebe. 50 je uobičajena polazna tačka.',
+      maxdop:
+        'Stepen paralelizma (max degree of parallelism) je 0: jedan upit može da zauzme sve procesore. Podesite ga prema broju jezgara po NUMA čvoru.',
+    },
+    mssqlDatabaseOptions: {
+      title: 'Opcije baza',
+      why: 'Neke opcije baza gotovo uvek štete: automatsko smanjivanje fragmentiše datoteke i izaziva zastoje, automatsko zatvaranje ponovo otvara bazu pri svakoj vezi, provera stranica bez CHECKSUM-a propušta oštećenja, neažurirana statistika kvari planove.',
+      autoShrink: 'Baza {database} se automatski smanjuje (AUTO_SHRINK).',
+      autoClose: 'Baza {database} se automatski zatvara (AUTO_CLOSE).',
+      pageVerify: 'Baza {database} proverava stranice pomoću {value}, a ne CHECKSUM.',
+      autoStats: 'Baza {database} ne pravi ili ne ažurira statistiku automatski.',
+    },
+    mssqlBackups: {
+      title: 'Rezervne kopije',
+      why: 'Prema istoriji u msdb: baza koja nikad nije sačuvana, ili čija je poslednja rezervna kopija stara, gubi se sa svojim diskom. U modelu oporavka FULL mora da se čuva i dnevnik: inače raste bez kraja, a vraćanje na tačan trenutak nije moguće.',
+      requires: 'Čitanje istorije rezervnih kopija u msdb zahteva pravo na msdb.dbo.backupset.',
+      neverFull: 'Baza {database} nikad nije sačuvana.',
+      oldFull: 'Poslednja rezervna kopija baze {database} je stara {days} dana.',
+      neverLog: 'Baza {database} je u modelu FULL, ali njen dnevnik nikad nije sačuvan.',
+      oldLog:
+        'Baza {database} je u modelu FULL, a poslednja kopija njenog dnevnika je stara {hours} h.',
+    },
+    mssqlFileGrowth: {
+      title: 'Rast datoteka u procentima',
+      why: 'Datoteka koja raste u procentima svaki put raste sve više: rast postaje dug i blokira rad, a dnevnik se deli na previše virtuelnih datoteka. Bolji je fiksni rast.',
+      percent: 'Datoteka {file} tekuće baze svaki put raste za {percent} %.',
+    },
+    mssqlSaLogin: {
+      title: 'Aktivan nalog sa',
+      why: 'Nalog sa postoji na svakom serveru: prva je meta napada na lozinke. Onemogućite ga (ili preimenujte), pošto se uverite da postoji drugi sysadmin nalog.',
+      finding: 'Nalog {login} (sa) je aktivan.',
+    },
+    mssqlUnusedIndexes: {
+      title: 'Indeksi koji se nikad ne čitaju',
+      why: 'Indeks koji se nikad ne čita usporava svaki upis i zauzima prostor. Statistika korišćenja kreće od nule pri ponovnom pokretanju servera: proverite da ga retka obrada (kraj meseca) ne koristi pre uklanjanja.',
+      requires: 'Čitanje korišćenja indeksa zahteva pravo VIEW SERVER STATE.',
+      finding: 'Indeks {index} tabele {table} nije pročitan {days} dana, uz {writes} upisa.',
+    },
+    oraArchiveLog: {
+      title: 'Arhiviranje dnevnika',
+      why: 'U režimu NOARCHIVELOG moguća je samo hladna rezervna kopija, a sve posle poslednje kopije se gubi ako disk otkaže. Promena zahteva zaustavljanje baze: skripta se ne predlaže.',
+      requires: 'Čitanje V$DATABASE zahteva pravo na rečnik (SELECT_CATALOG_ROLE…).',
+      finding: 'Baza {database} ne arhivira dnevnik (NOARCHIVELOG).',
+    },
+    oraTablespaces: {
+      title: 'Skoro puni tablespace-ovi',
+      why: 'Pun tablespace blokira unose (ORA-01653). Procenat uračunava automatski rast datoteka do njihove najveće veličine; tablespace za poništavanje (UNDO), pun po prirodi, nije uračunat.',
+      requires: 'Čitanje DBA_TABLESPACE_USAGE_METRICS zahteva pravo na rečnik.',
+      finding: 'Tablespace {tablespace} je popunjen {percent} %.',
+    },
+    oraResourceLimits: {
+      title: 'Ograničenja procesa i sesija',
+      why: 'Na granici se nove veze odbijaju (ORA-00020, ORA-00018). Vrh je onaj od pokretanja instance; podizanje parametra zahteva ponovno pokretanje.',
+      requires: 'Čitanje V$RESOURCE_LIMIT zahteva pravo na rečnik.',
+      pluggable:
+        'Ograničenja instance ne čitaju se iz utične baze (PDB): povežite se na korenski kontejner.',
+      finding: 'Resurs {resource} je dostigao {peak} uz granicu od {limit}.',
+    },
+    oraDefaultPasswords: {
+      title: 'Lozinke iz instalacije',
+      why: 'Ovi otvoreni nalozi su zadržali poznatu lozinku iz instalacije Oracle-a: bilo ko može da se poveže na njih.',
+      requires: 'Čitanje DBA_USERS_WITH_DEFPWD zahteva pravo na rečnik.',
+      finding: 'Nalog {account} je otvoren sa lozinkom iz instalacije.',
+    },
+    oraUnusableIndexes: {
+      title: 'Neupotrebljivi indeksi',
+      why: 'Neupotrebljiv indeks (posle premeštanja tabele ili direktnog učitavanja) obara upite koji od njega zavise (ORA-01502) ili ih tera da čitaju celu tabelu. Ispravka: ponovo ga izgradite.',
+      finding: 'Indeks {index} tabele {table} je neupotrebljiv.',
+      partition: 'Particija {partition} indeksa {index} tabele {table} je neupotrebljiva.',
+    },
+    oraFailedJobs: {
+      title: 'Neuspeli planirani poslovi',
+      why: 'Poslovi planera (DBMS_SCHEDULER) koji nisu uspeli u poslednjih sedam dana, među onima koje ovaj nalog vidi: rezervne kopije, čišćenja ili obrade koje se više ne izvršavaju.',
+      finding: 'Posao {job} nije uspeo {failures} puta; poslednji neuspeh pre {hours} h.',
+    },
+    oraBackups: {
+      title: 'RMAN rezervne kopije',
+      why: 'Prema istoriji RMAN-a: baza bez skorašnje rezervne kopije gubi se sa svojim diskom. Kopije napravljene drugim sredstvima (snimci skladišta) tu se ne vide.',
+      requires: 'Čitanje V$RMAN_BACKUP_JOB_DETAILS zahteva pravo na rečnik.',
+      never: 'Nije poznata nijedna uspešna potpuna ili inkrementalna RMAN rezervna kopija.',
+      old: 'Poslednja uspešna RMAN rezervna kopija je stara {days} dana.',
+    },
     fkWithoutIndex: {
       title: 'Strani ključevi bez indeksa',
       why: 'Bez indeksa na njegovim kolonama, svako brisanje ili izmena ključa u roditeljskoj tabeli prolazi kroz celu podređenu tabelu i može zaključati mnogo više nego što je potrebno (Oracle, SQL Server).',

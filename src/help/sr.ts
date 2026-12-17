@@ -725,7 +725,7 @@ export const sr: HelpContent = {
       title: 'Provera stanja',
       summary: 'Slabe tačke šeme, sa ispravkama za pregled.',
       keywords:
-        'provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
+        'wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
       blocks: [
         {
           type: 'p',
@@ -738,6 +738,22 @@ export const sr: HelpContent = {
             '**Suvišni indeksi**: duplikat drugog indeksa, početak dužeg indeksa ili samo kolona primarnog ključa; predlaže se DROP INDEX, nikad za jedinstveni indeks ili indeks ograničenja.',
             '**Tabele bez primarnog ključa**, kao informacija kada jedinstveni indeks na obaveznim kolonama može da ga zameni.',
           ],
+        },
+        {
+          type: 'p',
+          text: 'Na **PostgreSQL**-u, **SQL Server**-u i **Oracle**-u provera čita i konfiguraciju i administrativne poglede, u posebnoj sesiji (transakcija lista se nikad ne dira), uporedo sa strukturom; rezultati se prikazuju kako stižu:',
+        },
+        {
+          type: 'list',
+          items: [
+            '**PostgreSQL**: rizični parametri (autovacuum, fsync…), **prelivanje identifikatora transakcija**, **neaktivni slotovi replikacije** i dnevnik koji zadržavaju, redovi `trust` u pg_hba.conf, mrtvi redovi, indeksi koji se nikad ne čitaju, nedostaje pg_stat_statements.',
+            '**SQL Server**: opcije servera (memorija, paralelizam), opcije baza (AUTO_SHRINK, AUTO_CLOSE, PAGE_VERIFY, statistika), potpune rezervne kopije i kopije dnevnika prema msdb, rast datoteka u procentima, aktivan nalog sa, indeksi koji se nikad ne čitaju.',
+            '**Oracle**: dnevnik se ne arhivira, skoro puni tablespace-ovi, ograničenja procesa i sesija, lozinke iz instalacije, neupotrebljivi indeksi, neuspeli planirani poslovi, RMAN rezervne kopije — samo V$ i rečnik, nikad pogledi plaćenih paketa (AWR, ASH).',
+          ],
+        },
+        {
+          type: 'p',
+          text: 'Provera kojoj treba pravo koje nalog nema (superkorisnik, VIEW SERVER STATE, SELECT_CATALOG_ROLE…) ili novija verzija označena je sa „**Nije provereno**” i razlogom: to nije greška. „**Zaustavi**” prekida čitanje.',
         },
         {
           type: 'p',

@@ -1,20 +1,34 @@
-// Bilan de santé (#110) : lecture de la structure du schéma, contrôles, scripts et rapport.
-// La logique est dans `lib/checkup/` (testée) ; ici, la session de l'onglet et les fichiers.
+// Bilan de santé (#110) : lecture de la structure du schéma, contrôles par requête, scripts et
+// rapport. La logique est dans `lib/checkup/` (testée) ; ici, les sessions et les fichiers.
 
 import { currentLocale, t } from '../i18n';
 import { useCheckup, useCheckupIgnored, ignoredOf } from '../store/checkup';
 import { useConnections } from '../store/connections';
 import { useSessions } from '../store/sessions';
-import { notify } from '../store/toasts';
+import { errorText, notify } from '../store/toasts';
 import { askText } from '../store/ui';
 import { useTabs, tabById } from '../store/tabs';
 import { backend } from './backend';
-import { findingKey, runStructureChecks, type Finding } from './checkup/model';
+import {
+  checksFor,
+  findingKey,
+  majorVersion,
+  rowObjects,
+  runQueryCheck,
+  runStructureChecks,
+  type CheckContext,
+  type CheckResult,
+  type Finding,
+} from './checkup/model';
+import { QUERY_CHECKS } from './checkup/queries';
 import { checkScript, checkupMarkdown } from './checkup/report';
 import { STRUCTURE_CHECKS } from './checkup/structure';
+import type { Provider } from './types';
 import { showInSheet } from './worksheetActions';
 
 const isCancelled = (error: unknown) => (error as { code?: string })?.code === 'cancelled';
+
+const connectionOf = (tabId: string) => tabById(tabId)?.connectionId ?? null;
 
 /** Clé du bilan d'une feuille. */
 export const checkupKey = (tabId: string, sheetId: string) => `${tabId}:${sheetId}`;
@@ -31,50 +45,164 @@ export function openCheckup(tabId: string, schema: string) {
   showInSheet(tabId, { title: t('checkup.sheetTitle', { schema }), sql: '', checkup: { schema } });
 }
 
+/** Nom de l'exécution des contrôles par requête (annulable sans toucher aux feuilles). */
+const RUN = 'checkup';
+/** Lignes lues au plus par contrôle (les requêtes ne rendent que des constats). */
+const MAX_ROWS = 1000;
+
 /**
- * Lit la structure du schéma (instantané groupé de la comparaison : index, clés, colonnes) sur
- * une connexion de lecture, puis lance les contrôles. Rien n'est modifié dans la base.
+ * Session des contrôles par requête : une session à part, fermée à la fin, pour qu'une lecture
+ * refusée n'annule jamais la transaction d'une feuille (PostgreSQL abandonne la transaction à
+ * la première erreur). Sans elle (mot de passe saisi à la connexion, non gardé) : la session de
+ * l'onglet, sauf transaction PostgreSQL ouverte.
+ */
+async function querySession(
+  connectionId: string | null,
+  tabSession: string,
+  provider: Provider,
+): Promise<{ sessionId: string; own: boolean } | null> {
+  if (connectionId) {
+    try {
+      return { sessionId: (await backend.openSession(connectionId)).sessionId, own: true };
+    } catch {
+      // Mot de passe non gardé, refus du serveur… : la session de l'onglet.
+    }
+  }
+  if (provider === 'postgres' && (await backend.inTransaction(tabSession).catch(() => true)))
+    return null;
+  return { sessionId: tabSession, own: false };
+}
+
+/**
+ * Bilan d'un schéma : la structure (instantané groupé de la comparaison, sur des connexions de
+ * lecture) et, en même temps, les contrôles par requête de la base, l'un après l'autre. Les
+ * résultats s'affichent à mesure ; rien n'est modifié dans la base.
  */
 export async function runCheckup(tabId: string, sheetId: string, schema: string) {
   const key = checkupKey(tabId, sheetId);
-  const sessionId = useSessions.getState().byTab[tabId]?.info?.sessionId;
-  if (!sessionId) return;
-  const store = useCheckup.getState();
+  const info = useSessions.getState().byTab[tabId]?.info;
+  if (!info) return;
+  const { sessionId, provider } = info;
+  const context: CheckContext = {
+    provider,
+    schema,
+    version: majorVersion(provider, info.server.version),
+    locale: currentLocale(),
+  };
+  const queries = checksFor(QUERY_CHECKS, provider);
+  const checks = [...queries, ...STRUCTURE_CHECKS];
+  const order = checks.map((c) => c.id);
   const op = `checkup-${crypto.randomUUID()}`;
-  store.patch(key, { phase: 'reading', step: undefined, error: undefined, op });
+  useCheckup.getState().patch(key, {
+    phase: 'reading',
+    step: undefined,
+    results: [],
+    pending: checks.map((c) => ({ id: c.id, category: c.category })),
+    op,
+    session: undefined,
+  });
   const started = performance.now();
   // Une lecture arrêtée ou remplacée (feuille fermée, relancée) ne touche plus à l'état.
   const current = () => useCheckup.getState().runs[key]?.op === op;
-  try {
-    const snapshot = await backend.compareSnapshot(
-      sessionId,
-      schema,
-      { design: true, programmable: false },
-      op,
-      (step) => useCheckup.getState().patch(key, { step }),
-    );
+  const add = (results: CheckResult[]) => {
     if (!current()) return;
-    const results = runStructureChecks(STRUCTURE_CHECKS, snapshot);
+    const run = useCheckup.getState().runs[key];
+    const done = new Set(results.map((r) => r.id));
+    const all = [...(run?.results ?? []), ...results];
+    all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     useCheckup.getState().patch(key, {
-      phase: 'done',
-      results,
-      step: undefined,
-      op: undefined,
-      at: Date.now(),
-      elapsed: Math.round(performance.now() - started),
+      results: all,
+      pending: (run?.pending ?? []).filter((p) => !done.has(p.id)),
     });
-  } catch (error) {
-    if (!current()) return;
-    useCheckup
-      .getState()
-      .patch(key, { phase: isCancelled(error) ? 'cancelled' : 'error', error, op: undefined });
-  }
+  };
+
+  const structure = async () => {
+    try {
+      const snapshot = await backend.compareSnapshot(
+        sessionId,
+        schema,
+        { design: true, programmable: false },
+        op,
+        (step) => current() && useCheckup.getState().patch(key, { step }),
+      );
+      add(runStructureChecks(STRUCTURE_CHECKS, snapshot));
+    } catch (error) {
+      if (isCancelled(error)) return;
+      // Structure illisible : ses contrôles en échec, ceux par requête continuent.
+      add(
+        STRUCTURE_CHECKS.map((c) => ({
+          id: c.id,
+          category: c.category,
+          status: 'failed' as const,
+          findings: [],
+          error: errorText(error),
+        })),
+      );
+    }
+  };
+
+  const byQuery = async () => {
+    if (!queries.length) return;
+    const session = await querySession(connectionOf(tabId), sessionId, provider);
+    if (!session) {
+      add(
+        queries.map((c) => ({
+          id: c.id,
+          category: c.category,
+          status: 'unavailable' as const,
+          findings: [],
+          error: t('checkup.transactionOpen'),
+        })),
+      );
+      return;
+    }
+    if (!current()) {
+      if (session.own) void backend.closeSession(session.sessionId).catch(() => undefined);
+      return;
+    }
+    useCheckup.getState().patch(key, { session: session.sessionId });
+    const read = async (sql: string) => {
+      const outcome = await backend.execute(session.sessionId, sql, MAX_ROWS, undefined, RUN);
+      if (outcome.resultId) void backend.releaseResult(outcome.resultId).catch(() => undefined);
+      return rowObjects(outcome.columns, outcome.firstRows);
+    };
+    try {
+      for (const check of queries) {
+        if (!current()) return;
+        add([await runQueryCheck(check, context, read, errorText)]);
+      }
+    } finally {
+      if (session.own) void backend.closeSession(session.sessionId).catch(() => undefined);
+    }
+  };
+
+  await Promise.all([structure(), byQuery()]);
+  if (!current()) return;
+  useCheckup.getState().patch(key, {
+    phase: 'done',
+    pending: [],
+    step: undefined,
+    op: undefined,
+    session: undefined,
+    at: Date.now(),
+    elapsed: Math.round(performance.now() - started),
+  });
 }
 
-/** Arrête la lecture en cours. */
+/** Arrête le bilan en cours : lecture de la structure et contrôle par requête en cours. */
 export async function cancelCheckup(tabId: string, sheetId: string) {
-  const op = useCheckup.getState().runs[checkupKey(tabId, sheetId)]?.op;
-  if (op) await backend.compareCancel(op).catch(() => undefined);
+  const key = checkupKey(tabId, sheetId);
+  const run = useCheckup.getState().runs[key];
+  if (!run?.op) return;
+  const { op, session } = run;
+  // L'état d'abord : les résultats qui arrivent encore sont laissés de côté.
+  useCheckup
+    .getState()
+    .patch(key, { phase: 'cancelled', op: undefined, pending: [], session: undefined });
+  await Promise.all([
+    backend.compareCancel(op).catch(() => undefined),
+    session ? backend.cancel(session, RUN).catch(() => undefined) : undefined,
+  ]);
 }
 
 /** Corrections proposées, ouvertes dans une nouvelle feuille (jamais exécutées d'office). */
@@ -85,8 +213,6 @@ export function openFixScript(tabId: string, title: string, findings: Finding[])
     sql: checkScript(t, findings),
   });
 }
-
-const connectionOf = (tabId: string) => tabById(tabId)?.connectionId ?? null;
 
 /** Ignore un constat pour cette connexion, avec un motif facultatif. */
 export async function ignoreFinding(tabId: string, finding: Finding) {

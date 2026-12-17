@@ -1,20 +1,24 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { CheckResult } from '../lib/checkup/model';
+import type { CheckId, CheckResult, CheckupCategory } from '../lib/checkup/model';
 import type { SnapshotStep } from '../lib/types';
 
-/** Bilan de santé d'une feuille : lecture en cours, résultats ou erreur (non gardé). */
+/** Bilan de santé d'une feuille : lecture en cours, résultats (non gardé). */
 export interface CheckupRun {
-  phase: 'reading' | 'done' | 'error' | 'cancelled';
+  phase: 'reading' | 'done' | 'cancelled';
   /** Étape de la lecture de la structure. */
   step?: SnapshotStep;
+  /** Résultats, à mesure qu'ils arrivent (ordre du catalogue). */
   results?: CheckResult[];
-  error?: unknown;
+  /** Contrôles pas encore terminés. */
+  pending?: { id: CheckId; category: CheckupCategory }[];
   /** Fin du bilan (ms depuis l'époque) et durée (ms). */
   at?: number;
   elapsed?: number;
   /** Lecture en cours, pour l'arrêter (`compareCancel`). */
   op?: string;
+  /** Session des contrôles par requête en cours, pour arrêter le contrôle en cours. */
+  session?: string;
 }
 
 interface CheckupState {

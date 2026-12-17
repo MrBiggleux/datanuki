@@ -8,11 +8,16 @@ export const checkup: Messages['checkup'] = {
   reading: 'Reading the structure: {step}…',
   waiting: 'Waiting for the connection…',
   allPassed: 'The checks found nothing in {schema}.',
-  readFailed: 'Cannot read the structure:',
   failed: 'Check failed:',
   passed: 'No findings.',
   noFindings: 'No findings',
   passedCount: 'Checks without findings: {passed} of {total}',
+  unavailable: 'Not checked.',
+  notChecked: 'Not checked',
+  unavailableCount: { one: '{count} not checked', other: '{count} not checked' },
+  minVersion: 'Requires version {version} or later.',
+  transactionOpen:
+    'A transaction is open in the tab and the health check could not open its own session: commit or roll back, then run it again.',
   at: 'Read at {time} in {elapsed} s',
   rerun: 'Run again',
   cancel: 'Stop',
@@ -30,7 +35,14 @@ export const checkup: Messages['checkup'] = {
   ignoreTitle: 'Ignore this finding',
   ignoreReason: 'Reason (optional), kept with the connection',
   restore: 'Restore',
-  categories: { structure: 'Structure' },
+  categories: {
+    configuration: 'Configuration',
+    storage: 'Storage',
+    backup: 'Backups and scheduled jobs',
+    security: 'Security',
+    performance: 'Performance',
+    structure: 'Structure',
+  },
   severity: { critical: 'Critical', warning: 'Warning', info: 'Information' },
   counts: {
     critical: { one: '{count} critical', other: '{count} critical' },
@@ -42,6 +54,151 @@ export const checkup: Messages['checkup'] = {
     count: { one: '{count} ignored finding', other: '{count} ignored findings' },
   },
   checks: {
+    pgSettings: {
+      title: 'Server settings',
+      why: 'A few settings put data or performance at risk: without autovacuum or statistics counting, tables bloat and transaction ID wraparound draws near; without fsync or full_page_writes, a crash can corrupt the database.',
+      autovacuumOff: 'The {setting} setting is off: tables are no longer cleaned up automatically.',
+      trackCountsOff:
+        'The {setting} setting is off: autovacuum no longer knows which tables to clean up.',
+      fsyncOff:
+        'The {setting} setting is off: a server crash can corrupt the database beyond repair.',
+      fullPageWritesOff:
+        'The {setting} setting is off: a page half-written during a crash cannot be repaired.',
+      sharedBuffersDefault:
+        'The {setting} setting kept its installation value ({value}): usually too little for a dedicated server (a quarter of the memory is a common starting point). Set it in postgresql.conf, with a restart.',
+    },
+    pgWraparound: {
+      title: 'Transaction ID wraparound',
+      why: 'When the oldest unfrozen transaction ID of a database nears 2 billion, PostgreSQL ends up refusing every write to protect the data. A VACUUM (FREEZE) in that database pushes it back; also find out why autovacuum does not keep up (transaction left open, replication slot, huge table).',
+      transactions:
+        'The {database} database has {age} unfrozen transactions ({percent}% of the limit).',
+      multixact:
+        'The {database} database has {age} unfrozen MultiXact IDs ({percent}% of the limit).',
+    },
+    pgReplicationSlots: {
+      title: 'Inactive replication slots',
+      why: 'A replication slot without a consumer forces the server to keep all the write-ahead log (WAL) since its last read, until the disk fills up, and holds back table cleanup. Drop the slot if its consumer no longer exists.',
+      inactive: 'The {slot} slot ({type}) is inactive.',
+      inactiveRetained: 'The {slot} slot ({type}) is inactive and retains {retained} of WAL.',
+    },
+    pgHbaTrust: {
+      title: 'Connections without a password (pg_hba.conf)',
+      why: 'The trust method accepts a connection without any password: from the network, anyone can connect as the listed roles. Replace trust with scram-sha-256 in pg_hba.conf, then reload the configuration.',
+      requires: 'Reading pg_hba_file_rules requires a superuser (or a grant on the view).',
+      local:
+        'Line {line} of pg_hba.conf ({type}) accepts the {databases} databases for the {roles} roles without a password.',
+      network:
+        'Line {line} of pg_hba.conf ({type}, {range}) accepts the {databases} databases for the {roles} roles from the network without a password.',
+    },
+    pgDeadTuples: {
+      title: 'Dead rows',
+      why: 'Deleted or updated rows stay in the table until VACUUM runs: when they pile up, reads slow down and space is wasted. Autovacuum does not keep up: run a VACUUM, then tune autovacuum for the table.',
+      finding: 'The {table} table holds {dead} dead rows ({percent}% of its rows).',
+    },
+    pgUnusedIndexes: {
+      title: 'Indexes never read',
+      why: 'An index that is never read slows down every write and takes up space. Statistics only count this server: make sure a standby or a rare job (month end) does not use it before dropping it.',
+      finding: 'The {index} index on {table} ({size}) has never been read.',
+      since: 'The {index} index on {table} ({size}) has not been read since {since}.',
+    },
+    pgStatStatements: {
+      title: 'Query statistics (pg_stat_statements)',
+      why: 'Without the pg_stat_statements extension, there is no way to know which queries cost the most. It ships with PostgreSQL and must be loaded when the server starts.',
+      notCreated:
+        'The pg_stat_statements extension is loaded by the server but not created in this database.',
+      notLoaded:
+        'The pg_stat_statements extension is not loaded: create it after adding the library and restarting the server.',
+    },
+    mssqlSettings: {
+      title: 'Server options',
+      why: 'A few options keep their installation value although they almost always need tuning: server memory without a cap, parallelism triggered by the smallest queries.',
+      maxMemory:
+        'Server memory (max server memory) has no cap: the system and other services can run short. Set it, leaving a few gigabytes to the system.',
+      costThreshold:
+        'The parallelism threshold (cost threshold for parallelism) is still 5: small queries are parallelized for nothing. 50 is a common starting point.',
+      maxdop:
+        'The degree of parallelism (max degree of parallelism) is 0: one query can take every processor. Set it from the number of cores per NUMA node.',
+    },
+    mssqlDatabaseOptions: {
+      title: 'Database options',
+      why: 'Some database options almost always hurt: auto shrink fragments files and causes stalls, auto close reopens the database on every connection, page verification without CHECKSUM lets corruption through, statistics not kept up to date skew plans.',
+      autoShrink: 'The {database} database shrinks automatically (AUTO_SHRINK).',
+      autoClose: 'The {database} database closes automatically (AUTO_CLOSE).',
+      pageVerify: 'The {database} database verifies its pages with {value}, not CHECKSUM.',
+      autoStats: 'The {database} database does not create or update its statistics automatically.',
+    },
+    mssqlBackups: {
+      title: 'Backups',
+      why: 'From the msdb history: a database never backed up, or whose last backup is old, is lost with its disk. In the FULL recovery model, the log must be backed up too: otherwise it grows without end and point-in-time restore is impossible.',
+      requires: 'Reading the backup history of msdb requires a permission on msdb.dbo.backupset.',
+      neverFull: 'The {database} database has never been backed up.',
+      oldFull: 'The last backup of the {database} database is {days} days old.',
+      neverLog:
+        'The {database} database is in FULL recovery, but its log has never been backed up.',
+      oldLog:
+        'The {database} database is in FULL recovery and the last backup of its log is {hours} h old.',
+    },
+    mssqlFileGrowth: {
+      title: 'Percentage file growth',
+      why: 'A file that grows by a percentage grows more and more each time: growths become long and blocking, and the log is split into too many virtual log files. A fixed growth is better.',
+      percent: 'The {file} file of the current database grows by {percent}% each time.',
+    },
+    mssqlSaLogin: {
+      title: 'Active sa login',
+      why: 'The sa login exists on every server: it is the first target of password attacks. Disable it (or rename it), after making sure another sysadmin login exists.',
+      finding: 'The {login} login (sa) is enabled.',
+    },
+    mssqlUnusedIndexes: {
+      title: 'Indexes never read',
+      why: 'An index that is never read slows down every write and takes up space. Usage statistics start over when the server restarts: make sure a rare job (month end) does not use it before dropping it.',
+      requires: 'Reading index usage requires the VIEW SERVER STATE permission.',
+      finding:
+        'The {index} index on {table} has not been read in {days} days, for {writes} writes.',
+    },
+    oraArchiveLog: {
+      title: 'Log archiving',
+      why: 'In NOARCHIVELOG mode, only a cold backup is possible and everything after the last backup is lost if a disk fails. The change requires stopping the database: no script proposed.',
+      requires: 'Reading V$DATABASE requires a dictionary privilege (SELECT_CATALOG_ROLE…).',
+      finding: 'The {database} database does not archive its log (NOARCHIVELOG).',
+    },
+    oraTablespaces: {
+      title: 'Nearly full tablespaces',
+      why: 'A full tablespace blocks inserts (ORA-01653). The rate accounts for files growing automatically up to their maximum size; the undo tablespace, full by nature, is not counted.',
+      requires: 'Reading DBA_TABLESPACE_USAGE_METRICS requires a dictionary privilege.',
+      finding: 'The {tablespace} tablespace is {percent}% full.',
+    },
+    oraResourceLimits: {
+      title: 'Process and session limits',
+      why: 'At the limit, new connections are refused (ORA-00020, ORA-00018). The peak is the one since the instance started; raising the parameter requires a restart.',
+      requires: 'Reading V$RESOURCE_LIMIT requires a dictionary privilege.',
+      pluggable:
+        'Instance limits cannot be read from a pluggable database (PDB): connect to the root container.',
+      finding: 'The {resource} resource reached {peak} for a limit of {limit}.',
+    },
+    oraDefaultPasswords: {
+      title: 'Installation passwords',
+      why: 'These open accounts kept the well-known password from the Oracle installation: anyone can connect to them.',
+      requires: 'Reading DBA_USERS_WITH_DEFPWD requires a dictionary privilege.',
+      finding: 'The {account} account is open with its installation password.',
+    },
+    oraUnusableIndexes: {
+      title: 'Unusable indexes',
+      why: 'An unusable index (after a table move or a direct-path load) makes the queries that depend on it fail (ORA-01502) or scan the whole table. Fix: rebuild it.',
+      finding: 'The {index} index on {table} is unusable.',
+      partition: 'Partition {partition} of the {index} index on {table} is unusable.',
+    },
+    oraFailedJobs: {
+      title: 'Failed scheduler jobs',
+      why: 'Scheduler jobs (DBMS_SCHEDULER) that failed in the last seven days, among those this account can see: backups, purges or computations that no longer happen.',
+      finding: 'The {job} job failed {failures} times; last failure {hours} h ago.',
+    },
+    oraBackups: {
+      title: 'RMAN backups',
+      why: 'From the RMAN history: a database without a recent backup is lost with its disk. Backups made by other means (storage snapshots) are not listed there.',
+      requires: 'Reading V$RMAN_BACKUP_JOB_DETAILS requires a dictionary privilege.',
+      never: 'No successful full or incremental RMAN backup is known.',
+      old: 'The last successful RMAN backup is {days} days old.',
+    },
     fkWithoutIndex: {
       title: 'Foreign keys without an index',
       why: 'Without an index on its columns, every delete or key update in the parent table scans the whole child table, and may lock far more than needed (Oracle, SQL Server).',

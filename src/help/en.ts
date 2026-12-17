@@ -721,7 +721,7 @@ export const en: HelpContent = {
       title: 'Health check',
       summary: 'The weak spots of a schema, with fixes to review.',
       keywords:
-        'health check audit dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
+        'health check audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
       blocks: [
         {
           type: 'p',
@@ -734,6 +734,22 @@ export const en: HelpContent = {
             '**Redundant indexes**: duplicate of another index, start of a longer index, or only the primary key column; DROP INDEX proposed, never for a unique or constraint index.',
             '**Tables without a primary key**, as information when a unique index on required columns could serve as one.',
           ],
+        },
+        {
+          type: 'p',
+          text: 'On **PostgreSQL**, **SQL Server** and **Oracle**, the health check also reads the configuration and the administration views, on a separate session (the worksheet’s transaction is never touched), while it reads the structure; results show up as they arrive:',
+        },
+        {
+          type: 'list',
+          items: [
+            '**PostgreSQL**: risky settings (autovacuum, fsync…), **transaction ID wraparound**, **inactive replication slots** and the WAL they retain, `trust` lines of pg_hba.conf, dead rows, indexes never read, missing pg_stat_statements.',
+            '**SQL Server**: server options (memory, parallelism), database options (AUTO_SHRINK, AUTO_CLOSE, PAGE_VERIFY, statistics), full and log backups from msdb, percentage file growth, enabled sa login, indexes never read.',
+            '**Oracle**: log not archived, nearly full tablespaces, process and session limits, installation passwords, unusable indexes, failed scheduler jobs, RMAN backups — only V$ and the dictionary, never the views of the paid packs (AWR, ASH).',
+          ],
+        },
+        {
+          type: 'p',
+          text: 'A check that needs a privilege the account lacks (superuser, VIEW SERVER STATE, SELECT_CATALOG_ROLE…), or a newer version, is marked “**Not checked**” with the reason: it is not an error. “**Stop**” interrupts the reading.',
         },
         {
           type: 'p',

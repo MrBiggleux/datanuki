@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronRight,
   CircleCheck,
+  CircleSlash,
   CircleX,
   ClipboardCopy,
   Download,
@@ -20,10 +21,11 @@ import {
   findingKey,
   summarize,
   withoutIgnored,
+  type CheckId,
   type CheckResult,
   type Finding,
 } from '../../lib/checkup/model';
-import { findingParts, summaryText } from '../../lib/checkup/report';
+import { findingParts, summaryText, unavailableText } from '../../lib/checkup/report';
 import {
   cancelCheckup,
   checkupKey,
@@ -37,7 +39,6 @@ import {
 import { ignoredOf, useCheckup, useCheckupIgnored, type IgnoredFinding } from '../../store/checkup';
 import { useSessions } from '../../store/sessions';
 import { tabById } from '../../store/tabs';
-import { errorText } from '../../store/toasts';
 import { Spinner } from '../ui';
 
 /**
@@ -87,6 +88,7 @@ export function CheckupSheet({
   );
   const ignoredFindings = (results ?? []).flatMap((r) => withoutIgnored(r, isIgnored).ignored);
   const reading = run?.phase === 'reading';
+  const pending = run?.pending ?? [];
 
   return (
     <div className="designer-sheet checkup-sheet">
@@ -96,13 +98,24 @@ export function CheckupSheet({
       </div>
       <div className="designer-sheet-body">
         <div className="checkup-head">
-          {summary && (
+          {summary && !reading && (
             <>
               <SummaryBadges summary={summary} />
               <span className="faint">
                 {t('checkup.passedCount', { passed: summary.passed, total: summary.total })}
               </span>
+              {summary.unavailable > 0 && (
+                <span className="faint">
+                  {t('checkup.unavailableCount', { count: summary.unavailable })}
+                </span>
+              )}
             </>
+          )}
+          {reading && run.step && (
+            <span className="faint checkup-step">
+              <Spinner size={12} />
+              {t('checkup.reading', { step: t(`compare.steps.${run.step}`).toLowerCase() })}
+            </span>
           )}
           {run?.at !== undefined && run.phase === 'done' && (
             <span className="faint">
@@ -121,7 +134,7 @@ export function CheckupSheet({
           <button
             type="button"
             className="icon-btn"
-            disabled={!results}
+            disabled={!results || reading}
             title={t('checkup.copy')}
             aria-label={t('checkup.copy')}
             onClick={() => void copyCheckupReport(tabId, sheetId, schema)}
@@ -131,7 +144,7 @@ export function CheckupSheet({
           <button
             type="button"
             className="icon-btn"
-            disabled={!results}
+            disabled={!results || reading}
             title={t('checkup.export')}
             aria-label={t('checkup.export')}
             onClick={() => void exportCheckupReport(tabId, sheetId, schema)}
@@ -159,28 +172,19 @@ export function CheckupSheet({
         </div>
         <p className="faint checkup-hint">{t('checkup.hint')}</p>
 
-        {(!run || reading) && (
+        {!run && (
           <div className="blob-state faint">
-            <Spinner size={16} />{' '}
-            {run
-              ? t('checkup.reading', {
-                  step: t(`compare.steps.${run.step ?? 'tables'}`).toLowerCase(),
-                })
-              : t('checkup.waiting')}
+            <Spinner size={16} /> {t('checkup.waiting')}
           </div>
         )}
-        {run?.phase === 'error' && (
-          <div className="blob-state error">
-            <TriangleAlert size={16} /> {t('checkup.readFailed')} {errorText(run.error)}
-          </div>
-        )}
-        {run?.phase === 'cancelled' && !results && (
+        {run?.phase === 'cancelled' && (
           <div className="blob-state faint">{t('checkup.cancelled')}</div>
         )}
 
-        {results && !reading && (
+        {results && (
           <>
-            {summary &&
+            {run.phase === 'done' &&
+              summary &&
               !summary.counts.critical &&
               !summary.counts.warning &&
               !summary.counts.info && (
@@ -191,12 +195,16 @@ export function CheckupSheet({
               )}
             {CHECKUP_CATEGORIES.map((category) => {
               const list = results.filter((r) => r.category === category);
-              if (!list.length) return null;
+              const waiting = pending.filter((p) => p.category === category);
+              if (!list.length && !waiting.length) return null;
               return (
                 <section key={category} className="checkup-category">
                   <h3>{t(`checkup.categories.${category}`)}</h3>
                   {list.map((r) => (
                     <CheckCard key={r.id} tabId={tabId} result={r} isIgnored={isIgnored} />
+                  ))}
+                  {waiting.map((p) => (
+                    <PendingCard key={p.id} id={p.id} />
                   ))}
                 </section>
               );
@@ -284,13 +292,15 @@ function CheckCard({
   const title = t(`checkup.checks.${result.id}.title`);
   const scripts = kept.filter((f) => f.script).length;
   const status =
-    result.status === 'failed'
-      ? 'failed'
-      : kept.length
-        ? kept.some((f) => f.severity !== 'info')
+    result.status === 'failed' || result.status === 'unavailable'
+      ? result.status
+      : kept.some((f) => f.severity === 'critical')
+        ? 'critical'
+        : kept.some((f) => f.severity === 'warning')
           ? 'warn'
-          : 'info'
-        : 'ok';
+          : kept.length
+            ? 'info'
+            : 'ok';
 
   return (
     <div className={`checkup-check status-${status}`}>
@@ -306,11 +316,14 @@ function CheckCard({
             <CircleCheck size={15} className="checkup-status" />
           ) : status === 'failed' ? (
             <CircleX size={15} className="checkup-status" />
+          ) : status === 'unavailable' ? (
+            <CircleSlash size={15} className="checkup-status" />
           ) : (
             <TriangleAlert size={15} className="checkup-status" />
           )}
           <span className="checkup-check-title">{title}</span>
           {kept.length > 0 && <span className="badge">{kept.length}</span>}
+          {status === 'unavailable' && <span className="faint">{t('checkup.notChecked')}</span>}
         </button>
         <span className="grow" />
         {scripts > 1 && (
@@ -330,6 +343,8 @@ function CheckCard({
             <div className="error">
               {t('checkup.failed')} {result.error}
             </div>
+          ) : result.status === 'unavailable' ? (
+            <div className="checkup-unavailable">{unavailableText(t, result)}</div>
           ) : !kept.length ? (
             <div className="faint">{t('checkup.passed')}</div>
           ) : (
@@ -371,6 +386,21 @@ function CheckCard({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Contrôle en cours (les résultats arrivent à mesure). */
+function PendingCard({ id }: { id: CheckId }) {
+  const t = useT();
+  return (
+    <div className="checkup-check status-pending">
+      <div className="checkup-check-head">
+        <span className="checkup-toggle">
+          <Spinner size={14} />
+          <span className="checkup-check-title">{t(`checkup.checks.${id}.title`)}</span>
+        </span>
+      </div>
     </div>
   );
 }

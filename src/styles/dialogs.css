@@ -4355,8 +4355,24 @@ button.dep-node:focus-visible {
 .checkup-check.status-info {
   --checkup-status: var(--info);
 }
-.checkup-check.status-failed {
+.checkup-check.status-failed,
+.checkup-check.status-critical {
   --checkup-status: var(--error);
+}
+.checkup-check.status-unavailable,
+.checkup-check.status-pending {
+  --checkup-status: var(--text-faint);
+}
+.checkup-check.status-pending .checkup-toggle {
+  cursor: default;
+}
+.checkup-unavailable {
+  color: var(--text-muted);
+}
+.checkup-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .checkup-check-head {
   display: flex;
