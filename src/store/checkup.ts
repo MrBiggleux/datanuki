@@ -19,6 +19,8 @@ export interface CheckupRun {
   op?: string;
   /** Session des contrôles par requête en cours, pour arrêter le contrôle en cours. */
   session?: string;
+  /** Constats en cours de correction (`findingKey`). */
+  fixing?: string[];
 }
 
 interface CheckupState {

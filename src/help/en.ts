@@ -721,11 +721,11 @@ export const en: HelpContent = {
       title: 'Health check',
       summary: 'The weak spots of a schema, with fixes to review.',
       keywords:
-        'health check audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
+        'health check fix audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
       blocks: [
         {
           type: 'p',
-          text: 'Schema menu › “**Health check…**”: a worksheet of the tab reviews the structure of the schema and lists the **findings** of each check, most severe first. The health check is read-only: it changes nothing.',
+          text: 'Schema menu › “**Health check…**”: a worksheet of the tab reviews the structure of the schema and lists the **findings** of each check, most severe first. The health check changes nothing on its own: each fix is proposed, to review or to apply after confirmation.',
         },
         {
           type: 'list',
@@ -758,6 +758,14 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: 'A check that needs a privilege the account lacks (superuser, VIEW SERVER STATE, SELECT_CATALOG_ROLE…), or a newer version, is marked “**Not checked**” with the reason: it is not an error. “**Stop**” interrupts the reading.',
+        },
+        {
+          type: 'p',
+          text: '“**Fix**” applies the safest fixes in one click: index of a foreign key created, redundant index dropped, VACUUM of a table, settings reloaded without a restart, SQL Server database options and file growth, unusable Oracle index rebuilt. The script is shown and confirmed (with the connection’s safeguards: read-only, production), run on a separate connection, each statement committed at once, then the check runs again: the finding goes away, or the health check says it is still reported. “**Fix all N**” does the same for a whole check.',
+        },
+        {
+          type: 'tip',
+          text: 'What needs a restart (SPFILE, shared_preload_libraries), touches security (sa login, locked accounts) or needs knowledge of the database (indexes never read, replication slot, VACUUM of the whole database) stays a script to review.',
         },
         {
           type: 'p',

@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Square,
   TriangleAlert,
+  Wrench,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocale, useT } from '../../i18n';
@@ -25,8 +26,10 @@ import {
   type CheckResult,
   type Finding,
 } from '../../lib/checkup/model';
+import { applicable, canApply } from '../../lib/checkup/fixes';
 import { findingParts, summaryText, unavailableText } from '../../lib/checkup/report';
 import {
+  applyFixes,
   cancelCheckup,
   checkupKey,
   copyCheckupReport,
@@ -95,6 +98,10 @@ export function CheckupSheet({
   const ignoredFindings = (results ?? []).flatMap((r) => withoutIgnored(r, isIgnored).ignored);
   const reading = run?.phase === 'reading';
   const pending = run?.pending ?? [];
+  const fixingKeys = run?.fixing;
+  const fixing = useMemo(() => new Set(fixingKeys), [fixingKeys]);
+  // Corrections possibles une fois le bilan lu, une session ouverte.
+  const canFix = !reading && !!sessionId;
 
   return (
     <div className="designer-sheet checkup-sheet">
@@ -212,7 +219,19 @@ export function CheckupSheet({
                 <section key={category} className="checkup-category">
                   <h3>{t(`checkup.categories.${category}`)}</h3>
                   {list.map((r) => (
-                    <CheckCard key={r.id} tabId={tabId} result={r} isIgnored={isIgnored} />
+                    <CheckCard
+                      key={r.id}
+                      tabId={tabId}
+                      result={r}
+                      isIgnored={isIgnored}
+                      fixing={fixing}
+                      onFix={
+                        canFix
+                          ? (title, findings) =>
+                              void applyFixes(tabId, sheetId, schema, title, findings)
+                          : undefined
+                      }
+                    />
                   ))}
                   {waiting.map((p) => (
                     <PendingCard key={p.id} id={p.id} />
@@ -287,21 +306,29 @@ function FindingText({ finding }: { finding: Finding }) {
   );
 }
 
-/** Un contrôle : état, pourquoi il compte, constats (déplié s'il en a). */
+/**
+ * Un contrôle : état, pourquoi il compte, constats (déplié s'il en a). `onFix` : corrections
+ * sûres appliquées (absent pendant la lecture) ; `fixing` : constats en cours de correction.
+ */
 function CheckCard({
   tabId,
   result,
   isIgnored,
+  fixing,
+  onFix,
 }: {
   tabId: string;
   result: CheckResult;
   isIgnored: (f: Finding) => boolean;
+  fixing: ReadonlySet<string>;
+  onFix?: (title: string, findings: Finding[]) => void;
 }) {
   const t = useT();
   const kept = withoutIgnored(result, isIgnored).kept;
   const [open, setOpen] = useState(kept.length > 0);
   const title = t(`checkup.checks.${result.id}.title`);
   const scripts = kept.filter((f) => f.script).length;
+  const fixable = applicable(kept).filter((f) => !fixing.has(findingKey(f)));
   const status =
     result.status === 'failed' || result.status === 'unavailable'
       ? result.status
@@ -337,6 +364,17 @@ function CheckCard({
           {status === 'unavailable' && <span className="faint">{t('checkup.notChecked')}</span>}
         </button>
         <span className="grow" />
+        {fixable.length > 1 && (
+          <button
+            type="button"
+            className="btn small"
+            disabled={!onFix}
+            title={t('checkup.fix.tooltip')}
+            onClick={() => onFix?.(title, fixable)}
+          >
+            <Wrench size={13} /> {t('checkup.fix.all', { count: fixable.length })}
+          </button>
+        )}
         {scripts > 1 && (
           <button
             type="button"
@@ -373,6 +411,23 @@ function CheckCard({
                     <span className="checkup-dot" title={t(`checkup.severity.${f.severity}`)} />
                     <FindingText finding={f} />
                     <span className="grow" />
+                    {fixing.has(findingKey(f)) ? (
+                      <span className="faint checkup-fixing">
+                        <Spinner size={12} /> {t('checkup.fix.running')}
+                      </span>
+                    ) : (
+                      canApply(f) && (
+                        <button
+                          type="button"
+                          className="btn small ghost"
+                          disabled={!onFix}
+                          title={t('checkup.fix.tooltip')}
+                          onClick={() => onFix?.(title, [f])}
+                        >
+                          <Wrench size={13} /> {t('checkup.fix.button')}
+                        </button>
+                      )
+                    )}
                     {f.script && (
                       <button
                         type="button"

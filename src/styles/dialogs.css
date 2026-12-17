@@ -4369,7 +4369,8 @@ button.dep-node:focus-visible {
 .checkup-unavailable {
   color: var(--text-muted);
 }
-.checkup-step {
+.checkup-step,
+.checkup-fixing {
   display: inline-flex;
   align-items: center;
   gap: 6px;

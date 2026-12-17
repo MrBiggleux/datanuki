@@ -59,7 +59,7 @@ import {
   withFunctionCalls,
 } from './demoRoutines';
 import { demoAi } from './demoAi';
-import { demoCheckup } from './demoCheckup';
+import { demoCheckup, demoCheckupFix } from './demoCheckup';
 import { demoUtplsql } from './demoUtplsql';
 import { demoDataChanged, demoListen, demoListenStop, demoNotify } from './demoListen';
 import { compareResultRows, demoSnapshot, matchRows } from './demoCompare';
@@ -1904,6 +1904,8 @@ export const demoBackend: Backend = {
       messages: [],
       elapsedMs: performance.now() - started,
     });
+    // Corrections du bilan de santé : la réponse du contrôle relancé change.
+    if (demoCheckupFix(provider, sql)) return done(null);
     if (MAINTENANCE.test(sql)) return done(null);
     // Tous les déclencheurs d'une table, retenus un par un.
     const tableToggle = TOGGLE_TABLE_TRIGGERS.exec(sql);

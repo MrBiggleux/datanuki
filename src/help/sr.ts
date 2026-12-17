@@ -725,11 +725,11 @@ export const sr: HelpContent = {
       title: 'Provera stanja',
       summary: 'Slabe tačke šeme, sa ispravkama za pregled.',
       keywords:
-        'wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
+        'ispravi ispravka wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
       blocks: [
         {
           type: 'p',
-          text: 'Meni šeme › „**Provera stanja…**”: list kartice pregleda strukturu šeme i navodi **nalaze** svake provere, od najozbiljnijeg. Provera samo čita: ništa ne menja.',
+          text: 'Meni šeme › „**Provera stanja…**”: list kartice pregleda strukturu šeme i navodi **nalaze** svake provere, od najozbiljnijeg. Provera sama ništa ne menja: svaka ispravka se predlaže, za pregled ili primenu posle potvrde.',
         },
         {
           type: 'list',
@@ -762,6 +762,14 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: 'Provera kojoj treba pravo koje nalog nema (superkorisnik, VIEW SERVER STATE, SELECT_CATALOG_ROLE…) ili novija verzija označena je sa „**Nije provereno**” i razlogom: to nije greška. „**Zaustavi**” prekida čitanje.',
+        },
+        {
+          type: 'p',
+          text: '„**Ispravi**” jednim klikom primenjuje najbezbednije ispravke: indeks stranog ključa, brisanje suvišnog indeksa, VACUUM tabele, parametri učitani bez ponovnog pokretanja, opcije baza i rast datoteka SQL Servera, ponovna izgradnja neupotrebljivog Oracle indeksa. Skripta se prikazuje i potvrđuje (uz zaštite veze: samo čitanje, produkcija), izvršava na zasebnoj vezi, svaka naredba odmah potvrđena, a zatim se provera ponovo pokreće: nalaz nestaje, ili provera kaže da se i dalje prijavljuje. „**Ispravi sve**” radi isto za celu proveru.',
+        },
+        {
+          type: 'tip',
+          text: 'Ono što traži ponovno pokretanje (SPFILE, shared_preload_libraries), dira bezbednost (nalog sa, zaključani nalozi) ili zahteva poznavanje baze (indeksi koji se nikad ne čitaju, slot replikacije, VACUUM cele baze) ostaje skripta za pregled.',
         },
         {
           type: 'p',

@@ -8,7 +8,7 @@ export const checkup: Messages['checkup'] = {
     'Oracle: Diagnostics Pack not declared as licensed (connection setting), only the V$ views accumulated since startup are read.',
   oraclePack:
     'Oracle: Diagnostics Pack declared as licensed, the workload is read from the active session history (ASH) of the last hour.',
-  hint: 'Read-only: the health check changes nothing, each fix opens in a worksheet to review.',
+  hint: 'The health check changes nothing on its own: each fix opens in a sheet to review, and the safest ones can also be applied with “Fix”, after confirmation.',
   reading: 'Reading the structure: {step}…',
   waiting: 'Waiting for the connection…',
   allPassed: 'The checks found nothing in {schema}.',
@@ -39,6 +39,31 @@ export const checkup: Messages['checkup'] = {
   ignoreTitle: 'Ignore this finding',
   ignoreReason: 'Reason (optional), kept with the connection',
   restore: 'Restore',
+  fix: {
+    button: 'Fix',
+    all: { one: 'Fix', other: 'Fix all {count}' },
+    tooltip: 'Apply the fix after confirmation, then run the check again',
+    title: 'Fix: {check}',
+    confirm: {
+      one: 'This statement will run on a separate connection and be committed at once, then the check will run again.',
+      other:
+        'These {count} statements will run one by one on a separate connection, each committed at once (stopping at the first error), then the check will run again.',
+    },
+    run: 'Run',
+    running: 'Fixing…',
+    failed: '{check}: statement {index} of {count} failed',
+    done: {
+      one: 'Finding fixed: the check no longer reports it.',
+      other: '{count} findings fixed: the check no longer reports them.',
+    },
+    still: {
+      one: 'The check still reports this finding.',
+      other: 'The check still reports {count} findings.',
+    },
+    transactionOpen:
+      'A transaction is open in the tab and the fix could not open its own session: commit or roll back, then try again.',
+    commitPending: 'Fix run in the tab’s session: commit to make it permanent.',
+  },
   categories: {
     configuration: 'Configuration',
     storage: 'Storage',

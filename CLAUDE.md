@@ -272,7 +272,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `report.ts`: texts and Markdown report. `lib/checkupActions.ts`: `openCheckup`, `runCheckup` (snapshot and query checks in
   parallel, results shown as they arrive; query checks on their own session, closed at the end, so a
   refused read never aborts a worksheet's PostgreSQL transaction; named run `checkup`), fix scripts
-  opened in a new sheet, never run. `store/checkup.ts` (runs per sheet with `pending`; ignored findings
+  opened in a new sheet, never run by the health check itself. "Fix" button: `lib/checkup/fixes.ts`
+  (tested: `APPLICABLE` list of safe fixes, no restart, no security change, no judgement call),
+  `applyFixes` (script confirmed, `allowStatements`, own session in auto-commit, then the checks
+  re-run with `replaceResults`; `fixing` of the store); demo: `demoCheckupFix` (tested). Sample rows of
+  the checks: `lib/checkup/samples.ts`. `store/checkup.ts` (runs per sheet with `pending`; ignored findings
   per connection, persisted `datanuki.checkupIgnored`), `Sheet.checkup`, `CheckupSheet`. Texts of a
   check: `checkup.checks.<id>.{title,why,requires?,<variant>}` with the finding's `params`. A new check:
   a `StructureCheck` or a `QueryCheck` (tried on a real server) + its test + its texts in the three

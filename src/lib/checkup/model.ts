@@ -2,7 +2,8 @@
 // (`checkup.test.ts`, `queries.test.ts`).
 //
 // Un contrôle lit une source et rend des constats ; il ne modifie jamais rien : un constat
-// propose au plus un script, ouvert dans une feuille à relire. Deux sortes de contrôles :
+// propose au plus un script, ouvert dans une feuille à relire, ou appliqué après confirmation
+// pour les corrections sûres (`fixes.ts`). Deux sortes de contrôles :
 // - de structure : l'instantané du schéma (celui de la comparaison), sans droit particulier ;
 // - par requête : une lecture du catalogue ou des vues d'administration, qui déclare les droits
 //   qu'elle demande ; sans eux (ou sur une version trop ancienne), le contrôle est « non

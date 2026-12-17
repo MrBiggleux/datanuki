@@ -725,11 +725,11 @@ export const fr: HelpContent = {
       title: 'Bilan de santé',
       summary: 'Les points faibles d’un schéma, avec leur correction à relire.',
       keywords:
-        'bilan santé audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
+        'bilan santé corriger correction audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
       blocks: [
         {
           type: 'p',
-          text: 'Menu du schéma › « **Bilan de santé…** » : une feuille de l’onglet passe la structure du schéma en revue et liste les **constats** de chaque contrôle, du plus grave au moins grave. Le bilan est en lecture seule : il ne modifie rien.',
+          text: 'Menu du schéma › « **Bilan de santé…** » : une feuille de l’onglet passe la structure du schéma en revue et liste les **constats** de chaque contrôle, du plus grave au moins grave. Le bilan ne modifie rien de lui-même : chaque correction est proposée, à relire ou à appliquer après confirmation.',
         },
         {
           type: 'list',
@@ -762,6 +762,14 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: 'Un contrôle qui demande un droit que le compte n’a pas (superutilisateur, VIEW SERVER STATE, SELECT_CATALOG_ROLE…), ou une version plus récente, est marqué « **Non vérifié** » avec la raison : ce n’est pas une erreur. « **Arrêter** » interrompt la lecture en cours.',
+        },
+        {
+          type: 'p',
+          text: '« **Corriger** » applique les corrections les plus sûres d’un clic : création de l’index d’une clé étrangère, suppression d’un index redondant, VACUUM d’une table, paramètres relus sans redémarrage, options des bases et croissance des fichiers SQL Server, reconstruction d’un index inutilisable Oracle. Le script est affiché et confirmé (garde-fous de la connexion compris : lecture seule, production), exécuté sur une connexion à part, chaque instruction validée aussitôt, puis le contrôle est relancé : le constat disparaît, ou le bilan dit qu’il est encore signalé. « **Corriger les N** » fait de même pour tout un contrôle.',
+        },
+        {
+          type: 'tip',
+          text: 'Ce qui demande un redémarrage (SPFILE, shared_preload_libraries), touche à la sécurité (compte sa, comptes verrouillés) ou se décide en connaissant la base (index jamais lus, slot de réplication, VACUUM de toute la base) reste un script à relire.',
         },
         {
           type: 'p',

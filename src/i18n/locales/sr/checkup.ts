@@ -8,7 +8,7 @@ export const checkup: Messages['checkup'] = {
     'Oracle: Diagnostics Pack nije prijavljen kao licenciran (podešavanje veze), čitaju se samo V$ pogledi zbirni od pokretanja.',
   oraclePack:
     'Oracle: Diagnostics Pack je prijavljen kao licenciran, opterećenje se čita iz istorije aktivnih sesija (ASH) za poslednji sat.',
-  hint: 'Samo čitanje: provera ništa ne menja, svaka ispravka se otvara u listu radi pregleda.',
+  hint: 'Provera sama ništa ne menja: svaka ispravka se otvara u listu za pregled, a najbezbednije se mogu primeniti i dugmetom „Ispravi”, posle potvrde.',
   reading: 'Čitanje strukture: {step}…',
   waiting: 'Čeka se veza…',
   allPassed: 'Provere nisu ništa pronašle u {schema}.',
@@ -43,6 +43,34 @@ export const checkup: Messages['checkup'] = {
   ignoreTitle: 'Zanemari ovaj nalaz',
   ignoreReason: 'Razlog (nije obavezan), čuva se uz vezu',
   restore: 'Vrati',
+  fix: {
+    button: 'Ispravi',
+    all: { one: 'Ispravi', few: 'Ispravi sve ({count})', other: 'Ispravi sve ({count})' },
+    tooltip: 'Primeni ispravku posle potvrde, pa ponovo pokreni proveru',
+    title: 'Ispravka: {check}',
+    confirm: {
+      one: 'Ova naredba će se izvršiti na zasebnoj vezi i odmah potvrditi, a zatim će se provera ponovo pokrenuti.',
+      few: 'Ove {count} naredbe će se izvršiti jedna po jedna na zasebnoj vezi, svaka odmah potvrđena (zaustavljanje na prvoj grešci), a zatim će se provera ponovo pokrenuti.',
+      other:
+        'Ovih {count} naredbi će se izvršiti jedna po jedna na zasebnoj vezi, svaka odmah potvrđena (zaustavljanje na prvoj grešci), a zatim će se provera ponovo pokrenuti.',
+    },
+    run: 'Izvrši',
+    running: 'Ispravljanje…',
+    failed: '{check}: naredba {index} od {count} nije uspela',
+    done: {
+      one: 'Nalaz je ispravljen: provera ga više ne prijavljuje.',
+      few: '{count} nalaza su ispravljena: provera ih više ne prijavljuje.',
+      other: '{count} nalaza je ispravljeno: provera ih više ne prijavljuje.',
+    },
+    still: {
+      one: 'Provera i dalje prijavljuje ovaj nalaz.',
+      few: 'Provera i dalje prijavljuje {count} nalaza.',
+      other: 'Provera i dalje prijavljuje {count} nalaza.',
+    },
+    transactionOpen:
+      'U kartici je otvorena transakcija, a ispravka nije mogla da otvori svoju sesiju: potvrdite ili poništite, pa pokušajte ponovo.',
+    commitPending: 'Ispravka je izvršena u sesiji kartice: potvrdite da bi postala trajna.',
+  },
   categories: {
     configuration: 'Konfiguracija',
     storage: 'Skladište',

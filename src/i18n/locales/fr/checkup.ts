@@ -6,7 +6,7 @@ export const checkup = {
     'Oracle : Diagnostics Pack non déclaré sous licence (réglage de la connexion), seules les vues V$ cumulées depuis le démarrage sont lues.',
   oraclePack:
     'Oracle : Diagnostics Pack déclaré sous licence, la charge est lue dans l’historique des sessions actives (ASH) de la dernière heure.',
-  hint: 'Lecture seule : le bilan ne modifie rien, chaque correction s’ouvre dans une feuille à relire.',
+  hint: 'Le bilan ne modifie rien de lui-même : chaque correction s’ouvre dans une feuille à relire, et les plus sûres s’appliquent aussi par « Corriger », après confirmation.',
   reading: 'Lecture de la structure : {step}…',
   waiting: 'En attente de la connexion…',
   allPassed: 'Les contrôles de {schema} n’ont rien relevé.',
@@ -37,6 +37,32 @@ export const checkup = {
   ignoreTitle: 'Ignorer ce constat',
   ignoreReason: 'Motif (facultatif), gardé avec la connexion',
   restore: 'Rétablir',
+  fix: {
+    button: 'Corriger',
+    all: { one: 'Corriger', other: 'Corriger les {count}' },
+    tooltip: 'Appliquer la correction après confirmation, puis relancer le contrôle',
+    title: 'Corriger : {check}',
+    confirm: {
+      one: 'Cette instruction sera exécutée sur une connexion à part et validée aussitôt, puis le contrôle sera relancé.',
+      other:
+        'Ces {count} instructions seront exécutées une à une sur une connexion à part, chacune validée aussitôt (arrêt à la première erreur), puis le contrôle sera relancé.',
+    },
+    run: 'Exécuter',
+    running: 'Correction…',
+    failed: '{check} : l’instruction {index} sur {count} a échoué',
+    done: {
+      one: 'Constat corrigé : le contrôle relancé ne le signale plus.',
+      other: '{count} constats corrigés : le contrôle relancé ne les signale plus.',
+    },
+    still: {
+      one: 'Le contrôle relancé signale encore ce constat.',
+      other: 'Le contrôle relancé signale encore {count} constats.',
+    },
+    transactionOpen:
+      'Une transaction est ouverte dans l’onglet et la correction n’a pas pu ouvrir sa propre session : valider ou annuler, puis réessayer.',
+    commitPending:
+      'Correction exécutée dans la session de l’onglet : valider pour la rendre définitive.',
+  },
   categories: {
     configuration: 'Configuration',
     storage: 'Stockage',

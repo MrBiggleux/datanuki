@@ -177,6 +177,93 @@ const ANSWERS: Partial<Record<Provider, Partial<Record<CheckId, Answer>>>> = {
   },
 };
 
+type Fix = {
+  provider: Provider;
+  check?: CheckId;
+  pattern: RegExp;
+  /** Ligne de la réponse après la correction : inchangée, modifiée, ou `null` (retirée). */
+  row?: (row: CellValue[], match: RegExpExecArray) => CellValue[] | null;
+};
+
+const same = (a: CellValue, b: string) => String(a).toLowerCase() === b.toLowerCase();
+const set = (row: CellValue[], index: number, value: CellValue) =>
+  row.map((v, i) => (i === index ? value : v));
+const NAME = String.raw`(?:\[?"?\w+"?\]?\.)?\[?"?(\w+)"?\]?`;
+const DB_OPTIONS: Record<string, [number, string]> = {
+  auto_shrink: [1, '0'],
+  auto_close: [2, '0'],
+  page_verify: [3, 'CHECKSUM'],
+  auto_create_statistics: [4, '1'],
+  auto_update_statistics: [5, '1'],
+};
+
+/**
+ * Corrections du bilan reconnues par la démonstration (bouton « Corriger ») : la réponse du
+ * contrôle change en conséquence, le contrôle relancé ne signale plus le constat.
+ */
+const FIXES: Fix[] = [
+  {
+    provider: 'postgres',
+    check: 'pgDeadTuples',
+    pattern: new RegExp(String.raw`^\s*vacuum\s*\(analyze\)\s+${NAME}`, 'i'),
+    row: (row, m) => (same(row[0], m[1]) ? null : row),
+  },
+  {
+    provider: 'sql-server',
+    pattern: /^\s*(?:exec\s+sp_configure\s+N?'show advanced options'|reconfigure\b)/i,
+  },
+  {
+    provider: 'sql-server',
+    check: 'mssqlSettings',
+    pattern: /^\s*exec\s+sp_configure\s+N?'([^']+)',\s*(\d+)/i,
+    row: (row, m) => (same(row[0], m[1]) ? set(row, 1, m[2]) : row),
+  },
+  {
+    provider: 'sql-server',
+    check: 'mssqlDatabaseOptions',
+    pattern: new RegExp(
+      String.raw`^\s*alter\s+database\s+${NAME}\s+set\s+(auto_shrink|auto_close|page_verify|auto_create_statistics|auto_update_statistics)\b`,
+      'i',
+    ),
+    row: (row, m) => {
+      const [index, value] = DB_OPTIONS[m[2].toLowerCase()];
+      return same(row[0], m[1]) ? set(row, index, value) : row;
+    },
+  },
+  {
+    provider: 'sql-server',
+    check: 'mssqlFileGrowth',
+    pattern: /^\s*alter\s+database\s+current\s+modify\s+file\s*\(\s*name\s*=\s*N?'([^']+)'/i,
+    row: (row, m) => (same(row[0], m[1]) ? null : row),
+  },
+  {
+    provider: 'oracle',
+    check: 'oraUnusableIndexes',
+    pattern: new RegExp(String.raw`^\s*alter\s+index\s+${NAME}\s+rebuild\b`, 'i'),
+    row: (row, m) => (same(row[0], m[1]) ? null : row),
+  },
+];
+
+/**
+ * Correction du bilan exécutée dans la démonstration : la réponse du contrôle est mise à jour.
+ * `false` : instruction d'une autre sorte.
+ */
+export function demoCheckupFix(provider: Provider, sql: string): boolean {
+  for (const fix of FIXES) {
+    if (fix.provider !== provider) continue;
+    const match = fix.pattern.exec(sql);
+    if (!match) continue;
+    const answer = fix.check && ANSWERS[provider]?.[fix.check];
+    if (answer && 'rows' in answer && fix.row)
+      answer.rows = answer.rows.flatMap((row) => {
+        const next = fix.row!(row, match);
+        return next ? [next] : [];
+      });
+    return true;
+  }
+  return false;
+}
+
 /**
  * Réponse d'un contrôle du bilan de santé : `null` pour une autre instruction ; lecture
  * refusée : `{ denied }`, le message du serveur.
