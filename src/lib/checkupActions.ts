@@ -14,6 +14,13 @@ import { askAi } from './aiActions';
 import { backend } from './backend';
 import { findingBrief, summaryBrief, withoutData } from './checkup/ai';
 import {
+  baselineOf,
+  compareWithSnapshot,
+  findingMarks,
+  previousSnapshots,
+  snapshotResults,
+} from './checkup/history';
+import {
   applicable,
   fixStatements,
   removesObjects,
@@ -121,6 +128,7 @@ export async function runCheckup(tabId: string, sheetId: string, schema: string)
   const checks = [...queries, ...STRUCTURE_CHECKS];
   const order = checks.map((c) => c.id);
   const op = `checkup-${crypto.randomUUID()}`;
+  const connectionId = connectionOf(tabId);
   useCheckup.getState().patch(key, {
     phase: 'reading',
     step: undefined,
@@ -128,7 +136,10 @@ export async function runCheckup(tabId: string, sheetId: string, schema: string)
     pending: checks.map((c) => ({ id: c.id, category: c.category })),
     op,
     session: undefined,
+    snapshotId: undefined,
   });
+  // Bilans précédents, relus pour la comparaison « depuis la dernière fois ».
+  if (connectionId) void loadHistory(key, connectionId, schema);
   const started = performance.now();
   // Une lecture arrêtée ou remplacée (feuille fermée, relancée) ne touche plus à l'état.
   const current = () => useCheckup.getState().runs[key]?.op === op;
@@ -211,6 +222,72 @@ export async function runCheckup(tabId: string, sheetId: string, schema: string)
     at: Date.now(),
     elapsed: Math.round(performance.now() - started),
   });
+  if (connectionId) await saveSnapshot(key, connectionId, schema, info);
+}
+
+/** Bilans précédents du schéma (sans celui de ce bilan), pour la comparaison. */
+async function loadHistory(key: string, connectionId: string, schema: string) {
+  const list = await backend.listCheckupSnapshots(connectionId).catch(() => []);
+  const run = useCheckup.getState().runs[key];
+  if (!run) return;
+  const history = previousSnapshots(list, schema, run.snapshotId);
+  useCheckup.getState().patch(key, {
+    history,
+    // Bilan choisi effacé (ou jamais choisi) : le plus récent.
+    baseline: history.some((s) => s.id === run.baseline) ? run.baseline : undefined,
+  });
+}
+
+/**
+ * Enregistre le bilan d'une feuille (nouvel instantané, ou celui de ce bilan après des
+ * corrections) : résultats sans erreurs de lecture ni littéraux (`snapshotResults`).
+ */
+async function saveSnapshot(key: string, connectionId: string, schema: string, info: SessionInfo) {
+  const run = useCheckup.getState().runs[key];
+  if (!run?.results || run.phase !== 'done') return;
+  try {
+    const saved = await backend.saveCheckupSnapshot({
+      id: run.snapshotId ?? '',
+      connectionId,
+      name: schema,
+      provider: info.provider,
+      serverVersion: info.server.version,
+      at: run.at ?? Date.now(),
+      results: snapshotResults(run.results, PROVIDER_DIALECTS[info.provider]),
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    const now = useCheckup.getState().runs[key];
+    if (!now) return;
+    useCheckup.getState().patch(key, {
+      snapshotId: saved.id,
+      history: now.history?.filter((s) => s.id !== saved.id),
+    });
+  } catch {
+    // Historique indisponible : le bilan reste affiché, sans comparaison la prochaine fois.
+  }
+}
+
+/** Oublie un bilan précédent de l'historique du schéma. */
+export async function deleteCheckupSnapshot(tabId: string, sheetId: string, id: string) {
+  const key = checkupKey(tabId, sheetId);
+  try {
+    await backend.deleteCheckupSnapshot(id);
+  } catch (error) {
+    notify.error(t('checkup.since.delete'), error);
+    return;
+  }
+  const run = useCheckup.getState().runs[key];
+  if (!run) return;
+  useCheckup.getState().patch(key, {
+    history: run.history?.filter((s) => s.id !== id),
+    baseline: run.baseline === id ? undefined : run.baseline,
+  });
+}
+
+/** Choisit le bilan précédent auquel comparer celui de la feuille. */
+export function chooseBaseline(tabId: string, sheetId: string, id: string) {
+  useCheckup.getState().patch(checkupKey(tabId, sheetId), { baseline: id });
 }
 
 /** Lecture des lignes d'un contrôle par requête dans une session (exécution nommée). */
@@ -352,8 +429,12 @@ export async function applyFixes(
       if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
       const fresh = await recheck(tabId, info, schema, session.sessionId, fixes);
       const run = useCheckup.getState().runs[key];
-      if (run?.results && run.phase !== 'reading')
+      if (run?.results && run.phase !== 'reading') {
         useCheckup.getState().patch(key, { results: replaceResults(run.results, fresh) });
+        // L'instantané du bilan suit les corrections : le prochain bilan part de là.
+        const connectionId = connectionOf(tabId);
+        if (connectionId && fresh.length) void saveSnapshot(key, connectionId, schema, info);
+      }
       if (!failure && !pending && fresh.length) {
         const still = stillReported(fixes, fresh);
         if (still.length) notify.warning(title, t('checkup.fix.still', { count: still.length }));
@@ -431,12 +512,24 @@ export function summarizeCheckup(tabId: string, sheetId: string, schema: string)
   const provider = useSessions.getState().byTab[tabId]?.info?.provider;
   const results = useCheckup.getState().runs[checkupKey(tabId, sheetId)]?.results;
   if (!provider || !results) return;
+  const run = useCheckup.getState().runs[checkupKey(tabId, sheetId)];
   const ignored = ignoredOf(useCheckupIgnored.getState(), connectionOf(tabId));
+  const isIgnored = (f: Finding) => findingKey(f) in ignored;
+  const dialect = PROVIDER_DIALECTS[provider];
+  // Comparaison avec le bilan précédent choisi : nouveaux et aggravés d'abord, progrès cités.
+  const base = baselineOf(run?.history, run?.baseline);
   void askAi(tabId, sheetId, {
     kind: 'checkup-summary',
     sql: '',
     title: t('checkup.ai.summaryTitle', { schema }),
-    findings: summaryBrief(results, (f) => findingKey(f) in ignored, PROVIDER_DIALECTS[provider]),
+    findings: summaryBrief(results, isIgnored, dialect, {
+      since: base
+        ? {
+            date: new Date(base.at).toISOString(),
+            diff: compareWithSnapshot(base, results, dialect, isIgnored),
+          }
+        : undefined,
+    }),
   });
 }
 
@@ -467,12 +560,31 @@ function report(tabId: string, sheetId: string, schema: string): string | null {
   const connectionId = connectionOf(tabId);
   const connection = useConnections.getState().list.find((c) => c.id === connectionId);
   const ignored = ignoredOf(useCheckupIgnored.getState(), connectionId);
+  const provider = useSessions.getState().byTab[tabId]?.info?.provider;
+  const base = run.phase === 'done' ? baselineOf(run.history, run.baseline) : undefined;
+  const diff =
+    base && provider
+      ? compareWithSnapshot(
+          base,
+          run.results,
+          PROVIDER_DIALECTS[provider],
+          (f) => findingKey(f) in ignored,
+        )
+      : undefined;
   return checkupMarkdown(t, {
     connection: connection?.name ?? '',
     schema,
     date: new Date(run.at ?? Date.now()).toLocaleString(currentLocale()),
     results: run.results,
     ignoredReason: (f) => ignored[findingKey(f)]?.reason,
+    since:
+      base && diff
+        ? {
+            date: new Date(base.at).toLocaleString(currentLocale()),
+            diff,
+            marks: findingMarks(diff),
+          }
+        : undefined,
   });
 }
 

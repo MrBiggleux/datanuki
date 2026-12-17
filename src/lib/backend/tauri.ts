@@ -198,6 +198,9 @@ export const tauriBackend: Backend = {
   saveAiAnswer: (answer) => call<never>('save_ai_answer')({ answer }),
   deleteAiAnswer: (id) => call<void>('delete_ai_answer')({ id }),
   clearAiAnswers: (connectionId) => call<void>('clear_ai_answers')({ connectionId }),
+  listCheckupSnapshots: (connectionId) => call<never>('list_checkup_snapshots')({ connectionId }),
+  saveCheckupSnapshot: (snapshot) => call<never>('save_checkup_snapshot')({ snapshot }),
+  deleteCheckupSnapshot: (id) => call<void>('delete_checkup_snapshot')({ id }),
 
   loadWorkspace: () => call<string | null>('load_workspace')(),
   saveWorkspace: (text) => call<void>('save_workspace')({ text }),

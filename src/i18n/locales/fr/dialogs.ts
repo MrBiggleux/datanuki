@@ -197,6 +197,7 @@ export const dialogs = {
       snippets: 'snippet(s)',
       diagrams: 'diagramme(s)',
       answers: 'réponse(s) de l’assistant IA',
+      checkups: 'instantané(s) du bilan de santé',
       ui: 'réglage(s) de l’interface',
     },
     toKeyring: 'Remis au trousseau du système',

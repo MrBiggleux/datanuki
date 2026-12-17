@@ -361,6 +361,24 @@ export interface SavedAiAnswer {
   updatedAt: number;
 }
 
+/**
+ * Instantané d'un bilan de santé, gardé par connexion et par schéma (moteur : `checkups.rs`,
+ * 30 au plus par schéma) ; `results` : `SnapshotResult[]` de `lib/checkup/history.ts`.
+ */
+export interface SavedCheckupSnapshot {
+  id: string;
+  connectionId: string;
+  /** Schéma du bilan. */
+  name: string;
+  provider: string;
+  serverVersion: string;
+  /** Fin du bilan (ms). */
+  at: number;
+  results: unknown;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** Code à saisir dans le navigateur pour autoriser Datanuki dans Salesforce (flux « device »). */
 export interface SalesforceDeviceCode {
   userCode: string;
@@ -391,6 +409,7 @@ export interface EnvironmentSummary {
   snippets: number;
   diagrams: number;
   answers: number;
+  checkups: number;
   ui: number;
 }
 

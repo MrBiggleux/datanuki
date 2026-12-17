@@ -4474,3 +4474,42 @@ button.dep-node:focus-visible {
   flex: none;
   color: var(--ok);
 }
+/* Depuis le bilan précédent (`SinceBar`) : changements, bilan choisi ; marques des constats,
+   constats résolus. */
+.checkup-since {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12.5px;
+}
+.checkup-since-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+.checkup-since .checkup-since-select {
+  flex: none;
+  width: auto;
+  min-width: 190px;
+  height: 26px;
+}
+.checkup-mark {
+  flex: none;
+  height: 18px;
+  font-size: 11px;
+  cursor: default;
+}
+.checkup-finding.resolved {
+  opacity: 0.85;
+}
+.checkup-resolved .checkup-findings {
+  padding-left: 26px;
+}
+.checkup-resolved-icon {
+  flex: none;
+  color: var(--ok);
+}

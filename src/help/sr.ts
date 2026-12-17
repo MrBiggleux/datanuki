@@ -725,7 +725,7 @@ export const sr: HelpContent = {
       title: 'Provera stanja',
       summary: 'Slabe tačke šeme, sa ispravkama za pregled.',
       keywords:
-        'ispravi ispravka ai objasni plan akcija wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
+        'istorija od prošlog puta uporedi promena novi rešen pogoršan ispravi ispravka ai objasni plan akcija wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
       blocks: [
         {
           type: 'p',
@@ -774,6 +774,10 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: 'Uz uključenu AI pomoć: „**Objasni**” na nalazu pita model šta on znači za ovu bazu, kako ga ispraviti na ovoj verziji (ponovno pokretanje, zaključavanja, termin održavanja) i kako to proveriti; „**AI plan akcija**” sažima proveru u najviše pet akcija, od najhitnije, svaku sa skriptom za pregled. Odgovori stižu u panel „AI asistent”. Šalju se nalazi, njihove skripte i struktura tabela o kojima je reč, nikad podaci: vrednosti skupih upita su zamenjene sa `?`. Pravila otkrivaju, AI samo objašnjava i ređa.',
+        },
+        {
+          type: 'p',
+          text: 'Svaka provera se čuva (30 po šemi, uz vezu i u prenetom okruženju; bez teksta grešaka, vrednosti upita zamenjene sa `?`) i upoređuje sa prethodnom: „**Od provere od …**” daje nove, rešene, pogoršane i poboljšane nalaze, svaki nalaz nosi svoju oznaku („Novo”, „Pogoršano”…; „Promenjeno” kada se vrednost promenila, stara u opisu) a rešeni nalazi su navedeni na dnu. Lista bira stariju proveru (prošle nedelje, pre puštanja u rad); korpa je zaboravlja. Nalaz ispravljen dugmetom „Ispravi” ažurira sačuvanu proveru. Markdown izveštaj i AI plan akcija uzimaju poređenje u obzir.',
         },
         {
           type: 'p',

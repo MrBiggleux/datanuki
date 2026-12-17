@@ -7,6 +7,7 @@ mod answers;
 mod applog;
 mod assist;
 mod azure;
+mod checkups;
 mod commands;
 mod connections;
 mod copilot;
@@ -141,6 +142,7 @@ pub fn run() {
                 worksheets: WorksheetStore::load(config.join("worksheets.json")),
                 snippets: snippets::load(config.join("snippets.json")),
                 answers: answers::AnswerStore::load(config.join("ai-answers.json")),
+                checkups: checkups::CheckupStore::load(config.join("checkups.json")),
                 diagrams: DiagramStore::load(config.join("diagrams.json")),
                 workspace,
                 sessions: Arc::new(Sessions::new()),
@@ -249,6 +251,9 @@ pub fn run() {
             commands::save_ai_answer,
             commands::delete_ai_answer,
             commands::clear_ai_answers,
+            commands::list_checkup_snapshots,
+            commands::save_checkup_snapshot,
+            commands::delete_checkup_snapshot,
             commands::save_snippet,
             commands::delete_snippet,
             commands::library_snippets,

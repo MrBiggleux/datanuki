@@ -11,7 +11,9 @@ import { translate, type MessageKey, type Translate } from '../../i18n';
 import type { Dialect } from '../sql/dialect';
 import { stripLiterals } from '../sql/literals';
 import { canApply } from './fixes';
+import type { CheckupDiff } from './history';
 import {
+  findingKey,
   severityRank,
   withoutIgnored,
   type CheckId,
@@ -80,6 +82,22 @@ export function findingBrief(finding: Finding, category: CheckupCategory, dialec
 /** Constats envoyés au plus pour un résumé (les plus graves d'abord). */
 export const SUMMARY_FINDINGS = 60;
 
+/** Constats résolus cités au plus dans un résumé. */
+const SINCE_RESOLVED = 10;
+
+/** Marques des constats nouveaux, aggravés ou améliorés depuis le bilan précédent (par clé). */
+function sinceMarks(diff: CheckupDiff): Map<string, string> {
+  const marks = new Map<string, string>();
+  for (const f of diff.added) marks.set(findingKey(f), ' [new since the previous health check]');
+  for (const kind of ['worse', 'better'] as const)
+    for (const { finding, before } of diff[kind])
+      marks.set(
+        findingKey(finding),
+        ` [${kind} since the previous health check: was ${before.severity}]`,
+      );
+  return marks;
+}
+
 /** Script sur une ligne, borné : le résumé en cite le début. */
 const scriptLine = (script: string, max = 200) => {
   const line = script.replace(/\s+/g, ' ').trim();
@@ -94,8 +112,15 @@ export function summaryBrief(
   results: readonly CheckResult[],
   isIgnored: (f: Finding) => boolean,
   dialect: Dialect,
-  max = SUMMARY_FINDINGS,
+  options: {
+    /** Constats envoyés au plus. */
+    max?: number;
+    /** Comparaison avec le bilan précédent (date ISO) : constats marqués, résolus cités. */
+    since?: { date: string; diff: CheckupDiff };
+  } = {},
 ): string {
+  const { max = SUMMARY_FINDINGS, since } = options;
+  const marks = since ? sinceMarks(since.diff) : null;
   const kept: { finding: Finding; category: CheckupCategory }[] = [];
   let ignored = 0;
   const passed: string[] = [];
@@ -117,7 +142,9 @@ export function summaryBrief(
   const lines: string[] = [`Findings (${kept.length}, most severe first):`];
   for (const { finding, category } of kept.slice(0, max)) {
     const f = withoutData(finding, dialect);
-    lines.push(`- [${f.severity}] ${title(f.check)} (${category}): ${findingText(en, f)}`);
+    lines.push(
+      `- [${f.severity}] ${title(f.check)} (${category}): ${findingText(en, f)}${marks?.get(findingKey(finding)) ?? ''}`,
+    );
     if (f.script)
       lines.push(
         `  Fix${canApply(finding) ? ' (can be applied from Datanuki)' : ''}: ${scriptLine(f.script)}`,
@@ -125,6 +152,19 @@ export function summaryBrief(
   }
   if (kept.length > max) lines.push(`- … and ${kept.length - max} more, less severe findings.`);
   if (!kept.length) lines.push('- none');
+  if (since) {
+    const d = since.diff;
+    lines.push(
+      '',
+      d.compared
+        ? `Compared with the previous health check (${since.date}): ${d.added.length} new, ${d.resolved.length} resolved, ${d.worse.length} worse, ${d.better.length} better.`
+        : `Previous health check (${since.date}): no check was read both times.`,
+    );
+    for (const { finding } of d.resolved.slice(0, SINCE_RESOLVED))
+      lines.push(`- resolved: ${title(finding.check)}: ${findingText(en, finding)}`);
+    if (d.resolved.length > SINCE_RESOLVED)
+      lines.push(`- … and ${d.resolved.length - SINCE_RESOLVED} more resolved.`);
+  }
   if (ignored) lines.push('', `Findings set aside by the user (not listed): ${ignored}.`);
   if (passed.length) lines.push('', `Checks without findings: ${passed.join('; ')}.`);
   if (unavailable.length) lines.push('', 'Checks not run:', ...unavailable.map((u) => `- ${u}`));

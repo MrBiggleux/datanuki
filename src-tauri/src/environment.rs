@@ -1,10 +1,10 @@
 //! Environnement transférable (nouvelle machine, réinstallation) : connexions, feuilles,
-//! snippets, diagrammes, historique de l'assistant IA et réglages de l'interface, dans un
-//! fichier chiffré par un mot de passe (PBKDF2-HMAC-SHA256, 600 000 itérations, sel
-//! aléatoire ; AES-256-GCM, authentifié : un mot de passe faux ou un fichier abîmé est
-//! refusé). Les mots de passe des connexions et les clés des services IA, lus dans le
-//! trousseau, n'y sont qu'à la demande ; à l'import, ils retournent au trousseau. Jamais de
-//! données des bases.
+//! snippets, diagrammes, historique de l'assistant IA, instantanés du bilan de santé et
+//! réglages de l'interface, dans un fichier chiffré par un mot de passe (PBKDF2-HMAC-SHA256,
+//! 600 000 itérations, sel aléatoire ; AES-256-GCM, authentifié : un mot de passe faux ou un
+//! fichier abîmé est refusé). Les mots de passe des connexions et les clés des services IA,
+//! lus dans le trousseau, n'y sont qu'à la demande ; à l'import, ils retournent au trousseau.
+//! Jamais de données des bases.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -16,6 +16,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 
 use crate::answers::AiAnswer;
+use crate::checkups::CheckupSnapshot;
 use crate::connections::SavedConnection;
 use crate::diagrams::Diagram;
 use crate::snippets::Snippet;
@@ -57,6 +58,9 @@ pub struct Environment {
     pub diagrams: Vec<Diagram>,
     #[serde(default)]
     pub answers: Vec<AiAnswer>,
+    /// Instantanés du bilan de santé (absents des environnements exportés avant).
+    #[serde(default)]
+    pub checkups: Vec<CheckupSnapshot>,
     /// Réglages de l'interface (stockage local : thème, disposition, signets…).
     #[serde(default)]
     pub ui: BTreeMap<String, String>,
@@ -75,6 +79,7 @@ pub struct EnvironmentSummary {
     pub snippets: usize,
     pub diagrams: usize,
     pub answers: usize,
+    pub checkups: usize,
     pub ui: usize,
 }
 
@@ -90,6 +95,7 @@ impl Environment {
             snippets: self.snippets.len(),
             diagrams: self.diagrams.len(),
             answers: self.answers.len(),
+            checkups: self.checkups.len(),
             ui: self.ui.len(),
         }
     }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findingBrief, summaryBrief, withoutData } from './ai';
+import { compareCheckups } from './history';
 import type { CheckContext, CheckResult, Finding } from './model';
 import { QUERY_CHECKS } from './queries';
 import { CHECK_SAMPLES } from './samples';
@@ -94,10 +95,34 @@ describe('bilan de santé et IA : rien qui porte des données', () => {
     expect(brief).toContain('permission denied');
     expect(brief).toMatch(/Checks that failed: [^\n]+\./);
 
-    const short = summaryBrief(results, ignored, 'postgres', 2);
+    const short = summaryBrief(results, ignored, 'postgres', { max: 2 });
     expect(short).toContain('- … and 3 more, less severe findings.');
     expect(summaryBrief([result('pgReplicationSlots', [])], () => false, 'postgres')).toContain(
       'Findings (0, most severe first):\n- none',
     );
+  });
+  it('résumé comparé au bilan précédent : nouveaux et aggravés marqués, résolus cités', () => {
+    const now = result('pgSettings');
+    const [first, second] = now.findings;
+    const before: CheckResult = {
+      ...now,
+      findings: [
+        { ...first, object: 'disparu' },
+        { ...second, severity: 'info' },
+        ...now.findings.slice(2),
+      ],
+    };
+    const brief = summaryBrief([now], () => false, 'postgres', {
+      since: {
+        date: '2026-12-10T13:14:00.000Z',
+        diff: compareCheckups([before], [now]),
+      },
+    });
+    expect(brief).toContain('[new since the previous health check]');
+    expect(brief).toContain('[worse since the previous health check: was info]');
+    expect(brief).toContain(
+      'Compared with the previous health check (2026-12-10T13:14:00.000Z): 1 new, 1 resolved, 1 worse, 0 better.',
+    );
+    expect(brief).toMatch(/\n- resolved: [^\n]+/);
   });
 });

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { CheckId, CheckResult, CheckupCategory } from '../lib/checkup/model';
-import type { SnapshotStep } from '../lib/types';
+import type { SavedCheckupSnapshot, SnapshotStep } from '../lib/types';
 
 /** Bilan de santé d'une feuille : lecture en cours, résultats (non gardé). */
 export interface CheckupRun {
@@ -21,6 +21,12 @@ export interface CheckupRun {
   session?: string;
   /** Constats en cours de correction (`findingKey`). */
   fixing?: string[];
+  /** Instantané enregistré pour ce bilan (mis à jour après des corrections). */
+  snapshotId?: string;
+  /** Bilans précédents du schéma, les plus récents d'abord (`previousSnapshots`). */
+  history?: SavedCheckupSnapshot[];
+  /** Bilan précédent choisi pour la comparaison ; par défaut, le plus récent. */
+  baseline?: string;
 }
 
 interface CheckupState {

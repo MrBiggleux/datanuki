@@ -280,8 +280,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   strips the literals of query texts through `lib/sql/literals.ts`, tested; `findingBrief`,
   `summaryBrief`), tasks `explain-finding` / `checkup-summary` (`SqlTask::ExplainFinding` /
   `CheckupSummary` in `ai.rs`), `explainFinding` / `summarizeCheckup` in `lib/checkupActions.ts`,
-  answers in the assistant panel; demo answers in `demoAi.ts`. `store/checkup.ts` (runs per sheet with `pending`; ignored findings
-  per connection, persisted `datanuki.checkupIgnored`), `Sheet.checkup`, `CheckupSheet`. Texts of a
+  answers in the assistant panel; demo answers in `demoAi.ts`. Snapshots (phase 3): engine
+  `src-tauri/src/checkups.rs` (`checkups.json`, 30 per connection and schema, in `Environment`),
+  commands `list_checkup_snapshots`, `save_checkup_snapshot`, `delete_checkup_snapshot`;
+  `lib/checkup/history.ts` (tested: `snapshotResults` without error texts nor literals,
+  `readSnapshot`, `compareCheckups` only over checks read both times, `findingMarks`), saved at the
+  end of `runCheckup` and again after `applyFixes`; `SinceBar` and marks in `CheckupSheet`,
+  `sinceText` and `since` of the Markdown report, `since` of `summaryBrief`. `store/checkup.ts`
+  (runs per sheet with `pending`; ignored findings per connection, persisted
+  `datanuki.checkupIgnored`), `Sheet.checkup`, `CheckupSheet`. Texts of a
   check: `checkup.checks.<id>.{title,why,requires?,<variant>}` with the finding's `params`. A new check:
   a `StructureCheck` or a `QueryCheck` (tried on a real server) + its test + its texts in the three
   languages.

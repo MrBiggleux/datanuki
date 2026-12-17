@@ -25,6 +25,7 @@ function SummaryList({ summary }: { summary: EnvironmentSummary }) {
       'snippets',
       'diagrams',
       'answers',
+      'checkups',
       'ui',
     ] as const
   ).filter((k) => summary[k] > 0);

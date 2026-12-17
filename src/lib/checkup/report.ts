@@ -5,6 +5,7 @@ import type { MessageKey, Translate } from '../../i18n';
 import {
   CHECKUP_CATEGORIES,
   SEVERITIES,
+  findingKey,
   summarize,
   type CheckupSummary,
   withoutIgnored,
@@ -13,6 +14,7 @@ import {
   type Finding,
   type Severity,
 } from './model';
+import type { CheckupDiff, FindingMark } from './history';
 import { QUERY_CHECKS } from './queries';
 
 /** Morceau d'un texte : texte simple, ou valeur d'un paramètre (nom d'objet, colonnes…). */
@@ -54,6 +56,19 @@ export function summaryText(t: Translate, summary: CheckupSummary): string {
   return parts.length ? parts.join(' · ') : t('checkup.noFindings');
 }
 
+/**
+ * Changements depuis un bilan précédent (« 2 nouveaux · 1 résolu »), « aucun changement », ou
+ * rien de comparable.
+ */
+export function sinceText(t: Translate, diff: CheckupDiff): string {
+  if (!diff.compared) return t('checkup.since.notCompared');
+  const parts = (['added', 'resolved', 'worse', 'better'] as const)
+    .map((k) => [k, k === 'resolved' ? diff.resolved.length : diff[k].length] as const)
+    .filter(([, count]) => count > 0)
+    .map(([k, count]) => t(`checkup.since.${k}`, { count }));
+  return parts.length ? parts.join(' · ') : t('checkup.since.unchanged');
+}
+
 const SEVERITY_MARK: Record<Severity, string> = { critical: '🔴', warning: '🟠', info: '🔵' };
 
 export interface ReportInput {
@@ -64,6 +79,8 @@ export interface ReportInput {
   results: CheckResult[];
   /** Motif d'un constat ignoré (chaîne vide : sans motif), `undefined` s'il ne l'est pas. */
   ignoredReason: (f: Finding) => string | undefined;
+  /** Comparaison avec un bilan précédent (date déjà mise en forme). */
+  since?: { date: string; diff: CheckupDiff; marks: Map<string, FindingMark> };
 }
 
 /** Rapport Markdown du bilan : résumé, constats par catégorie avec leurs scripts, ignorés. */
@@ -81,6 +98,13 @@ export function checkupMarkdown(t: Translate, input: ReportInput): string {
         : ''
     }`,
   ];
+  const since = input.since;
+  if (since)
+    lines.push('', `${t('checkup.since.title', { date: since.date })} ${sinceText(t, since.diff)}`);
+  const mark = (f: Finding) => {
+    const m = since?.marks.get(findingKey(f));
+    return m ? ` _(${t(`checkup.since.marks.${m.kind}`)})_` : '';
+  };
   const ignored: Finding[] = [];
   for (const category of CHECKUP_CATEGORIES) {
     const results = input.results.filter((r) => r.category === category);
@@ -110,10 +134,16 @@ export function checkupMarkdown(t: Translate, input: ReportInput): string {
         '',
       );
       for (const f of split.kept)
-        lines.push(`- ${SEVERITY_MARK[f.severity]} ${findingMarkdown(t, f)}`);
+        lines.push(`- ${SEVERITY_MARK[f.severity]} ${findingMarkdown(t, f)}${mark(f)}`);
       const scripts = split.kept.flatMap((f) => (f.script ? [f.script] : []));
       if (scripts.length) lines.push('', '```sql', ...scripts, '```');
     }
+  }
+  if (since?.diff.resolved.length) {
+    const count = since.diff.resolved.length;
+    lines.push('', `## ${t('checkup.since.resolvedCount', { count, date: since.date })}`, '');
+    for (const { finding } of since.diff.resolved)
+      lines.push(`- ✅ ${findingMarkdown(t, finding)}`);
   }
   if (ignored.length) {
     lines.push('', `## ${t('checkup.ignored.title')}`, '');

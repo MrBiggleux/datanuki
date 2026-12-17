@@ -200,6 +200,7 @@ export const dialogs: Messages['dialogs'] = {
       snippets: 'isečaka',
       diagrams: 'dijagrama',
       answers: 'odgovora AI asistenta',
+      checkups: 'snimaka provere stanja',
       ui: 'podešavanja interfejsa',
     },
     toKeyring: 'Vraćeno u sistemski privezak',

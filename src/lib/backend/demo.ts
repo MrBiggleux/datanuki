@@ -24,6 +24,7 @@ import type {
   SavedWorksheet,
   Snippet,
   SavedAiAnswer,
+  SavedCheckupSnapshot,
   EnvironmentSummary,
   Diagram,
   Relation,
@@ -375,6 +376,26 @@ function storeAiAnswers(list: SavedAiAnswer[]) {
   }
 }
 
+const CHECKUPS_KEY = 'datanuki.demo.checkups';
+/** Instantanés gardés au plus par connexion et par schéma (comme `checkups.rs`). */
+const MAX_CHECKUPS = 30;
+
+function checkups(): SavedCheckupSnapshot[] {
+  try {
+    return JSON.parse(localStorage.getItem(CHECKUPS_KEY) ?? '[]') as SavedCheckupSnapshot[];
+  } catch {
+    return [];
+  }
+}
+
+function storeCheckups(list: SavedCheckupSnapshot[]) {
+  try {
+    localStorage.setItem(CHECKUPS_KEY, JSON.stringify(list));
+  } catch {
+    // Stockage indisponible : instantanés gardés le temps de la page.
+  }
+}
+
 /** Environnement de la démonstration (même contenu que celui du moteur). */
 interface DemoEnvironment {
   appVersion: string;
@@ -386,6 +407,7 @@ interface DemoEnvironment {
   snippets: Snippet[];
   diagrams: Diagram[];
   answers: SavedAiAnswer[];
+  checkups?: SavedCheckupSnapshot[];
   ui: Record<string, string>;
 }
 
@@ -419,6 +441,7 @@ const environmentSummary = (env: Partial<DemoEnvironment>): EnvironmentSummary =
   snippets: env.snippets?.length ?? 0,
   diagrams: env.diagrams?.length ?? 0,
   answers: env.answers?.length ?? 0,
+  checkups: env.checkups?.length ?? 0,
   ui: Object.keys(env.ui ?? {}).length,
 });
 
@@ -1255,6 +1278,7 @@ export const demoBackend: Backend = {
     saveUserConnections(userConnections().filter((c) => c.id !== id));
     storeWorksheets(worksheets().filter((w) => w.connectionId !== id));
     storeDiagrams(diagrams().filter((d) => d.connectionId !== id));
+    storeCheckups(checkups().filter((c) => c.connectionId !== id));
   },
 
   async listWorksheets(connectionId) {
@@ -1433,6 +1457,7 @@ export const demoBackend: Backend = {
       snippets: snippets(),
       diagrams: diagrams(),
       answers: aiAnswers(),
+      checkups: checkups(),
       ui,
     };
     const text = await sealEnvironment(env, password);
@@ -1466,6 +1491,7 @@ export const demoBackend: Backend = {
     storeSnippets(merge(snippets(), env.snippets ?? []));
     storeDiagrams(merge(diagrams(), env.diagrams ?? []));
     storeAiAnswers(merge(aiAnswers(), env.answers ?? []));
+    storeCheckups(merge(checkups(), env.checkups ?? []));
     return { summary: environmentSummary(env), ui: env.ui ?? {} };
   },
   async listAiAnswers(connectionId) {
@@ -1491,6 +1517,35 @@ export const demoBackend: Backend = {
   },
   async clearAiAnswers(connectionId) {
     storeAiAnswers(aiAnswers().filter((a) => a.connectionId !== connectionId));
+  },
+  async listCheckupSnapshots(connectionId) {
+    return checkups()
+      .filter((c) => c.connectionId === connectionId)
+      .sort((a, b) => b.at - a.at);
+  },
+  async saveCheckupSnapshot(snapshot) {
+    const list = checkups();
+    const now = Date.now();
+    const old = list.find((c) => c.id === snapshot.id);
+    const saved: SavedCheckupSnapshot = {
+      ...snapshot,
+      id: snapshot.id || crypto.randomUUID(),
+      createdAt: old?.createdAt ?? now,
+      updatedAt: now,
+    };
+    const others = list.filter((c) => c.id !== saved.id);
+    // Les plus anciens du même schéma au-delà de la limite sont oubliés.
+    const same = [
+      saved,
+      ...others.filter((c) => c.connectionId === saved.connectionId && c.name === saved.name),
+    ]
+      .sort((a, b) => b.at - a.at)
+      .slice(MAX_CHECKUPS);
+    storeCheckups([...others.filter((c) => !same.includes(c)), saved]);
+    return saved;
+  },
+  async deleteCheckupSnapshot(id) {
+    storeCheckups(checkups().filter((c) => c.id !== id));
   },
   async deleteWorksheet(id) {
     storeWorksheets(worksheets().filter((w) => w.id !== id));

@@ -1305,6 +1305,9 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
                  ```sql block when there are some.\n\
                  - Then a short `-` list of what can wait or be ignored, and of the checks \
                  that could not run and are worth enabling (privilege, extension).\n\
+                 - When the findings are compared with a previous health check, findings \
+                 marked new or worse come first among those of equal risk, and one sentence \
+                 acknowledges what was resolved since.\n\
                  - Use only the findings given: never invent values; `?` stands for a \
                  literal removed before sending.",
                 markdown_rules(language)
@@ -2261,6 +2264,7 @@ mod tests {
             },
         ));
         assert!(summary.system.contains("at most five numbered actions"));
+        assert!(summary.system.contains("previous health check"));
         assert!(summary
             .user
             .ends_with("<findings>\n- critical: autovacuum is off\n</findings>"));

@@ -199,6 +199,7 @@ export const dialogs: Messages['dialogs'] = {
       snippets: 'snippet(s)',
       diagrams: 'diagram(s)',
       answers: 'AI assistant answer(s)',
+      checkups: 'health check snapshot(s)',
       ui: 'interface setting(s)',
     },
     toKeyring: 'Put back into the system keychain',

@@ -68,6 +68,7 @@ import type {
   TableColumns,
   RoutineName,
   SavedAiAnswer,
+  SavedCheckupSnapshot,
   EnvironmentSecrets,
   EnvironmentSummary,
   SharePreview,
@@ -335,6 +336,11 @@ export interface Backend {
   saveAiAnswer(answer: SavedAiAnswer): Promise<SavedAiAnswer>;
   deleteAiAnswer(id: string): Promise<void>;
   clearAiAnswers(connectionId: string): Promise<void>;
+  /** Instantanés du bilan de santé d'une connexion, les plus récents d'abord. */
+  listCheckupSnapshots(connectionId: string): Promise<SavedCheckupSnapshot[]>;
+  /** Enregistre un instantané (nouveau, ou mis à jour par son identifiant). */
+  saveCheckupSnapshot(snapshot: SavedCheckupSnapshot): Promise<SavedCheckupSnapshot>;
+  deleteCheckupSnapshot(id: string): Promise<void>;
 
   /* Espace de travail : onglets et texte des feuilles ouvertes (JSON de store/tabs.ts) */
   /** Texte enregistré, `null` au premier démarrage. */

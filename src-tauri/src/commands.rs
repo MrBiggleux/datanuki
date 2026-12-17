@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 use datanuki_core::drivers::salesforce;
 
 use crate::answers::{AiAnswer, AnswerStore};
+use crate::checkups::{CheckupSnapshot, CheckupStore};
 use crate::connections::{ConnectionStore, SavedConnection};
 use crate::diagrams::{Diagram, DiagramStore};
 use crate::environment::{self, Environment, EnvironmentSummary};
@@ -34,6 +35,8 @@ pub struct AppState {
     pub snippets: SnippetStore,
     /// Historique de l'assistant IA, par connexion.
     pub answers: AnswerStore,
+    /// Instantanés du bilan de santé, par connexion et par schéma.
+    pub checkups: CheckupStore,
     pub diagrams: DiagramStore,
     /// Onglets et feuilles ouverts, rouverts au démarrage.
     pub workspace: WorkspaceFile,
@@ -410,6 +413,7 @@ pub fn delete_connection(state: State<'_, AppState>, id: String) -> CmdResult<()
     // Les feuilles et diagrammes de la connexion disparaissent avec elle.
     state.worksheets.delete_for_connection(&id)?;
     state.answers.delete_for_connection(&id)?;
+    state.checkups.delete_for_connection(&id)?;
     state.diagrams.delete_for_connection(&id)
 }
 
@@ -614,6 +618,29 @@ pub fn clear_ai_answers(state: State<'_, AppState>, connection_id: String) -> Cm
     state.answers.delete_for_connection(&connection_id)
 }
 
+/* ── Instantanés du bilan de santé ────────────────────────────────────────── */
+
+#[tauri::command]
+pub fn list_checkup_snapshots(
+    state: State<'_, AppState>,
+    connection_id: String,
+) -> Vec<CheckupSnapshot> {
+    state.checkups.list(&connection_id)
+}
+
+#[tauri::command]
+pub fn save_checkup_snapshot(
+    state: State<'_, AppState>,
+    snapshot: CheckupSnapshot,
+) -> CmdResult<CheckupSnapshot> {
+    state.checkups.save(snapshot)
+}
+
+#[tauri::command]
+pub fn delete_checkup_snapshot(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    state.checkups.delete(&id)
+}
+
 /* ── Environnement (export et import chiffrés) ───────────────────────────── */
 
 /// Clés des services IA au trousseau.
@@ -655,6 +682,7 @@ pub async fn export_environment(
         snippets: state.snippets.list(None),
         diagrams: state.diagrams.list(None),
         answers: state.answers.all(),
+        checkups: state.checkups.all(),
         ui,
         ..Default::default()
     };
@@ -816,6 +844,7 @@ pub async fn import_environment(
     state.snippets.import(env.snippets)?;
     state.diagrams.import(env.diagrams)?;
     state.answers.import(env.answers)?;
+    state.checkups.import(env.checkups)?;
     if ai_keys {
         let keys = ai.keys();
         for (name, key) in &env.ai_keys {

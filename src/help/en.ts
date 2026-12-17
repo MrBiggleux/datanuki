@@ -721,7 +721,7 @@ export const en: HelpContent = {
       title: 'Health check',
       summary: 'The weak spots of a schema, with fixes to review.',
       keywords:
-        'health check fix ai explain action plan audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
+        'health check history since last time compare trend new resolved worse fix ai explain action plan audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
       blocks: [
         {
           type: 'p',
@@ -770,6 +770,10 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: 'With the AI helpers on: “**Explain**” on a finding asks the model what it means for this database, how to fix it on this version (restart, locks, maintenance window) and how to check it; “**AI action plan**” sums up the health check in five actions at most, most urgent first, each with its script to review. Answers arrive in the “AI assistant” panel. The findings, their scripts and the structure of the tables involved are sent, never data: the values of the expensive queries are replaced by `?`. The rules detect; AI only explains and orders.',
+        },
+        {
+          type: 'p',
+          text: 'Each health check is kept (30 per schema, with the connection and in the transferred environment; without the text of errors, the values of queries replaced by `?`) and compared with the previous one: “**Since the health check of …**” gives the new, resolved, worse and better findings, each finding carries its mark (“New”, “Worse”…; “Changed” when a value changed, the old one in a tooltip) and the resolved findings are listed at the bottom. The list picks an older health check (last week, before a release); the bin forgets it. A finding fixed by “Fix” updates the saved health check. The Markdown report and the AI action plan take the comparison into account.',
         },
         {
           type: 'p',

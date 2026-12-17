@@ -725,7 +725,7 @@ export const fr: HelpContent = {
       title: 'Bilan de santé',
       summary: 'Les points faibles d’un schéma, avec leur correction à relire.',
       keywords:
-        'bilan santé corriger correction ia expliquer plan action audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
+        'bilan santé historique depuis dernière fois comparer évolution nouveau résolu aggravé corriger correction ia expliquer plan action audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
       blocks: [
         {
           type: 'p',
@@ -774,6 +774,10 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: 'Avec les aides IA activées : « **Expliquer** » sur un constat demande au modèle ce qu’il veut dire pour cette base, comment le corriger sur cette version (redémarrage, verrous, fenêtre de maintenance) et comment le vérifier ; « **Plan d’action IA** » résume le bilan en cinq actions au plus, de la plus urgente à la moins urgente, chacune avec son script à relire. Les réponses arrivent dans le panneau « Assistant IA ». Partent les constats, leurs scripts et la structure des tables concernées, jamais de données : les valeurs des requêtes coûteuses sont remplacées par `?`. Les règles détectent, l’IA ne fait qu’expliquer et ordonner.',
+        },
+        {
+          type: 'p',
+          text: 'Chaque bilan est gardé (30 par schéma, avec la connexion et dans l’environnement transféré ; sans le texte des erreurs, les valeurs des requêtes remplacées par `?`) et comparé au précédent : « **Depuis le bilan du …** » donne les constats nouveaux, résolus, aggravés et améliorés, chaque constat porte sa marque (« Nouveau », « Aggravé »… ; « Évolué » quand une valeur a changé, l’ancienne en infobulle) et les constats résolus se listent en bas. La liste choisit un bilan plus ancien (la semaine dernière, avant une mise en production) ; la corbeille l’oublie. Un constat corrigé par « Corriger » met à jour le bilan enregistré. Le rapport Markdown et le plan d’action IA tiennent compte de la comparaison.',
         },
         {
           type: 'p',

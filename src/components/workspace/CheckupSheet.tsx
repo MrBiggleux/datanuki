@@ -10,9 +10,11 @@ import {
   EyeOff,
   FileCode2,
   HeartPulse,
+  History,
   RefreshCw,
   Sparkles,
   Square,
+  Trash2,
   TriangleAlert,
   Wrench,
 } from 'lucide-react';
@@ -28,12 +30,30 @@ import {
   type Finding,
 } from '../../lib/checkup/model';
 import { applicable, canApply } from '../../lib/checkup/fixes';
-import { findingParts, summaryText, unavailableText } from '../../lib/checkup/report';
+import {
+  baselineOf,
+  compareWithSnapshot,
+  findingMarks,
+  readSnapshot,
+  type CheckupDiff,
+  type FindingMark,
+} from '../../lib/checkup/history';
+import {
+  findingParts,
+  findingText,
+  sinceText,
+  summaryText,
+  unavailableText,
+} from '../../lib/checkup/report';
+import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
+import type { SavedCheckupSnapshot } from '../../lib/types';
 import {
   applyFixes,
   cancelCheckup,
   checkupKey,
+  chooseBaseline,
   copyCheckupReport,
+  deleteCheckupSnapshot,
   explainFinding,
   exportCheckupReport,
   ignoreFinding,
@@ -47,6 +67,7 @@ import { ignoredOf, useCheckup, useCheckupIgnored, type IgnoredFinding } from '.
 import { useConnections } from '../../store/connections';
 import { useSessions } from '../../store/sessions';
 import { tabById } from '../../store/tabs';
+import { Select } from '../Select';
 import { Spinner } from '../ui';
 
 /**
@@ -110,6 +131,26 @@ export function CheckupSheet({
   const ai = useAiEnabled();
   const anyFinding =
     !!summary && summary.counts.critical + summary.counts.warning + summary.counts.info > 0;
+
+  // Depuis la dernière fois : comparaison avec un bilan précédent du schéma (le plus récent,
+  // ou celui choisi), une fois le bilan lu.
+  const base = baselineOf(run?.history, run?.baseline);
+  const done = run?.phase === 'done';
+  const diff = useMemo(
+    () =>
+      done && base && results && provider
+        ? compareWithSnapshot(
+            base,
+            results,
+            PROVIDER_DIALECTS[provider],
+            (f) => findingKey(f) in ignored,
+          )
+        : null,
+    [done, base, results, provider, ignored],
+  );
+  const marks = useMemo(() => (diff ? findingMarks(diff) : undefined), [diff]);
+  const baseDate = base ? dateText(locale, base.at) : '';
+  const [showResolved, setShowResolved] = useState(false);
 
   return (
     <div className="designer-sheet checkup-sheet">
@@ -209,6 +250,24 @@ export function CheckupSheet({
           )}
           {ai && <> {t('checkup.ai.note')}</>}
         </p>
+        <AnimatePresence initial={false}>
+          {diff && base && run?.history && (
+            <motion.div
+              key="since"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+            >
+              <SinceBar
+                diff={diff}
+                base={base}
+                history={run.history}
+                onChoose={(id) => chooseBaseline(tabId, sheetId, id)}
+                onDelete={(id) => void deleteCheckupSnapshot(tabId, sheetId, id)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {!run && (
           <div className="blob-state faint">
@@ -245,6 +304,8 @@ export function CheckupSheet({
                       result={r}
                       isIgnored={isIgnored}
                       fixing={fixing}
+                      marks={marks}
+                      baseDate={baseDate}
                       onExplain={
                         ai ? (f) => explainFinding(tabId, sheetId, f, r.category) : undefined
                       }
@@ -262,6 +323,36 @@ export function CheckupSheet({
                 </section>
               );
             })}
+            {diff && diff.resolved.length > 0 && (
+              <section className="checkup-category checkup-resolved">
+                <button
+                  type="button"
+                  className="checkup-toggle"
+                  aria-expanded={showResolved}
+                  onClick={() => setShowResolved((v) => !v)}
+                >
+                  <ChevronRight size={14} className={showResolved ? 'rotated' : ''} />
+                  <CircleCheck size={14} />
+                  {t('checkup.since.resolvedCount', {
+                    count: diff.resolved.length,
+                    date: baseDate,
+                  })}
+                </button>
+                {showResolved && (
+                  <ul className="checkup-findings">
+                    {diff.resolved.map(({ finding }) => (
+                      <li key={findingKey(finding)} className="checkup-finding resolved">
+                        <CircleCheck size={13} className="checkup-resolved-icon" />
+                        <span className="faint">
+                          {t(`checkup.checks.${finding.check}.title`)} —
+                        </span>
+                        <FindingText finding={finding} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
             {ignoredFindings.length > 0 && (
               <section className="checkup-category checkup-ignored">
                 <button
@@ -338,6 +429,8 @@ function CheckCard({
   result,
   isIgnored,
   fixing,
+  marks,
+  baseDate,
   onExplain,
   onFix,
 }: {
@@ -345,6 +438,9 @@ function CheckCard({
   result: CheckResult;
   isIgnored: (f: Finding) => boolean;
   fixing: ReadonlySet<string>;
+  /** Constats nouveaux, aggravés… depuis le bilan précédent (`findingKey`), et sa date. */
+  marks?: Map<string, FindingMark>;
+  baseDate: string;
   /** Explication par l'IA (absent quand les aides IA sont coupées). */
   onExplain?: (finding: Finding) => void;
   onFix?: (title: string, findings: Finding[]) => void;
@@ -436,6 +532,7 @@ function CheckCard({
                   >
                     <span className="checkup-dot" title={t(`checkup.severity.${f.severity}`)} />
                     <FindingText finding={f} />
+                    <MarkChip mark={marks?.get(findingKey(f))} date={baseDate} />
                     <span className="grow" />
                     {onExplain && (
                       <button
@@ -535,3 +632,100 @@ function IgnoredRow({
     </li>
   );
 }
+
+/** Date d'un bilan (« 12 déc. 2026, 14:03 »). */
+const dateText = (locale: string, at: number) =>
+  new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+
+/**
+ * « Depuis le bilan du … » : ce qui a changé, le bilan précédent choisi (les plus récents
+ * d'abord, chacun avec son résumé) et de quoi l'oublier.
+ */
+function SinceBar({
+  diff,
+  base,
+  history,
+  onChoose,
+  onDelete,
+}: {
+  diff: CheckupDiff;
+  base: SavedCheckupSnapshot;
+  history: SavedCheckupSnapshot[];
+  onChoose: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  // Astuce React : les résumés des bilans précédents (jusqu'à 30) ne sont recalculés que
+  // lorsque l'historique change, pas à chaque constat ignoré ou corrigé.
+  const options = useMemo(
+    () =>
+      history.map((s) => ({
+        value: s.id,
+        label: dateText(locale, s.at),
+        hint: t('checkup.since.findings', { count: findingCount(readSnapshot(s)) }),
+      })),
+    [history, locale, t],
+  );
+  const counts = [
+    ['added', diff.added.length, 'warn'],
+    ['resolved', diff.resolved.length, 'ok'],
+    ['worse', diff.worse.length, 'error'],
+    ['better', diff.better.length, 'info'],
+  ] as const;
+  return (
+    <div className="checkup-since">
+      <History size={14} className="checkup-since-icon" />
+      <span>{t('checkup.since.compare')}</span>
+      <Select
+        value={base.id}
+        options={options}
+        onChange={onChoose}
+        className="checkup-since-select"
+        title={t('checkup.since.compareWith')}
+        aria-label={t('checkup.since.compareWith')}
+      />
+      {!diff.compared || counts.every(([, n]) => !n) ? (
+        <span className="faint">{sinceText(t, diff)}</span>
+      ) : (
+        counts
+          .filter(([, n]) => n > 0)
+          .map(([k, n, tone]) => (
+            <span key={k} className={`badge ${tone}`}>
+              {t(`checkup.since.${k}`, { count: n })}
+            </span>
+          ))
+      )}
+      <span className="grow" />
+      <button
+        type="button"
+        className="icon-btn"
+        title={t('checkup.since.deleteHint')}
+        aria-label={t('checkup.since.delete')}
+        onClick={() => onDelete(base.id)}
+      >
+        <Trash2 size={13} />
+      </button>
+    </div>
+  );
+}
+
+/** Marque d'un constat depuis le bilan précédent : nouveau, aggravé, amélioré, évolué. */
+function MarkChip({ mark, date }: { mark: FindingMark | undefined; date: string }) {
+  const t = useT();
+  if (!mark) return null;
+  const tone = { added: 'warn', worse: 'error', better: 'ok', changed: '' }[mark.kind];
+  const title =
+    mark.kind === 'added'
+      ? t('checkup.since.addedHint', { date })
+      : t('checkup.since.before', { date, text: findingText(t, mark.before) });
+  return (
+    <span className={`badge checkup-mark ${tone}`} title={title}>
+      {t(`checkup.since.marks.${mark.kind}`)}
+    </span>
+  );
+}
+
+/** Constats d'un bilan enregistré, ignorés compris (résumé d'une option de la liste). */
+const findingCount = (results: { findings: Finding[] }[]) =>
+  results.reduce((n, r) => n + r.findings.length, 0);
