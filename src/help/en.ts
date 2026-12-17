@@ -798,9 +798,9 @@ export const en: HelpContent = {
     },
     admin: {
       title: 'Server administration',
-      summary: 'Server parameters, users and roles.',
+      summary: 'Server parameters, users and roles, scheduled jobs, storage.',
       keywords:
-        'administration dba parameters settings configuration alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf restart users accounts logins roles privileges grant revoke lock unlock password expire scram superuser',
+        'administration dba parameters settings configuration alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf restart users accounts logins roles privileges grant revoke lock unlock password expire scram superuser scheduled jobs pg_cron agent sql server dbms_scheduler events event_scheduler run stop history storage tablespace data files datafile tempfile filegroup autoextend grow size maximum',
       blocks: [
         {
           type: 'p',
@@ -812,6 +812,8 @@ export const en: HelpContent = {
             '**Parameters**: the server’s list, filtered by name, value or description, by category (PostgreSQL), or narrowed to the **modified** ones or those **pending** a restart. The detail gives the value in use, the default and the bounds; the new value goes through ALTER SYSTEM (PostgreSQL, then a reload; Oracle, with its scope: memory, SPFILE or both), sp_configure and RECONFIGURE or the database configurations (SQL Server), SET PERSIST or SET GLOBAL (MySQL, MariaDB).',
             '**Users and roles**: accounts and roles, system ones hidden by default; granted roles and the members of a role, granted or revoked in one click; lock or unlock, change the password, expire it, drop; attributes of a PostgreSQL role (login, superuser…). SQL Server: server logins and users of the current database.',
             '**New user** or **role**: name, password, roles granted right away. The password never appears in clear in the shown script, the history or the errors; PostgreSQL receives it as a SCRAM-SHA-256 verifier.',
+            '**Scheduled jobs**: pg_cron jobs, SQL Server Agent jobs, DBMS_SCHEDULER jobs or MySQL / MariaDB events, with their schedule, next and last run, the message of the last failure and the run history; “failed”, “running” and “disabled” filters, system jobs hidden by default. Run now and stop (SQL Server, Oracle), enable, disable, delete; “New job…” opens a template in a sheet. A stopped scheduler (Agent, job_queue_processes, event_scheduler) or pg_cron missing from the database is pointed out; on MySQL and MariaDB, “Start” turns the event scheduler back on.',
+            '**Storage**: Oracle tablespaces and data files (used space against the maximum the files can reach), filegroups and log of the current SQL Server database, PostgreSQL tablespaces and databases, MySQL / MariaDB schemas and tables; orange bar at 85 %, red at 95 %. Oracle and SQL Server: grow a file, change its automatic growth and maximum, add a file (path suggested next to the first one); “New tablespace…” opens a template.',
           ],
         },
         {

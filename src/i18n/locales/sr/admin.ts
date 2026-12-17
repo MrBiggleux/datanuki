@@ -2,7 +2,7 @@ import type { Messages } from '../../index';
 
 export const admin: Messages['admin'] = {
   menu: 'Administracija…',
-  menuHint: 'Parametri servera, korisnici i uloge',
+  menuHint: 'Parametri, korisnici i uloge, zakazani poslovi, skladište',
   sheetTitle: 'Administracija',
   title: 'Administracija servera',
   waiting: 'Povezivanje…',
@@ -28,6 +28,8 @@ export const admin: Messages['admin'] = {
   sections: {
     parameters: 'Parametri',
     users: 'Korisnici i uloge',
+    jobs: 'Zakazani poslovi',
+    storage: 'Skladište',
   },
   confirm: {
     one: 'Ova naredba će se izvršiti u posebnoj sesiji, odmah potvrđena:',
@@ -174,6 +176,211 @@ export const admin: Messages['admin'] = {
     expireTitle: 'Neka istekne lozinka naloga {name}',
     drop: 'Obriši…',
     dropTitle: 'Obriši {name}',
+  },
+  jobs: {
+    search: 'Filtriraj po imenu, vlasniku, komandi ili rasporedu',
+    filters: {
+      failed: { one: '{count} neuspešan', few: '{count} neuspešna', other: '{count} neuspešnih' },
+      running: { one: '{count} u toku', few: '{count} u toku', other: '{count} u toku' },
+      disabled: {
+        one: '{count} isključen',
+        few: '{count} isključena',
+        other: '{count} isključenih',
+      },
+    },
+    system: 'Sistemski',
+    systemHint: 'Prikaži i poslove koje daje server (održavanje, statistike…)',
+    count: { one: '{count} posao', few: '{count} posla', other: '{count} poslova' },
+    new: 'Novi posao…',
+    newTitle: 'Novi posao',
+    requires: {
+      postgres:
+        'Poslovi pg_cron-a čitaju se u bazi u kojoj je proširenje instalirano; običan nalog vidi samo svoje.',
+      'sql-server':
+        'Čitanje poslova SQL Server Agenta traži ulogu u msdb (SQLAgentReaderRole ili višu); pokretanje ili izmena, SQLAgentOperatorRole ili sysadmin.',
+      oracle:
+        'Za čitanje DBA_SCHEDULER_JOBS potrebna je uloga SELECT_CATALOG_ROLE (ili SELECT ANY DICTIONARY); upravljanje poslovima drugih naloga traži CREATE ANY JOB.',
+      mysql:
+        'Navedeni su samo događaji baza na kojima nalog ima pravo EVENT; event_scheduler se menja uz SYSTEM_VARIABLES_ADMIN.',
+      mariadb:
+        'Navedeni su samo događaji baza na kojima nalog ima pravo EVENT; event_scheduler se menja uz SUPER.',
+      sqlite: '',
+      duckdb: '',
+      salesforce: '',
+    },
+    none: 'Nema zakazanih poslova na ovom serveru.',
+    noMatch: 'Nijedan posao ne odgovara.',
+    select: 'Izaberite posao da vidite njegovu istoriju i upravljate njime.',
+    notices: {
+      elsewhere:
+        'pg_cron je instaliran u bazi „{database}”: povežite se na tu bazu da vidite i upravljate njenim poslovima.',
+      noCron:
+        'Proširenje pg_cron nije instalirano u ovoj bazi. „Novi posao…” otvara šablon koji se prilagođava posle CREATE EXTENSION pg_cron.',
+      notLoaded:
+        'pg_cron nije učitan: dodajte ga u shared_preload_libraries (i cron.database_name), ponovo pokrenite server, pa CREATE EXTENSION pg_cron.',
+      off: {
+        postgres:
+          'Proširenje pg_cron je instalirano ali nije učitano: dodajte ga u shared_preload_libraries i ponovo pokrenite server.',
+        'sql-server': 'SQL Server Agent je zaustavljen: nijedan posao se ne izvršava.',
+        oracle: 'job_queue_processes je 0: planer ne pokreće nijedan posao.',
+        mysql: 'Planer događaja je zaustavljen: nijedan događaj se ne izvršava.',
+        mariadb: 'Planer događaja je zaustavljen: nijedan događaj se ne izvršava.',
+      },
+      timeZone: 'Rasporedi pg_cron-a u vremenskoj zoni {zone} (cron.timezone).',
+      serverTime: 'Datumi po vremenu servera.',
+    },
+    startScheduler: 'Pokreni',
+    states: {
+      succeeded: 'Uspešan',
+      failed: 'Neuspešan',
+      running: 'U toku',
+      stopped: 'Zaustavljen',
+      retry: 'Novi pokušaj',
+      unknown: 'Nepoznato stanje',
+      off: 'Isključen',
+      never: 'Nikad izvršen',
+      scheduled: 'Zakazan',
+    },
+    oneTime: 'Jednom',
+    noSchedule: 'Bez rasporeda',
+    systemBadge: 'Sistemski',
+    fields: {
+      owner: 'Vlasnik',
+      database: 'Baza',
+      schedule: 'Raspored',
+      nextRun: 'Sledeće izvršavanje',
+      lastRun: 'Poslednje izvršavanje',
+      duration: 'Trajanje',
+      runs: 'Istorija',
+      category: 'Kategorija',
+    },
+    runsCount: {
+      one: '{count} izvršavanje, {failures} neuspešnih',
+      few: '{count} izvršavanja, {failures} neuspešnih',
+      other: '{count} izvršavanja, {failures} neuspešnih',
+    },
+    command: 'Komanda',
+    actions: {
+      run: 'Pokreni sada',
+      stop: 'Zaustavi',
+      enable: 'Uključi',
+      disable: 'Isključi',
+      drop: 'Obriši…',
+    },
+    titles: {
+      run: 'Pokreni {name}',
+      stop: 'Zaustavi {name}',
+      enable: 'Uključi {name}',
+      disable: 'Isključi {name}',
+      drop: 'Obriši posao {name}',
+    },
+    history: 'Poslednja izvršavanja',
+    noHistory: 'Nema sačuvanih izvršavanja.',
+  },
+  storage: {
+    search: 'Filtriraj po imenu ili putanji',
+    system: 'Sistemske',
+    systemHint: 'Prikaži i šeme servera (mysql, sys…)',
+    count: {
+      oracle: {
+        one: '{count} tablespace',
+        few: '{count} tablespace-a',
+        other: '{count} tablespace-ova',
+      },
+      'sql-server': { one: '{count} grupa', few: '{count} grupe', other: '{count} grupa' },
+      postgres: {
+        one: '{count} tablespace',
+        few: '{count} tablespace-a',
+        other: '{count} tablespace-ova',
+      },
+      mysql: { one: '{count} šema', few: '{count} šeme', other: '{count} šema' },
+      mariadb: { one: '{count} šema', few: '{count} šeme', other: '{count} šema' },
+    },
+    new: {
+      oracle: 'Novi tablespace…',
+      'sql-server': 'Nova grupa fajlova…',
+      postgres: 'Novi tablespace…',
+    },
+    notes: {
+      oracle:
+        'Zauzet prostor prema DBA_TABLESPACE_USAGE_METRICS, u odnosu na najveću veličinu koju fajlovi mogu da dostignu.',
+      sqlServer: 'Fajlovi trenutne baze ({database}); promenite bazu u kartici da vidite drugu.',
+      postgres:
+        'Veličina baza svakog tablespace-a; veličina samog tablespace-a traži pravo CREATE na njemu ili ulogu pg_read_all_stats.',
+      mysql: 'Veličina podataka i indeksa svake šeme, prema information_schema (procena InnoDB-a).',
+      mariadb:
+        'Veličina podataka i indeksa svake šeme, prema information_schema (procena InnoDB-a).',
+    },
+    requires: {
+      oracle:
+        'Za čitanje DBA_TABLESPACES i DBA_DATA_FILES potrebna je uloga SELECT_CATALOG_ROLE (ili SELECT ANY DICTIONARY); za izmene ALTER DATABASE i ALTER TABLESPACE.',
+      'sql-server':
+        'sys.database_files može da čita svaki korisnik baze; izmena fajla traži ALTER na bazi.',
+      postgres: 'pg_tablespace i pg_database može svako da čita.',
+      mysql: 'information_schema.TABLES navodi samo tabele na kojima nalog ima neko pravo.',
+      mariadb: 'information_schema.TABLES navodi samo tabele na kojima nalog ima neko pravo.',
+    },
+    none: 'Nema šta da se prikaže.',
+    select: 'Izaberite stavku da vidite njene fajlove i prostor.',
+    kinds: {
+      permanent: 'Trajni',
+      temporary: 'Privremeni',
+      undo: 'Poništavanje',
+      log: 'Dnevnik',
+      filegroup: 'Grupa fajlova',
+      tablespace: 'Tablespace',
+      schema: 'Šema',
+    },
+    usage: '{used} od {limit}',
+    unlimited: 'Bez ograničenja',
+    systemBadge: 'Sistemski',
+    fields: {
+      used: 'Zauzeto',
+      allocated: 'Dodeljeno',
+      max: 'Najviše',
+      owner: 'Vlasnik',
+      location: 'Lokacija',
+    },
+    dataDir: 'Folder podataka servera',
+    globalDir: 'Globalni folder servera',
+    items: {
+      oracle: 'Fajlovi',
+      'sql-server': 'Fajlovi',
+      postgres: 'Baze',
+      mysql: 'Tabele',
+      mariadb: 'Tabele',
+    },
+    noItems: 'Nema fajlova.',
+    truncated: 'Čita se samo 1.000 najvećih tabela servera.',
+    addFile: 'Dodaj fajl…',
+    addTitle: 'Dodaj fajl u {name}',
+    edit: 'Veličina i rast…',
+    editTitle: 'Fajl {name}',
+    growthPercent: 'raste za {value} %',
+    growthBy: 'raste za {value}',
+    growthOff: 'fiksna veličina',
+    rows: { one: '{count} red', few: '{count} reda', other: '{count} redova' },
+    free: '{value} slobodno',
+    dialogs: {
+      size: 'Nova veličina',
+      sizeHelp: 'Trenutno {size}; prazno: bez promene.',
+      initialSize: 'Veličina',
+      autoextend: 'Automatski rast',
+      next: 'U koracima od',
+      max: 'Najviše do',
+      mb: 'MB',
+      path: 'Fajl',
+      pathHelp: 'Prazno: fajl imenuje Oracle (db_create_file_dest).',
+      logical: 'Logičko ime',
+      apply: 'Primeni…',
+      add: 'Dodaj…',
+    },
+    problems: {
+      shrink:
+        'Veličina je premala: SQL Server samo povećava fajl (smanjenje traži DBCC SHRINKFILE).',
+      next: 'Unesite korak rasta.',
+      max: 'Najveća veličina mora biti veća od veličine fajla.',
+    },
   },
   dialogs: {
     newUser: 'Novi korisnik',

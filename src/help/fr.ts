@@ -801,9 +801,9 @@ export const fr: HelpContent = {
     },
     admin: {
       title: 'Administration du serveur',
-      summary: 'Paramètres du serveur, utilisateurs et rôles.',
+      summary: 'Paramètres du serveur, utilisateurs et rôles, tâches planifiées, stockage.',
       keywords:
-        'administration dba paramètres configuration alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf redémarrage utilisateurs comptes connexions login rôles droits accorder révoquer verrouiller déverrouiller mot de passe expirer scram superutilisateur',
+        'administration dba paramètres configuration alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf redémarrage utilisateurs comptes connexions login rôles droits accorder révoquer verrouiller déverrouiller mot de passe expirer scram superutilisateur tâches planifiées jobs pg_cron agent sql server dbms_scheduler événements event_scheduler lancer arrêter historique stockage tablespace fichiers de données datafile tempfile groupe de fichiers filegroup autoextend agrandir taille maximum',
       blocks: [
         {
           type: 'p',
@@ -815,6 +815,8 @@ export const fr: HelpContent = {
             '**Paramètres** : la liste du serveur, filtrée par nom, valeur ou description, par catégorie (PostgreSQL), ou réduite aux paramètres **modifiés** ou **en attente** d’un redémarrage. Le détail donne la valeur en vigueur, la valeur par défaut et les bornes ; la nouvelle valeur passe par ALTER SYSTEM (PostgreSQL, puis rechargement ; Oracle, avec sa portée : mémoire, SPFILE ou les deux), sp_configure et RECONFIGURE ou les configurations de la base (SQL Server), SET PERSIST ou SET GLOBAL (MySQL, MariaDB).',
             '**Utilisateurs et rôles** : comptes et rôles, ceux du système masqués par défaut ; rôles accordés et membres d’un rôle, accordés ou retirés d’un clic ; verrouiller ou déverrouiller, changer le mot de passe, le faire expirer, supprimer ; attributs d’un rôle PostgreSQL (connexion, superutilisateur…). SQL Server : connexions du serveur et utilisateurs de la base courante.',
             '**Nouvel utilisateur** ou **rôle** : nom, mot de passe, rôles accordés tout de suite. Le mot de passe n’apparaît jamais en clair dans le script affiché, l’historique ni les erreurs ; PostgreSQL le reçoit sous forme d’empreinte SCRAM-SHA-256.',
+            '**Tâches planifiées** : tâches de pg_cron, de SQL Server Agent, de DBMS_SCHEDULER ou événements de MySQL / MariaDB, avec leur planification, leur prochaine et leur dernière exécution, le message du dernier échec et l’historique des exécutions ; filtres « en échec », « en cours », « désactivées », tâches du système masquées par défaut. Lancer maintenant et arrêter (SQL Server, Oracle), activer, désactiver, supprimer ; « Nouvelle tâche… » ouvre un modèle dans une feuille. Un planificateur arrêté (Agent, job_queue_processes, event_scheduler) ou pg_cron absent de la base est signalé ; sous MySQL et MariaDB, « Mettre en marche » relance le planificateur d’événements.',
+            '**Stockage** : tablespaces et fichiers de données d’Oracle (place occupée par rapport au maximum que les fichiers peuvent atteindre), groupes de fichiers et journal de la base courante de SQL Server, tablespaces et bases de PostgreSQL, schémas et tables de MySQL / MariaDB ; barre orange à 85 %, rouge à 95 %. Oracle et SQL Server : agrandir un fichier, changer sa croissance automatique et son maximum, ajouter un fichier (chemin proposé à côté du premier) ; « Nouveau tablespace… » ouvre un modèle.',
           ],
         },
         {

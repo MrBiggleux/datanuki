@@ -439,16 +439,23 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   of `AiSqlRequest` (count and kinds only, never names nor data), `targets_rules` in `ai.rs`.
 - Administration screens (#110 phase 3, read and changed through SQL, no engine command): sheet
   `Sheet.admin` (`openAdministration` in `lib/adminActions.ts`, one per tab; schema menu, command
-  palette, `ActivityCenter`), `AdminSheet` (sections Parameters and Users & roles) and
-  `AdminDialogs`. `lib/admin/` (tested on rows of real servers): `model.ts` (sections per database,
+  palette, `ActivityCenter`), `AdminSheet` (sections Parameters, Users & roles, Jobs and
+  Storage) and `AdminDialogs`. `lib/admin/` (tested on rows of real servers): `model.ts` (sections per database,
   queries tagged `/* datanuki:admin <id> */`, `AdminScript` with `secrets` masked by `maskSecrets`),
   `parameters.ts` (queries per database and version, readers, scopes, literals, ALTER SYSTEM /
   sp_configure / SET PERSIST scripts), `users.ts` (accounts, roles, memberships; create, drop,
   lock, password, expire, grant, revoke, PostgreSQL attributes), `scram.ts` (PostgreSQL passwords
   sent as a SCRAM-SHA-256 verifier, WebCrypto). `runAdminScript`: masked script confirmed,
   `allowStatements`, own session in auto-commit (`fixSession`), stop at the first error, masked
-  history and errors; a script with a secret never opens in a sheet. Demo: `demoAdmin.ts`
-  (tested: rows changed by the screens' statements). Jobs and tablespaces: next part of #110.
+  history and errors; a script with a secret never opens in a sheet. Jobs (`jobs.ts`: pg_cron,
+  SQL Server Agent, DBMS_SCHEDULER, MySQL / MariaDB events; scheduler probe `jobsProbeSql`, a
+  refused probe is "unknown"; next run computed by `cronNext` / `eventNext` when the server gives
+  none; run / stop / enable / disable / drop scripts) and storage (`storage.ts`: Oracle tablespaces
+  and files, SQL Server files of the current database, PostgreSQL tablespaces and databases,
+  MySQL / MariaDB schemas and tables; file resize, growth and new file for Oracle and SQL Server),
+  both checked on real servers; sections `AdminJobs.tsx` and `AdminStorage.tsx` (`useLoad` in
+  `hooks/useLoad.ts`, `SectionState` in `adminCommon.tsx`). Demo: `demoAdmin.ts` and
+  `demoAdminJobs.ts` (tested: rows changed by the screens' statements).
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

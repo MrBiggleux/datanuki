@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  CircleAlert,
+  CalendarClock,
   Clock,
   FileCode2,
+  HardDrive,
   KeyRound,
   Lock,
   LockOpen,
@@ -20,7 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useT, type Translate as T } from '../../i18n';
 import { sectionsFor, type AdminContext, type AdminSection } from '../../lib/admin/model';
 import {
@@ -62,16 +63,26 @@ import {
   openAdminScript,
   runAdminScript,
 } from '../../lib/adminActions';
-import { errorText } from '../../store/toasts';
 import { useSessions } from '../../store/sessions';
 import { useTabs } from '../../store/tabs';
 import { Select } from '../Select';
 import { Segmented, Spinner, Switch } from '../ui';
 import { CreatePrincipalDialog, PasswordDialog } from './AdminDialogs';
+import { JobsSection } from './AdminJobs';
+import { StorageSection } from './AdminStorage';
+import { SectionState } from './adminCommon';
+import { useLoad } from '../../hooks/useLoad';
+
+const SECTION_ICONS: Record<AdminSection, ReactNode> = {
+  parameters: <SlidersHorizontal size={13} />,
+  users: <Users size={13} />,
+  jobs: <CalendarClock size={13} />,
+  storage: <HardDrive size={13} />,
+};
 
 /**
  * Administration du serveur de l'onglet (#110, phase 3) dans une feuille : paramètres, comptes
- * et rôles. Rien n'est modifié sans un script affiché et confirmé (secrets masqués), exécuté
+ * et rôles, tâches planifiées, stockage. Rien n'est modifié sans un script affiché et confirmé (secrets masqués), exécuté
  * sur une session à part ; « Script » l'ouvre dans une feuille à la place.
  */
 export function AdminSheet({
@@ -114,7 +125,7 @@ export function AdminSheet({
                 value: s,
                 label: (
                   <>
-                    {s === 'parameters' ? <SlidersHorizontal size={13} /> : <Users size={13} />}{' '}
+                    {SECTION_ICONS[s]}
                     {t(`admin.sections.${s}`)}
                   </>
                 ),
@@ -133,72 +144,21 @@ export function AdminSheet({
                 <UsersSection tabId={tabId} context={context} />
               </div>
             )}
+            {visited.includes('jobs') && sections.includes('jobs') && (
+              <div className="admin-section" hidden={current !== 'jobs'}>
+                <JobsSection tabId={tabId} context={context} />
+              </div>
+            )}
+            {visited.includes('storage') && sections.includes('storage') && (
+              <div className="admin-section" hidden={current !== 'storage'}>
+                <StorageSection tabId={tabId} context={context} />
+              </div>
+            )}
           </>
         )}
       </div>
     </div>
   );
-}
-
-/**
- * Lecture d'une section : lancée au premier affichage, relue par `reload`. Astuce React : une
- * lecture remplacée (relancée avant la fin) est ignorée grâce au compteur `run`.
- */
-function useLoad<V>(load: () => Promise<V>) {
-  const [state, setState] = useState<{ data?: V; error?: string; loading: boolean }>({
-    loading: true,
-  });
-  const [run, setRun] = useState(0);
-  useEffect(() => {
-    let live = true;
-    load().then(
-      (data) => live && setState({ data, loading: false }),
-      (error) => live && setState((s) => ({ ...s, error: errorText(error), loading: false })),
-    );
-    return () => {
-      live = false;
-    };
-    // `load` change à chaque rendu : seul le compteur relance la lecture.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run]);
-  // Relecture : « en cours » posé ici, dans l'événement, plutôt que dans l'effet.
-  const reload = useCallback(() => {
-    setState((s) => ({ ...s, loading: true }));
-    setRun((r) => r + 1);
-  }, []);
-  return { ...state, reload };
-}
-
-function SectionState({
-  t,
-  provider,
-  loading,
-  error,
-  hasData,
-}: {
-  t: T;
-  provider: string;
-  loading: boolean;
-  error?: string;
-  hasData: boolean;
-}) {
-  if (error && !loading)
-    return (
-      <div className="callout warn admin-error">
-        <CircleAlert size={15} />
-        <div>
-          <div>{t('admin.unavailable', { error })}</div>
-          <div className="faint">{t(`admin.requires.${provider as 'postgres'}`)}</div>
-        </div>
-      </div>
-    );
-  if (loading && !hasData)
-    return (
-      <div className="blob-state faint">
-        <Spinner size={16} /> {t('admin.loading')}
-      </div>
-    );
-  return null;
 }
 
 /* ── Paramètres ─────────────────────────────────────────────────────────── */

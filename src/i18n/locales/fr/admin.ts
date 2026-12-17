@@ -1,6 +1,6 @@
 export const admin = {
   menu: 'Administration…',
-  menuHint: 'Paramètres du serveur, utilisateurs et rôles',
+  menuHint: 'Paramètres, utilisateurs et rôles, tâches planifiées, stockage',
   sheetTitle: 'Administration',
   title: 'Administration du serveur',
   waiting: 'Connexion…',
@@ -26,6 +26,8 @@ export const admin = {
   sections: {
     parameters: 'Paramètres',
     users: 'Utilisateurs et rôles',
+    jobs: 'Tâches planifiées',
+    storage: 'Stockage',
   },
   confirm: {
     one: 'Cette instruction va être exécutée sur une session à part, validée aussitôt :',
@@ -165,6 +167,202 @@ export const admin = {
     expireTitle: 'Faire expirer le mot de passe de {name}',
     drop: 'Supprimer…',
     dropTitle: 'Supprimer {name}',
+  },
+  jobs: {
+    search: 'Filtrer par nom, propriétaire, commande ou planification',
+    filters: {
+      failed: { one: '{count} en échec', other: '{count} en échec' },
+      running: { one: '{count} en cours', other: '{count} en cours' },
+      disabled: { one: '{count} désactivée', other: '{count} désactivées' },
+    },
+    system: 'Système',
+    systemHint: 'Montrer aussi les tâches fournies par le serveur (maintenance, statistiques…)',
+    count: { one: '{count} tâche', other: '{count} tâches' },
+    new: 'Nouvelle tâche…',
+    newTitle: 'Nouvelle tâche',
+    requires: {
+      postgres:
+        'Les tâches de pg_cron se lisent dans la base où l’extension est installée ; un compte ordinaire n’y voit que les siennes.',
+      'sql-server':
+        'Lire les tâches de SQL Server Agent demande un rôle de msdb (SQLAgentReaderRole ou plus) ; les lancer ou les modifier, SQLAgentOperatorRole ou sysadmin.',
+      oracle:
+        'Le rôle SELECT_CATALOG_ROLE (ou SELECT ANY DICTIONARY) est nécessaire pour lire DBA_SCHEDULER_JOBS ; gérer les tâches des autres comptes demande CREATE ANY JOB.',
+      mysql:
+        'Seuls les événements des bases où le compte a le droit EVENT sont listés ; event_scheduler se change avec SYSTEM_VARIABLES_ADMIN.',
+      mariadb:
+        'Seuls les événements des bases où le compte a le droit EVENT sont listés ; event_scheduler se change avec SUPER.',
+      sqlite: '',
+      duckdb: '',
+      salesforce: '',
+    },
+    none: 'Aucune tâche planifiée sur ce serveur.',
+    noMatch: 'Aucune tâche ne correspond.',
+    select: 'Choisissez une tâche pour voir son historique et la piloter.',
+    notices: {
+      elsewhere:
+        'pg_cron est installé dans la base « {database} » : connectez-vous à cette base pour voir et gérer ses tâches.',
+      noCron:
+        'L’extension pg_cron n’est pas installée dans cette base. « Nouvelle tâche… » ouvre un modèle à adapter une fois CREATE EXTENSION pg_cron fait.',
+      notLoaded:
+        'pg_cron n’est pas chargé : ajoutez-le à shared_preload_libraries (et cron.database_name), redémarrez le serveur, puis CREATE EXTENSION pg_cron.',
+      off: {
+        postgres:
+          'L’extension pg_cron est installée mais pas chargée : ajoutez-la à shared_preload_libraries et redémarrez le serveur.',
+        'sql-server': 'SQL Server Agent est arrêté : aucune tâche ne s’exécute.',
+        oracle: 'job_queue_processes vaut 0 : le planificateur ne lance aucune tâche.',
+        mysql: 'Le planificateur d’événements est arrêté : aucun événement ne s’exécute.',
+        mariadb: 'Le planificateur d’événements est arrêté : aucun événement ne s’exécute.',
+      },
+      timeZone: 'Planifications de pg_cron dans le fuseau {zone} (cron.timezone).',
+      serverTime: 'Dates à l’heure du serveur.',
+    },
+    startScheduler: 'Mettre en marche',
+    states: {
+      succeeded: 'Réussie',
+      failed: 'En échec',
+      running: 'En cours',
+      stopped: 'Arrêtée',
+      retry: 'Nouvel essai',
+      unknown: 'État inconnu',
+      off: 'Désactivée',
+      never: 'Jamais exécutée',
+      scheduled: 'Planifiée',
+    },
+    oneTime: 'Une seule fois',
+    noSchedule: 'Sans planification',
+    systemBadge: 'Système',
+    fields: {
+      owner: 'Propriétaire',
+      database: 'Base',
+      schedule: 'Planification',
+      nextRun: 'Prochaine exécution',
+      lastRun: 'Dernière exécution',
+      duration: 'Durée',
+      runs: 'Historique',
+      category: 'Catégorie',
+    },
+    runsCount: {
+      one: '{count} exécution, {failures} en échec',
+      other: '{count} exécutions, {failures} en échec',
+    },
+    command: 'Commande',
+    actions: {
+      run: 'Lancer maintenant',
+      stop: 'Arrêter',
+      enable: 'Activer',
+      disable: 'Désactiver',
+      drop: 'Supprimer…',
+    },
+    titles: {
+      run: 'Lancer {name}',
+      stop: 'Arrêter {name}',
+      enable: 'Activer {name}',
+      disable: 'Désactiver {name}',
+      drop: 'Supprimer la tâche {name}',
+    },
+    history: 'Dernières exécutions',
+    noHistory: 'Aucune exécution gardée.',
+  },
+  storage: {
+    search: 'Filtrer par nom ou chemin',
+    system: 'Système',
+    systemHint: 'Montrer aussi les schémas du serveur (mysql, sys…)',
+    count: {
+      oracle: { one: '{count} tablespace', other: '{count} tablespaces' },
+      'sql-server': { one: '{count} groupe', other: '{count} groupes' },
+      postgres: { one: '{count} tablespace', other: '{count} tablespaces' },
+      mysql: { one: '{count} schéma', other: '{count} schémas' },
+      mariadb: { one: '{count} schéma', other: '{count} schémas' },
+    },
+    new: {
+      oracle: 'Nouveau tablespace…',
+      'sql-server': 'Nouveau groupe de fichiers…',
+      postgres: 'Nouveau tablespace…',
+    },
+    notes: {
+      oracle:
+        'Place occupée d’après DBA_TABLESPACE_USAGE_METRICS, par rapport à la taille maximale que les fichiers peuvent atteindre.',
+      sqlServer:
+        'Fichiers de la base courante ({database}) ; changez de base dans l’onglet pour en voir une autre.',
+      postgres:
+        'Taille des bases de chaque tablespace ; celle d’un tablespace demande le droit CREATE sur lui ou le rôle pg_read_all_stats.',
+      mysql:
+        'Taille des données et des index de chaque schéma, d’après information_schema (estimation d’InnoDB).',
+      mariadb:
+        'Taille des données et des index de chaque schéma, d’après information_schema (estimation d’InnoDB).',
+    },
+    requires: {
+      oracle:
+        'Le rôle SELECT_CATALOG_ROLE (ou SELECT ANY DICTIONARY) est nécessaire pour lire DBA_TABLESPACES et DBA_DATA_FILES ; ALTER DATABASE et ALTER TABLESPACE pour les changer.',
+      'sql-server':
+        'sys.database_files est lisible par tout utilisateur de la base ; changer un fichier demande ALTER sur la base.',
+      postgres: 'pg_tablespace et pg_database sont lisibles par tous.',
+      mysql:
+        'information_schema.TABLES ne liste que les tables sur lesquelles le compte a un droit.',
+      mariadb:
+        'information_schema.TABLES ne liste que les tables sur lesquelles le compte a un droit.',
+    },
+    none: 'Rien à afficher.',
+    select: 'Choisissez un élément pour voir ses fichiers et sa place.',
+    kinds: {
+      permanent: 'Permanent',
+      temporary: 'Temporaire',
+      undo: 'Annulation',
+      log: 'Journal',
+      filegroup: 'Groupe de fichiers',
+      tablespace: 'Tablespace',
+      schema: 'Schéma',
+    },
+    usage: '{used} sur {limit}',
+    unlimited: 'Sans limite',
+    systemBadge: 'Système',
+    fields: {
+      used: 'Occupé',
+      allocated: 'Alloué',
+      max: 'Maximum',
+      owner: 'Propriétaire',
+      location: 'Emplacement',
+    },
+    dataDir: 'Dossier des données du serveur',
+    globalDir: 'Dossier global du serveur',
+    items: {
+      oracle: 'Fichiers',
+      'sql-server': 'Fichiers',
+      postgres: 'Bases',
+      mysql: 'Tables',
+      mariadb: 'Tables',
+    },
+    noItems: 'Aucun fichier.',
+    truncated: 'Seules les 1 000 plus grosses tables du serveur sont lues.',
+    addFile: 'Ajouter un fichier…',
+    addTitle: 'Ajouter un fichier à {name}',
+    edit: 'Taille et croissance…',
+    editTitle: 'Fichier {name}',
+    growthPercent: 'croît de {value} %',
+    growthBy: 'croît de {value}',
+    growthOff: 'taille fixe',
+    rows: { one: '{count} ligne', other: '{count} lignes' },
+    free: '{value} libres',
+    dialogs: {
+      size: 'Nouvelle taille',
+      sizeHelp: 'Actuellement {size} ; vide : inchangée.',
+      initialSize: 'Taille',
+      autoextend: 'Croissance automatique',
+      next: 'Par pas de',
+      max: 'Jusqu’à',
+      mb: 'Mo',
+      path: 'Fichier',
+      pathHelp: 'Vide : fichier nommé par Oracle (db_create_file_dest).',
+      logical: 'Nom logique',
+      apply: 'Appliquer…',
+      add: 'Ajouter…',
+    },
+    problems: {
+      shrink:
+        'Taille trop petite : SQL Server ne fait que grandir un fichier (réduire demande DBCC SHRINKFILE).',
+      next: 'Indiquez un pas de croissance.',
+      max: 'Le maximum doit dépasser la taille du fichier.',
+    },
   },
   dialogs: {
     newUser: 'Nouvel utilisateur',

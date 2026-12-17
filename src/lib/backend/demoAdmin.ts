@@ -1,10 +1,12 @@
-// Administration (#110) dans la démonstration : paramètres du serveur, comptes et rôles. SQLite
-// n'a ni pg_settings, ni sys.configurations, ni V$ : chaque lecture reçoit des lignes de la forme
-// de celles d'un vrai serveur (relevées sur PostgreSQL, SQL Server, Oracle, MySQL et MariaDB),
-// et les instructions des écrans (ALTER SYSTEM, sp_configure, CREATE ROLE, GRANT…) changent ces
-// lignes : l'écran relu montre l'effet de la modification.
+// Administration (#110) dans la démonstration : paramètres du serveur, comptes et rôles (tâches
+// et stockage : `demoAdminJobs.ts`). SQLite n'a ni pg_settings, ni sys.configurations, ni V$ :
+// chaque lecture reçoit des lignes de la forme de celles d'un vrai serveur (relevées sur
+// PostgreSQL, SQL Server, Oracle, MySQL et MariaDB), et les instructions des écrans (ALTER
+// SYSTEM, sp_configure, CREATE ROLE, GRANT…) changent ces lignes : l'écran relu montre l'effet
+// de la modification.
 
 import { adminIdOf } from '../admin/model';
+import { demoJobsAndStorage } from './demoAdminJobs';
 import { pgUnitValue } from '../admin/parameters';
 import type { CheckRow } from '../checkup/model';
 import type { ColumnMeta, Provider, Row } from '../types';
@@ -1404,6 +1406,9 @@ function changeAccount(provider: Provider, accounts: Accounts, sql: string): boo
  * sinon les lignes lues (vides pour une modification).
  */
 export function demoAdmin(provider: Provider, sql: string): Answer | null {
+  // Tâches planifiées et stockage : leur propre état (`demoAdminJobs.ts`).
+  const jobs = demoJobsAndStorage(provider, sql);
+  if (jobs) return jobs;
   const id = adminIdOf(sql);
   if (id) {
     const state = stateOf(provider);

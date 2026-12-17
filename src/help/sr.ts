@@ -802,9 +802,9 @@ export const sr: HelpContent = {
     },
     admin: {
       title: 'Administracija servera',
-      summary: 'Parametri servera, korisnici i uloge.',
+      summary: 'Parametri servera, korisnici i uloge, zakazani poslovi, skladište.',
       keywords:
-        'administracija dba parametri podešavanja konfiguracija alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf ponovno pokretanje korisnici nalozi prijave uloge prava dodeliti opozvati zaključati otključati lozinka istek scram superkorisnik',
+        'administracija dba parametri podešavanja konfiguracija alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf ponovno pokretanje korisnici nalozi prijave uloge prava dodeliti opozvati zaključati otključati lozinka istek scram superkorisnik zakazani poslovi jobs pg_cron agent sql server dbms_scheduler događaji event_scheduler pokrenuti zaustaviti istorija skladište tablespace fajlovi podataka datafile tempfile grupa fajlova filegroup autoextend povećati veličina najviše',
       blocks: [
         {
           type: 'p',
@@ -816,6 +816,8 @@ export const sr: HelpContent = {
             '**Parametri**: spisak servera, filtriran po imenu, vrednosti ili opisu, po kategoriji (PostgreSQL), ili sveden na **izmenjene** ili one koji **čekaju** ponovno pokretanje. Detalj daje važeću vrednost, podrazumevanu vrednost i granice; nova vrednost ide kroz ALTER SYSTEM (PostgreSQL, zatim ponovno učitavanje; Oracle, sa svojim opsegom: memorija, SPFILE ili oboje), sp_configure i RECONFIGURE ili konfiguracije baze (SQL Server), SET PERSIST ili SET GLOBAL (MySQL, MariaDB).',
             '**Korisnici i uloge**: nalozi i uloge, sistemski podrazumevano skriveni; dodeljene uloge i članovi uloge, dodeljeni ili opozvani jednim klikom; zaključati ili otključati, promeniti lozinku, učiniti je isteklom, obrisati; atributi PostgreSQL uloge (prijava, superkorisnik…). SQL Server: prijave servera i korisnici trenutne baze.',
             '**Novi korisnik** ili **uloga**: ime, lozinka, uloge dodeljene odmah. Lozinka se nikada ne vidi u prikazanoj skripti, istoriji niti greškama; PostgreSQL je dobija kao SCRAM-SHA-256 otisak.',
+            '**Zakazani poslovi**: poslovi pg_cron-a, SQL Server Agenta, DBMS_SCHEDULER-a ili događaji MySQL-a / MariaDB-a, sa rasporedom, sledećim i poslednjim izvršavanjem, porukom poslednjeg neuspeha i istorijom izvršavanja; filteri „neuspešni”, „u toku”, „isključeni”, sistemski poslovi podrazumevano skriveni. Pokreni sada i zaustavi (SQL Server, Oracle), uključi, isključi, obriši; „Novi posao…” otvara šablon u listu. Zaustavljen planer (Agent, job_queue_processes, event_scheduler) ili pg_cron koji nije u bazi se ističe; na MySQL-u i MariaDB-u „Pokreni” ponovo uključuje planer događaja.',
+            '**Skladište**: tablespace-ovi i fajlovi podataka Oracle-a (zauzet prostor u odnosu na najveću veličinu koju fajlovi mogu da dostignu), grupe fajlova i dnevnik trenutne SQL Server baze, tablespace-ovi i baze PostgreSQL-a, šeme i tabele MySQL-a / MariaDB-a; narandžasta traka od 85 %, crvena od 95 %. Oracle i SQL Server: povećati fajl, promeniti njegov automatski rast i najveću veličinu, dodati fajl (putanja predložena pored prvog); „Novi tablespace…” otvara šablon.',
           ],
         },
         {

@@ -20,6 +20,19 @@ import {
 } from './admin/model';
 import { parametersSql, readParameters, type ParameterList } from './admin/parameters';
 import { membershipsSql, principalsSql, readPrincipals, type PrincipalList } from './admin/users';
+import {
+  jobRunsSql,
+  jobsProbeSql,
+  jobsSql,
+  readJobRuns,
+  readJobs,
+  readJobsProbe,
+  type JobList,
+  type JobRun,
+  type JobsProbe,
+  type ServerJob,
+} from './admin/jobs';
+import { readStorage, storageItemsSql, storageSql, type StorageList } from './admin/storage';
 import { allowStatements } from './safeguards';
 import { PROVIDER_DIALECTS } from './sql/dialect';
 import { joinStatements } from './sql/split';
@@ -99,6 +112,53 @@ export async function loadPrincipals(tabId: string): Promise<PrincipalList> {
     membershipsSql(context),
   ]);
   return readPrincipals(info.provider, principals, memberships);
+}
+
+/**
+ * Tâches planifiées du serveur de l'onglet. La sonde du planificateur (pg_cron installé ?
+ * Agent démarré ?) peut être refusée : état inconnu, la liste est lue quand même.
+ */
+export async function loadJobs(tabId: string): Promise<JobList> {
+  const info = useSessions.getState().byTab[tabId]?.info;
+  if (!info) throw new Error(t('admin.notConnected'));
+  const context = adminContext(info);
+  let probe: JobsProbe;
+  try {
+    const [rows] = await readAll(tabId, [jobsProbeSql(context)]);
+    probe = readJobsProbe(info.provider, rows);
+  } catch {
+    probe = { scheduler: 'unknown' };
+  }
+  // pg_cron absent de cette base : rien à lire.
+  if (probe.missing) return { ...probe, jobs: [] };
+  const [rows] = await readAll(tabId, [jobsSql(context, probe)]);
+  return readJobs(info.provider, rows, probe);
+}
+
+/** Dernières exécutions d'une tâche. */
+export async function loadJobRuns(tabId: string, job: ServerJob): Promise<JobRun[]> {
+  const info = useSessions.getState().byTab[tabId]?.info;
+  if (!info) throw new Error(t('admin.notConnected'));
+  const sql = jobRunsSql(adminContext(info), job);
+  if (!sql) return [];
+  const [rows] = await readAll(tabId, [sql]);
+  return readJobRuns(info.provider, rows);
+}
+
+/** Tablespaces, groupes de fichiers ou schémas, avec leurs fichiers (ou bases, ou tables). */
+export async function loadStorage(tabId: string): Promise<StorageList> {
+  const info = useSessions.getState().byTab[tabId]?.info;
+  if (!info) throw new Error(t('admin.notConnected'));
+  const context = adminContext(info);
+  const groups = storageSql(context);
+  const rows = await readAll(tabId, [...(groups ? [groups] : []), storageItemsSql(context)]);
+  return readStorage(info.provider, groups ? rows[0] : [], rows[rows.length - 1]);
+}
+
+/** Script ou modèle ouvert tel quel dans une nouvelle feuille de l'onglet. */
+export function openAdminTemplate(tabId: string, title: string, sql: string) {
+  if (!sql) return;
+  useTabs.getState().addSheet(tabId, { title, sql });
 }
 
 /**

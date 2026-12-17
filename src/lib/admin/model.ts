@@ -1,5 +1,6 @@
 // Écrans d'administration d'un serveur (#110, phase 3) : ce qu'ils lisent et ce qu'ils
-// proposent. Sans état, testé (`parameters.test.ts`, `users.test.ts`).
+// proposent. Sans état, testé (`parameters.test.ts`, `users.test.ts`, `jobs.test.ts`,
+// `storage.test.ts`).
 //
 // Chaque section lit le catalogue du serveur par des requêtes marquées
 // (`/* datanuki:admin <id> */`, reconnues par la démonstration) et rend des objets neutres ;
@@ -9,13 +10,15 @@
 import type { Provider } from '../types';
 
 /** Sections de la feuille « Administration », dans l'ordre d'affichage. */
-export const ADMIN_SECTIONS = ['parameters', 'users'] as const;
+export const ADMIN_SECTIONS = ['parameters', 'users', 'jobs', 'storage'] as const;
 export type AdminSection = (typeof ADMIN_SECTIONS)[number];
 
 /** Bases dont chaque section sait lire le catalogue. */
 const SECTION_PROVIDERS: Record<AdminSection, readonly Provider[]> = {
   parameters: ['postgres', 'sql-server', 'oracle', 'mysql', 'mariadb'],
   users: ['postgres', 'sql-server', 'oracle', 'mysql', 'mariadb'],
+  jobs: ['postgres', 'sql-server', 'oracle', 'mysql', 'mariadb'],
+  storage: ['postgres', 'sql-server', 'oracle', 'mysql', 'mariadb'],
 };
 
 export const adminSupported = (provider: Provider, section?: AdminSection) =>
@@ -28,7 +31,15 @@ export const sectionsFor = (provider: Provider) =>
   ADMIN_SECTIONS.filter((s) => SECTION_PROVIDERS[s].includes(provider));
 
 /** Lectures des sections : leur marque dans les requêtes. */
-export type AdminQueryId = 'parameters' | 'principals' | 'memberships';
+export type AdminQueryId =
+  | 'parameters'
+  | 'principals'
+  | 'memberships'
+  | 'jobsProbe'
+  | 'jobs'
+  | 'jobRuns'
+  | 'storage'
+  | 'storageFiles';
 
 /** Ce qu'une lecture sait du serveur. */
 export interface AdminContext {
@@ -95,4 +106,14 @@ export function splitList(value: string): string[] {
   }
   out.push(current.trim());
   return out.length === 1 ? out : out.filter((v) => v !== '');
+}
+
+/** Date d'une tâche ou d'une exécution : en heure locale si le serveur la donne en UTC (`Z`),
+ * sinon telle quelle (heure du serveur). */
+export function serverTime(locale: string, value: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
