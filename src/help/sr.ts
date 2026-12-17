@@ -721,6 +721,34 @@ export const sr: HelpContent = {
         },
       ],
     },
+    checkup: {
+      title: 'Provera stanja',
+      summary: 'Slabe tačke šeme, sa ispravkama za pregled.',
+      keywords:
+        'provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Meni šeme › „**Provera stanja…**”: list kartice pregleda strukturu šeme i navodi **nalaze** svake provere, od najozbiljnijeg. Provera samo čita: ništa ne menja.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Strani ključevi bez indeksa**: bez indeksa koji počinje njegovim kolonama, svako brisanje ili izmena ključa u roditeljskoj tabeli prolazi kroz celu podređenu tabelu (i zaključava više nego što treba na Oracle-u i SQL Serveru); predlaže se CREATE INDEX.',
+            '**Suvišni indeksi**: duplikat drugog indeksa, početak dužeg indeksa ili samo kolona primarnog ključa; predlaže se DROP INDEX, nikad za jedinstveni indeks ili indeks ograničenja.',
+            '**Tabele bez primarnog ključa**, kao informacija kada jedinstveni indeks na obaveznim kolonama može da ga zameni.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '„**Skripta**” otvara ispravku nalaza u novom listu, „**Sve skripte**” ispravke jedne provere: pregledajte ih, pa ih sami izvršite. „**Zanemari**” sklanja nalaz za ovu vezu, uz razlog koji nije obavezan; vraća se iz „Zanemareni nalazi”. Izveštaj se kopira ili čuva kao **Markdown** (nalazi, skripte, zanemareni nalazi i razlozi).',
+        },
+        {
+          type: 'tip',
+          text: 'Pre brisanja indeksa označenog kao suvišan proverite da ga nijedan upit ne imenuje u savetu optimizatoru; na SQL Serveru uporedite i uključene kolone.',
+        },
+      ],
+    },
     notifications: {
       title: 'Osluškivač obaveštenja',
       summary: '„Push” obaveštenja baze: primanje, i slanje radi probe.',

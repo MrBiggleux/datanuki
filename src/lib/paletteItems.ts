@@ -209,7 +209,9 @@ function sheets(): PaletteItem[] {
           ? 'table'
           : sheet.dependencies
             ? 'dependencies'
-            : 'sheet',
+            : sheet.checkup
+              ? 'checkup'
+              : 'sheet',
       run: () => {
         const store = useTabs.getState();
         store.activate(tab.id);

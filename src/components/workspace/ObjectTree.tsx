@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Boxes,
+  HeartPulse,
   Bug,
   TableProperties,
   ChevronRight,
@@ -40,6 +41,8 @@ import { useT, type Translate } from '../../i18n';
 import { openSource, showData } from '../../lib/actions';
 import { openDataEditor } from '../../lib/dataViewActions';
 import { openDebugger, openDependencies, openTableDesign } from '../../lib/worksheetActions';
+import { openCheckup } from '../../lib/checkupActions';
+import { checkupSupported } from '../../lib/checkup/model';
 import { DEBUGGABLE } from '../../lib/plsqlDebug';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
 import { insertIntoSheet } from '../../lib/editors';
@@ -577,6 +580,11 @@ function TreeRowView({
                     .open({ kind: 'invalid-objects', tabId, schema: row.schema.name }),
               },
               ...schemaCommands(t, tabId, provider, row.schema.name),
+              checkupSupported(provider) && {
+                label: t('checkup.menu'),
+                icon: <HeartPulse size={15} />,
+                onClick: () => openCheckup(tabId, row.schema.name),
+              },
               '-',
               ...designItems(t, tabId, provider, row.schema.name),
               {

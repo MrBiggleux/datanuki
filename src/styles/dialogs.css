@@ -4312,3 +4312,148 @@ button.dep-node:focus-visible {
 .keyboard-settings .setting .settings-select {
   width: 260px;
 }
+
+/* Bilan de santé d'un schéma (`CheckupSheet`, #110) : résumé, contrôles par catégorie,
+   constats avec leur gravité. */
+.checkup-sheet .designer-sheet-body {
+  gap: 10px;
+}
+.checkup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.checkup-hint {
+  margin: 0;
+  font-size: 12px;
+}
+.checkup-category h3 {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.checkup-check {
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--checkup-status, var(--border));
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+.checkup-check.status-ok {
+  --checkup-status: var(--ok);
+}
+.checkup-check.status-warn {
+  --checkup-status: var(--warn);
+}
+.checkup-check.status-info {
+  --checkup-status: var(--info);
+}
+.checkup-check.status-failed {
+  --checkup-status: var(--error);
+}
+.checkup-check-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 4px;
+}
+.checkup-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.checkup-toggle svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+.checkup-toggle .rotated {
+  transform: rotate(90deg);
+}
+.checkup-status {
+  color: var(--checkup-status);
+}
+.checkup-check-title {
+  font-weight: 550;
+}
+.checkup-check-body {
+  padding: 0 12px 10px 34px;
+}
+.checkup-check-body > p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.checkup-findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.checkup-finding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+  overflow: hidden;
+  font-size: 12.5px;
+}
+.checkup-finding:first-child {
+  border-top: none;
+}
+.checkup-finding .btn {
+  flex: none;
+}
+.checkup-text code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--bg-elev-2);
+  font-size: 12px;
+}
+.checkup-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.checkup-finding.severity-critical .checkup-dot {
+  background: var(--error);
+}
+.checkup-finding.severity-warning .checkup-dot {
+  background: var(--warn);
+}
+.checkup-finding.severity-info .checkup-dot {
+  background: var(--info);
+}
+.checkup-ignored .checkup-findings {
+  padding-left: 26px;
+}
+.checkup-finding.ignored {
+  opacity: 0.75;
+}
+.checkup-clear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.checkup-clear svg {
+  flex: none;
+  color: var(--ok);
+}

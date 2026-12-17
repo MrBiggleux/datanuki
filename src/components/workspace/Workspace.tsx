@@ -45,6 +45,7 @@ import {
   Table2,
   ListChecks,
   Waypoints,
+  HeartPulse,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { currentLocale, useT } from '../../i18n';
@@ -147,6 +148,7 @@ import { useConstantKeys } from '../../hooks/useConstantPackages';
 import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
+import { CheckupSheet } from './CheckupSheet';
 import { RunbookSheet } from './RunbookSheet';
 import { DebugSheet } from './DebugSheet';
 import { DataSheet } from './DataSheet';
@@ -282,6 +284,10 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                       provider={connection.provider}
                       object={s.dependencies.object}
                     />
+                  </div>
+                ) : s.checkup ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <CheckupSheet tabId={tab.id} sheetId={s.id} schema={s.checkup.schema} />
                   </div>
                 ) : s.data ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
@@ -627,6 +633,8 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                 <Table2 size={13} className="sheet-icon design" />
               ) : s.dependencies ? (
                 <Waypoints size={13} className="sheet-icon dependencies" />
+              ) : s.checkup ? (
+                <HeartPulse size={13} className="sheet-icon checkup" />
               ) : s.file ? (
                 <FileText size={13} className="sheet-icon file" />
               ) : (

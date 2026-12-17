@@ -1,0 +1,405 @@
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  ClipboardCopy,
+  Download,
+  Eye,
+  EyeOff,
+  FileCode2,
+  HeartPulse,
+  RefreshCw,
+  Square,
+  TriangleAlert,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocale, useT } from '../../i18n';
+import {
+  CHECKUP_CATEGORIES,
+  findingKey,
+  summarize,
+  withoutIgnored,
+  type CheckResult,
+  type Finding,
+} from '../../lib/checkup/model';
+import { findingParts, summaryText } from '../../lib/checkup/report';
+import {
+  cancelCheckup,
+  checkupKey,
+  copyCheckupReport,
+  exportCheckupReport,
+  ignoreFinding,
+  openFixScript,
+  restoreFinding,
+  runCheckup,
+} from '../../lib/checkupActions';
+import { ignoredOf, useCheckup, useCheckupIgnored, type IgnoredFinding } from '../../store/checkup';
+import { useSessions } from '../../store/sessions';
+import { tabById } from '../../store/tabs';
+import { errorText } from '../../store/toasts';
+import { Spinner } from '../ui';
+
+/**
+ * Bilan de santé d'un schéma (#110) dans une feuille de l'onglet : contrôles groupés par
+ * catégorie, constats avec leur correction proposée (ouverte dans une feuille, jamais
+ * exécutée), constats ignorés par connexion avec leur motif, rapport Markdown. Lu à
+ * l'affichage, relu par « Relancer ».
+ */
+export function CheckupSheet({
+  tabId,
+  sheetId,
+  schema,
+}: {
+  tabId: string;
+  sheetId: string;
+  schema: string;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const key = checkupKey(tabId, sheetId);
+  const sessionId = useSessions((s) => s.byTab[tabId]?.info?.sessionId);
+  const run = useCheckup((s) => s.runs[key]);
+  const connectionId = tabById(tabId)?.connectionId;
+  // Astuce React : le sélecteur rend un objet stable (`ignoredOf`) tant que la liste de cette
+  // connexion ne change pas ; ignorer un constat ailleurs ne redessine pas cette feuille.
+  const ignored = useCheckupIgnored((s) => ignoredOf(s, connectionId));
+  const [showIgnored, setShowIgnored] = useState(false);
+
+  // Premier affichage (ou session tout juste ouverte) : bilan lancé une fois.
+  const started = !!run;
+  useEffect(() => {
+    if (sessionId && !started) void runCheckup(tabId, sheetId, schema);
+  }, [sessionId, started, tabId, sheetId, schema]);
+  // Feuille fermée : lecture arrêtée et résultats oubliés.
+  useEffect(() => {
+    return () => {
+      void cancelCheckup(tabId, sheetId);
+      useCheckup.getState().forget(checkupKey(tabId, sheetId));
+    };
+  }, [tabId, sheetId]);
+
+  const isIgnored = (f: Finding) => findingKey(f) in ignored;
+  const results = run?.results;
+  const summary = useMemo(
+    () => (results ? summarize(results, (f) => findingKey(f) in ignored) : null),
+    [results, ignored],
+  );
+  const ignoredFindings = (results ?? []).flatMap((r) => withoutIgnored(r, isIgnored).ignored);
+  const reading = run?.phase === 'reading';
+
+  return (
+    <div className="designer-sheet checkup-sheet">
+      <div className="designer-sheet-title">
+        <HeartPulse size={16} />
+        <span className="ellipsis">{t('checkup.title', { schema })}</span>
+      </div>
+      <div className="designer-sheet-body">
+        <div className="checkup-head">
+          {summary && (
+            <>
+              <SummaryBadges summary={summary} />
+              <span className="faint">
+                {t('checkup.passedCount', { passed: summary.passed, total: summary.total })}
+              </span>
+            </>
+          )}
+          {run?.at !== undefined && run.phase === 'done' && (
+            <span className="faint">
+              {t('checkup.at', {
+                time: new Date(run.at).toLocaleTimeString(locale, {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+                elapsed: ((run.elapsed ?? 0) / 1000).toLocaleString(locale, {
+                  maximumFractionDigits: 1,
+                }),
+              })}
+            </span>
+          )}
+          <span className="grow" />
+          <button
+            type="button"
+            className="icon-btn"
+            disabled={!results}
+            title={t('checkup.copy')}
+            aria-label={t('checkup.copy')}
+            onClick={() => void copyCheckupReport(tabId, sheetId, schema)}
+          >
+            <ClipboardCopy size={14} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            disabled={!results}
+            title={t('checkup.export')}
+            aria-label={t('checkup.export')}
+            onClick={() => void exportCheckupReport(tabId, sheetId, schema)}
+          >
+            <Download size={14} />
+          </button>
+          {reading ? (
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => void cancelCheckup(tabId, sheetId)}
+            >
+              <Square size={13} /> {t('checkup.cancel')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn small"
+              disabled={!sessionId}
+              onClick={() => void runCheckup(tabId, sheetId, schema)}
+            >
+              <RefreshCw size={13} /> {t('checkup.rerun')}
+            </button>
+          )}
+        </div>
+        <p className="faint checkup-hint">{t('checkup.hint')}</p>
+
+        {(!run || reading) && (
+          <div className="blob-state faint">
+            <Spinner size={16} />{' '}
+            {run
+              ? t('checkup.reading', {
+                  step: t(`compare.steps.${run.step ?? 'tables'}`).toLowerCase(),
+                })
+              : t('checkup.waiting')}
+          </div>
+        )}
+        {run?.phase === 'error' && (
+          <div className="blob-state error">
+            <TriangleAlert size={16} /> {t('checkup.readFailed')} {errorText(run.error)}
+          </div>
+        )}
+        {run?.phase === 'cancelled' && !results && (
+          <div className="blob-state faint">{t('checkup.cancelled')}</div>
+        )}
+
+        {results && !reading && (
+          <>
+            {summary &&
+              !summary.counts.critical &&
+              !summary.counts.warning &&
+              !summary.counts.info && (
+                <div className="checkup-clear">
+                  <CircleCheck size={18} />
+                  <span>{t('checkup.allPassed', { schema })}</span>
+                </div>
+              )}
+            {CHECKUP_CATEGORIES.map((category) => {
+              const list = results.filter((r) => r.category === category);
+              if (!list.length) return null;
+              return (
+                <section key={category} className="checkup-category">
+                  <h3>{t(`checkup.categories.${category}`)}</h3>
+                  {list.map((r) => (
+                    <CheckCard key={r.id} tabId={tabId} result={r} isIgnored={isIgnored} />
+                  ))}
+                </section>
+              );
+            })}
+            {ignoredFindings.length > 0 && (
+              <section className="checkup-category checkup-ignored">
+                <button
+                  type="button"
+                  className="checkup-toggle"
+                  aria-expanded={showIgnored}
+                  onClick={() => setShowIgnored((v) => !v)}
+                >
+                  <ChevronRight size={14} className={showIgnored ? 'rotated' : ''} />
+                  <EyeOff size={14} />
+                  {t('checkup.ignored.count', { count: ignoredFindings.length })}
+                </button>
+                {showIgnored && (
+                  <ul className="checkup-findings">
+                    {ignoredFindings.map((f) => (
+                      <IgnoredRow
+                        key={findingKey(f)}
+                        tabId={tabId}
+                        finding={f}
+                        info={ignored[findingKey(f)]}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SummaryBadges({ summary }: { summary: ReturnType<typeof summarize> }) {
+  const t = useT();
+  const { counts } = summary;
+  if (!counts.critical && !counts.warning && !counts.info)
+    return <span className="badge ok">{summaryText(t, summary)}</span>;
+  return (
+    <>
+      {counts.critical > 0 && (
+        <span className="badge error">
+          {t('checkup.counts.critical', { count: counts.critical })}
+        </span>
+      )}
+      {counts.warning > 0 && (
+        <span className="badge warn">{t('checkup.counts.warning', { count: counts.warning })}</span>
+      )}
+      {counts.info > 0 && (
+        <span className="badge info">{t('checkup.counts.info', { count: counts.info })}</span>
+      )}
+    </>
+  );
+}
+
+/** Texte d'un constat, les noms d'objets en police à chasse fixe. */
+function FindingText({ finding }: { finding: Finding }) {
+  const t = useT();
+  return (
+    <span className="checkup-text">
+      {findingParts(t, finding).map((p, i) =>
+        'value' in p ? <code key={i}>{p.value}</code> : <span key={i}>{p.text}</span>,
+      )}
+    </span>
+  );
+}
+
+/** Un contrôle : état, pourquoi il compte, constats (déplié s'il en a). */
+function CheckCard({
+  tabId,
+  result,
+  isIgnored,
+}: {
+  tabId: string;
+  result: CheckResult;
+  isIgnored: (f: Finding) => boolean;
+}) {
+  const t = useT();
+  const kept = withoutIgnored(result, isIgnored).kept;
+  const [open, setOpen] = useState(kept.length > 0);
+  const title = t(`checkup.checks.${result.id}.title`);
+  const scripts = kept.filter((f) => f.script).length;
+  const status =
+    result.status === 'failed'
+      ? 'failed'
+      : kept.length
+        ? kept.some((f) => f.severity !== 'info')
+          ? 'warn'
+          : 'info'
+        : 'ok';
+
+  return (
+    <div className={`checkup-check status-${status}`}>
+      <div className="checkup-check-head">
+        <button
+          type="button"
+          className="checkup-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <ChevronRight size={14} className={open ? 'rotated' : ''} />
+          {status === 'ok' ? (
+            <CircleCheck size={15} className="checkup-status" />
+          ) : status === 'failed' ? (
+            <CircleX size={15} className="checkup-status" />
+          ) : (
+            <TriangleAlert size={15} className="checkup-status" />
+          )}
+          <span className="checkup-check-title">{title}</span>
+          {kept.length > 0 && <span className="badge">{kept.length}</span>}
+        </button>
+        <span className="grow" />
+        {scripts > 1 && (
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => openFixScript(tabId, title, kept)}
+          >
+            <FileCode2 size={13} /> {t('checkup.openScripts')}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="checkup-check-body">
+          <p className="faint">{t(`checkup.checks.${result.id}.why`)}</p>
+          {result.status === 'failed' ? (
+            <div className="error">
+              {t('checkup.failed')} {result.error}
+            </div>
+          ) : !kept.length ? (
+            <div className="faint">{t('checkup.passed')}</div>
+          ) : (
+            <ul className="checkup-findings">
+              <AnimatePresence initial={false}>
+                {kept.map((f) => (
+                  <motion.li
+                    key={findingKey(f)}
+                    layout
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className={`checkup-finding severity-${f.severity}`}
+                  >
+                    <span className="checkup-dot" title={t(`checkup.severity.${f.severity}`)} />
+                    <FindingText finding={f} />
+                    <span className="grow" />
+                    {f.script && (
+                      <button
+                        type="button"
+                        className="btn small ghost"
+                        onClick={() => openFixScript(tabId, title, [f])}
+                      >
+                        <FileCode2 size={13} /> {t('checkup.openScript')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn small ghost"
+                      title={t('checkup.ignoreTitle')}
+                      onClick={() => void ignoreFinding(tabId, f)}
+                    >
+                      <EyeOff size={13} /> {t('checkup.ignore')}
+                    </button>
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgnoredRow({
+  tabId,
+  finding,
+  info,
+}: {
+  tabId: string;
+  finding: Finding;
+  info: IgnoredFinding | undefined;
+}) {
+  const t = useT();
+  return (
+    <li className="checkup-finding ignored">
+      <span className="checkup-dot" />
+      <span>
+        <FindingText finding={finding} />
+        {info?.reason && <span className="faint"> — {info.reason}</span>}
+      </span>
+      <span className="grow" />
+      <button
+        type="button"
+        className="btn small ghost"
+        onClick={() => restoreFinding(tabId, finding)}
+      >
+        <Eye size={13} /> {t('checkup.restore')}
+      </button>
+    </li>
+  );
+}

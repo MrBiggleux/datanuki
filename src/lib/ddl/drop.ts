@@ -18,6 +18,13 @@ export function dropForeignKey(provider: Provider, relation: Relation): string |
   return `ALTER TABLE ${table} DROP ${mysqlLike ? 'FOREIGN KEY' : 'CONSTRAINT'} ${name}`;
 }
 
+/** DROP INDEX, dans la syntaxe de la base (SQL Server, MySQL et MariaDB : `ON table`). */
+export function dropIndex(provider: Provider, schema: string, table: string, name: string): string {
+  if (provider === 'sql-server' || provider === 'mysql' || provider === 'mariadb')
+    return `DROP INDEX ${quoteIdent(provider, name)} ON ${qualifiedName(provider, { schema, name: table })}`;
+  return `DROP INDEX ${qualifiedName(provider, { schema, name })}`;
+}
+
 /**
  * DROP TABLE des tables, précédés de la suppression des clés étrangères qui les référencent
  * (SQL Server, MySQL et Oracle sans CASCADE CONSTRAINTS refusent sinon), y compris entre

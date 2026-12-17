@@ -255,6 +255,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   modal; "Drop…" stays a confirmation window (`DependenciesDialog`),
   warnings of `dropTablesFromDiagram`. `dropObject` in `lib/ddl/drop.ts` (DROP of non-table
   objects) is also used by the comparison.
+- Health check (#110, schema menu "Health check…", read-only): checks as data in `lib/checkup/`
+  (tested: `model.ts` findings, summary, ignored; `structure.ts` checks reading the batched snapshot
+  of `compareSnapshot`: foreign keys without an index, redundant indexes, tables without a primary key;
+  `report.ts` texts and Markdown report), `lib/checkupActions.ts` (`openCheckup`, `runCheckup`, fix
+  scripts opened in a new sheet, never run), `store/checkup.ts` (runs per sheet; ignored findings per
+  connection, persisted `datanuki.checkupIgnored`), `Sheet.checkup`, `CheckupSheet`. Texts of a check:
+  `checkup.checks.<id>.{title,why,<variant>}` with the finding's `params`. A new check: a `StructureCheck`
+  (or, later, a query check declaring its privileges) + its test + its texts in the three languages.
 - Tree bookmarks: `store/bookmarks.ts` (per connection, local storage), "Bookmarks" folder of
   `ObjectTree` (keys `bx|…` / `bf|…`), one-click star on object rows (`.tree-bookmark-btn`).
   Saved worksheets: `folder` and `pinned` (`worksheets.rs`), grouping tested in `lib/worksheetGroups.ts`, actions (pin, file, export as

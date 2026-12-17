@@ -721,6 +721,34 @@ export const fr: HelpContent = {
         },
       ],
     },
+    checkup: {
+      title: 'Bilan de santé',
+      summary: 'Les points faibles d’un schéma, avec leur correction à relire.',
+      keywords:
+        'bilan santé audit dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Menu du schéma › « **Bilan de santé…** » : une feuille de l’onglet passe la structure du schéma en revue et liste les **constats** de chaque contrôle, du plus grave au moins grave. Le bilan est en lecture seule : il ne modifie rien.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Clés étrangères sans index** : sans index qui commence par ses colonnes, chaque suppression ou modification dans la table parente parcourt toute la table enfant (et verrouille plus que nécessaire sous Oracle et SQL Server) ; CREATE INDEX proposé.',
+            '**Index redondants** : doublon d’un autre index, début d’un index plus long, ou seule colonne de la clé primaire ; DROP INDEX proposé, jamais pour un index unique ou de contrainte.',
+            '**Tables sans clé primaire**, en information si un index unique sur des colonnes obligatoires peut en tenir lieu.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '« **Script** » ouvre la correction d’un constat dans une nouvelle feuille, « **Tous les scripts** » celles d’un contrôle : à relire, puis à exécuter vous-même. « **Ignorer** » écarte un constat pour cette connexion, avec un motif facultatif ; il se rétablit depuis « Constats ignorés ». Le rapport se copie ou s’enregistre en **Markdown** (constats, scripts, constats ignorés et leurs motifs).',
+        },
+        {
+          type: 'tip',
+          text: 'Avant de supprimer un index signalé redondant, vérifiez qu’aucune requête ne le nomme dans une indication d’optimisation ; sous SQL Server, comparez aussi les colonnes incluses.',
+        },
+      ],
+    },
     notifications: {
       title: 'Écouteur de notifications',
       summary: 'Recevoir les notifications « push » de la base, et en envoyer pour essayer.',

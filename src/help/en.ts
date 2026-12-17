@@ -717,6 +717,34 @@ export const en: HelpContent = {
         },
       ],
     },
+    checkup: {
+      title: 'Health check',
+      summary: 'The weak spots of a schema, with fixes to review.',
+      keywords:
+        'health check audit dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Schema menu › “**Health check…**”: a worksheet of the tab reviews the structure of the schema and lists the **findings** of each check, most severe first. The health check is read-only: it changes nothing.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Foreign keys without an index**: without an index starting with its columns, every delete or key update in the parent table scans the whole child table (and locks more than needed on Oracle and SQL Server); CREATE INDEX proposed.',
+            '**Redundant indexes**: duplicate of another index, start of a longer index, or only the primary key column; DROP INDEX proposed, never for a unique or constraint index.',
+            '**Tables without a primary key**, as information when a unique index on required columns could serve as one.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '“**Script**” opens the fix of a finding in a new worksheet, “**All scripts**” those of a check: review them, then run them yourself. “**Ignore**” sets a finding aside for this connection, with an optional reason; it can be restored from “Ignored findings”. The report can be copied or saved as **Markdown** (findings, scripts, ignored findings and their reasons).',
+        },
+        {
+          type: 'tip',
+          text: 'Before dropping an index reported as redundant, check that no query names it in an optimizer hint; on SQL Server, also compare the included columns.',
+        },
+      ],
+    },
     notifications: {
       title: 'Notification listener',
       summary: 'Receive the database’s “push” notifications, and send some to try them out.',

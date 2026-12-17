@@ -7,6 +7,7 @@ import { withTag } from './homeSelection';
 import { closeConnectionTabs } from './transactions';
 import type { ConnectionConfig, ConnectionEnvironment, SavedConnection } from './types';
 import { useBookmarks } from '../store/bookmarks';
+import { useCheckupIgnored } from '../store/checkup';
 import { useConnections } from '../store/connections';
 import { useDiagrams } from '../store/diagrams';
 import { useHomeSelection } from '../store/homeSelection';
@@ -90,6 +91,7 @@ export function deleteConnections(ids: readonly string[]) {
         useDiagrams.getState().forgetConnection(id);
         useRecentFiles.getState().forgetConnection(id);
         useBookmarks.getState().forgetConnection(id);
+        useCheckupIgnored.getState().forgetConnection(id);
       }
       const selection = useHomeSelection.getState();
       selection.set(selection.ids.filter((id) => !removed.includes(id)));

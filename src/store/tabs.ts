@@ -82,12 +82,23 @@ export interface Sheet {
    * grille sur toute la hauteur à la place de l'éditeur (`DataSheet`, `lib/dataView.ts`).
    */
   data?: DataView;
+  /**
+   * Feuille « Bilan de santé » d'un schéma (`CheckupSheet`, #110) : constats des contrôles, à
+   * la place de l'éditeur ; rouverte avec l'espace de travail, relue à l'affichage.
+   */
+  checkup?: { schema: string };
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
 export const isEditorSheet = (
-  sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies' | 'debug' | 'data'>,
-) => !sheet.diagramId && !sheet.design && !sheet.dependencies && !sheet.debug && !sheet.data;
+  sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies' | 'debug' | 'data' | 'checkup'>,
+) =>
+  !sheet.diagramId &&
+  !sheet.design &&
+  !sheet.dependencies &&
+  !sheet.debug &&
+  !sheet.data &&
+  !sheet.checkup;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

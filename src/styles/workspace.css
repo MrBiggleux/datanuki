@@ -395,6 +395,9 @@
 .sheet-icon.file {
   color: var(--info);
 }
+.sheet-icon.checkup {
+  color: var(--ok);
+}
 .sheet-rename {
   width: 130px;
   height: 20px;
