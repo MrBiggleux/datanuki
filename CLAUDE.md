@@ -25,13 +25,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   desktop-only code behind `cfg(desktop)` (single instance, window state, menu, folder picker);
   no Oracle (no Instant Client for iOS). Built locally only, never in CI.
 - Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
-  `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef` and `@bestiaire/diagram` (TypeScript
-  alias `@bestiaire/*` in `vite.config.ts` and `tsconfig.app.json`; their dependency
-  `@xmldom/xmldom` is installed by Datanuki). Shared code is fixed in the `bestiaire`
+  `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef`, `@bestiaire/diagram` and `@bestiaire/terminal`
+  (TypeScript
+  alias `@bestiaire/*` in `vite.config.ts` and `tsconfig.app.json`; their dependencies
+  `@xmldom/xmldom` and `@xterm/*` are installed by Datanuki), crate `bestiaire-terminal`
+  (Cargo `path` dependency of `src-tauri`). Shared code is fixed in the `bestiaire`
   repository, then the submodule is bumped (`build(kit): …`); never a change in `vendor/`.
   ESLint and Prettier ignore `vendor/`; Cargo `exclude = ["vendor"]`. CI: `submodules: true`
   with the `BESTIAIRE_TOKEN` secret (fine-grained token, Contents read-only on `bestiaire`) for
-  the UI job and the release. Docs: "Bestiaire kit" in docs/ARCHITECTURE.md.
+  the UI and Rust jobs (Cargo reads the kit crate) and the release. Docs: "Bestiaire kit" in docs/ARCHITECTURE.md.
 - UI: `src/` (zustand, CodeMirror 6, @tanstack/react-virtual, motion, lucide-react).
   Visual Studio-style dockable panels, tab groups per zone (left, right, below the editor,
   bottom `footer`; shares normalized by `groupShare`, taken from Makeneko and Loginu: fix them
@@ -468,6 +470,20 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   loop `startDiagnosis` (at most `MAX_STEPS` reading steps, non-live reads never repeated, reads on
   their own session), production connections wait for `answerStep`. Demo: `demoDiagnosis` in
   `demoAi.ts`. A new read: `READ_TOOLS`, its brief (tested), `readStep`, texts `diagnosis.tools.*`.
+- Terminal panel (#112, dock `terminal`, bottom zone, closed by default; shortcut `toggleTerminal`):
+  system shells (PowerShell 7, Windows PowerShell, cmd, Git Bash; zsh, bash, fish, sh) through the kit's
+  `bestiaire-terminal` crate (pty / ConPTY, Cargo `path` dependency on the submodule, desktop only) and
+  `@bestiaire/terminal` (xterm.js kept outside React, `TerminalHost`; peers `@xterm/xterm`,
+  `@xterm/addon-fit`, `@xterm/addon-webgl`). Engine `src-tauri/src/terminal.rs` (`TerminalState`, commands
+  `terminal_profiles`, `terminal_open` with raw output `Channel<InvokeResponseBody>`, `terminal_write`,
+  `terminal_resize`, `terminal_close`; the UI asks for a profile id, never a command line; machine policy
+  `DATANUKI_TERMINAL=off`, error codes `terminal*`); UI `lib/terminal.ts` (tested: tab labels,
+  `terminalLetsThrough` / `terminalAppKey`: Ctrl alone belongs to the program, `useShortcuts` skips the
+  other keys inside `.bl-terminal`), `lib/terminalActions.ts` (views per terminal, closed with their tab,
+  look refreshed with the theme), `store/terminals.ts`, `TerminalPanel` (`React.lazy`), `TerminalBadge`;
+  ANSI colors `--terminal-*` per family in `themes.css`; demo shell `demoTerminal.ts` (tested). Next steps
+  of #112: SQL*Plus and the database tools connected to the tab (credentials never on the command line:
+  `Prompt` of the kit, child environment), then "Run in SQL*Plus".
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

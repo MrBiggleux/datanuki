@@ -36,6 +36,7 @@ mod share;
 mod snippets;
 mod sqlcl_archive;
 mod store;
+mod terminal;
 #[cfg(target_os = "macos")]
 mod terminate;
 mod utplsql_kit;
@@ -120,6 +121,7 @@ pub fn run() {
             app.manage(applog::FrontLimiter::default());
             app.manage(launcher::PendingLaunch::from_process());
             app.manage(assist::AiState::new());
+            app.manage(terminal::TerminalState::new());
             let config = app.path().app_config_dir()?;
             // Clés des serveurs SSH approuvées dans Datanuki (tunnels).
             datanuki_core::ssh::set_known_hosts(config.join("known_hosts"));
@@ -324,6 +326,11 @@ pub fn run() {
             assist::copilot_login,
             assist::copilot_login_cancel,
             assist::ai_cancel,
+            terminal::terminal_profiles,
+            terminal::terminal_open,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_close,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Datanuki");

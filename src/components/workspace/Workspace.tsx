@@ -49,7 +49,16 @@ import {
   Stethoscope,
   Server,
 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { currentLocale, useT } from '../../i18n';
 import {
   cancelRun,
@@ -127,6 +136,10 @@ import { dockMenu } from './dockMenu';
 import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from './AssistantPanel';
 import { SqlAiPanel } from './SqlAiPanel';
 import { ListenerBadge, ListenerPanel } from './ListenerPanel';
+import { TerminalBadge } from './TerminalBadge';
+
+// Terminal : xterm.js chargé à la première ouverture du panneau, pas au démarrage.
+const TerminalPanel = lazy(() => import('./TerminalPanel'));
 import { WatchesBadge, WatchesPanel } from './WatchesPanel';
 import { StructurePanel } from './StructurePanel';
 import { ParametersView } from './ParametersView';
@@ -424,6 +437,12 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
           return <UnitTestsPanel tabId={tab.id} provider={connection.provider} />;
         case 'watches':
           return <WatchesPanel tabId={tab.id} connection={connection} />;
+        case 'terminal':
+          return (
+            <Suspense fallback={null}>
+              <TerminalPanel tabId={tab.id} />
+            </Suspense>
+          );
         case 'structure':
           return (
             <StructurePanel
@@ -466,6 +485,8 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
         <ListenerBadge tabId={tab.id} />
       ) : panel === 'watches' ? (
         <WatchesBadge />
+      ) : panel === 'terminal' ? (
+        <TerminalBadge tabId={tab.id} />
       ) : null,
   };
 }

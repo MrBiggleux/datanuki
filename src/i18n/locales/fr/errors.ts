@@ -73,6 +73,10 @@ export const errors = {
   utplsqlNotFound: 'Pas de sources d’utPLSQL (install_headless.sql) dans {subject}',
   utplsqlDownload: 'Téléchargement d’utPLSQL impossible depuis {subject}',
   oracleClientDownload: 'Téléchargement d’Oracle Instant Client impossible depuis {subject}',
+  terminalDisabled: 'Terminaux désactivés sur ce poste (DATANUKI_TERMINAL=off)',
+  terminalProfile: 'Interpréteur introuvable sur ce poste : {subject}',
+  terminalSpawn: 'Impossible de lancer {subject}',
+  terminalClosed: 'Terminal déjà fermé',
   oracleClientArchive: 'Archive d’Oracle Instant Client invalide ou abîmée : {subject}',
   utplsqlChecksum: 'Archive d’utPLSQL téléchargée abîmée (somme SHA-256 différente)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).

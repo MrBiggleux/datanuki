@@ -9,7 +9,7 @@ name: Dependabot
 # Manual run (Actions › Dependabot › Run workflow, on a branch): both jobs.
 #
 # Secrets: a workflow started by Dependabot only reads the Dependabot secrets, not the Actions
-# ones. The UI job needs BESTIAIRE_TOKEN (private kit submodule `vendor/bestiaire`, same token as
+# ones. Both jobs need BESTIAIRE_TOKEN (private kit submodule `vendor/bestiaire`, same token as
 # ci.yml): add it under Settings › Secrets and variables › Dependabot too.
 
 on:
@@ -76,6 +76,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
       - uses: actions/checkout@v7
+        with:
+          submodules: true
+          token: ${{ secrets.BESTIAIRE_TOKEN }}
       - name: Tauri system dependencies
         run: |
           sudo apt-get update

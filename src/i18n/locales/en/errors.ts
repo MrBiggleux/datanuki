@@ -73,6 +73,10 @@ export const errors: Messages['errors'] = {
   utplsqlNotFound: 'No utPLSQL sources (install_headless.sql) in {subject}',
   utplsqlDownload: 'Could not download utPLSQL from {subject}',
   oracleClientDownload: 'Could not download Oracle Instant Client from {subject}',
+  terminalDisabled: 'Terminals are disabled on this computer (DATANUKI_TERMINAL=off)',
+  terminalProfile: 'Shell not found on this computer: {subject}',
+  terminalSpawn: 'Could not start {subject}',
+  terminalClosed: 'The terminal is already closed',
   oracleClientArchive: 'Invalid or damaged Oracle Instant Client archive: {subject}',
   utplsqlChecksum: 'The downloaded utPLSQL archive is damaged (SHA-256 mismatch)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).

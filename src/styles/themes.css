@@ -73,6 +73,25 @@
   /* Surface des logos des bases : claire, pour les logos sombres (MySQL, SQL Server…). */
   --logo-surface: #e8ecf3;
   --logo-border: transparent;
+  /* Terminal (#112) : seize couleurs ANSI, lisibles sur les fonds sombres (fond, texte,
+     curseur et sélection : --bg, --text, --accent, --selection par défaut). */
+  --terminal-selection: var(--selection);
+  --terminal-black: #3b3f4a;
+  --terminal-red: #f0616d;
+  --terminal-green: #3ec98a;
+  --terminal-yellow: #e5c07b;
+  --terminal-blue: #5aa2f5;
+  --terminal-magenta: #c678dd;
+  --terminal-cyan: #3fc1d3;
+  --terminal-white: #d4d8e0;
+  --terminal-bright-black: #7a8194;
+  --terminal-bright-red: #ff7b86;
+  --terminal-bright-green: #63e0a3;
+  --terminal-bright-yellow: #f2d58c;
+  --terminal-bright-blue: #7fb8ff;
+  --terminal-bright-magenta: #d99ae9;
+  --terminal-bright-cyan: #6fd8e6;
+  --terminal-bright-white: #ffffff;
   color-scheme: dark;
 }
 
@@ -125,6 +144,24 @@
   --ft-purple: #7d4fd0;
   --ft-grey: #6b7285;
   color-scheme: light;
+  /* Terminal : couleurs ANSI lisibles sur fond clair (le « blanc » reste visible). */
+  --terminal-selection: var(--selection);
+  --terminal-black: #1f2328;
+  --terminal-red: #c4252f;
+  --terminal-green: #11804a;
+  --terminal-yellow: #8a6a00;
+  --terminal-blue: #0b5cc4;
+  --terminal-magenta: #9a2fb0;
+  --terminal-cyan: #0b7c8c;
+  --terminal-white: #6e7681;
+  --terminal-bright-black: #57606a;
+  --terminal-bright-red: #e0313b;
+  --terminal-bright-green: #1a9b5a;
+  --terminal-bright-yellow: #a37d00;
+  --terminal-bright-blue: #2f73e0;
+  --terminal-bright-magenta: #b23fc9;
+  --terminal-bright-cyan: #148fa1;
+  --terminal-bright-white: #8c959f;
 }
 
 /* ── Thèmes sombres ─────────────────────────────────────────────────────────── */

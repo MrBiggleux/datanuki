@@ -88,6 +88,8 @@ keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
+# Panneau Terminal (#112) : pseudo-terminal du kit Bestiaire (ConPTY, pty).
+bestiaire-terminal = { path = "../vendor/bestiaire/crates/bestiaire-terminal" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }

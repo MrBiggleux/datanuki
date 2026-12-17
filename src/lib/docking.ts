@@ -23,6 +23,7 @@ export const TOOL_PANELS = [
   'tests',
   'watches',
   'structure',
+  'terminal',
 ] as const;
 export type ToolPanel = (typeof TOOL_PANELS)[number];
 
@@ -61,16 +62,16 @@ const group = (id: string, panels: ToolPanel[], weight = 1): DockGroup => ({
 /**
  * Disposition d'origine : la base à gauche, les résultats sous l'éditeur, à droite
  * l'assistant IA, fermé tant qu'aucune réponse n'est demandée, les paramètres et l'écouteur
- * de notifications (fermés) ; les tests utPLSQL sous l'éditeur (fermés).
+ * de notifications (fermés) ; les tests utPLSQL et le terminal sous l'éditeur (fermés).
  */
 export const DEFAULT_DOCKING: Docking = {
   zones: {
     left: [group('left', ['objects', 'worksheets', 'snippets', 'diagrams'])],
     right: [group('right', ['structure', 'assistant', 'parameters', 'listener', 'watches'])],
-    bottom: [group('bottom', ['results', 'console', 'plan', 'history', 'tests'])],
+    bottom: [group('bottom', ['results', 'console', 'plan', 'history', 'tests', 'terminal'])],
     footer: [],
   },
-  hidden: ['structure', 'assistant', 'parameters', 'listener', 'tests', 'watches'],
+  hidden: ['structure', 'assistant', 'parameters', 'listener', 'tests', 'watches', 'terminal'],
   collapsed: [],
 };
 

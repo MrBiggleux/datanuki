@@ -1405,3 +1405,29 @@ export interface Launcher {
   tasks: LaunchItem[];
   groups: { title: string; items: LaunchItem[] }[];
 }
+
+/* ── Terminal (#112, src-tauri/src/terminal.rs) ─────────────────────────── */
+
+/** Profil du panneau Terminal : un interpréteur du système pour l'instant. */
+export interface TerminalProfile {
+  /** Identifiant demandé au moteur (`shell:pwsh`), jamais une ligne de commande. */
+  id: string;
+  kind: 'shell';
+  /** `pwsh`, `powershell`, `cmd`, `git-bash`, `zsh`, `bash`, `fish`, `sh`. */
+  shell: string;
+  /** Programme lancé (infobulle). */
+  program: string;
+  default: boolean;
+}
+
+/** Ce que le panneau peut ouvrir sur ce poste. */
+export interface TerminalInfo {
+  /** Faux sur iPad, ou interdit par `DATANUKI_TERMINAL=off`. */
+  allowed: boolean;
+  policy: { disabled: boolean };
+  profiles: TerminalProfile[];
+}
+
+/** Évènement d'un terminal (la sortie arrive à part, en octets). */
+export type TerminalEvent =
+  { kind: 'answered' } | { kind: 'exit'; code: number | null; signal: string | null };

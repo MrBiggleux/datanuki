@@ -57,6 +57,7 @@ export const sr: HelpContent = {
     toggleObjects: 'Prikaži ili skupi objekte',
     toggleResults: 'Prikaži ili skupi rezultate',
     toggleConsole: 'Prikaži ili skupi konzolu',
+    toggleTerminal: 'Prikaži ili skupi terminal',
   },
   topics: {
     start: {
@@ -385,7 +386,7 @@ export const sr: HelpContent = {
             '**Prozori** (svi: preglednici, dizajneri, isečci, uvozi, potvrde…): uvećavaju se dugmetom u naslovu ili dvostrukim klikom na njega, a menjaju veličinu povlačenjem donjeg desnog ugla (dvostruki klik na ugao: prvobitna veličina); izabrana veličina se pamti. Njihova glavna oblast — SQL polje, lista, pregled, skript — prati visinu prozora.',
             'Zona sadrži jednu ili više **grupa kartica**; ručica između dve grupe deli prostor.',
             '**Desni klik** na karticu: usidrite je, otvorite pored, zatvorite ili skupite njenu zonu.',
-            'Prečice: {key:toggleObjects} (objekti), {key:toggleResults} (rezultati), {key:toggleConsole} (konzola).',
+            'Prečice: {key:toggleObjects} (objekti), {key:toggleResults} (rezultati), {key:toggleConsole} (konzola), {key:toggleTerminal} (terminal).',
             'Dugme „Paneli” na traci sa alatkama: ponovo otvorite zatvoreni panel ili se vratite na prvobitni raspored.',
             '**Lakši prikaz** (Podešavanja › Izgled › Pristupačnost): bez zamućenja, velikih senki i animacija, da sve ostane glatko kada sve iscrtava procesor. **Automatski** ga uključuje bez grafičke kartice (virtuelna mašina, server) ili u sesiji udaljene radne površine; **Uključen** i **Isključen** ga nameću. Opis podešavanja kaže šta je otkriveno. Na Linuxu, bez grafičke kartice ili sa vlasničkim NVIDIA drajverom, Datanuki isključuje i DMABUF iscrtavanje WebKitGTK-a, izvor velikih usporenja (osim ako je `WEBKIT_DISABLE_DMABUF_RENDERER` već postavljena).',
           ],
@@ -518,6 +519,31 @@ export const sr: HelpContent = {
             'Čuva se kao radni list ({key:save}), ili „Sačuvaj kao .md…” u datoteku čitljivu svuda (GitHub, uređivač teksta): za Git repozitorijum tima. Datoteka `.runbook.md`, ili .md sa SQL blokovima, otvara se kao runbook.',
             '[Provera stanja](#checkup) ga sama piše: „**Runbook**” u njenom listu otvara otklanjanje njenih nalaza, za prolazak korak po korak.',
           ],
+        },
+      ],
+    },
+    terminal: {
+      title: 'Terminal',
+      summary: 'PowerShell, cmd, zsh ili bash u panelu, pored radnih listova.',
+      keywords:
+        'terminal konzola komandna linija shell interpreter powershell pwsh cmd bash zsh fish sh git bash kopiraj nalepi kartice',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Panel „**Terminal**” (meni Prikaz, paleta komandi ili {key:toggleTerminal}): sistemski interpreter, otvoren u vašoj ličnoj fascikli — PowerShell 7, Windows PowerShell, Komandna linija ili Git Bash na Windowsu, vaš shell (zsh, bash, fish…) na macOS-u i Linuxu. Dugme podrazumevanog profila, ili strelica pored **+**, bira koji.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Više terminala po kartici, svaki u svojoj kartici panela; ostaju otvoreni dok je panel skupljen ili skriven, a zatvaraju se sa karticom konekcije (ili krstićem, ili srednjim klikom).',
+            'Kopiranje: Ctrl+Shift+C, ili Ctrl+C sa izborom (bez izbora, Ctrl+C prekida program); nalepljivanje: Ctrl+Shift+V, Shift+Insert, Ctrl+V na Windowsu. Na macOS-u: ⌘C i ⌘V.',
+            'U terminalu, sam Ctrl pripada programu (Ctrl+W briše reč, Ctrl+R pretražuje istoriju); prečice Datanukija sa Ctrl+Shift ili Ctrl+Alt (paleta, paneli), F1 i Ctrl+Tab i dalje rade. Na macOS-u, prečice sa ⌘ ostaju Datanukiju.',
+            'Završen program zadržava svoj ekran; „**Pokreni ponovo**” otvara novi na istom mestu, gumica briše ekran.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Boje i font prate temu i font koda; u lakšem prikazu terminal se iscrtava bez grafičke kartice. Na zaključanom računaru, promenljiva okruženja `DATANUKI_TERMINAL=off` isključuje terminale.',
         },
       ],
     },

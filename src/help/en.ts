@@ -57,6 +57,7 @@ export const en: HelpContent = {
     toggleObjects: 'Show or collapse the objects',
     toggleResults: 'Show or collapse the results',
     toggleConsole: 'Show or collapse the console',
+    toggleTerminal: 'Show or collapse the terminal',
   },
   topics: {
     start: {
@@ -384,7 +385,7 @@ export const en: HelpContent = {
             '**Dialogs** (all of them: viewers, designers, snippets, imports, confirmations…): maximised with the button in their title bar or a double-click on it, resized from their bottom-right corner (double-click on the corner: original size); the chosen size is kept. Their main area — SQL field, list, preview, script — follows the height of the dialog.',
             'A zone holds one or more **tab groups**; the handle between two groups shares out the space.',
             '**Right-click** a tab: dock it, open it alongside, close it or collapse its zone.',
-            'Shortcuts: {key:toggleObjects} (objects), {key:toggleResults} (results), {key:toggleConsole} (console).',
+            'Shortcuts: {key:toggleObjects} (objects), {key:toggleResults} (results), {key:toggleConsole} (console), {key:toggleTerminal} (terminal).',
             '“Panels” button on the toolbar: reopen a closed panel, or go back to the original layout.',
             '**Light display** (Settings › Appearance › Accessibility): no blur, large shadows or animations, to stay smooth when everything is drawn by the processor. **Automatic** turns it on without a graphics card (virtual machine, server) or in a Remote Desktop session; **On** and **Off** force it. The setting’s description says what was detected. On Linux, without a graphics card or with the proprietary NVIDIA driver, Datanuki also turns off WebKitGTK’s DMABUF renderer, a source of heavy slowness (unless `WEBKIT_DISABLE_DMABUF_RENDERER` is already set).',
           ],
@@ -515,6 +516,31 @@ export const en: HelpContent = {
             'Saved as a worksheet ({key:save}), or “Save as .md…” to a file readable everywhere (GitHub, text editor): to keep in the team’s Git repository. A `.runbook.md` file, or a .md with SQL blocks, opens as a runbook.',
             'The [health check](#checkup) writes one by itself: “**Runbook**” in its worksheet opens the remediation of its findings, to run through.',
           ],
+        },
+      ],
+    },
+    terminal: {
+      title: 'Terminal',
+      summary: 'PowerShell, cmd, zsh or bash in a panel, next to the worksheets.',
+      keywords:
+        'terminal console command prompt shell powershell pwsh cmd bash zsh fish sh git bash command line copy paste tabs',
+      blocks: [
+        {
+          type: 'p',
+          text: '“**Terminal**” panel (View menu, command palette or {key:toggleTerminal}): a system shell, opened in your home folder — PowerShell 7, Windows PowerShell, Command Prompt or Git Bash on Windows, your shell (zsh, bash, fish…) on macOS and Linux. The default profile button, or the arrow next to **+**, chooses which one.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Several terminals per tab, each in its own tab of the panel; they stay open while the panel is collapsed or hidden, and close with the connection tab (or the cross, or a middle click).',
+            'Copy: Ctrl+Shift+C, or Ctrl+C with a selection (without one, Ctrl+C interrupts the program); paste: Ctrl+Shift+V, Shift+Insert, Ctrl+V on Windows. On macOS: ⌘C and ⌘V.',
+            'In the terminal, Ctrl alone belongs to the program (Ctrl+W deletes a word, Ctrl+R searches the history); Datanuki shortcuts with Ctrl+Shift or Ctrl+Alt (palette, panels), F1 and Ctrl+Tab still work. On macOS, ⌘ shortcuts stay with Datanuki.',
+            'A program that ended keeps its screen; “**Restart**” opens a new one in the same place, the eraser clears the screen.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Colors and font follow the theme and the code font; in light display mode, the terminal is drawn without the graphics card. On a locked-down computer, the `DATANUKI_TERMINAL=off` environment variable disables terminals.',
         },
       ],
     },

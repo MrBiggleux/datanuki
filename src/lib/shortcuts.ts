@@ -80,6 +80,7 @@ export const SHORTCUTS = {
   toggleObjects: { mod: true, alt: true, key: 'L', mac: { mod: true, ctrl: true, key: 'L' } },
   toggleResults: { mod: true, alt: true, key: 'R', mac: { mod: true, ctrl: true, key: 'R' } },
   toggleConsole: { mod: true, alt: true, key: 'O', mac: { mod: true, ctrl: true, key: 'O' } },
+  toggleTerminal: { mod: true, alt: true, key: 'T', mac: { mod: true, ctrl: true, key: 'T' } },
 } satisfies Record<string, Shortcut>;
 
 export type ShortcutName = keyof typeof SHORTCUTS;
@@ -170,6 +171,7 @@ export const REBINDABLE: ShortcutName[] = [
   'toggleObjects',
   'toggleResults',
   'toggleConsole',
+  'toggleTerminal',
 ];
 
 let current: Keymap = DEFAULT_KEYMAP;

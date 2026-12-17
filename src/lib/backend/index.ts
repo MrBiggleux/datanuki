@@ -81,6 +81,8 @@ import type {
   DependencyDirection,
   LaunchAction,
   Launcher,
+  TerminalEvent,
+  TerminalInfo,
 } from '../types';
 
 /**
@@ -586,6 +588,23 @@ export interface Backend {
   /** Interrompt une demande (le texte reçu est gardé). */
   aiCancel(opId: string): Promise<void>;
   onAiChunk(callback: (chunk: AiChunk) => void): () => void;
+  /** Panneau Terminal (#112) : profils trouvés sur ce poste, règle `DATANUKI_TERMINAL`. */
+  terminalProfiles(): Promise<TerminalInfo>;
+  /**
+   * Ouvre un terminal du profil `profile` (jamais une ligne de commande) : rend son
+   * identifiant ; sa sortie arrive en octets par `onOutput`, sa fin par `onEvent`.
+   */
+  terminalOpen(
+    profile: string,
+    size: { cols: number; rows: number },
+    onOutput: (bytes: Uint8Array) => void,
+    onEvent: (event: TerminalEvent) => void,
+  ): Promise<number>;
+  /** Saisie de l'utilisateur (octets). */
+  terminalWrite(id: number, data: Uint8Array): Promise<void>;
+  terminalResize(id: number, cols: number, rows: number): Promise<void>;
+  /** Arrête le programme du terminal. */
+  terminalClose(id: number): Promise<void>;
 }
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;

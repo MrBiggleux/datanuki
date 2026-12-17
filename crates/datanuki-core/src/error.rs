@@ -112,6 +112,15 @@ pub enum ErrorCode {
     AzureForbidden,
     /// Réponse inattendue d'Azure ou de la CLI (`subject` : service).
     AzureRequest,
+    /* Terminal (application : src-tauri/src/terminal.rs) */
+    /// Terminaux interdits sur ce poste (`DATANUKI_TERMINAL=off`).
+    TerminalDisabled,
+    /// Profil de terminal inconnu ou introuvable sur ce poste (`subject` : le profil).
+    TerminalProfile,
+    /// Programme du terminal impossible à lancer (`subject` : le programme).
+    TerminalSpawn,
+    /// Terminal déjà fermé (programme terminé).
+    TerminalClosed,
     /* Génériques */
     Io,
     Export,

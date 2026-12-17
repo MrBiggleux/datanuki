@@ -57,6 +57,7 @@ export const fr: HelpContent = {
     toggleObjects: 'Afficher ou replier les objets',
     toggleResults: 'Afficher ou replier les résultats',
     toggleConsole: 'Afficher ou replier la console',
+    toggleTerminal: 'Afficher ou replier le terminal',
   },
   topics: {
     start: {
@@ -384,7 +385,7 @@ export const fr: HelpContent = {
             '**Fenêtres** (toutes : visionneuses, conception, snippets, imports, confirmations…) : agrandies par le bouton de leur titre ou un double-clic sur celui-ci, redimensionnées par leur coin inférieur droit (double-clic sur le coin : taille d’origine) ; la taille choisie est gardée. Leur zone principale — champ SQL, liste, aperçu, script — suit la hauteur de la fenêtre.',
             'Une zone contient un ou plusieurs **groupes d’onglets** ; la poignée entre deux groupes partage la place.',
             '**Clic droit** sur un onglet : l’ancrer, l’ouvrir à côté, le fermer ou replier sa zone.',
-            'Raccourcis : {key:toggleObjects} (objets), {key:toggleResults} (résultats), {key:toggleConsole} (console).',
+            'Raccourcis : {key:toggleObjects} (objets), {key:toggleResults} (résultats), {key:toggleConsole} (console), {key:toggleTerminal} (terminal).',
             'Bouton « Panneaux » de la barre d’outils : rouvrir un panneau fermé, ou revenir à la disposition d’origine.',
             '**Affichage allégé** (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide quand tout est dessiné par le processeur. **Automatique** l’active sans carte graphique (machine virtuelle, serveur) ou dans une session Bureau à distance ; **Activé** et **Désactivé** le forcent. La description du réglage dit ce qui a été détecté. Sous Linux, sans carte graphique ou avec le pilote propriétaire NVIDIA, Datanuki désactive aussi le rendu DMABUF de WebKitGTK, source de grosses lenteurs (sauf si `WEBKIT_DISABLE_DMABUF_RENDERER` est déjà définie).',
           ],
@@ -517,6 +518,31 @@ export const fr: HelpContent = {
             'Enregistré comme une feuille ({key:save}), ou « Enregistrer en .md… » dans un fichier lisible partout (GitHub, éditeur de texte) : à ranger dans le dépôt Git de l’équipe. Un fichier `.runbook.md`, ou un .md avec des blocs SQL, s’ouvre comme runbook.',
             'Le [bilan de santé](#checkup) en écrit un de lui-même : « **Runbook** » dans sa feuille ouvre la remédiation de ses constats, à dérouler.',
           ],
+        },
+      ],
+    },
+    terminal: {
+      title: 'Terminal',
+      summary: 'PowerShell, cmd, zsh ou bash dans un panneau, à côté des feuilles.',
+      keywords:
+        'terminal console invite de commandes shell interpréteur powershell pwsh cmd bash zsh fish sh git bash ligne de commande copier coller onglets',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Panneau « **Terminal** » (menu Affichage, palette de commandes ou {key:toggleTerminal}) : un interpréteur du système, ouvert dans votre dossier personnel — PowerShell 7, Windows PowerShell, Invite de commandes ou Git Bash sous Windows, votre shell (zsh, bash, fish…) sous macOS et Linux. Le bouton du profil par défaut, ou la flèche à côté de **+**, choisit lequel.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Plusieurs terminaux par onglet, chacun dans son propre onglet du panneau ; ils restent ouverts quand le panneau est replié ou caché, et se ferment avec l’onglet de la connexion (ou la croix, ou un clic du milieu).',
+            'Copier : Ctrl+Maj+C, ou Ctrl+C avec une sélection (sans sélection, Ctrl+C interrompt le programme) ; coller : Ctrl+Maj+V, Maj+Inser, Ctrl+V sous Windows. Sur macOS : ⌘C et ⌘V.',
+            'Dans le terminal, Ctrl seul appartient au programme (Ctrl+W efface un mot, Ctrl+R cherche dans l’historique) ; les raccourcis de Datanuki avec Ctrl+Maj ou Ctrl+Alt (palette, panneaux), F1 et Ctrl+Tab restent actifs. Sur macOS, les raccourcis ⌘ restent à Datanuki.',
+            'Un programme terminé laisse son écran ; « **Relancer** » en ouvre un nouveau au même endroit, la gomme efface l’écran.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Couleurs et police suivent le thème et la police du code ; en affichage allégé, le terminal se dessine sans carte graphique. Sur un poste verrouillé, la variable d’environnement `DATANUKI_TERMINAL=off` désactive les terminaux.',
         },
       ],
     },

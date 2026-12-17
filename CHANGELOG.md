@@ -25,6 +25,7 @@ visible.
 * Éditeur : réglage « Une ligne vide termine l’instruction » (Éditeur et résultats) — désactivé, comme dans Toad, une ligne vide ne sépare plus deux instructions : seuls `;`, `/`, `GO` ou une nouvelle instruction en début de ligne la terminent
 * Résultats : une instruction exécutée de nouveau, même modifiée, remplace l’onglet de résultat affiché au lieu d’en ouvrir un de plus ; la punaise (à côté de Rejouer, ou menu de l’onglet) l’épingle pour le garder
 * Exécuter sur plusieurs bases : les scripts SQL*Plus d’Oracle sont pris en charge — `@fichier`, `@@fichier` et `START` lus une seule fois au lancement et déroulés dans chaque base, variables `&`, `DEFINE` et `ACCEPT` demandées une seule fois ; par exemple pour installer un package livré en fichiers sur toutes les bases de développement
+* Panneau Terminal (menu Affichage, palette de commandes ou Ctrl+Alt+T, ⌘⌃T sur macOS) : PowerShell, Invite de commandes ou Git Bash sous Windows, zsh, bash ou fish sous macOS et Linux, ouverts dans votre dossier personnel, plusieurs par onglet ; couleurs et police du thème, copier-coller des terminaux usuels (Ctrl+Maj+C / Ctrl+Maj+V, ⌘C / ⌘V), Ctrl seul laissé au programme ; `DATANUKI_TERMINAL=off` les désactive sur un poste verrouillé
 
 ## 0.7.0 (2026-12-10)
 

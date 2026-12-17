@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTabs } from '../store/tabs';
-import { hasMod, isCapturing, matchesShortcut } from '../lib/shortcuts';
+import { hasMod, isCapturing, isMac, matchesShortcut } from '../lib/shortcuts';
+import { inTerminal, terminalLetsThrough } from '../lib/terminal';
 import { useLayout } from '../store/layout';
 import { openSqlFiles } from '../lib/fileActions';
 import { closeSheet, saveSheet } from '../lib/worksheetActions';
@@ -13,7 +14,7 @@ import { usePalette } from '../store/palette';
  * Ctrl+Tab / Ctrl+Maj+Tab (onglet suivant / précédent, Contrôle sur tous les systèmes),
  * mod+1…9 (onglet n), mod+T (nouvelle feuille), mod+W (fermer la feuille), mod+S / mod+Maj+S
  * (enregistrer la feuille / sous un autre nom), mod+O (ouvrir un fichier .sql), mod+, (réglages),
- * panneaux ancrables (Ctrl+Alt+L, R, O ; ⌘⌃ sur macOS). Les raccourcis d'exécution
+ * panneaux ancrables (Ctrl+Alt+L, R, O, T ; ⌘⌃ sur macOS). Les raccourcis d'exécution
  * (mod+Entrée, F5, F10…) sont ceux de l'éditeur. F1 (⌘⇧? sur macOS) : l'aide. mod+Maj+P :
  * palette de commandes ; mod+P : « Aller à… » (components/CommandPalette.tsx).
  */
@@ -22,6 +23,9 @@ export function useShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       // Touches saisies pour un raccourci (réglages › Clavier) : elles ne font rien d'autre.
       if (isCapturing()) return;
+      // Dans un terminal, Ctrl seul appartient au programme (Ctrl+W, Ctrl+R…) : seules les
+      // combinaisons que le terminal laisse passer restent à l'application.
+      if (inTerminal(e.target) && !terminalLetsThrough(e, isMac)) return;
       if (matchesShortcut(e, 'help')) {
         useHelp.getState().show();
         e.preventDefault();
@@ -55,7 +59,9 @@ export function useShortcuts() {
           ? 'results'
           : matchesShortcut(e, 'toggleConsole')
             ? 'console'
-            : null;
+            : matchesShortcut(e, 'toggleTerminal')
+              ? 'terminal'
+              : null;
       if (panel && tabs.activeId) {
         useLayout.getState().toggle(panel);
         e.preventDefault();

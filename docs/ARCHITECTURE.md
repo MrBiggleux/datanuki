@@ -567,6 +567,17 @@ Baku's ADR 0018). After a clone: `git submodule update --init`.
   alignment, SVG, validation, EDMX sync) and the undo stack of `store/diagramHistory.ts`. The
   view (`components/diagram/`) stays in Datanuki; a store-free ER canvas is the kit's next step,
   shared with Baku (keyboard navigation and list view).
+- **`bestiaire-terminal`** and **`@bestiaire/terminal`** (Terminal panel, #112): the crate
+  runs a program in a pseudo-terminal (`portable-pty`: ConPTY on Windows, pty on macOS and
+  Linux), streams its output and takes input and size; the package keeps an xterm.js emulator
+  outside React (`TerminalView`, attached by `<TerminalHost>`), reads its colors from the theme
+  (`--terminal-*` in `themes.css`) and handles copy and paste keys. The crate is the first Rust
+  dependency on the kit: `path = "../vendor/bestiaire/crates/bestiaire-terminal"` in
+  `src-tauri/Cargo.toml`, desktop targets only. Datanuki's side: `src-tauri/src/terminal.rs`
+  (profiles asked by id, never a command line; `DATANUKI_TERMINAL=off`), `lib/terminal.ts`
+  (tested: labels, keys left to the application), `lib/terminalActions.ts`,
+  `store/terminals.ts`, `TerminalPanel` (loaded with `React.lazy`), demo shell
+  `lib/backend/demoTerminal.ts` (tested).
 - Resolution: alias `@bestiaire/*` → `vendor/bestiaire/packages/*/src/index.ts`
   (`vite.config.ts`, `paths` of `tsconfig.app.json`); the packages are TypeScript sources
   checked with Datanuki's own options. Their dependencies are peers installed by Datanuki
@@ -574,5 +585,5 @@ Baku's ADR 0018). After a clone: `git submodule update --init`.
 - Rules: a fix to shared code goes to the `bestiaire` repository, then the submodule is bumped
   (`build(kit): …`); never a change in `vendor/`. ESLint, Prettier and Vitest ignore `vendor/`;
   Cargo excludes it (`exclude = ["vendor"]`). CI reads the private submodule with the
-  `BESTIAIRE_TOKEN` secret (fine-grained token, Contents read-only on `bestiaire`): UI job of
-  `ci.yml` and the build job of `release.yml`.
+  `BESTIAIRE_TOKEN` secret (fine-grained token, Contents read-only on `bestiaire`): UI and Rust
+  jobs of `ci.yml`, both jobs of `dependabot.yml` and the build job of `release.yml`.

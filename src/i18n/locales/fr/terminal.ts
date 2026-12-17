@@ -1,0 +1,27 @@
+export const terminal = {
+  panel: 'Terminal',
+  empty: 'Aucun terminal ouvert',
+  emptyHint:
+    'Interpréteur du système, ouvert dans votre dossier personnel. Afficher ou replier le panneau : {key}.',
+  noShell: 'Aucun interpréteur de commandes trouvé sur ce poste.',
+  disabled: 'Terminaux indisponibles',
+  disabledPolicy: 'Les terminaux sont désactivés sur ce poste (DATANUKI_TERMINAL=off).',
+  unsupported: 'Cette version de Datanuki ne lance pas de programmes (iPad).',
+  new: 'Nouveau terminal',
+  choose: 'Choisir l’interpréteur…',
+  close: 'Fermer le terminal',
+  clear: 'Effacer l’écran',
+  restart: 'Relancer',
+  failed: 'Terminal impossible à ouvrir',
+  exited: 'Programme terminé (code {code})',
+  shells: {
+    pwsh: 'PowerShell 7',
+    powershell: 'Windows PowerShell',
+    cmd: 'Invite de commandes',
+    'git-bash': 'Git Bash',
+    zsh: 'zsh',
+    bash: 'bash',
+    fish: 'fish',
+    sh: 'sh',
+  },
+};

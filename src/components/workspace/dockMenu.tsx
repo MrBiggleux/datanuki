@@ -21,6 +21,7 @@ import {
   Rows3,
   Sparkles,
   SquareTerminal,
+  Terminal as TerminalIcon,
   Variable,
   X,
   type LucideIcon,
@@ -62,6 +63,7 @@ export const PANEL_INFO: Record<
   tests: { icon: FlaskConical, label: 'unitTests.panel' },
   watches: { icon: BellRing, label: 'watches.panel' },
   structure: { icon: ListTree, label: 'structure.panel' },
+  terminal: { icon: TerminalIcon, label: 'terminal.panel', shortcut: 'toggleTerminal' },
 };
 
 export const ZONE_ICONS: Record<Zone, LucideIcon> = {

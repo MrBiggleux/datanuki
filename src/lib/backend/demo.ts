@@ -38,6 +38,7 @@ import type {
   LaunchAction,
 } from '../types';
 import { needsPassword } from '../types';
+import { demoTerminal } from './demoTerminal';
 import { textDependencies } from '../dependencies';
 import {
   DEMO_SNIPPETS,
@@ -2839,4 +2840,5 @@ export const demoBackend: Backend = {
     demoNotify(demo.connection.id, demo.connection.provider, message);
   },
   ...demoAi,
+  ...demoTerminal,
 };

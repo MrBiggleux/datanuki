@@ -75,6 +75,10 @@ export const errors: Messages['errors'] = {
   utplsqlNotFound: 'Nema izvornih fajlova utPLSQL-a (install_headless.sql) u {subject}',
   utplsqlDownload: 'Preuzimanje utPLSQL-a sa {subject} nije uspelo',
   oracleClientDownload: 'Preuzimanje Oracle Instant Client-a sa {subject} nije uspelo',
+  terminalDisabled: 'Terminali su isključeni na ovom računaru (DATANUKI_TERMINAL=off)',
+  terminalProfile: 'Interpreter nije pronađen na ovom računaru: {subject}',
+  terminalSpawn: 'Nije moguće pokrenuti {subject}',
+  terminalClosed: 'Terminal je već zatvoren',
   oracleClientArchive: 'Neispravna ili oštećena arhiva Oracle Instant Client-a: {subject}',
   utplsqlChecksum: 'Preuzeta arhiva utPLSQL-a je oštećena (SHA-256 se ne poklapa)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).
