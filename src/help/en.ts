@@ -513,6 +513,7 @@ export const en: HelpContent = {
             'Under each cell: its state (statements succeeded, duration) and a preview of the first rows; the full result is in the Results panel (sorting, chart, export).',
             '**Edit**: the document’s text, in Markdown; a ```sql block (or plsql, tsql…) becomes a cell.',
             'Saved as a worksheet ({key:save}), or “Save as .md…” to a file readable everywhere (GitHub, text editor): to keep in the team’s Git repository. A `.runbook.md` file, or a .md with SQL blocks, opens as a runbook.',
+            'The [health check](#checkup) writes one by itself: “**Runbook**” in its worksheet opens the remediation of its findings, to run through.',
           ],
         },
       ],
@@ -723,7 +724,7 @@ export const en: HelpContent = {
       title: 'Health check',
       summary: 'The weak spots of a schema, with fixes to review.',
       keywords:
-        'health check watch periodic scheduled daily alert history since last time compare trend new resolved worse fix ai explain action plan audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
+        'health check runbook remediation watch periodic scheduled daily alert history since last time compare trend new resolved worse fix ai explain action plan audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
       blocks: [
         {
           type: 'p',
@@ -780,6 +781,10 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: '“**Watch**” runs the health check again at regular intervals (every hour, every day, every week…) from the [Watch](#watches) panel, on a separate connection and read-only; each health check run this way is kept in the history like one opened by hand. An alert goes out when new or worse findings appear since the previous health check, from the chosen severity (critical only, critical and warnings, or all); ignored findings do not count. The button becomes “Watched”; a click edits the watch.',
+        },
+        {
+          type: 'p',
+          text: '“**Runbook**” opens a remediation runbook in a new worksheet: for each failing check, from the most to the least severe, its explanation and its findings (marked “New”, “Worse”… since the previous health check), **Verify** (the check’s query, when it has one), **Fix** (the findings’ scripts, to review) and **Control**. Ignored findings are left out. Nothing is run on its own: the cells are run one by one in the tab’s session, safeguards included, and the runbook can be saved as .md to be replayed or shared.',
         },
         {
           type: 'p',

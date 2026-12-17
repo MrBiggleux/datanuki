@@ -42,6 +42,7 @@ import {
 } from './checkup/model';
 import { QUERY_CHECKS } from './checkup/queries';
 import { checkScript, checkupMarkdown, findingText } from './checkup/report';
+import { remediationRunbook } from './checkup/runbook';
 import { STRUCTURE_CHECKS } from './checkup/structure';
 import { allowStatements, isWritable } from './safeguards';
 import { PROVIDER_DIALECTS } from './sql/dialect';
@@ -624,6 +625,41 @@ export function summarizeCheckup(tabId: string, sheetId: string, schema: string)
           }
         : undefined,
     }),
+  });
+}
+
+/**
+ * Runbook de remédiation du bilan d'une feuille, ouvert dans une nouvelle feuille : contrôles
+ * en défaut du plus grave au moins grave, chacun avec sa requête de vérification, ses
+ * corrections à relire et son contrôle (constats ignorés exclus). Rien n'est exécuté.
+ */
+export function openRemediationRunbook(tabId: string, sheetId: string, schema: string) {
+  const run = useCheckup.getState().runs[checkupKey(tabId, sheetId)];
+  const info = useSessions.getState().byTab[tabId]?.info;
+  if (!run?.results || !info) return;
+  const connectionId = connectionOf(tabId);
+  const connection = useConnections.getState().list.find((c) => c.id === connectionId);
+  const ignored = ignoredOf(useCheckupIgnored.getState(), connectionId);
+  const isIgnored = (f: Finding) => findingKey(f) in ignored;
+  const base = run.phase === 'done' ? baselineOf(run.history, run.baseline) : undefined;
+  const marks = base
+    ? findingMarks(
+        compareWithSnapshot(base, run.results, PROVIDER_DIALECTS[info.provider], isIgnored),
+      )
+    : undefined;
+  useTabs.getState().addSheet(tabId, {
+    title: t('checkup.runbook.title', { schema }),
+    sql: remediationRunbook(t, {
+      connection: connection?.name ?? '',
+      schema,
+      date: new Date(run.at ?? Date.now()).toLocaleString(currentLocale()),
+      results: run.results,
+      isIgnored,
+      context: checkContext(tabId, info, schema),
+      marks,
+    }),
+    runbook: true,
+    selection: [0, 0],
   });
 }
 

@@ -69,7 +69,12 @@ export function sinceText(t: Translate, diff: CheckupDiff): string {
   return parts.length ? parts.join(' · ') : t('checkup.since.unchanged');
 }
 
-const SEVERITY_MARK: Record<Severity, string> = { critical: '🔴', warning: '🟠', info: '🔵' };
+/** Marque d'une gravité dans un texte Markdown. */
+export const SEVERITY_MARK: Record<Severity, string> = {
+  critical: '🔴',
+  warning: '🟠',
+  info: '🔵',
+};
 
 export interface ReportInput {
   connection: string;

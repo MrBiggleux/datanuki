@@ -515,6 +515,7 @@ export const fr: HelpContent = {
             'Sous chaque cellule : son état (instructions réussies, durée) et un aperçu des premières lignes ; le résultat complet est dans le panneau Résultats (tri, graphique, export).',
             '**Modifier** : le texte du document, en Markdown ; un bloc ```sql (ou plsql, tsql…) devient une cellule.',
             'Enregistré comme une feuille ({key:save}), ou « Enregistrer en .md… » dans un fichier lisible partout (GitHub, éditeur de texte) : à ranger dans le dépôt Git de l’équipe. Un fichier `.runbook.md`, ou un .md avec des blocs SQL, s’ouvre comme runbook.',
+            'Le [bilan de santé](#checkup) en écrit un de lui-même : « **Runbook** » dans sa feuille ouvre la remédiation de ses constats, à dérouler.',
           ],
         },
       ],
@@ -726,7 +727,7 @@ export const fr: HelpContent = {
       title: 'Bilan de santé',
       summary: 'Les points faibles d’un schéma, avec leur correction à relire.',
       keywords:
-        'bilan santé surveiller périodique planifié chaque jour alerte historique depuis dernière fois comparer évolution nouveau résolu aggravé corriger correction ia expliquer plan action audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
+        'bilan santé runbook remédiation surveiller périodique planifié chaque jour alerte historique depuis dernière fois comparer évolution nouveau résolu aggravé corriger correction ia expliquer plan action audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
       blocks: [
         {
           type: 'p',
@@ -783,6 +784,10 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: '« **Surveiller** » relance le bilan à intervalle régulier (toutes les heures, tous les jours, toutes les semaines…) depuis le panneau [Surveillance](#watches), sur une connexion à part et en lecture seule ; chaque bilan relancé est gardé dans l’historique comme un bilan ouvert à la main. Une alerte part quand des constats nouveaux ou aggravés apparaissent depuis le bilan précédent, à partir de la gravité choisie (critiques seulement, critiques et avertissements, ou tous) ; les constats ignorés ne comptent pas. Le bouton devient « Surveillé » ; un clic modifie la surveillance.',
+        },
+        {
+          type: 'p',
+          text: '« **Runbook** » ouvre un runbook de remédiation dans une nouvelle feuille : pour chaque contrôle en défaut, du plus grave au moins grave, son explication et ses constats (marqués « Nouveau », « Aggravé »… depuis le bilan précédent), **Vérifier** (la requête du contrôle, quand il en a une), **Corriger** (les scripts des constats, à relire) et **Contrôler**. Les constats ignorés n’y figurent pas. Rien n’est exécuté d’office : les cellules se déroulent une à une dans la session de l’onglet, garde-fous compris, et le runbook s’enregistre en .md pour être rejoué ou partagé.',
         },
         {
           type: 'p',

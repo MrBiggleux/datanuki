@@ -79,6 +79,25 @@ export const checkup: Messages['checkup'] = {
     addedHint: 'Nije bilo u proveri od {date}',
     before: 'U proveri od {date}: {text}',
   },
+  runbook: {
+    button: 'Runbook',
+    hint: 'Otvori runbook za otklanjanje: za svaku proveru sa nalazima, od najozbiljnije do najmanje ozbiljne, njena provera, ispravke za pregled i kontrola',
+    title: 'Otklanjanje: {schema}',
+    intro:
+      'Runbook koji je napravila provera stanja. Svaki korak proverava nalaze jedne provere (njen upit, kada ga ima), predlaže njihove ispravke za pregled pre izvršavanja, a zatim traži da se rezultat kontroliše. Ćelije se izvršavaju u sesiji kartice, sa zaštitama i transakcijom: kod ručne potvrde, potvrdite sami.',
+    transaction:
+      'Neke ispravke (VACUUM, ALTER DATABASE, sp_configure, ALTER SYSTEM…) odbijaju otvorenu transakciju: potvrdite pre izvršavanja ili prebacite karticu na automatsku potvrdu. Ono što zahteva ponovno pokretanje deluje tek posle njega.',
+    check: 'Proveri',
+    checkHint: 'Upit provere: njegovi redovi su današnji nalazi.',
+    fix: 'Ispravi',
+    partial: 'Nalaze bez skripte treba obraditi ručno.',
+    manual: 'Nema skripte za ispravku: obraditi ručno, prema nalazu.',
+    control: 'Kontroliši',
+    controlQuery: 'Ponovo izvršite „Proveri”: ispravljeni nalazi se u njemu više ne pojavljuju.',
+    controlStructure:
+      'Ova provera čita strukturu šeme: ponovo pokrenite proveru stanja, ispravljeni nalazi se u njoj više ne pojavljuju.',
+    end: 'Na kraju ponovo pokrenite proveru stanja: ona upoređuje rezultat sa ovom proverom i daje rešene nalaze.',
+  },
   fix: {
     button: 'Ispravi',
     all: { one: 'Ispravi', few: 'Ispravi sve ({count})', other: 'Ispravi sve ({count})' },

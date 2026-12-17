@@ -253,9 +253,20 @@ export async function runQueryCheck(
 export const checkSql = (check: QueryCheck, context: CheckContext) =>
   `/* datanuki:checkup ${check.id} */ ${check.sql(context).trim()}`;
 
-/** Identifiant d'un contrôle d'après sa requête marquée (démonstration). */
+/**
+ * Requête d'un contrôle marquée après son premier mot (`SELECT /* datanuki:checkup … *\/`) :
+ * l'éditeur et les runbooks retirent les commentaires de tête avant d'exécuter une instruction,
+ * la marque reste ainsi dans la requête envoyée (runbook de remédiation).
+ */
+export const inlineCheckSql = (check: QueryCheck, context: CheckContext) =>
+  check
+    .sql(context)
+    .trim()
+    .replace(/^(\w+)/, `$1 /* datanuki:checkup ${check.id} */`);
+
+/** Identifiant d'un contrôle d'après sa requête marquée, en tête ou après le premier mot. */
 export const checkIdOf = (sql: string): CheckId | null =>
-  (/^\s*\/\* datanuki:checkup (\w+) \*\//.exec(sql)?.[1] as CheckId | undefined) ?? null;
+  (/^\s*(?:\w+\s+)?\/\* datanuki:checkup (\w+) \*\//.exec(sql)?.[1] as CheckId | undefined) ?? null;
 
 /** Lignes d'un résultat en objets, par nom de colonne en minuscules. */
 export function rowObjects(columns: { name: string }[], rows: CellValue[][]): CheckRow[] {

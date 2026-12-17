@@ -291,6 +291,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   worse findings from a severity, tested in `watches.test.ts`), run by `runCheckupWatch` in
   `lib/watchActions.ts` through `collectCheckup` (own session, every check in turn, timeout) and
   `storeSnapshot` of `lib/checkupActions.ts`; "Watch" button of `CheckupSheet` (`checkupWatchOf`).
+  Remediation runbook (phase 3, #38): `lib/checkup/runbook.ts` (tested: steps by severity then
+  category, ignored findings left out, verify query `inlineCheckSql` marked after its first word since
+  leading comments are dropped before running, fixes, control), `openRemediationRunbook` (runbook sheet).
   `store/checkup.ts` (runs per sheet with `pending`; ignored findings per connection, persisted
   `datanuki.checkupIgnored`), `Sheet.checkup`, `CheckupSheet`. Texts of a
   check: `checkup.checks.<id>.{title,why,requires?,<variant>}` with the finding's `params`. A new check:
@@ -366,7 +369,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Runbooks (#38): `Sheet.runbook` (Markdown text in `sql`, `RUNBOOK_MARK`), `lib/runbook.ts` (tested: cells,
   file detection, template), `RunbookSheet` (cells run by `runStatements` in the tab's session, preview from
   the last run of `store/results`), `newRunbookSheet` in `lib/worksheetActions.ts`, `.md` save in
-  `lib/fileActions.ts`.
+  `lib/fileActions.ts`; written by the health check: `lib/checkup/runbook.ts`.
 - Watched queries (dockable panel `watches`, #36): `lib/watches.ts` (tested: conditions rows / first
   value / change, digest, due times, read-only check), `lib/watchActions.ts` (own session per run, opened
   then closed, timeout, `startWatches` in `main.tsx`, `requestUserAttention` capability),

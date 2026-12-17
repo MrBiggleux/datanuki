@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BellRing,
+  BookOpenCheck,
   ChevronRight,
   CircleCheck,
   CircleSlash,
@@ -59,6 +60,7 @@ import {
   exportCheckupReport,
   ignoreFinding,
   openFixScript,
+  openRemediationRunbook,
   restoreFinding,
   runCheckup,
   summarizeCheckup,
@@ -254,6 +256,15 @@ export function CheckupSheet({
               <Sparkles size={13} /> {t('checkup.ai.summary')}
             </button>
           )}
+          <button
+            type="button"
+            className="btn small"
+            disabled={reading || !anyFinding}
+            title={t('checkup.runbook.hint')}
+            onClick={() => openRemediationRunbook(tabId, sheetId, schema)}
+          >
+            <BookOpenCheck size={13} /> {t('checkup.runbook.button')}
+          </button>
           <button
             type="button"
             className="icon-btn"

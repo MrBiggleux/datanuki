@@ -73,6 +73,25 @@ export const checkup = {
     addedHint: 'Absent du bilan du {date}',
     before: 'Au bilan du {date} : {text}',
   },
+  runbook: {
+    button: 'Runbook',
+    hint: 'Ouvrir un runbook de remédiation : pour chaque contrôle en défaut, du plus grave au moins grave, sa vérification, ses corrections à relire et son contrôle',
+    title: 'Remédiation : {schema}',
+    intro:
+      'Runbook généré par le bilan de santé. Chaque étape vérifie les constats d’un contrôle (sa requête, quand il en a une), propose leurs corrections à relire avant de les exécuter, puis demande de contrôler le résultat. Les cellules s’exécutent dans la session de l’onglet, garde-fous et transaction compris : en validation manuelle, validez vous-même.',
+    transaction:
+      'Certaines corrections (VACUUM, ALTER DATABASE, sp_configure, ALTER SYSTEM…) refusent une transaction ouverte : validez avant de les exécuter, ou passez l’onglet en validation automatique. Ce qui demande un redémarrage ne prend effet qu’après.',
+    check: 'Vérifier',
+    checkHint: 'La requête du contrôle : ses lignes sont les constats d’aujourd’hui.',
+    fix: 'Corriger',
+    partial: 'Les constats sans script sont à traiter à la main.',
+    manual: 'Pas de script de correction : à traiter à la main, d’après le constat.',
+    control: 'Contrôler',
+    controlQuery: 'Exécutez de nouveau « Vérifier » : les constats corrigés n’y apparaissent plus.',
+    controlStructure:
+      'Ce contrôle lit la structure du schéma : relancez le bilan de santé, les constats corrigés n’y apparaissent plus.',
+    end: 'Pour finir, relancez le bilan de santé : il compare le résultat à ce bilan et donne les constats résolus.',
+  },
   fix: {
     button: 'Corriger',
     all: { one: 'Corriger', other: 'Corriger les {count}' },

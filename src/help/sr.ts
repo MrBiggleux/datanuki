@@ -516,6 +516,7 @@ export const sr: HelpContent = {
             'Ispod svake ćelije: njeno stanje (uspešne naredbe, trajanje) i pregled prvih redova; ceo rezultat je u panelu Rezultati (sortiranje, grafikon, izvoz).',
             '**Izmeni**: tekst dokumenta, u Markdown-u; blok ```sql (ili plsql, tsql…) postaje ćelija.',
             'Čuva se kao radni list ({key:save}), ili „Sačuvaj kao .md…” u datoteku čitljivu svuda (GitHub, uređivač teksta): za Git repozitorijum tima. Datoteka `.runbook.md`, ili .md sa SQL blokovima, otvara se kao runbook.',
+            '[Provera stanja](#checkup) ga sama piše: „**Runbook**” u njenom listu otvara otklanjanje njenih nalaza, za prolazak korak po korak.',
           ],
         },
       ],
@@ -727,7 +728,7 @@ export const sr: HelpContent = {
       title: 'Provera stanja',
       summary: 'Slabe tačke šeme, sa ispravkama za pregled.',
       keywords:
-        'nadgledaj periodično planirano svaki dan upozorenje istorija od prošlog puta uporedi promena novi rešen pogoršan ispravi ispravka ai objasni plan akcija wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
+        'runbook otklanjanje nadgledaj periodično planirano svaki dan upozorenje istorija od prošlog puta uporedi promena novi rešen pogoršan ispravi ispravka ai objasni plan akcija wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
       blocks: [
         {
           type: 'p',
@@ -784,6 +785,10 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: '„**Nadgledaj**” ponovo pokreće proveru u redovnim razmacima (svakog sata, svakog dana, svake nedelje…) iz panela [Nadzor](#watches), na zasebnoj vezi i samo za čitanje; svaka tako pokrenuta provera čuva se u istoriji kao ručno otvorena. Upozorenje stiže kada se od prethodne provere pojave novi ili pogoršani nalazi, od izabrane ozbiljnosti (samo kritični, kritični i upozorenja, ili svi); zanemareni nalazi se ne računaju. Dugme postaje „Nadgleda se”; klik menja nadzor.',
+        },
+        {
+          type: 'p',
+          text: '„**Runbook**” otvara runbook za otklanjanje u novom listu: za svaku proveru sa nalazima, od najozbiljnije do najmanje ozbiljne, njeno objašnjenje i nalaze (označene „Novo”, „Pogoršano”… od prethodne provere), **Proveri** (upit provere, kada ga ima), **Ispravi** (skripte nalaza, za pregled) i **Kontroliši**. Zanemareni nalazi se ne navode. Ništa se ne izvršava samo: ćelije se izvršavaju jedna po jedna u sesiji kartice, sa zaštitama, a runbook se čuva kao .md da bi se ponovio ili podelio.',
         },
         {
           type: 'p',
