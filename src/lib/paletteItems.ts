@@ -2,6 +2,8 @@
 // (jamais d'abonnement aux stores : la palette ne redessine rien d'autre). Objets : ceux déjà
 // lus par l'auto-complétion des onglets connectés (tables, vues, routines), sans requête.
 
+import { adminSupported } from './admin/model';
+import { openAdministration } from './adminActions';
 import { t } from '../i18n';
 import { PANEL_INFO } from '../components/workspace/dockMenu';
 import { connectionTarget } from './format';
@@ -158,6 +160,13 @@ function commands(): PaletteItem[] {
       ),
       command('disconnect', t('palette.commands.disconnect'), () => void disconnectTab(active.id)),
     );
+    if (adminSupported(connection.provider))
+      list.push(
+        command('admin', t('admin.menu'), () => openAdministration(active.id), {
+          keywords: 'administration dba parameters paramètres users utilisateurs roles rôles',
+          icon: 'admin',
+        }),
+      );
   } else {
     list.push(
       command(
@@ -211,7 +220,9 @@ function sheets(): PaletteItem[] {
             ? 'dependencies'
             : sheet.checkup
               ? 'checkup'
-              : 'sheet',
+              : sheet.admin
+                ? 'admin'
+                : 'sheet',
       run: () => {
         const store = useTabs.getState();
         store.activate(tab.id);

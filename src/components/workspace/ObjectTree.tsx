@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Boxes,
   HeartPulse,
+  Server,
   Bug,
   TableProperties,
   ChevronRight,
@@ -42,6 +43,8 @@ import { openSource, showData } from '../../lib/actions';
 import { openDataEditor } from '../../lib/dataViewActions';
 import { openDebugger, openDependencies, openTableDesign } from '../../lib/worksheetActions';
 import { openCheckup } from '../../lib/checkupActions';
+import { adminSupported } from '../../lib/admin/model';
+import { openAdministration } from '../../lib/adminActions';
 import { checkupSupported } from '../../lib/checkup/model';
 import { DEBUGGABLE } from '../../lib/plsqlDebug';
 import { diagramFromEdmx, newDiagram } from '../../lib/diagramActions';
@@ -584,6 +587,11 @@ function TreeRowView({
                 label: t('checkup.menu'),
                 icon: <HeartPulse size={15} />,
                 onClick: () => openCheckup(tabId, row.schema.name),
+              },
+              adminSupported(provider) && {
+                label: t('admin.menu'),
+                icon: <Server size={15} />,
+                onClick: () => openAdministration(tabId),
               },
               '-',
               ...designItems(t, tabId, provider, row.schema.name),

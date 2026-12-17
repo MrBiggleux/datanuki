@@ -800,6 +800,30 @@ export const sr: HelpContent = {
         },
       ],
     },
+    admin: {
+      title: 'Administracija servera',
+      summary: 'Parametri servera, korisnici i uloge.',
+      keywords:
+        'administracija dba parametri podešavanja konfiguracija alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf ponovno pokretanje korisnici nalozi prijave uloge prava dodeliti opozvati zaključati otključati lozinka istek scram superkorisnik',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Meni šeme › „**Administracija…**” (i u paleti komandi i u Aktivnosti baza): list kartice za PostgreSQL, SQL Server, Oracle, MySQL i MariaDB. Svaka izmena prikazuje svoju skriptu pre nego što se izvrši u zasebnoj sesiji, odmah potvrđena; „Skripta” je umesto toga otvara u novom listu.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Parametri**: spisak servera, filtriran po imenu, vrednosti ili opisu, po kategoriji (PostgreSQL), ili sveden na **izmenjene** ili one koji **čekaju** ponovno pokretanje. Detalj daje važeću vrednost, podrazumevanu vrednost i granice; nova vrednost ide kroz ALTER SYSTEM (PostgreSQL, zatim ponovno učitavanje; Oracle, sa svojim opsegom: memorija, SPFILE ili oboje), sp_configure i RECONFIGURE ili konfiguracije baze (SQL Server), SET PERSIST ili SET GLOBAL (MySQL, MariaDB).',
+            '**Korisnici i uloge**: nalozi i uloge, sistemski podrazumevano skriveni; dodeljene uloge i članovi uloge, dodeljeni ili opozvani jednim klikom; zaključati ili otključati, promeniti lozinku, učiniti je isteklom, obrisati; atributi PostgreSQL uloge (prijava, superkorisnik…). SQL Server: prijave servera i korisnici trenutne baze.',
+            '**Novi korisnik** ili **uloga**: ime, lozinka, uloge dodeljene odmah. Lozinka se nikada ne vidi u prikazanoj skripti, istoriji niti greškama; PostgreSQL je dobija kao SCRAM-SHA-256 otisak.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Potrebna prava zavise od baze (superkorisnik ili pg_read_all_settings za PostgreSQL, ALTER SETTINGS za SQL Server, ALTER SYSTEM i SELECT_CATALOG_ROLE za Oracle…): odbijen ekran to napominje.',
+        },
+      ],
+    },
     notifications: {
       title: 'Osluškivač obaveštenja',
       summary: '„Push” obaveštenja baze: primanje, i slanje radi probe.',

@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Plug,
   RefreshCw,
+  Server,
   Unplug,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +17,8 @@ import { useT } from '../i18n';
 import { backend } from '../lib/backend';
 import { formatDuration } from '../lib/format';
 import { activitySample } from '../lib/activityChart';
+import { adminSupported } from '../lib/admin/model';
+import { openAdministration } from '../lib/adminActions';
 import type { ActivitySession } from '../lib/types';
 import { isFileProvider } from '../lib/types';
 import { useActivityHistory } from '../store/activityHistory';
@@ -273,6 +276,20 @@ function ActivityPanel({ anchor, onClose }: { anchor: HTMLElement | null; onClos
           onChange={setFilter}
         />
         <span className="grow" />
+        {target && adminSupported(target.connection.provider) && (
+          <button
+            type="button"
+            className="icon-btn small"
+            title={`${t('admin.menu')} — ${t('admin.menuHint')}`}
+            aria-label={t('admin.menu')}
+            onClick={() => {
+              openAdministration(target.tabId);
+              onClose();
+            }}
+          >
+            <Server size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn small"

@@ -437,6 +437,18 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   files read once, `&` / DEFINE / ACCEPT asked once, same statements on every database), `store/multiRun.ts`
   (last target), `MultiRunDialog` (+ `MultiTargetPicker`, reused by `SqlAiPanel`); AI: `targets`
   of `AiSqlRequest` (count and kinds only, never names nor data), `targets_rules` in `ai.rs`.
+- Administration screens (#110 phase 3, read and changed through SQL, no engine command): sheet
+  `Sheet.admin` (`openAdministration` in `lib/adminActions.ts`, one per tab; schema menu, command
+  palette, `ActivityCenter`), `AdminSheet` (sections Parameters and Users & roles) and
+  `AdminDialogs`. `lib/admin/` (tested on rows of real servers): `model.ts` (sections per database,
+  queries tagged `/* datanuki:admin <id> */`, `AdminScript` with `secrets` masked by `maskSecrets`),
+  `parameters.ts` (queries per database and version, readers, scopes, literals, ALTER SYSTEM /
+  sp_configure / SET PERSIST scripts), `users.ts` (accounts, roles, memberships; create, drop,
+  lock, password, expire, grant, revoke, PostgreSQL attributes), `scram.ts` (PostgreSQL passwords
+  sent as a SCRAM-SHA-256 verifier, WebCrypto). `runAdminScript`: masked script confirmed,
+  `allowStatements`, own session in auto-commit (`fixSession`), stop at the first error, masked
+  history and errors; a script with a secret never opens in a sheet. Demo: `demoAdmin.ts`
+  (tested: rows changed by the screens' statements). Jobs and tablespaces: next part of #110.
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

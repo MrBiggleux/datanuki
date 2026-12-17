@@ -398,6 +398,9 @@
 .sheet-icon.checkup {
   color: var(--ok);
 }
+.sheet-icon.admin {
+  color: var(--accent);
+}
 .sheet-rename {
   width: 130px;
   height: 20px;

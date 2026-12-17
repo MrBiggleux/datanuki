@@ -796,6 +796,30 @@ export const en: HelpContent = {
         },
       ],
     },
+    admin: {
+      title: 'Server administration',
+      summary: 'Server parameters, users and roles.',
+      keywords:
+        'administration dba parameters settings configuration alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf restart users accounts logins roles privileges grant revoke lock unlock password expire scram superuser',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Schema menu › “**Administration…**” (also in the command palette and in Database activity): a sheet of the tab for PostgreSQL, SQL Server, Oracle, MySQL and MariaDB. Every change shows its script before it runs on a separate session, committed at once; “Script” opens it in a new sheet instead.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Parameters**: the server’s list, filtered by name, value or description, by category (PostgreSQL), or narrowed to the **modified** ones or those **pending** a restart. The detail gives the value in use, the default and the bounds; the new value goes through ALTER SYSTEM (PostgreSQL, then a reload; Oracle, with its scope: memory, SPFILE or both), sp_configure and RECONFIGURE or the database configurations (SQL Server), SET PERSIST or SET GLOBAL (MySQL, MariaDB).',
+            '**Users and roles**: accounts and roles, system ones hidden by default; granted roles and the members of a role, granted or revoked in one click; lock or unlock, change the password, expire it, drop; attributes of a PostgreSQL role (login, superuser…). SQL Server: server logins and users of the current database.',
+            '**New user** or **role**: name, password, roles granted right away. The password never appears in clear in the shown script, the history or the errors; PostgreSQL receives it as a SCRAM-SHA-256 verifier.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'The required privileges depend on the database (superuser or pg_read_all_settings for PostgreSQL, ALTER SETTINGS for SQL Server, ALTER SYSTEM and SELECT_CATALOG_ROLE for Oracle…): a refused screen says so.',
+        },
+      ],
+    },
     notifications: {
       title: 'Notification listener',
       summary: 'Receive the database’s “push” notifications, and send some to try them out.',

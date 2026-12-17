@@ -97,7 +97,7 @@ const MAX_ROWS = 1000;
  * la première erreur). Sans elle (mot de passe saisi à la connexion, non gardé) : la session de
  * l'onglet, sauf transaction PostgreSQL ouverte.
  */
-async function querySession(
+export async function querySession(
   connectionId: string | null,
   tabSession: string,
   provider: Provider,
@@ -423,7 +423,7 @@ export function openFixScript(tabId: string, title: string, findings: Finding[])
  * le DDL d'Oracle validerait celle d'une feuille), fermée à la fin. Sans elle : la session de
  * l'onglet, si aucune transaction n'y est ouverte.
  */
-async function fixSession(
+export async function fixSession(
   tabId: string,
   tabSession: string,
 ): Promise<{ sessionId: string; own: boolean } | null> {

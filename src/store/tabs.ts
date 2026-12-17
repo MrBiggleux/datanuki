@@ -3,6 +3,7 @@ import { persist, type PersistStorage, type StorageValue } from 'zustand/middlew
 import { useRef } from 'react';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
+import type { AdminSection } from '../lib/admin/model';
 import type { DataView } from '../lib/dataView';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
@@ -87,18 +88,27 @@ export interface Sheet {
    * la place de l'éditeur ; rouverte avec l'espace de travail, relue à l'affichage.
    */
   checkup?: { schema: string };
+  /**
+   * Feuille « Administration » du serveur (`AdminSheet`, #110) : paramètres, comptes et rôles,
+   * à la place de l'éditeur ; une par onglet, sa section gardée avec l'espace de travail.
+   */
+  admin?: { section: AdminSection };
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
 export const isEditorSheet = (
-  sheet: Pick<Sheet, 'diagramId' | 'design' | 'dependencies' | 'debug' | 'data' | 'checkup'>,
+  sheet: Pick<
+    Sheet,
+    'diagramId' | 'design' | 'dependencies' | 'debug' | 'data' | 'checkup' | 'admin'
+  >,
 ) =>
   !sheet.diagramId &&
   !sheet.design &&
   !sheet.dependencies &&
   !sheet.debug &&
   !sheet.data &&
-  !sheet.checkup;
+  !sheet.checkup &&
+  !sheet.admin;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

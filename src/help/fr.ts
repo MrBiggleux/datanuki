@@ -799,6 +799,30 @@ export const fr: HelpContent = {
         },
       ],
     },
+    admin: {
+      title: 'Administration du serveur',
+      summary: 'Paramètres du serveur, utilisateurs et rôles.',
+      keywords:
+        'administration dba paramètres configuration alter system scope spfile sp_configure reconfigure set persist pg_settings postgresql.auto.conf redémarrage utilisateurs comptes connexions login rôles droits accorder révoquer verrouiller déverrouiller mot de passe expirer scram superutilisateur',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Menu du schéma › « **Administration…** » (aussi dans la palette de commandes et dans l’Activité des bases) : une feuille de l’onglet pour PostgreSQL, SQL Server, Oracle, MySQL et MariaDB. Chaque modification montre son script avant d’être exécutée sur une session à part, validée aussitôt ; « Script » l’ouvre plutôt dans une nouvelle feuille.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Paramètres** : la liste du serveur, filtrée par nom, valeur ou description, par catégorie (PostgreSQL), ou réduite aux paramètres **modifiés** ou **en attente** d’un redémarrage. Le détail donne la valeur en vigueur, la valeur par défaut et les bornes ; la nouvelle valeur passe par ALTER SYSTEM (PostgreSQL, puis rechargement ; Oracle, avec sa portée : mémoire, SPFILE ou les deux), sp_configure et RECONFIGURE ou les configurations de la base (SQL Server), SET PERSIST ou SET GLOBAL (MySQL, MariaDB).',
+            '**Utilisateurs et rôles** : comptes et rôles, ceux du système masqués par défaut ; rôles accordés et membres d’un rôle, accordés ou retirés d’un clic ; verrouiller ou déverrouiller, changer le mot de passe, le faire expirer, supprimer ; attributs d’un rôle PostgreSQL (connexion, superutilisateur…). SQL Server : connexions du serveur et utilisateurs de la base courante.',
+            '**Nouvel utilisateur** ou **rôle** : nom, mot de passe, rôles accordés tout de suite. Le mot de passe n’apparaît jamais en clair dans le script affiché, l’historique ni les erreurs ; PostgreSQL le reçoit sous forme d’empreinte SCRAM-SHA-256.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Les droits demandés dépendent de la base (superutilisateur ou pg_read_all_settings pour PostgreSQL, ALTER SETTINGS pour SQL Server, ALTER SYSTEM et SELECT_CATALOG_ROLE pour Oracle…) : un écran refusé le rappelle.',
+        },
+      ],
+    },
     notifications: {
       title: 'Écouteur de notifications',
       summary: 'Recevoir les notifications « push » de la base, et en envoyer pour essayer.',

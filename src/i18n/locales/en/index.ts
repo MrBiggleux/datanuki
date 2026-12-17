@@ -24,6 +24,7 @@ import { multiRun } from './multiRun';
 import { params } from './params';
 import { dataImport } from './dataImport';
 import { activity } from './activity';
+import { admin } from './admin';
 import { dependencies } from './dependencies';
 import { resultCompare } from './resultCompare';
 import { chart } from './chart';
@@ -81,6 +82,7 @@ export const en: Messages = {
   params,
   dataImport,
   activity,
+  admin,
   dependencies,
   resultCompare,
   chart,

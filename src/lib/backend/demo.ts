@@ -60,6 +60,7 @@ import {
   withFunctionCalls,
 } from './demoRoutines';
 import { demoAi } from './demoAi';
+import { demoAdmin } from './demoAdmin';
 import { demoCheckup, demoCheckupFix } from './demoCheckup';
 import { demoUtplsql } from './demoUtplsql';
 import { demoDataChanged, demoListen, demoListenStop, demoNotify } from './demoListen';
@@ -1823,6 +1824,21 @@ export const demoBackend: Backend = {
         columns: checkup.columns,
         firstRows: checkup.rows,
         rowCount: checkup.rows.length,
+        truncated: false,
+        affected: null,
+        messages: [],
+        elapsedMs: performance.now() - started,
+      };
+    }
+    // Administration : paramètres, comptes et rôles simulés ; les modifications les changent.
+    const admin = demoAdmin(provider, statement);
+    if (admin) {
+      await demoSleep(sessionId, run, 0.1);
+      return {
+        resultId: null,
+        columns: admin.columns,
+        firstRows: admin.rows,
+        rowCount: admin.rows.length,
         truncated: false,
         affected: null,
         messages: [],

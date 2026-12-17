@@ -46,6 +46,7 @@ import {
   ListChecks,
   Waypoints,
   HeartPulse,
+  Server,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { currentLocale, useT } from '../../i18n';
@@ -148,6 +149,7 @@ import { useConstantKeys } from '../../hooks/useConstantPackages';
 import { completionSnippets } from '../../lib/snippets';
 import { DiagramList } from './DiagramList';
 import { DependenciesSheet } from './DependenciesSheet';
+import { AdminSheet } from './AdminSheet';
 import { CheckupSheet } from './CheckupSheet';
 import { RunbookSheet } from './RunbookSheet';
 import { DebugSheet } from './DebugSheet';
@@ -288,6 +290,10 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                 ) : s.checkup ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
                     <CheckupSheet tabId={tab.id} sheetId={s.id} schema={s.checkup.schema} />
+                  </div>
+                ) : s.admin ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <AdminSheet tabId={tab.id} sheetId={s.id} section={s.admin.section} />
                   </div>
                 ) : s.data ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
@@ -639,6 +645,8 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                 <Waypoints size={13} className="sheet-icon dependencies" />
               ) : s.checkup ? (
                 <HeartPulse size={13} className="sheet-icon checkup" />
+              ) : s.admin ? (
+                <Server size={13} className="sheet-icon admin" />
               ) : s.file ? (
                 <FileText size={13} className="sheet-icon file" />
               ) : (
