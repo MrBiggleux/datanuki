@@ -188,6 +188,10 @@ pub struct ConnectionConfig {
     /// session au choix de l'utilisateur (`Sessions::set_writable`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,
+    /// Oracle : Diagnostics Pack sous licence. Sans lui, Datanuki ne lit jamais les vues du pack
+    /// (ASH, AWR), dont la seule lecture peut être relevée par un audit de licences.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub diagnostics_pack: bool,
     /// Masquage des données (bases de clients, démonstrations) : appliqué par le moteur à
     /// tout ce qui sort des résultats (`masking.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

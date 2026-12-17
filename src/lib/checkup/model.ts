@@ -41,6 +41,7 @@ export type CheckId =
   | 'pgDeadTuples'
   | 'pgUnusedIndexes'
   | 'pgStatStatements'
+  | 'pgTopSql'
   // SQL Server.
   | 'mssqlSettings'
   | 'mssqlDatabaseOptions'
@@ -48,6 +49,8 @@ export type CheckId =
   | 'mssqlFileGrowth'
   | 'mssqlSaLogin'
   | 'mssqlUnusedIndexes'
+  | 'mssqlTopSql'
+  | 'mssqlTopWaits'
   // Oracle.
   | 'oraArchiveLog'
   | 'oraTablespaces'
@@ -55,7 +58,9 @@ export type CheckId =
   | 'oraDefaultPasswords'
   | 'oraUnusableIndexes'
   | 'oraFailedJobs'
-  | 'oraBackups';
+  | 'oraBackups'
+  | 'oraTopSql'
+  | 'oraTopWaits';
 
 /** Constat d'un contrôle : l'objet en cause et ce qu'il faut savoir pour le corriger. */
 export interface Finding {
@@ -90,6 +95,11 @@ export interface CheckContext {
   version: number | null;
   /** Locale des nombres et des tailles des textes (`fr-FR`…). */
   locale: string;
+  /**
+   * Oracle : Diagnostics Pack sous licence (réglage de la connexion). Sans lui, aucune vue du
+   * pack (ASH, AWR) n'est jamais lue : leur seule lecture peut être relevée par un audit.
+   */
+  diagnosticsPack: boolean;
 }
 
 /** Ligne lue : valeurs par nom de colonne, en minuscules. */
@@ -343,6 +353,21 @@ export const text = (value: CellValue | undefined) =>
 /** Nombre mis en forme pour un texte (`maximumFractionDigits` décimales au plus). */
 export const formatNumber = (locale: string, value: number, maximumFractionDigits = 0) =>
   value.toLocaleString(locale, { maximumFractionDigits });
+
+/** Durée lisible (« 830 ms », « 45 s », « 12 min », « 2 h 05 min »), unités communes aux langues. */
+export function formatDuration(locale: string, seconds: number): string {
+  if (seconds < 1) return `${formatNumber(locale, seconds * 1000)} ms`;
+  if (seconds < 60) return `${formatNumber(locale, seconds, seconds < 10 ? 1 : 0)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
+/** Début d'un texte SQL sur une ligne (espaces et commentaires de fin repliés). */
+export function sqlExcerpt(sql: string, max = 80): string {
+  const line = sql.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
 
 /** Taille en octets, en unités binaires (« 1,5 Go » en français, « 1.5 GB » sinon). */
 export function formatBytes(locale: string, bytes: number): string {

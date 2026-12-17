@@ -171,6 +171,11 @@ export interface ConnectionConfig {
    * session (`Driver::set_read_only`) ; levée le temps d'une session (`setSessionWritable`).
    */
   readOnly?: boolean;
+  /**
+   * Oracle : Diagnostics Pack sous licence. Sans lui, aucune vue du pack (ASH, AWR) n'est lue
+   * (bilan de santé) : leur seule lecture peut être relevée par un audit de licences.
+   */
+  diagnosticsPack?: boolean;
   /** Masquage des données, appliqué par le moteur (`masking.rs`). */
   masking?: MaskingConfig | null;
   /**

@@ -11,6 +11,9 @@ export const safeguards = {
   readOnly: 'Lecture seule',
   readOnlyDesc:
     'Modifications refusées (données, structure, droits), aussi par la session de la base pour SQLite, PostgreSQL, MySQL et MariaDB ; elles peuvent être autorisées un moment depuis l’onglet.',
+  diagnosticsPack: 'Oracle Diagnostics Pack sous licence',
+  diagnosticsPackDesc:
+    'Le bilan de santé peut alors lire l’historique des sessions actives (ASH) de la dernière heure. Sans licence, ces vues ne sont jamais lues : leur seule lecture peut être relevée lors d’un audit d’Oracle.',
   badge: 'PROD',
   readOnlyBadge: 'Lecture seule',
   riskyTitle: 'Instructions risquées en production',

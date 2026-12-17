@@ -30,6 +30,12 @@ const isCancelled = (error: unknown) => (error as { code?: string })?.code === '
 
 const connectionOf = (tabId: string) => tabById(tabId)?.connectionId ?? null;
 
+/** Diagnostics Pack d'Oracle déclaré sous licence pour la connexion de l'onglet. */
+export function diagnosticsPackOf(tabId: string): boolean {
+  const id = connectionOf(tabId);
+  return !!useConnections.getState().list.find((c) => c.id === id)?.diagnosticsPack;
+}
+
 /** Clé du bilan d'une feuille. */
 export const checkupKey = (tabId: string, sheetId: string) => `${tabId}:${sheetId}`;
 
@@ -88,6 +94,7 @@ export async function runCheckup(tabId: string, sheetId: string, schema: string)
     schema,
     version: majorVersion(provider, info.server.version),
     locale: currentLocale(),
+    diagnosticsPack: diagnosticsPackOf(tabId),
   };
   const queries = checksFor(QUERY_CHECKS, provider);
   const checks = [...queries, ...STRUCTURE_CHECKS];

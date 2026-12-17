@@ -938,6 +938,7 @@ mod tests {
             sid: false,
             environment: None,
             read_only: false,
+            diagnostics_pack: false,
             masking: None,
             ssh: None,
             entra: None,

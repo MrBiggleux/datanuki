@@ -753,6 +753,14 @@ export const sr: HelpContent = {
         },
         {
           type: 'p',
+          text: 'Iste baze dobijaju i svoje **opterećenje**: **najskuplje upite** (upit koji uzima bar 20 % vremena; „Skripta” otvara njegov stvarni plan ili plan iz keša) i **dominantna čekanja**, grupisana po porodici (zaključavanja, disk, potvrde, paralelizam, procesor, mreža…), svako sa uobičajenim uzrokom.',
+        },
+        {
+          type: 'tip',
+          text: 'Oracle: istorija aktivnih sesija (ASH) i AWR pripadaju plaćenom **Diagnostics Pack**-u. Provera ih nikad ne čita osim ako veza ne prijavi licencu (prozor veze › Bezbednost): tada čita poslednji sat ASH-a. Inače se drži V$ pogleda zbirnih od pokretanja.',
+        },
+        {
+          type: 'p',
           text: 'Provera kojoj treba pravo koje nalog nema (superkorisnik, VIEW SERVER STATE, SELECT_CATALOG_ROLE…) ili novija verzija označena je sa „**Nije provereno**” i razlogom: to nije greška. „**Zaustavi**” prekida čitanje.',
         },
         {

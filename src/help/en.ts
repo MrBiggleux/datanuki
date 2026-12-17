@@ -749,6 +749,14 @@ export const en: HelpContent = {
         },
         {
           type: 'p',
+          text: 'The same databases also get their **workload**: the **most expensive queries** (a query taking at least 20% of the time; “Script” opens its actual or cached plan) and the **dominant waits**, grouped by family (locks, disk, commits, parallelism, CPU, network…), each with its usual cause.',
+        },
+        {
+          type: 'tip',
+          text: 'Oracle: the active session history (ASH) and AWR belong to the paid **Diagnostics Pack**. The health check never reads them unless the connection declares it licensed (connection window › Security): it then reads the last hour of ASH. Otherwise it sticks to the V$ views accumulated since startup.',
+        },
+        {
+          type: 'p',
           text: 'A check that needs a privilege the account lacks (superuser, VIEW SERVER STATE, SELECT_CATALOG_ROLE…), or a newer version, is marked “**Not checked**” with the reason: it is not an error. “**Stop**” interrupts the reading.',
         },
         {

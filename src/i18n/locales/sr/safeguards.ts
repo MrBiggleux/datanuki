@@ -13,6 +13,9 @@ export const safeguards: Messages['safeguards'] = {
   readOnly: 'Samo za čitanje',
   readOnlyDesc:
     'Izmene odbijene (podaci, struktura, prava), i od strane sesije baze za SQLite, PostgreSQL, MySQL i MariaDB; mogu se dozvoliti na neko vreme sa kartice.',
+  diagnosticsPack: 'Oracle Diagnostics Pack pod licencom',
+  diagnosticsPackDesc:
+    'Provera stanja tada može da čita istoriju aktivnih sesija (ASH) za poslednji sat. Bez licence ovi pogledi se nikad ne čitaju: i samo njihovo čitanje može da bude zabeleženo pri Oracle reviziji.',
   badge: 'PROD',
   readOnlyBadge: 'Samo za čitanje',
   riskyTitle: 'Rizične naredbe na produkciji',

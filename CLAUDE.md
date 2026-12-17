@@ -260,13 +260,16 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `formatBytes`), `majorVersion`. Structure checks (`structure.ts`, `StructureCheck`) read the batched
   snapshot of `compareSnapshot`: foreign keys without an index, redundant indexes, tables without a
   primary key. Query checks (`checks/postgres.ts`, `sqlserver.ts`, `oracle.ts`, list in `queries.ts`,
-  tested in `queries.test.ts` on rows shaped like real servers' output): `QueryCheck` = SQL + pure
+  workload in `checks/workload.ts`: top SQL and dominant waits grouped by family; tested in
+  `queries.test.ts` on rows shaped like real servers' output): `QueryCheck` = SQL + pure
   `evaluate`, `providers`, `minVersion`, `requires` (privileges beyond a plain account, text
   `checkup.checks.<id>.requires`); a refused read, an older version or a `CheckUnavailable` reason is
   "not checked", never an error. Queries are tagged `/* datanuki:checkup <id> */` (`checkSql`,
-  `checkIdOf`; demo answers in `demoCheckup.ts`); Oracle: V$ and the dictionary only, never AWR / ASH
-  (Diagnostics Pack); result column names must not look sensitive to the masker. `report.ts`: texts and
-  Markdown report. `lib/checkupActions.ts`: `openCheckup`, `runCheckup` (snapshot and query checks in
+  `checkIdOf`; demo answers in `demoCheckup.ts`). Oracle licensing: ASH / AWR (Diagnostics Pack)
+  only when the connection declares it (`ConnectionConfig.diagnosticsPack`, off by default,
+  `CheckContext.diagnosticsPack`; otherwise V$ views only, tested against `ORACLE_PACK_VIEWS`). Result
+  column names must not look sensitive to the masker (no `hash`) nor be T-SQL keywords (`percent`).
+  `report.ts`: texts and Markdown report. `lib/checkupActions.ts`: `openCheckup`, `runCheckup` (snapshot and query checks in
   parallel, results shown as they arrive; query checks on their own session, closed at the end, so a
   refused read never aborts a worksheet's PostgreSQL transaction; named run `checkup`), fix scripts
   opened in a new sheet, never run. `store/checkup.ts` (runs per sheet with `pending`; ignored findings

@@ -753,6 +753,14 @@ export const fr: HelpContent = {
         },
         {
           type: 'p',
+          text: 'Les mêmes bases ont aussi leur **charge** : les **requêtes les plus coûteuses** (une requête qui prend au moins 20 % du temps ; « Script » ouvre son plan réel ou en cache) et les **attentes dominantes**, regroupées par famille (verrous, disque, validations, parallélisme, processeur, réseau…), chacune avec la cause habituelle.',
+        },
+        {
+          type: 'tip',
+          text: 'Oracle : l’historique des sessions actives (ASH) et AWR font partie du **Diagnostics Pack**, payant. Le bilan ne les lit jamais, sauf si la connexion le déclare sous licence (fenêtre de connexion › Sécurité) : il lit alors la dernière heure de l’ASH. Sinon, il s’en tient aux vues V$ cumulées depuis le démarrage.',
+        },
+        {
+          type: 'p',
           text: 'Un contrôle qui demande un droit que le compte n’a pas (superutilisateur, VIEW SERVER STATE, SELECT_CATALOG_ROLE…), ou une version plus récente, est marqué « **Non vérifié** » avec la raison : ce n’est pas une erreur. « **Arrêter** » interrompt la lecture en cours.',
         },
         {

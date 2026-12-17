@@ -37,6 +37,7 @@ import {
   runCheckup,
 } from '../../lib/checkupActions';
 import { ignoredOf, useCheckup, useCheckupIgnored, type IgnoredFinding } from '../../store/checkup';
+import { useConnections } from '../../store/connections';
 import { useSessions } from '../../store/sessions';
 import { tabById } from '../../store/tabs';
 import { Spinner } from '../ui';
@@ -60,6 +61,11 @@ export function CheckupSheet({
   const locale = useLocale();
   const key = checkupKey(tabId, sheetId);
   const sessionId = useSessions((s) => s.byTab[tabId]?.info?.sessionId);
+  const provider = useSessions((s) => s.byTab[tabId]?.info?.provider);
+  // Réglage de la connexion, relu quand la liste des connexions change.
+  const diagnosticsPack = useConnections(
+    (s) => !!s.list.find((c) => c.id === tabById(tabId)?.connectionId)?.diagnosticsPack,
+  );
   const run = useCheckup((s) => s.runs[key]);
   const connectionId = tabById(tabId)?.connectionId;
   // Astuce React : le sélecteur rend un objet stable (`ignoredOf`) tant que la liste de cette
@@ -170,7 +176,12 @@ export function CheckupSheet({
             </button>
           )}
         </div>
-        <p className="faint checkup-hint">{t('checkup.hint')}</p>
+        <p className="faint checkup-hint">
+          {t('checkup.hint')}
+          {provider === 'oracle' && (
+            <> {t(diagnosticsPack ? 'checkup.oraclePack' : 'checkup.oracleNoPack')}</>
+          )}
+        </p>
 
         {!run && (
           <div className="blob-state faint">

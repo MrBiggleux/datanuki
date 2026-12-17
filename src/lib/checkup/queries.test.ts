@@ -4,12 +4,24 @@ import { ORACLE_CHECKS } from './checks/oracle';
 import { POSTGRES_CHECKS, settingBytes } from './checks/postgres';
 import { SQL_SERVER_CHECKS } from './checks/sqlserver';
 import {
+  mssqlFamily,
+  mssqlTopSql,
+  mssqlTopWaits,
+  oracleFamily,
+  oraTopSql,
+  oraTopWaits,
+  ORACLE_PACK_VIEWS,
+  pgTopSql,
+} from './checks/workload';
+import {
   CheckUnavailable,
   checkIdOf,
   checkSql,
   checksFor,
   formatBytes,
+  formatDuration,
   majorVersion,
+  sqlExcerpt,
   rowObjects,
   runQueryCheck,
   summarize,
@@ -28,6 +40,7 @@ const ctx = (provider: CheckContext['provider'], schema = 'app'): CheckContext =
   schema,
   version: 16,
   locale: 'en-US',
+  diagnosticsPack: false,
 });
 
 const check = (id: string): QueryCheck => {
@@ -144,6 +157,68 @@ const SAMPLES: Record<string, CheckRow[]> = {
   ],
   oraFailedJobs: [{ owner: 'APP', job_name: 'BROKEN_JOB', failures: 3, hours_ago: 5 }],
   oraBackups: [{ days_since: null }],
+  pgTopSql: [
+    {
+      query_id: '-227463336850473972',
+      role_name: 'app',
+      calls: '1200',
+      elapsed_s: '5400.5',
+      share_pct: '62.1',
+      sql_text: 'SELECT count(*)\n  FROM orders WHERE note LIKE $1',
+    },
+    {
+      query_id: null,
+      role_name: 'batch',
+      calls: '3',
+      elapsed_s: '900',
+      share_pct: '30',
+      sql_text: '<insufficient privilege>',
+    },
+  ],
+  mssqlTopSql: [
+    {
+      query_key: '0xD4FC5279AFC2D6DD',
+      executions: 200,
+      elapsed_s: '4200.0',
+      share_pct: '35.0',
+      database_name: null,
+      sql_text: "SELECT COUNT(*) FROM orders WHERE note LIKE '%x%'",
+    },
+  ],
+  // Une ligne par famille, de quoi produire chaque variante (parts au-dessus des seuils).
+  mssqlTopWaits: [
+    ['LCK_M_U', 40],
+    ['WRITELOG', 35],
+    ['PAGEIOLATCH_SH', 55],
+    ['CXPACKET', 30],
+    ['CXCONSUMER', 25],
+    ['SOS_SCHEDULER_YIELD', 45],
+    ['PAGELATCH_EX', 25],
+    ['ASYNC_NETWORK_IO', 35],
+    ['RESOURCE_SEMAPHORE', 12],
+    ['THREADPOOL', 2],
+    ['PREEMPTIVE_OS_CRYPTOPS', 90],
+  ].map(([wait_type, share_pct]) => ({ wait_type, waits: 10, seconds: '3600', share_pct })),
+  oraTopSql: [
+    {
+      sql_id: 'an63xd5q27y3w',
+      parsing_schema: 'APP',
+      executions: 30,
+      elapsed_s: '600',
+      share_pct: '60',
+      sql_text: 'SELECT COUNT(*) FROM ALL_OBJECTS A',
+    },
+  ],
+  oraTopWaits: [
+    ['db file sequential read', 'User I/O', 55],
+    ['log file sync', 'Commit', 35],
+    ['enq: TX - row lock contention', 'Application', 25],
+    ['latch: shared pool', 'Concurrency', 25],
+    ['log file switch (checkpoint incomplete)', 'Configuration', 12],
+    ['SQL*Net more data to client', 'Network', 35],
+    ['ON CPU', 'CPU', 70],
+    ['enq: CR - block range reuse ckpt', 'Other', 90],
+  ].map(([event, wait_class, share_pct]) => ({ event, wait_class, seconds: '3600', share_pct })),
 };
 
 describe('bilan de santé : contrôles PostgreSQL', () => {
@@ -364,6 +439,127 @@ describe('bilan de santé : contrôles Oracle', () => {
   });
 });
 
+describe('bilan de santé : charge (requêtes coûteuses, attentes)', () => {
+  it('PostgreSQL : requête dominante, texte sous EXPLAIN ; requêtes illisibles laissées de côté', () => {
+    const findings = evaluate('pgTopSql', SAMPLES.pgTopSql);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      severity: 'warning',
+      object: '-227463336850473972',
+      params: {
+        owner: 'app',
+        percent: '62',
+        elapsed: '1 h 30 min',
+        executions: '1,200',
+        average: '4.5 s',
+        excerpt: 'SELECT count(*) FROM orders WHERE note LIKE $1',
+      },
+      script: 'EXPLAIN\nSELECT count(*)\n  FROM orders WHERE note LIKE $1;',
+    });
+  });
+
+  it('requête signalée dès 20 % et une minute, avertissement dès 50 % ; requêtes du bilan exclues', () => {
+    const row = (share_pct: number, elapsed_s: number, sql_text = 'SELECT 1') => ({
+      query_id: '1',
+      role_name: 'app',
+      calls: 1,
+      elapsed_s,
+      share_pct,
+      sql_text,
+    });
+    expect(evaluate('pgTopSql', [row(19, 600)])).toEqual([]);
+    expect(evaluate('pgTopSql', [row(90, 59)])).toEqual([]);
+    expect(evaluate('pgTopSql', [row(25, 600)])[0].severity).toBe('info');
+    expect(
+      evaluate('pgTopSql', [row(90, 600, '/* datanuki:checkup pgSettings */ SELECT')]),
+    ).toEqual([]);
+  });
+
+  it('SQL Server : plan en cache par forme de requête', () => {
+    const [f] = evaluate('mssqlTopSql', SAMPLES.mssqlTopSql);
+    expect(f.params).toMatchObject({ id: '0xD4FC5279AFC2D6DD', owner: '?', average: '21 s' });
+    expect(f.script).toContain('WHERE s.query_hash = 0xD4FC5279AFC2D6DD');
+  });
+
+  it('SQL Server : familles d’attentes, attentes inconnues ignorées, parts cumulées', () => {
+    expect(mssqlFamily('LCK_M_IX')?.variant).toBe('lock');
+    expect(mssqlFamily('CXSYNC_PORT')?.variant).toBe('parallelism');
+    expect(mssqlFamily('PREEMPTIVE_OS_CRYPTOPS')).toBeNull();
+    const findings = evaluate('mssqlTopWaits', SAMPLES.mssqlTopWaits);
+    const parallelism = findings.find((f) => f.variant === 'parallelism')!;
+    expect(parallelism.params).toMatchObject({ percent: '55', events: 'CXPACKET, CXCONSUMER' });
+    expect(findings.find((f) => f.variant === 'lock')?.severity).toBe('warning');
+    // Sous le seuil, ou trop peu de temps : rien.
+    expect(
+      evaluate('mssqlTopWaits', [
+        { wait_type: 'LCK_M_S', waits: 1, seconds: '3600', share_pct: '15' },
+        { wait_type: 'WRITELOG', waits: 1, seconds: '30', share_pct: '80' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('Oracle : V$SQLAREA sans le pack, ASH avec, plan réel en script', () => {
+    const [cumulative] = evaluate('oraTopSql', SAMPLES.oraTopSql);
+    expect(cumulative).toMatchObject({
+      variant: 'finding',
+      params: { owner: 'APP', elapsed: '10 min', average: '20 s' },
+      script: "SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR('an63xd5q27y3w', NULL, 'TYPICAL'));",
+    });
+    const pack = { ...ctx('oracle'), diagnosticsPack: true };
+    const [ash] = oraTopSql.evaluate(
+      [
+        {
+          sql_id: 'x',
+          parsing_schema: 'APP',
+          samples: 900,
+          share_pct: 40,
+          executions: null,
+          sql_text: 'SELECT 1',
+        },
+      ],
+      pack,
+    );
+    expect(ash).toMatchObject({ variant: 'ash', params: { elapsed: '15 min' } });
+    expect(oraTopSql.sql(pack)).toMatch(/v\$active_session_history/i);
+    expect(oraTopWaits.sql(pack)).toMatch(/v\$active_session_history/i);
+  });
+
+  it('Oracle : familles d’attentes (classes), processeur de l’ASH', () => {
+    expect(oracleFamily('Idle')).toBeNull();
+    expect(oracleFamily('System I/O')?.variant).toBe('io');
+    const findings = evaluate('oraTopWaits', SAMPLES.oraTopWaits);
+    expect(findings.map((f) => f.variant)).toEqual([
+      'cpu',
+      'io',
+      'commit',
+      'network',
+      'lock',
+      'concurrency',
+      'configuration',
+    ]);
+  });
+
+  it('licence d’Oracle : sans Diagnostics Pack, aucune requête du bilan ne lit ses vues', () => {
+    for (const c of QUERY_CHECKS)
+      for (const provider of c.providers)
+        expect(checkSql(c, { ...ctx(provider), diagnosticsPack: false }), c.id).not.toMatch(
+          ORACLE_PACK_VIEWS,
+        );
+    expect('SELECT * FROM dba_hist_sqlstat').toMatch(ORACLE_PACK_VIEWS);
+    expect('SELECT * FROM v$sqlarea').not.toMatch(ORACLE_PACK_VIEWS);
+  });
+
+  it('durées et extraits de requête', () => {
+    expect(formatDuration('en-US', 0.25)).toBe('250 ms');
+    expect(formatDuration('fr-FR', 4.56)).toBe('4,6 s');
+    expect(formatDuration('en-US', 45)).toBe('45 s');
+    expect(formatDuration('en-US', 720)).toBe('12 min');
+    expect(formatDuration('en-US', 7500)).toBe('2 h 05 min');
+    expect(sqlExcerpt('SELECT a,\n   b\tFROM t')).toBe('SELECT a, b FROM t');
+    expect(sqlExcerpt('x'.repeat(100), 10)).toBe(`${'x'.repeat(9)}…`);
+  });
+});
+
 describe('bilan de santé : contrôles par requête', () => {
   it('chaque contrôle a ses textes, chaque variante tous ses paramètres, dans les trois langues', () => {
     const findings: Finding[] = [];
@@ -395,9 +591,13 @@ describe('bilan de santé : contrôles par requête', () => {
 
   it('identifiants uniques, contrôles par base', () => {
     expect(new Set(QUERY_CHECKS.map((c) => c.id)).size).toBe(QUERY_CHECKS.length);
-    expect(checksFor(QUERY_CHECKS, 'postgres')).toEqual(POSTGRES_CHECKS);
-    expect(checksFor(QUERY_CHECKS, 'sql-server')).toEqual(SQL_SERVER_CHECKS);
-    expect(checksFor(QUERY_CHECKS, 'oracle')).toEqual(ORACLE_CHECKS);
+    expect(checksFor(QUERY_CHECKS, 'postgres')).toEqual([...POSTGRES_CHECKS, pgTopSql]);
+    expect(checksFor(QUERY_CHECKS, 'sql-server')).toEqual([
+      ...SQL_SERVER_CHECKS,
+      mssqlTopSql,
+      mssqlTopWaits,
+    ]);
+    expect(checksFor(QUERY_CHECKS, 'oracle')).toEqual([...ORACLE_CHECKS, oraTopSql, oraTopWaits]);
     expect(checksFor(QUERY_CHECKS, 'sqlite')).toEqual([]);
   });
 

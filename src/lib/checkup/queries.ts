@@ -4,10 +4,16 @@
 import { ORACLE_CHECKS } from './checks/oracle';
 import { POSTGRES_CHECKS } from './checks/postgres';
 import { SQL_SERVER_CHECKS } from './checks/sqlserver';
+import { mssqlTopSql, mssqlTopWaits, oraTopSql, oraTopWaits, pgTopSql } from './checks/workload';
 import type { QueryCheck } from './model';
 
 export const QUERY_CHECKS: readonly QueryCheck[] = [
   ...POSTGRES_CHECKS,
+  pgTopSql,
   ...SQL_SERVER_CHECKS,
+  mssqlTopSql,
+  mssqlTopWaits,
   ...ORACLE_CHECKS,
+  oraTopSql,
+  oraTopWaits,
 ];

@@ -2,6 +2,10 @@ export const checkup = {
   menu: 'Bilan de santé…',
   title: 'Bilan de santé de {schema}',
   sheetTitle: 'Bilan de {schema}',
+  oracleNoPack:
+    'Oracle : Diagnostics Pack non déclaré sous licence (réglage de la connexion), seules les vues V$ cumulées depuis le démarrage sont lues.',
+  oraclePack:
+    'Oracle : Diagnostics Pack déclaré sous licence, la charge est lue dans l’historique des sessions actives (ASH) de la dernière heure.',
   hint: 'Lecture seule : le bilan ne modifie rien, chaque correction s’ouvre dans une feuille à relire.',
   reading: 'Lecture de la structure : {step}…',
   waiting: 'En attente de la connexion…',
@@ -52,6 +56,67 @@ export const checkup = {
     count: { one: '{count} constat ignoré', other: '{count} constats ignorés' },
   },
   checks: {
+    pgTopSql: {
+      title: 'Requêtes les plus coûteuses',
+      why: 'D’après pg_stat_statements, depuis la remise à zéro de ses statistiques : une requête qui prend une grosse part du temps d’exécution est la première à optimiser. Le script ouvre son texte normalisé sous EXPLAIN : remplacer $1, $2… par des valeurs réelles avant de l’exécuter.',
+      requires:
+        'Demande l’extension pg_stat_statements dans cette base (voir « Statistiques des requêtes ») ; voir les requêtes des autres rôles demande pg_read_all_stats.',
+      finding:
+        'La requête {id} ({owner}) prend {percent} % du temps d’exécution : {elapsed} pour {executions} exécutions, {average} en moyenne — {excerpt}',
+    },
+    mssqlTopSql: {
+      title: 'Requêtes les plus coûteuses',
+      why: 'D’après les plans en cache (sys.dm_exec_query_stats), regroupés par forme de requête : une requête qui prend une grosse part du temps est la première à optimiser. Le script lit son plan en cache.',
+      requires:
+        'Lire les statistiques des requêtes demande le droit VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE depuis SQL Server 2022).',
+      finding:
+        'La requête {id} prend {percent} % du temps des plans en cache : {elapsed} pour {executions} exécutions, {average} en moyenne — {excerpt}',
+    },
+    mssqlTopWaits: {
+      title: 'Attentes dominantes',
+      why: 'Ce que les requêtes attendent depuis le démarrage du serveur (sys.dm_os_wait_stats, attentes des tâches de fond exclues) : la famille d’attentes qui domine dit où chercher. Pas de script : la correction dépend de la cause.',
+      requires:
+        'Lire les attentes du serveur demande le droit VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE depuis SQL Server 2022).',
+      lock: 'Les verrous ({events}) représentent {percent} % du temps d’attente ({elapsed}) : des transactions longues ou des requêtes sans index bloquent les autres (voir le centre d’activité).',
+      commit:
+        'L’écriture du journal à la validation ({events}) représente {percent} % du temps d’attente ({elapsed}) : validations trop fréquentes (une par ligne) ou disque du journal lent.',
+      io: 'Les lectures sur disque ({events}) représentent {percent} % du temps d’attente ({elapsed}) : mémoire trop petite pour les données lues, ou tables parcourues entièrement faute d’index.',
+      parallelism:
+        'Le parallélisme ({events}) représente {percent} % du temps d’attente ({elapsed}) : seuil de parallélisme et MAXDOP à revoir, ou requêtes au travail mal réparti.',
+      cpu: 'L’attente du processeur ({events}) représente {percent} % du temps d’attente ({elapsed}) : le serveur manque de processeur ; commencer par les requêtes les plus coûteuses.',
+      latch:
+        'Les verrous de pages en mémoire ({events}) représentent {percent} % du temps d’attente ({elapsed}) : contention sur tempdb, ou insertions concentrées en fin d’index.',
+      network:
+        'L’envoi des résultats au client ({events}) représente {percent} % du temps d’attente ({elapsed}) : l’application lit ses résultats lentement, ou en demande trop.',
+      memory:
+        'L’attente de mémoire pour exécuter les requêtes ({events}) représente {percent} % du temps d’attente ({elapsed}) : tris et hachages gourmands, statistiques fausses ou mémoire insuffisante.',
+      threads:
+        'Le manque de threads de travail ({events}) représente {percent} % du temps d’attente ({elapsed}) : le serveur ne peut plus accepter de requêtes (blocages en chaîne, max worker threads).',
+    },
+    oraTopSql: {
+      title: 'Requêtes les plus coûteuses',
+      why: 'Sans le Diagnostics Pack, d’après V$SQLAREA (cumulé depuis le chargement des requêtes en mémoire) ; avec lui, d’après les sessions actives de la dernière heure. Une requête qui prend une grosse part du temps est la première à optimiser ; le script affiche son plan réel (DBMS_XPLAN.DISPLAY_CURSOR).',
+      requires: 'Lire les vues V$ demande un droit sur le dictionnaire (SELECT_CATALOG_ROLE…).',
+      finding:
+        'La requête {id} ({owner}) prend {percent} % du temps des requêtes en mémoire : {elapsed} pour {executions} exécutions, {average} en moyenne — {excerpt}',
+      ash: 'La requête {id} ({owner}) a occupé {percent} % du temps actif de la dernière heure (environ {elapsed}) — {excerpt}',
+    },
+    oraTopWaits: {
+      title: 'Attentes dominantes',
+      why: 'Ce que les sessions attendent : sans le Diagnostics Pack, depuis le démarrage de l’instance (V$SYSTEM_EVENT, attentes inactives exclues) ; avec lui, sur la dernière heure (sessions actives, processeur compris). La famille qui domine dit où chercher ; pas de script.',
+      requires: 'Lire les vues V$ demande un droit sur le dictionnaire (SELECT_CATALOG_ROLE…).',
+      io: 'Les lectures sur disque ({events}) représentent {percent} % du temps relevé ({elapsed}) : cache trop petit pour les données lues, ou tables parcourues entièrement faute d’index.',
+      commit:
+        'L’écriture du journal à la validation ({events}) représente {percent} % du temps relevé ({elapsed}) : validations trop fréquentes (une par ligne) ou disque du journal lent.',
+      lock: 'Les attentes de l’application, surtout les verrous de lignes ({events}), représentent {percent} % du temps relevé ({elapsed}) : transactions laissées ouvertes ou mêmes lignes modifiées en même temps.',
+      concurrency:
+        'Les contentions internes ({events}) représentent {percent} % du temps relevé ({elapsed}) : analyses répétées (requêtes sans variables de liaison) ou blocs très demandés.',
+      configuration:
+        'Des attentes de configuration ({events}) représentent {percent} % du temps relevé ({elapsed}) : fichiers de journal trop petits, tampon du journal ou espace insuffisants.',
+      network:
+        'Le réseau ({events}) représente {percent} % du temps relevé ({elapsed}) : trop d’allers-retours avec le client (lignes lues une à une).',
+      cpu: 'Le processeur ({events}) représente {percent} % du temps actif ({elapsed}) : commencer par les requêtes les plus coûteuses.',
+    },
     pgSettings: {
       title: 'Paramètres du serveur',
       why: 'Quelques paramètres mettent les données ou les performances en danger : sans autovacuum ni comptage des statistiques, les tables gonflent et le bouclage des identifiants de transaction approche ; sans fsync ni full_page_writes, une panne peut corrompre la base.',

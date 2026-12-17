@@ -4,6 +4,10 @@ export const checkup: Messages['checkup'] = {
   menu: 'Provera stanja…',
   title: 'Provera stanja šeme {schema}',
   sheetTitle: 'Provera {schema}',
+  oracleNoPack:
+    'Oracle: Diagnostics Pack nije prijavljen kao licenciran (podešavanje veze), čitaju se samo V$ pogledi zbirni od pokretanja.',
+  oraclePack:
+    'Oracle: Diagnostics Pack je prijavljen kao licenciran, opterećenje se čita iz istorije aktivnih sesija (ASH) za poslednji sat.',
   hint: 'Samo čitanje: provera ništa ne menja, svaka ispravka se otvara u listu radi pregleda.',
   reading: 'Čitanje strukture: {step}…',
   waiting: 'Čeka se veza…',
@@ -62,6 +66,67 @@ export const checkup: Messages['checkup'] = {
     },
   },
   checks: {
+    pgTopSql: {
+      title: 'Najskuplji upiti',
+      why: 'Prema pg_stat_statements, od poslednjeg poništavanja njegove statistike: upit koji uzima veliki deo vremena izvršavanja prvi se optimizuje. Skripta otvara njegov normalizovani tekst pod EXPLAIN: zamenite $1, $2… stvarnim vrednostima pre izvršavanja.',
+      requires:
+        'Zahteva proširenje pg_stat_statements u ovoj bazi (videti „Statistika upita”); za upite drugih uloga potrebno je pg_read_all_stats.',
+      finding:
+        'Upit {id} ({owner}) uzima {percent} % vremena izvršavanja: {elapsed} za {executions} izvršavanja, u proseku {average} — {excerpt}',
+    },
+    mssqlTopSql: {
+      title: 'Najskuplji upiti',
+      why: 'Prema planovima u kešu (sys.dm_exec_query_stats), grupisanim po obliku upita: upit koji uzima veliki deo vremena prvi se optimizuje. Skripta čita njegov plan iz keša.',
+      requires:
+        'Čitanje statistike upita zahteva pravo VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE od SQL Server 2022).',
+      finding:
+        'Upit {id} uzima {percent} % vremena planova u kešu: {elapsed} za {executions} izvršavanja, u proseku {average} — {excerpt}',
+    },
+    mssqlTopWaits: {
+      title: 'Dominantna čekanja',
+      why: 'Šta upiti čekaju od pokretanja servera (sys.dm_os_wait_stats, bez čekanja pozadinskih zadataka): porodica čekanja koja dominira pokazuje gde tražiti. Bez skripte: ispravka zavisi od uzroka.',
+      requires:
+        'Čitanje čekanja servera zahteva pravo VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE od SQL Server 2022).',
+      lock: 'Zaključavanja ({events}) čine {percent} % vremena čekanja ({elapsed}): duge transakcije ili upiti bez indeksa blokiraju druge (videti centar aktivnosti).',
+      commit:
+        'Upis dnevnika pri potvrdi ({events}) čini {percent} % vremena čekanja ({elapsed}): prečeste potvrde (jedna po redu) ili spor disk dnevnika.',
+      io: 'Čitanje sa diska ({events}) čini {percent} % vremena čekanja ({elapsed}): premalo memorije za pročitane podatke ili cele tabele čitane zbog nedostatka indeksa.',
+      parallelism:
+        'Paralelizam ({events}) čini {percent} % vremena čekanja ({elapsed}): proverite prag paralelizma i MAXDOP, ili upite sa neravnomerno podeljenim radom.',
+      cpu: 'Čekanje procesora ({events}) čini {percent} % vremena čekanja ({elapsed}): serveru nedostaje procesor; počnite od najskupljih upita.',
+      latch:
+        'Brave stranica u memoriji ({events}) čine {percent} % vremena čekanja ({elapsed}): zagušenje u tempdb ili unosi skoncentrisani na kraju indeksa.',
+      network:
+        'Slanje rezultata klijentu ({events}) čini {percent} % vremena čekanja ({elapsed}): aplikacija sporo čita rezultate ili ih traži previše.',
+      memory:
+        'Čekanje memorije za izvršavanje upita ({events}) čini {percent} % vremena čekanja ({elapsed}): zahtevna sortiranja i heširanja, pogrešna statistika ili nedovoljno memorije.',
+      threads:
+        'Nedostatak radnih niti ({events}) čini {percent} % vremena čekanja ({elapsed}): server više ne može da prima upite (lančana blokiranja, max worker threads).',
+    },
+    oraTopSql: {
+      title: 'Najskuplji upiti',
+      why: 'Bez Diagnostics Pack-a, prema V$SQLAREA (zbirno od učitavanja upita u memoriju); sa njim, prema aktivnim sesijama poslednjeg sata. Upit koji uzima veliki deo vremena prvi se optimizuje; skripta prikazuje njegov stvarni plan (DBMS_XPLAN.DISPLAY_CURSOR).',
+      requires: 'Čitanje V$ pogleda zahteva pravo na rečnik (SELECT_CATALOG_ROLE…).',
+      finding:
+        'Upit {id} ({owner}) uzima {percent} % vremena upita u memoriji: {elapsed} za {executions} izvršavanja, u proseku {average} — {excerpt}',
+      ash: 'Upit {id} ({owner}) je zauzeo {percent} % aktivnog vremena poslednjeg sata (oko {elapsed}) — {excerpt}',
+    },
+    oraTopWaits: {
+      title: 'Dominantna čekanja',
+      why: 'Šta sesije čekaju: bez Diagnostics Pack-a, od pokretanja instance (V$SYSTEM_EVENT, bez neaktivnih čekanja); sa njim, za poslednji sat (aktivne sesije, uključujući procesor). Porodica koja dominira pokazuje gde tražiti; bez skripte.',
+      requires: 'Čitanje V$ pogleda zahteva pravo na rečnik (SELECT_CATALOG_ROLE…).',
+      io: 'Čitanje sa diska ({events}) čini {percent} % zabeleženog vremena ({elapsed}): premali keš za pročitane podatke ili cele tabele čitane zbog nedostatka indeksa.',
+      commit:
+        'Upis dnevnika pri potvrdi ({events}) čini {percent} % zabeleženog vremena ({elapsed}): prečeste potvrde (jedna po redu) ili spor disk dnevnika.',
+      lock: 'Čekanja aplikacije, uglavnom zaključavanja redova ({events}), čine {percent} % zabeleženog vremena ({elapsed}): ostavljene otvorene transakcije ili isti redovi menjani u isto vreme.',
+      concurrency:
+        'Unutrašnja zagušenja ({events}) čine {percent} % zabeleženog vremena ({elapsed}): ponovljena analiza (upiti bez promenljivih vezivanja) ili veoma traženi blokovi.',
+      configuration:
+        'Čekanja konfiguracije ({events}) čine {percent} % zabeleženog vremena ({elapsed}): premale datoteke dnevnika, bafer dnevnika ili prostor.',
+      network:
+        'Mreža ({events}) čini {percent} % zabeleženog vremena ({elapsed}): previše povratnih putovanja sa klijentom (redovi čitani jedan po jedan).',
+      cpu: 'Procesor ({events}) čini {percent} % aktivnog vremena ({elapsed}): počnite od najskupljih upita.',
+    },
     pgSettings: {
       title: 'Parametri servera',
       why: 'Nekoliko parametara ugrožava podatke ili performanse: bez autovacuum-a i brojanja statistike tabele bubre i približava se prelivanje identifikatora transakcija; bez fsync-a i full_page_writes-a, pad može da ošteti bazu.',

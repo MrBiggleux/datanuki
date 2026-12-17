@@ -4,6 +4,10 @@ export const checkup: Messages['checkup'] = {
   menu: 'Health check…',
   title: 'Health check of {schema}',
   sheetTitle: '{schema} health check',
+  oracleNoPack:
+    'Oracle: Diagnostics Pack not declared as licensed (connection setting), only the V$ views accumulated since startup are read.',
+  oraclePack:
+    'Oracle: Diagnostics Pack declared as licensed, the workload is read from the active session history (ASH) of the last hour.',
   hint: 'Read-only: the health check changes nothing, each fix opens in a worksheet to review.',
   reading: 'Reading the structure: {step}…',
   waiting: 'Waiting for the connection…',
@@ -54,6 +58,67 @@ export const checkup: Messages['checkup'] = {
     count: { one: '{count} ignored finding', other: '{count} ignored findings' },
   },
   checks: {
+    pgTopSql: {
+      title: 'Most expensive queries',
+      why: 'From pg_stat_statements, since its statistics were last reset: a query that takes a large share of the execution time is the first one to tune. The script opens its normalized text under EXPLAIN: replace $1, $2… with real values before running it.',
+      requires:
+        'Requires the pg_stat_statements extension in this database (see “Query statistics”); seeing other roles’ queries requires pg_read_all_stats.',
+      finding:
+        'Query {id} ({owner}) takes {percent}% of the execution time: {elapsed} for {executions} executions, {average} on average — {excerpt}',
+    },
+    mssqlTopSql: {
+      title: 'Most expensive queries',
+      why: 'From the cached plans (sys.dm_exec_query_stats), grouped by query shape: a query that takes a large share of the time is the first one to tune. The script reads its cached plan.',
+      requires:
+        'Reading query statistics requires the VIEW SERVER STATE permission (VIEW SERVER PERFORMANCE STATE since SQL Server 2022).',
+      finding:
+        'Query {id} takes {percent}% of the time of the cached plans: {elapsed} for {executions} executions, {average} on average — {excerpt}',
+    },
+    mssqlTopWaits: {
+      title: 'Dominant waits',
+      why: 'What queries have been waiting for since the server started (sys.dm_os_wait_stats, background task waits excluded): the dominant wait family tells where to look. No script: the fix depends on the cause.',
+      requires:
+        'Reading the server waits requires the VIEW SERVER STATE permission (VIEW SERVER PERFORMANCE STATE since SQL Server 2022).',
+      lock: 'Locks ({events}) account for {percent}% of the wait time ({elapsed}): long transactions or queries without an index block the others (see the activity center).',
+      commit:
+        'Writing the log at commit ({events}) accounts for {percent}% of the wait time ({elapsed}): commits too frequent (one per row) or a slow log disk.',
+      io: 'Disk reads ({events}) account for {percent}% of the wait time ({elapsed}): memory too small for the data read, or whole tables scanned for lack of an index.',
+      parallelism:
+        'Parallelism ({events}) accounts for {percent}% of the wait time ({elapsed}): review the parallelism threshold and MAXDOP, or queries with unevenly split work.',
+      cpu: 'Waiting for the processor ({events}) accounts for {percent}% of the wait time ({elapsed}): the server lacks CPU; start with the most expensive queries.',
+      latch:
+        'In-memory page latches ({events}) account for {percent}% of the wait time ({elapsed}): tempdb contention, or inserts concentrated at the end of an index.',
+      network:
+        'Sending results to the client ({events}) accounts for {percent}% of the wait time ({elapsed}): the application reads its results slowly, or asks for too many.',
+      memory:
+        'Waiting for query execution memory ({events}) accounts for {percent}% of the wait time ({elapsed}): greedy sorts and hashes, wrong statistics or not enough memory.',
+      threads:
+        'Lack of worker threads ({events}) accounts for {percent}% of the wait time ({elapsed}): the server can no longer accept queries (blocking chains, max worker threads).',
+    },
+    oraTopSql: {
+      title: 'Most expensive queries',
+      why: 'Without the Diagnostics Pack, from V$SQLAREA (accumulated since the queries were loaded in memory); with it, from the active sessions of the last hour. A query that takes a large share of the time is the first one to tune; the script shows its actual plan (DBMS_XPLAN.DISPLAY_CURSOR).',
+      requires: 'Reading the V$ views requires a dictionary privilege (SELECT_CATALOG_ROLE…).',
+      finding:
+        'Query {id} ({owner}) takes {percent}% of the time of the queries in memory: {elapsed} for {executions} executions, {average} on average — {excerpt}',
+      ash: 'Query {id} ({owner}) took {percent}% of the active time of the last hour (about {elapsed}) — {excerpt}',
+    },
+    oraTopWaits: {
+      title: 'Dominant waits',
+      why: 'What sessions wait for: without the Diagnostics Pack, since the instance started (V$SYSTEM_EVENT, idle waits excluded); with it, over the last hour (active sessions, CPU included). The dominant family tells where to look; no script.',
+      requires: 'Reading the V$ views requires a dictionary privilege (SELECT_CATALOG_ROLE…).',
+      io: 'Disk reads ({events}) account for {percent}% of the recorded time ({elapsed}): cache too small for the data read, or whole tables scanned for lack of an index.',
+      commit:
+        'Writing the log at commit ({events}) accounts for {percent}% of the recorded time ({elapsed}): commits too frequent (one per row) or a slow log disk.',
+      lock: 'Application waits, mostly row locks ({events}), account for {percent}% of the recorded time ({elapsed}): transactions left open or the same rows changed at the same time.',
+      concurrency:
+        'Internal contention ({events}) accounts for {percent}% of the recorded time ({elapsed}): repeated parsing (queries without bind variables) or hot blocks.',
+      configuration:
+        'Configuration waits ({events}) account for {percent}% of the recorded time ({elapsed}): log files too small, log buffer or space too small.',
+      network:
+        'The network ({events}) accounts for {percent}% of the recorded time ({elapsed}): too many round trips with the client (rows fetched one by one).',
+      cpu: 'The processor ({events}) accounts for {percent}% of the active time ({elapsed}): start with the most expensive queries.',
+    },
     pgSettings: {
       title: 'Server settings',
       why: 'A few settings put data or performance at risk: without autovacuum or statistics counting, tables bloat and transaction ID wraparound draws near; without fsync or full_page_writes, a crash can corrupt the database.',

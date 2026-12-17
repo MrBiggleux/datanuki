@@ -13,6 +13,9 @@ export const safeguards: Messages['safeguards'] = {
   readOnly: 'Read-only',
   readOnlyDesc:
     'Changes refused (data, structure, permissions), also by the database session for SQLite, PostgreSQL, MySQL and MariaDB; they can be allowed for a while from the tab.',
+  diagnosticsPack: 'Oracle Diagnostics Pack licensed',
+  diagnosticsPackDesc:
+    'The health check can then read the active session history (ASH) of the last hour. Without a license, these views are never read: merely querying them can be flagged by an Oracle audit.',
   badge: 'PROD',
   readOnlyBadge: 'Read-only',
   riskyTitle: 'Risky statements on production',

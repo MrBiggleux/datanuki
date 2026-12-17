@@ -1082,6 +1082,19 @@ export function ConnectionDialog({
                   <span className="field-help"> — {t('safeguards.readOnlyDesc')}</span>
                 </span>
               </label>
+              {isOracle && (
+                <label className="check read-only">
+                  <input
+                    type="checkbox"
+                    checked={!!config.diagnosticsPack}
+                    onChange={(e) => set({ diagnosticsPack: e.target.checked })}
+                  />
+                  <span>
+                    {t('safeguards.diagnosticsPack')}
+                    <span className="field-help"> — {t('safeguards.diagnosticsPackDesc')}</span>
+                  </span>
+                </label>
+              )}
               <MaskingFields
                 masking={config.masking ?? null}
                 onChange={(masking) => set({ masking })}
