@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BellRing,
   ChevronRight,
   CircleCheck,
   CircleSlash,
@@ -67,8 +68,18 @@ import { ignoredOf, useCheckup, useCheckupIgnored, type IgnoredFinding } from '.
 import { useConnections } from '../../store/connections';
 import { useSessions } from '../../store/sessions';
 import { tabById } from '../../store/tabs';
+import {
+  CHECKUP_INTERVALS,
+  CHECKUP_TIMEOUT,
+  checkupWatchOf,
+  clampInterval,
+  everyText,
+  type Watch,
+} from '../../lib/watches';
+import { useWatches } from '../../store/watches';
 import { Select } from '../Select';
 import { Spinner } from '../ui';
+import { WatchDialog } from './WatchDialog';
 
 /**
  * Bilan de santé d'un schéma (#110) dans une feuille de l'onglet : contrôles groupés par
@@ -152,6 +163,28 @@ export function CheckupSheet({
   const baseDate = base ? dateText(locale, base.at) : '';
   const [showResolved, setShowResolved] = useState(false);
 
+  // Bilan surveillé : relancé à intervalle régulier (panneau « Surveillance »).
+  const watch = useWatches((s) =>
+    connectionId ? checkupWatchOf(s.watches, connectionId, schema) : undefined,
+  );
+  const [editingWatch, setEditingWatch] = useState<Watch | null>(null);
+  const editWatch = () => {
+    if (!connectionId) return;
+    setEditingWatch(
+      watch ?? {
+        id: crypto.randomUUID(),
+        name: t('watches.checkup.name', { schema }),
+        connectionId,
+        sql: '',
+        interval: CHECKUP_INTERVALS[3],
+        condition: { kind: 'checkup', schema, severity: 'warning' },
+        timeout: CHECKUP_TIMEOUT,
+        enabled: true,
+        createdAt: Date.now(),
+      },
+    );
+  };
+
   return (
     <div className="designer-sheet checkup-sheet">
       <div className="designer-sheet-title">
@@ -193,6 +226,23 @@ export function CheckupSheet({
             </span>
           )}
           <span className="grow" />
+          {connectionId && (
+            <button
+              type="button"
+              className={`btn small${watch?.enabled ? ' checkup-watched' : ''}`}
+              title={
+                watch
+                  ? t('watches.checkup.watchedHint', {
+                      interval: everyText(t, clampInterval(watch.interval)),
+                    })
+                  : t('watches.checkup.watchHint')
+              }
+              onClick={editWatch}
+            >
+              <BellRing size={13} />{' '}
+              {t(watch?.enabled ? 'watches.checkup.watched' : 'watches.checkup.watch')}
+            </button>
+          )}
           {ai && (
             <button
               type="button"
@@ -269,6 +319,9 @@ export function CheckupSheet({
           )}
         </AnimatePresence>
 
+        {editingWatch && (
+          <WatchDialog watch={editingWatch} isNew={!watch} onClose={() => setEditingWatch(null)} />
+        )}
         {!run && (
           <div className="blob-state faint">
             <Spinner size={16} /> {t('checkup.waiting')}

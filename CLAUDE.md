@@ -286,8 +286,12 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `lib/checkup/history.ts` (tested: `snapshotResults` without error texts nor literals,
   `readSnapshot`, `compareCheckups` only over checks read both times, `findingMarks`), saved at the
   end of `runCheckup` and again after `applyFixes`; `SinceBar` and marks in `CheckupSheet`,
-  `sinceText` and `since` of the Markdown report, `since` of `summaryBrief`. `store/checkup.ts`
-  (runs per sheet with `pending`; ignored findings per connection, persisted
+  `sinceText` and `since` of the Markdown report, `since` of `summaryBrief`. Periodic health check
+  (phase 3): a watch of kind `checkup` (`WatchCondition`, `CHECKUP_INTERVALS`, `checkupAlert`: new or
+  worse findings from a severity, tested in `watches.test.ts`), run by `runCheckupWatch` in
+  `lib/watchActions.ts` through `collectCheckup` (own session, every check in turn, timeout) and
+  `storeSnapshot` of `lib/checkupActions.ts`; "Watch" button of `CheckupSheet` (`checkupWatchOf`).
+  `store/checkup.ts` (runs per sheet with `pending`; ignored findings per connection, persisted
   `datanuki.checkupIgnored`), `Sheet.checkup`, `CheckupSheet`. Texts of a
   check: `checkup.checks.<id>.{title,why,requires?,<variant>}` with the finding's `params`. A new check:
   a `StructureCheck` or a `QueryCheck` (tried on a real server) + its test + its texts in the three
@@ -366,7 +370,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Watched queries (dockable panel `watches`, #36): `lib/watches.ts` (tested: conditions rows / first
   value / change, digest, due times, read-only check), `lib/watchActions.ts` (own session per run, opened
   then closed, timeout, `startWatches` in `main.tsx`, `requestUserAttention` capability),
-  `store/watches.ts` (persisted `datanuki.watches`), `WatchesPanel`, `WatchDialog`; `notify.warning`.
+  `store/watches.ts` (persisted `datanuki.watches`), `WatchesPanel`, `WatchDialog`; `notify.warning`;
+  intervals shown by `everyText` (plurals). Health check watches: see Health check.
 - Notification listener (dockable panel `listener`): engine `notifications.rs` (`ListenKind`,
   `for_provider`, tested), `Driver::listen` / `Driver::notify` on a separate connection
   (`Sessions::listen` / `notify`, stopped through `Jobs`): PostgreSQL through the connection's

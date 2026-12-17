@@ -480,7 +480,8 @@ export const sr: HelpContent = {
     watches: {
       title: 'Nadzirani upiti',
       summary: 'Upit koji se ponovo izvršava u redovnim razmacima, uz upozorenje.',
-      keywords: 'nadzor upozorenje prag interval minuti praćenje održavanje zakazani zadatak',
+      keywords:
+        'nadzor upozorenje prag interval minuti praćenje održavanje zakazani zadatak provera stanja',
       blocks: [
         {
           type: 'p',
@@ -493,6 +494,7 @@ export const sr: HelpContent = {
             'Upozorenje stiže u centar obaveštenja (klik vodi nazad na vezu), prozor treperi na traci zadataka ako nije u prvom planu; prag upozorava samo kada se pređe, a zatim „vraćeno u normalu”.',
             'Interval od jednog minuta do jednog dana, najduže trajanje po izvršavanju (otkazuje se posle toga), jedno izvršavanje istovremeno po nadzoru; „Probaj” ga odmah izvršava.',
             'Spisak se čuva između dva pokretanja (i prenosi prenosom okruženja); nadzor se može pauzirati, izmeniti ili otvoriti u radnom listu. Prihvataju se samo upiti za čitanje; veza čija lozinka nije sačuvana ne može se nadzirati.',
+            '[Provera stanja](#checkup) šeme takođe se može nadzirati („Nadgledaj” u njenom listu): od svakog sata do svake nedelje, sa upozorenjem za nove ili pogoršane nalaze od prethodne provere.',
           ],
         },
       ],
@@ -725,7 +727,7 @@ export const sr: HelpContent = {
       title: 'Provera stanja',
       summary: 'Slabe tačke šeme, sa ispravkama za pregled.',
       keywords:
-        'istorija od prošlog puta uporedi promena novi rešen pogoršan ispravi ispravka ai objasni plan akcija wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
+        'nadgledaj periodično planirano svaki dan upozorenje istorija od prošlog puta uporedi promena novi rešen pogoršan ispravi ispravka ai objasni plan akcija wraparound slot replikacija vacuum pg_hba trust rezervna kopija backup tablespace rman archivelog prava provera stanja revizija dba administracija optimizacija suvišan dupli indeks strani ključ bez indeksa primarni ključ dijagnoza izveštaj',
       blocks: [
         {
           type: 'p',
@@ -778,6 +780,10 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: 'Svaka provera se čuva (30 po šemi, uz vezu i u prenetom okruženju; bez teksta grešaka, vrednosti upita zamenjene sa `?`) i upoređuje sa prethodnom: „**Od provere od …**” daje nove, rešene, pogoršane i poboljšane nalaze, svaki nalaz nosi svoju oznaku („Novo”, „Pogoršano”…; „Promenjeno” kada se vrednost promenila, stara u opisu) a rešeni nalazi su navedeni na dnu. Lista bira stariju proveru (prošle nedelje, pre puštanja u rad); korpa je zaboravlja. Nalaz ispravljen dugmetom „Ispravi” ažurira sačuvanu proveru. Markdown izveštaj i AI plan akcija uzimaju poređenje u obzir.',
+        },
+        {
+          type: 'p',
+          text: '„**Nadgledaj**” ponovo pokreće proveru u redovnim razmacima (svakog sata, svakog dana, svake nedelje…) iz panela [Nadzor](#watches), na zasebnoj vezi i samo za čitanje; svaka tako pokrenuta provera čuva se u istoriji kao ručno otvorena. Upozorenje stiže kada se od prethodne provere pojave novi ili pogoršani nalazi, od izabrane ozbiljnosti (samo kritični, kritični i upozorenja, ili svi); zanemareni nalazi se ne računaju. Dugme postaje „Nadgleda se”; klik menja nadzor.',
         },
         {
           type: 'p',

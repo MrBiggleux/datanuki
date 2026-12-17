@@ -8,9 +8,16 @@ import {
   isReadQuery,
   numberOf,
   resultDigest,
+  checkupAlert,
+  checkupWatchOf,
+  everyText,
+  intervalText,
   shouldNotify,
   type Watch,
 } from './watches';
+import type { Translate } from '../i18n';
+import type { CheckupDiff } from './checkup/history';
+import type { Finding } from './checkup/model';
 
 const watch = (patch: Partial<Watch>): Watch => ({
   id: 'w',
@@ -89,7 +96,7 @@ describe('requêtes surveillées', () => {
     ];
     expect(dueWatches(list, 1_000_000 + 60_000, new Set(['d'])).map((w) => w.id)).toEqual(['a']);
     expect(clampInterval(0)).toBe(1);
-    expect(clampInterval(99_999)).toBe(1440);
+    expect(clampInterval(99_999)).toBe(7 * 1440);
   });
 
   it('n’accepte que des requêtes de lecture', () => {
@@ -105,8 +112,56 @@ describe('requêtes surveillées', () => {
     expect(numberOf(' 1 234,5 ')).toBe(1234.5);
     expect(numberOf('')).toBeNull();
     expect(numberOf(null)).toBeNull();
-    const labels = { rows: 'Lignes', value: 'Valeur', change: 'Résultat changé' };
+    const labels = {
+      rows: 'Lignes',
+      value: 'Valeur',
+      change: 'Résultat changé',
+      checkup: 'Bilan de dbo',
+    };
     expect(conditionText({ kind: 'rows', op: '>', value: 0 }, labels)).toBe('Lignes > 0');
     expect(conditionText({ kind: 'change' }, labels)).toBe('Résultat changé');
+    expect(conditionText({ kind: 'checkup', schema: 'dbo', severity: 'warning' }, labels)).toBe(
+      'Bilan de dbo',
+    );
+  });
+
+  it('bilan de santé surveillé : nouveaux ou aggravés à partir du seuil, notifiés à chaque fois', () => {
+    const f = (table: string, severity: Finding['severity']): Finding => ({
+      check: 'noPrimaryKey',
+      variant: 'finding',
+      severity,
+      schema: 'dbo',
+      table,
+      params: { table },
+    });
+    const diff: CheckupDiff = {
+      added: [f('a', 'info'), f('b', 'warning')],
+      resolved: [],
+      worse: [{ finding: f('c', 'critical'), before: f('c', 'warning') }],
+      better: [{ finding: f('d', 'info'), before: f('d', 'critical') }],
+      changed: [],
+      compared: 1,
+    };
+    expect(checkupAlert(diff, 'warning').map((x) => x.table)).toEqual(['c', 'b']);
+    expect(checkupAlert(diff, 'info').map((x) => x.table)).toEqual(['c', 'b', 'a']);
+    expect(checkupAlert(diff, 'critical').map((x) => x.table)).toEqual(['c']);
+    // Premier bilan : il sert de référence.
+    expect(checkupAlert(null, 'info')).toEqual([]);
+    const condition = { kind: 'checkup', schema: 'dbo', severity: 'warning' } as const;
+    expect(shouldNotify(condition, true, true)).toBe(true);
+    expect(shouldNotify(condition, false, true)).toBe(false);
+    expect(
+      checkupWatchOf([watch({ id: 'x', condition }), watch({ id: 'y' })], 'c', 'dbo')?.id,
+    ).toBe('x');
+  });
+
+  it('intervalles en jours', () => {
+    const t = ((key: string, p?: { count?: number }) => `${key}:${p?.count}`) as Translate;
+    expect(intervalText(t, 10080)).toBe('watches.dialog.days:7');
+    expect(intervalText(t, 120)).toBe('watches.dialog.hours:2');
+    expect(intervalText(t, 90)).toBe('watches.dialog.minutes:90');
+    expect(everyText(t, 1440)).toBe('watches.every.days:1');
+    expect(everyText(t, 60)).toBe('watches.every.hours:1');
+    expect(everyText(t, 5)).toBe('watches.every.minutes:5');
   });
 });

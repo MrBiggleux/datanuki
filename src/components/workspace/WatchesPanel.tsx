@@ -1,17 +1,29 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { BellRing, FileCode2, Pause, Pencil, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
+import {
+  BellRing,
+  FileCode2,
+  HeartPulse,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  RotateCw,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../../i18n';
 import { relativeTime } from '../../lib/format';
 import { statementAt, splitStatements } from '../../lib/sql/split';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import type { SavedConnection } from '../../lib/types';
+import { openCheckup } from '../../lib/checkupActions';
 import { runWatch } from '../../lib/watchActions';
 import {
   clampInterval,
   conditionText,
   DEFAULT_TIMEOUT,
-  intervalText,
+  everyText,
+  isCheckupWatch,
   isReadQuery,
   type Watch,
 } from '../../lib/watches';
@@ -94,6 +106,7 @@ export function WatchesPanel({
     const other = watch.connectionId !== connection.id;
     const connectionName = connections.find((c) => c.id === watch.connectionId)?.name;
     const last = watch.last;
+    const checkup = isCheckupWatch(watch) ? watch.condition : null;
     return (
       <motion.li
         key={watch.id}
@@ -108,6 +121,7 @@ export function WatchesPanel({
         </span>
         <div className="watch-main">
           <div className="watch-title">
+            {checkup && <HeartPulse size={12} className="watch-kind" />}
             <strong className="ellipsis">{watch.name}</strong>
             {other && connectionName && (
               <span className="faint ellipsis watch-connection">{connectionName}</span>
@@ -118,9 +132,10 @@ export function WatchesPanel({
               rows: t('watches.labels.rows'),
               value: t('watches.labels.value'),
               change: t('watches.labels.change'),
+              checkup: checkup ? t('watches.checkup.label', { schema: checkup.schema }) : '',
             })}
             {' · '}
-            {t('watches.every', { interval: intervalText(t, clampInterval(watch.interval)) })}
+            {everyText(t, clampInterval(watch.interval))}
           </div>
           <div className={`watch-last${last && !last.ok ? ' error' : ''}`}>
             {!last ? (
@@ -131,7 +146,16 @@ export function WatchesPanel({
                   {t('watches.lastRun', { when: relativeTime(last.at) })}
                   {' · '}
                 </span>
-                {t('watches.rows', { count: last.rows ?? 0 })}
+                {checkup ? (
+                  <>
+                    {last.value}
+                    {!!last.findings && (
+                      <strong> · {t('watches.checkup.findings', { count: last.findings })}</strong>
+                    )}
+                  </>
+                ) : (
+                  t('watches.rows', { count: last.rows ?? 0 })
+                )}
                 {watch.condition.kind === 'value' && last.value !== undefined && (
                   <span className="mono"> · {last.value ?? 'NULL'}</span>
                 )}
@@ -161,19 +185,30 @@ export function WatchesPanel({
           >
             {watch.enabled ? <Pause size={13} /> : <Play size={13} />}
           </button>
-          {!other && (
-            <button
-              type="button"
-              className="icon-btn small"
-              title={t('watches.open')}
-              aria-label={t('watches.open')}
-              onClick={() =>
-                useTabs.getState().addSheet(tabId, { title: watch.name, sql: `${watch.sql}\n` })
-              }
-            >
-              <FileCode2 size={13} />
-            </button>
-          )}
+          {!other &&
+            (checkup ? (
+              <button
+                type="button"
+                className="icon-btn small"
+                title={t('watches.checkup.open')}
+                aria-label={t('watches.checkup.open')}
+                onClick={() => openCheckup(tabId, checkup.schema)}
+              >
+                <HeartPulse size={13} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="icon-btn small"
+                title={t('watches.open')}
+                aria-label={t('watches.open')}
+                onClick={() =>
+                  useTabs.getState().addSheet(tabId, { title: watch.name, sql: `${watch.sql}\n` })
+                }
+              >
+                <FileCode2 size={13} />
+              </button>
+            ))}
           <button
             type="button"
             className="icon-btn small"

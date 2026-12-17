@@ -3,8 +3,14 @@
 // ou quand le résultat change. Ici, sans état et testé (`watches.test.ts`) : conditions,
 // empreinte d'un résultat, échéances, notification ou non. Exécution : `lib/watchActions.ts` ;
 // liste gardée entre deux lancements : `store/watches.ts`.
+//
+// Une surveillance peut aussi relancer le bilan de santé d'un schéma (#110) : elle l'enregistre
+// comme un bilan ouvert à la main (historique de la feuille) et alerte quand des constats
+// nouveaux ou aggravés apparaissent depuis le bilan précédent (`checkupAlert`).
 
 import type { Translate } from '../i18n';
+import type { CheckupDiff } from './checkup/history';
+import { severityRank, type Finding, type Severity } from './checkup/model';
 import type { CellValue } from './types';
 
 export type CompareOp = '>' | '>=' | '<' | '<=' | '=' | '<>';
@@ -17,7 +23,12 @@ export type WatchCondition =
   /** Première valeur (première ligne, première colonne), nombre comparé à un seuil. */
   | { kind: 'value'; op: CompareOp; value: number }
   /** Résultat différent de la fois précédente. */
-  | { kind: 'change' };
+  | { kind: 'change' }
+  /**
+   * Bilan de santé d'un schéma (pas de requête) : constats nouveaux ou aggravés depuis le bilan
+   * précédent, à partir de cette gravité.
+   */
+  | { kind: 'checkup'; schema: string; severity: Severity };
 
 /** Dernière exécution d'une surveillance. */
 export interface WatchRun {
@@ -33,6 +44,8 @@ export interface WatchRun {
   alert: boolean;
   /** Message d'erreur (déjà en texte). */
   error?: string;
+  /** Bilan de santé : constats nouveaux ou aggravés qui ont déclenché l'alerte. */
+  findings?: number;
 }
 
 export interface Watch {
@@ -51,9 +64,16 @@ export interface Watch {
 }
 
 export const MIN_INTERVAL = 1;
-export const MAX_INTERVAL = 24 * 60;
+/** Une semaine (bilan de santé hebdomadaire). */
+export const MAX_INTERVAL = 7 * 24 * 60;
 export const INTERVALS = [1, 5, 15, 30, 60, 240, 1440] as const;
+/** Intervalles d'un bilan de santé : il lit tout le schéma, rarement. */
+export const CHECKUP_INTERVALS = [60, 240, 720, 1440, 10080] as const;
 export const DEFAULT_TIMEOUT = 30;
+/** Durée maximale d'un bilan de santé (s) : structure et contrôles de tout un schéma. */
+export const CHECKUP_TIMEOUT = 300;
+/** Durée maximale réglable (s). */
+export const MAX_TIMEOUT = 600;
 /** Lignes lues au plus par exécution (le nombre total reste connu par le moteur). */
 export const WATCH_ROWS = 500;
 
@@ -125,7 +145,23 @@ export function conditionMet(
     }
     case 'change':
       return previousDigest !== undefined && previousDigest !== result.digest;
+    case 'checkup':
+      // Évalué par `checkupAlert` sur la comparaison des bilans, pas sur un résultat.
+      return false;
   }
+}
+
+/**
+ * Constats qui déclenchent l'alerte d'un bilan surveillé : nouveaux ou aggravés depuis le bilan
+ * précédent, d'une gravité au moins égale au seuil (les plus graves d'abord). Sans bilan
+ * précédent (première exécution, qui sert de référence) : aucun.
+ */
+export function checkupAlert(diff: CheckupDiff | null, severity: Severity): Finding[] {
+  if (!diff) return [];
+  const limit = severityRank(severity);
+  return [...diff.added, ...diff.worse.map((c) => c.finding)]
+    .filter((f) => severityRank(f.severity) <= limit)
+    .sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
 }
 
 /**
@@ -133,7 +169,7 @@ export function conditionMet(
  * qu'il le reste) ; un changement : à chaque fois.
  */
 export const shouldNotify = (condition: WatchCondition, alert: boolean, wasAlert?: boolean) =>
-  alert && (condition.kind === 'change' || !wasAlert);
+  alert && (condition.kind === 'change' || condition.kind === 'checkup' || !wasAlert);
 
 /** Prochaine exécution (ms) : tout de suite si elle n'a jamais tourné. */
 export const dueAt = (watch: Pick<Watch, 'interval' | 'last'>) =>
@@ -160,18 +196,45 @@ export function isReadQuery(sql: string): boolean {
   );
 }
 
-/** Texte d'une condition (« Lignes > 0 », « Valeur >= 100 », « Résultat changé »). */
+/** Texte d'une condition (« Lignes > 0 », « Valeur >= 100 », « Résultat changé »…). */
 export function conditionText(
   condition: WatchCondition,
-  labels: { rows: string; value: string; change: string },
+  labels: { rows: string; value: string; change: string; checkup: string },
 ): string {
   if (condition.kind === 'change') return labels.change;
+  if (condition.kind === 'checkup') return labels.checkup;
   return `${condition.kind === 'rows' ? labels.rows : labels.value} ${condition.op} ${condition.value}`;
 }
 
-/** « 5 minutes », « 2 heures ». */
+/** « 5 minutes », « 2 heures », « 7 jours ». */
 export function intervalText(t: Translate, minutes: number) {
+  if (minutes >= 1440 && minutes % 1440 === 0)
+    return t('watches.dialog.days', { count: minutes / 1440 });
   return minutes % 60 === 0
     ? t('watches.dialog.hours', { count: minutes / 60 })
     : t('watches.dialog.minutes', { count: minutes });
 }
+
+/** « toutes les 5 minutes », « toutes les heures », « tous les 7 jours ». */
+export function everyText(t: Translate, minutes: number) {
+  if (minutes >= 1440 && minutes % 1440 === 0)
+    return t('watches.every.days', { count: minutes / 1440 });
+  return minutes % 60 === 0
+    ? t('watches.every.hours', { count: minutes / 60 })
+    : t('watches.every.minutes', { count: minutes });
+}
+
+/** Surveillance du bilan de santé d'un schéma ? */
+export const isCheckupWatch = (
+  watch: Pick<Watch, 'condition'>,
+): watch is Watch & { condition: Extract<WatchCondition, { kind: 'checkup' }> } =>
+  watch.condition.kind === 'checkup';
+
+/** Surveillance du bilan d'un schéma de cette connexion, s'il y en a une. */
+export const checkupWatchOf = (watches: readonly Watch[], connectionId: string, schema: string) =>
+  watches.find(
+    (w) =>
+      w.connectionId === connectionId &&
+      w.condition.kind === 'checkup' &&
+      w.condition.schema === schema,
+  );

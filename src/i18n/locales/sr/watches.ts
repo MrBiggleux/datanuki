@@ -16,6 +16,7 @@ export const watches = {
     interval: 'Svakih',
     minutes: { one: '{count} minut', few: '{count} minuta', other: '{count} minuta' },
     hours: { one: '{count} sat', few: '{count} sata', other: '{count} sati' },
+    days: { one: '{count} dan', few: '{count} dana', other: '{count} dana' },
     condition: 'Upozori kada',
     kinds: {
       rows: 'broj redova',
@@ -31,7 +32,11 @@ export const watches = {
     test: 'Probaj',
   },
   labels: { rows: 'Redovi', value: 'Vrednost', change: 'Rezultat promenjen' },
-  every: 'svakih {interval}',
+  every: {
+    minutes: { one: 'svakog minuta', few: 'svaka {count} minuta', other: 'svakih {count} minuta' },
+    hours: { one: 'svakog sata', few: 'svaka {count} sata', other: 'svakih {count} sati' },
+    days: { one: 'svakog dana', few: 'svaka {count} dana', other: 'svakih {count} dana' },
+  },
   never: 'nikad izvršen',
   lastRun: 'poslednje izvršavanje {when}',
   status: {
@@ -64,4 +69,33 @@ export const watches = {
   },
   cleared: '{name}: vraćeno u normalu',
   saved: 'Nadzor sačuvan',
+  checkup: {
+    name: 'Provera {schema}',
+    label: 'Provera stanja šeme {schema}',
+    description:
+      'Provera stanja šeme {schema} se ponovo pokreće na posebnoj vezi, samo za čitanje, pa se čuva u njenoj istoriji kao provera otvorena ručno. Upozorenje stiže kada se od prethodne provere pojave novi ili pogoršani nalazi; zanemareni nalazi se ne računaju.',
+    severity: 'Upozori za nove ili pogoršane nalaze',
+    severities: {
+      critical: 'samo kritične',
+      warning: 'kritične i upozorenja',
+      info: 'bilo koje ozbiljnosti',
+    },
+    unsupported: 'Nema provere stanja za ovu bazu',
+    alert: {
+      one: '{name}: {count} nov ili pogoršan nalaz',
+      few: '{name}: {count} nova ili pogoršana nalaza',
+      other: '{name}: {count} novih ili pogoršanih nalaza',
+    },
+    more: { one: 'i još {count}', few: 'i još {count}', other: 'i još {count}' },
+    findings: {
+      one: '{count} nov ili pogoršan',
+      few: '{count} nova ili pogoršana',
+      other: '{count} novih ili pogoršanih',
+    },
+    watch: 'Nadgledaj',
+    watchHint: 'Pokreći ovu proveru u redovnim razmacima i upozori kada se pojave nalazi',
+    watched: 'Nadgleda se',
+    watchedHint: 'Provera se pokreće {interval}: izmeni nadgledanje',
+    open: 'Otvori proveru',
+  },
 };

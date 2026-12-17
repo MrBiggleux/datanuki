@@ -246,17 +246,14 @@ async function saveSnapshot(key: string, connectionId: string, schema: string, i
   const run = useCheckup.getState().runs[key];
   if (!run?.results || run.phase !== 'done') return;
   try {
-    const saved = await backend.saveCheckupSnapshot({
-      id: run.snapshotId ?? '',
+    const saved = await storeSnapshot(
+      run.snapshotId,
       connectionId,
-      name: schema,
-      provider: info.provider,
-      serverVersion: info.server.version,
-      at: run.at ?? Date.now(),
-      results: snapshotResults(run.results, PROVIDER_DIALECTS[info.provider]),
-      createdAt: 0,
-      updatedAt: 0,
-    });
+      schema,
+      info,
+      run.at ?? Date.now(),
+      run.results,
+    );
     const now = useCheckup.getState().runs[key];
     if (!now) return;
     useCheckup.getState().patch(key, {
@@ -265,6 +262,103 @@ async function saveSnapshot(key: string, connectionId: string, schema: string, i
     });
   } catch {
     // Historique indisponible : le bilan reste affiché, sans comparaison la prochaine fois.
+  }
+}
+
+/**
+ * Enregistre un instantané de bilan (nouveau sans `id`) : résultats sans erreurs de lecture ni
+ * littéraux (`snapshotResults`).
+ */
+export function storeSnapshot(
+  id: string | undefined,
+  connectionId: string,
+  schema: string,
+  info: Pick<SessionInfo, 'provider' | 'server'>,
+  at: number,
+  results: CheckResult[],
+) {
+  return backend.saveCheckupSnapshot({
+    id: id ?? '',
+    connectionId,
+    name: schema,
+    provider: info.provider,
+    serverVersion: info.server.version,
+    at,
+    results: snapshotResults(results, PROVIDER_DIALECTS[info.provider]),
+    createdAt: 0,
+    updatedAt: 0,
+  });
+}
+
+/** Bilan sans feuille arrêté au-delà de son délai. */
+export class CheckupTimedOut extends Error {
+  constructor() {
+    super('timeout');
+  }
+}
+
+/**
+ * Bilan d'un schéma sans feuille (surveillance) : une connexion à part, ouverte puis refermée,
+ * les contrôles par requête l'un après l'autre puis la structure ; arrêté au-delà de
+ * `timeoutMs` (`CheckupTimedOut`). Rien n'est modifié dans la base.
+ */
+export async function collectCheckup(
+  connectionId: string,
+  schema: string,
+  timeoutMs: number,
+): Promise<{ info: SessionInfo; results: CheckResult[]; at: number }> {
+  const info = await backend.openSession(connectionId);
+  const op = `checkup-watch-${crypto.randomUUID()}`;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void backend.compareCancel(op).catch(() => undefined);
+    void backend.cancel(info.sessionId, RUN).catch(() => undefined);
+  }, timeoutMs);
+  try {
+    const connection = useConnections.getState().list.find((c) => c.id === connectionId);
+    const context: CheckContext = {
+      provider: info.provider,
+      schema,
+      version: majorVersion(info.provider, info.server.version),
+      locale: currentLocale(),
+      diagnosticsPack: !!connection?.diagnosticsPack,
+    };
+    const queries = checksFor(QUERY_CHECKS, info.provider);
+    const order = [...queries, ...STRUCTURE_CHECKS].map((c) => c.id);
+    const results: CheckResult[] = [];
+    const read = reader(info.sessionId);
+    for (const check of queries) {
+      if (timedOut) throw new CheckupTimedOut();
+      results.push(await runQueryCheck(check, context, read, errorText));
+    }
+    try {
+      const snapshot = await backend.compareSnapshot(
+        info.sessionId,
+        schema,
+        { design: true, programmable: false },
+        op,
+        () => undefined,
+      );
+      results.push(...runStructureChecks(STRUCTURE_CHECKS, snapshot));
+    } catch (error) {
+      if (timedOut) throw new CheckupTimedOut();
+      results.push(
+        ...STRUCTURE_CHECKS.map((c) => ({
+          id: c.id,
+          category: c.category,
+          status: 'failed' as const,
+          findings: [],
+          error: errorText(error),
+        })),
+      );
+    }
+    if (timedOut) throw new CheckupTimedOut();
+    results.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    return { info, results, at: Date.now() };
+  } finally {
+    clearTimeout(timer);
+    void backend.closeSession(info.sessionId).catch(() => undefined);
   }
 }
 

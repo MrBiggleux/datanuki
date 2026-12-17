@@ -1,13 +1,16 @@
-import { BellRing } from 'lucide-react';
+import { BellRing, HeartPulse } from 'lucide-react';
 import { useState } from 'react';
 import { useT } from '../../i18n';
 import { runWatch } from '../../lib/watchActions';
+import { SEVERITIES, type Severity } from '../../lib/checkup/model';
 import {
+  CHECKUP_INTERVALS,
   clampInterval,
   COMPARE_OPS,
   INTERVALS,
   intervalText,
   isReadQuery,
+  MAX_TIMEOUT,
   type CompareOp,
   type Watch,
   type WatchCondition,
@@ -17,9 +20,13 @@ import { useWatches } from '../../store/watches';
 import { Select } from '../Select';
 import { Modal, Switch } from '../ui';
 
-type Kind = WatchCondition['kind'];
+/** Conditions d'une requête (le bilan de santé a la sienne). */
+type Kind = Exclude<WatchCondition['kind'], 'checkup'>;
 
-/** Fenêtre d'une surveillance : nom, requête, intervalle, condition d'alerte, délai. */
+/**
+ * Fenêtre d'une surveillance : nom, requête, intervalle, condition d'alerte, délai. Pour le
+ * bilan de santé d'un schéma : pas de requête, la gravité à partir de laquelle alerter.
+ */
 export function WatchDialog({
   watch,
   isNew,
@@ -33,13 +40,15 @@ export function WatchDialog({
   const [draft, setDraft] = useState(watch);
   const change = (patch: Partial<Watch>) => setDraft((d) => ({ ...d, ...patch }));
   const condition = draft.condition;
-  const threshold = condition.kind === 'change' ? 0 : condition.value;
-  const op: CompareOp = condition.kind === 'change' ? '>' : condition.op;
-  const readOnly = isReadQuery(draft.sql);
+  const checkup = condition.kind === 'checkup' ? condition : null;
+  const compared = condition.kind === 'rows' || condition.kind === 'value' ? condition : null;
+  const threshold = compared?.value ?? 0;
+  const op: CompareOp = compared?.op ?? '>';
+  const readOnly = !!checkup || isReadQuery(draft.sql);
   const valid = !!draft.name.trim() && readOnly;
-  const intervals = [...new Set([...INTERVALS, clampInterval(draft.interval)])].sort(
-    (a, b) => a - b,
-  );
+  const intervals = [
+    ...new Set([...(checkup ? CHECKUP_INTERVALS : INTERVALS), clampInterval(draft.interval)]),
+  ].sort((a, b) => a - b);
 
   const save = (andRun: boolean) => {
     if (!valid) return;
@@ -59,7 +68,7 @@ export function WatchDialog({
       open
       className="watch-dialog"
       width={560}
-      icon={<BellRing size={16} />}
+      icon={checkup ? <HeartPulse size={16} /> : <BellRing size={16} />}
       title={t(isNew ? 'watches.dialog.new' : 'watches.dialog.edit')}
       onClose={onClose}
       footer={
@@ -91,17 +100,23 @@ export function WatchDialog({
           onChange={(e) => change({ name: e.target.value })}
         />
       </label>
-      <label className="field modal-grow">
-        <span className="field-label">{t('watches.dialog.sql')}</span>
-        <textarea
-          className="textarea mono"
-          rows={5}
-          value={draft.sql}
-          spellCheck={false}
-          onChange={(e) => change({ sql: e.target.value })}
-        />
-        {!readOnly && <span className="field-error">{t('watches.dialog.readOnly')}</span>}
-      </label>
+      {checkup ? (
+        <p className="faint watch-checkup-note">
+          {t('watches.checkup.description', { schema: checkup.schema })}
+        </p>
+      ) : (
+        <label className="field modal-grow">
+          <span className="field-label">{t('watches.dialog.sql')}</span>
+          <textarea
+            className="textarea mono"
+            rows={5}
+            value={draft.sql}
+            spellCheck={false}
+            onChange={(e) => change({ sql: e.target.value })}
+          />
+          {!readOnly && <span className="field-error">{t('watches.dialog.readOnly')}</span>}
+        </label>
+      )}
       <div className="watch-fields">
         <label className="field">
           <span className="field-label">{t('watches.dialog.interval')}</span>
@@ -117,54 +132,70 @@ export function WatchDialog({
             className="input"
             type="number"
             min={5}
-            max={600}
+            max={MAX_TIMEOUT}
             value={draft.timeout}
             onChange={(e) =>
-              change({ timeout: Math.min(600, Math.max(5, Number(e.target.value) || 30)) })
-            }
-          />
-        </label>
-      </div>
-      <div className="watch-fields">
-        <label className="field grow">
-          <span className="field-label">{t('watches.dialog.condition')}</span>
-          <Select<Kind>
-            value={condition.kind}
-            options={(['rows', 'value', 'change'] as const).map((k) => ({
-              value: k,
-              label: t(`watches.dialog.kinds.${k}`),
-            }))}
-            onChange={(kind) =>
               change({
-                condition: kind === 'change' ? { kind } : { kind, op, value: threshold },
+                timeout: Math.min(MAX_TIMEOUT, Math.max(5, Number(e.target.value) || 30)),
               })
             }
           />
         </label>
-        {condition.kind !== 'change' && (
-          <>
-            <label className="field watch-op">
-              <span className="field-label">&nbsp;</span>
-              <Select<CompareOp>
-                value={op}
-                options={COMPARE_OPS.map((o) => ({ value: o, label: o }))}
-                onChange={(o) => change({ condition: { ...condition, op: o } })}
-              />
-            </label>
-            <label className="field watch-threshold">
-              <span className="field-label">{t('watches.dialog.threshold')}</span>
-              <input
-                className="input mono"
-                type="number"
-                value={threshold}
-                onChange={(e) =>
-                  change({ condition: { ...condition, value: Number(e.target.value) || 0 } })
-                }
-              />
-            </label>
-          </>
-        )}
       </div>
+      {checkup ? (
+        <label className="field">
+          <span className="field-label">{t('watches.checkup.severity')}</span>
+          <Select<Severity>
+            value={checkup.severity}
+            options={SEVERITIES.map((s) => ({
+              value: s,
+              label: t(`watches.checkup.severities.${s}`),
+            }))}
+            onChange={(severity) => change({ condition: { ...checkup, severity } })}
+          />
+        </label>
+      ) : (
+        <div className="watch-fields">
+          <label className="field grow">
+            <span className="field-label">{t('watches.dialog.condition')}</span>
+            <Select<Kind>
+              value={condition.kind as Kind}
+              options={(['rows', 'value', 'change'] as const).map((k) => ({
+                value: k,
+                label: t(`watches.dialog.kinds.${k}`),
+              }))}
+              onChange={(kind) =>
+                change({
+                  condition: kind === 'change' ? { kind } : { kind, op, value: threshold },
+                })
+              }
+            />
+          </label>
+          {compared && (
+            <>
+              <label className="field watch-op">
+                <span className="field-label">&nbsp;</span>
+                <Select<CompareOp>
+                  value={op}
+                  options={COMPARE_OPS.map((o) => ({ value: o, label: o }))}
+                  onChange={(o) => change({ condition: { ...compared, op: o } })}
+                />
+              </label>
+              <label className="field watch-threshold">
+                <span className="field-label">{t('watches.dialog.threshold')}</span>
+                <input
+                  className="input mono"
+                  type="number"
+                  value={threshold}
+                  onChange={(e) =>
+                    change({ condition: { ...compared, value: Number(e.target.value) || 0 } })
+                  }
+                />
+              </label>
+            </>
+          )}
+        </div>
+      )}
       <label className="field watch-enabled">
         <Switch
           on={draft.enabled}

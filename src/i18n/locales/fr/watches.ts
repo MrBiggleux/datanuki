@@ -16,6 +16,7 @@ export const watches = {
     interval: 'Toutes les',
     minutes: { one: '{count} minute', other: '{count} minutes' },
     hours: { one: '{count} heure', other: '{count} heures' },
+    days: { one: '{count} jour', other: '{count} jours' },
     condition: 'Alerter quand',
     kinds: {
       rows: 'le nombre de lignes',
@@ -31,7 +32,11 @@ export const watches = {
     test: 'Essayer',
   },
   labels: { rows: 'Lignes', value: 'Valeur', change: 'Résultat changé' },
-  every: 'toutes les {interval}',
+  every: {
+    minutes: { one: 'chaque minute', other: 'toutes les {count} minutes' },
+    hours: { one: 'toutes les heures', other: 'toutes les {count} heures' },
+    days: { one: 'tous les jours', other: 'tous les {count} jours' },
+  },
   never: 'jamais exécutée',
   lastRun: 'dernière exécution {when}',
   status: {
@@ -63,4 +68,28 @@ export const watches = {
   },
   cleared: '{name} : revenu à la normale',
   saved: 'Surveillance enregistrée',
+  checkup: {
+    name: 'Bilan de {schema}',
+    label: 'Bilan de santé de {schema}',
+    description:
+      'Le bilan de santé du schéma {schema} est relancé sur une connexion à part, en lecture seule, puis gardé dans son historique comme un bilan ouvert à la main. Une alerte part quand des constats nouveaux ou aggravés apparaissent depuis le bilan précédent ; les constats ignorés ne comptent pas.',
+    severity: 'Alerter pour les constats nouveaux ou aggravés',
+    severities: {
+      critical: 'critiques seulement',
+      warning: 'critiques et avertissements',
+      info: 'de toute gravité',
+    },
+    unsupported: 'Pas de bilan de santé pour cette base',
+    alert: {
+      one: '{name} : {count} constat nouveau ou aggravé',
+      other: '{name} : {count} constats nouveaux ou aggravés',
+    },
+    more: { one: 'et {count} autre', other: 'et {count} autres' },
+    findings: { one: '{count} nouveau ou aggravé', other: '{count} nouveaux ou aggravés' },
+    watch: 'Surveiller',
+    watchHint: 'Relancer ce bilan à intervalle régulier et alerter quand des constats apparaissent',
+    watched: 'Surveillé',
+    watchedHint: 'Bilan relancé {interval} : modifier la surveillance',
+    open: 'Ouvrir le bilan',
+  },
 };

@@ -480,7 +480,7 @@ export const fr: HelpContent = {
       title: 'Requêtes surveillées',
       summary: 'Une requête relancée à intervalle régulier, avec une alerte.',
       keywords:
-        'surveillance surveiller alerte seuil intervalle minutes supervision exploitation monitoring tâche planifiée',
+        'surveillance surveiller alerte seuil intervalle minutes supervision exploitation monitoring tâche planifiée bilan de santé',
       blocks: [
         {
           type: 'p',
@@ -493,6 +493,7 @@ export const fr: HelpContent = {
             'Une alerte arrive dans le centre de notifications (un clic ramène à la connexion), la fenêtre clignote dans la barre des tâches si elle n’est pas au premier plan ; un seuil n’alerte qu’au moment où il est franchi, puis « revenu à la normale ».',
             'Intervalle d’une minute à un jour, délai maximal par exécution (annulée au-delà), une seule exécution à la fois par surveillance ; « Essayer » l’exécute aussitôt.',
             'La liste est gardée entre deux lancements (et reprise par le transfert d’environnement) ; une surveillance se met en pause, se modifie ou s’ouvre dans une feuille. Seules les requêtes de lecture sont acceptées ; une connexion dont le mot de passe n’est pas enregistré ne peut pas être surveillée.',
+            'Le [bilan de santé](#checkup) d’un schéma se surveille aussi (« Surveiller » dans sa feuille) : toutes les heures à toutes les semaines, avec une alerte pour les constats nouveaux ou aggravés depuis le bilan précédent.',
           ],
         },
       ],
@@ -725,7 +726,7 @@ export const fr: HelpContent = {
       title: 'Bilan de santé',
       summary: 'Les points faibles d’un schéma, avec leur correction à relire.',
       keywords:
-        'bilan santé historique depuis dernière fois comparer évolution nouveau résolu aggravé corriger correction ia expliquer plan action audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
+        'bilan santé surveiller périodique planifié chaque jour alerte historique depuis dernière fois comparer évolution nouveau résolu aggravé corriger correction ia expliquer plan action audit wraparound bouclage slot réplication vacuum pg_hba trust sauvegarde backup tablespace rman archivelog droits  dba administration optimisation index redondant doublon clé étrangère sans index clé primaire contrôle diagnostic rapport',
       blocks: [
         {
           type: 'p',
@@ -778,6 +779,10 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: 'Chaque bilan est gardé (30 par schéma, avec la connexion et dans l’environnement transféré ; sans le texte des erreurs, les valeurs des requêtes remplacées par `?`) et comparé au précédent : « **Depuis le bilan du …** » donne les constats nouveaux, résolus, aggravés et améliorés, chaque constat porte sa marque (« Nouveau », « Aggravé »… ; « Évolué » quand une valeur a changé, l’ancienne en infobulle) et les constats résolus se listent en bas. La liste choisit un bilan plus ancien (la semaine dernière, avant une mise en production) ; la corbeille l’oublie. Un constat corrigé par « Corriger » met à jour le bilan enregistré. Le rapport Markdown et le plan d’action IA tiennent compte de la comparaison.',
+        },
+        {
+          type: 'p',
+          text: '« **Surveiller** » relance le bilan à intervalle régulier (toutes les heures, tous les jours, toutes les semaines…) depuis le panneau [Surveillance](#watches), sur une connexion à part et en lecture seule ; chaque bilan relancé est gardé dans l’historique comme un bilan ouvert à la main. Une alerte part quand des constats nouveaux ou aggravés apparaissent depuis le bilan précédent, à partir de la gravité choisie (critiques seulement, critiques et avertissements, ou tous) ; les constats ignorés ne comptent pas. Le bouton devient « Surveillé » ; un clic modifie la surveillance.',
         },
         {
           type: 'p',

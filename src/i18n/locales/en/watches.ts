@@ -16,6 +16,7 @@ export const watches = {
     interval: 'Every',
     minutes: { one: '{count} minute', other: '{count} minutes' },
     hours: { one: '{count} hour', other: '{count} hours' },
+    days: { one: '{count} day', other: '{count} days' },
     condition: 'Alert when',
     kinds: {
       rows: 'the number of rows',
@@ -31,7 +32,11 @@ export const watches = {
     test: 'Try',
   },
   labels: { rows: 'Rows', value: 'Value', change: 'Result changed' },
-  every: 'every {interval}',
+  every: {
+    minutes: { one: 'every minute', other: 'every {count} minutes' },
+    hours: { one: 'every hour', other: 'every {count} hours' },
+    days: { one: 'every day', other: 'every {count} days' },
+  },
   never: 'never run',
   lastRun: 'last run {when}',
   status: {
@@ -63,4 +68,28 @@ export const watches = {
   },
   cleared: '{name}: back to normal',
   saved: 'Watch saved',
+  checkup: {
+    name: 'Health check of {schema}',
+    label: 'Health check of {schema}',
+    description:
+      'The health check of schema {schema} is run again on a separate, read-only connection, then kept in its history like a health check opened by hand. An alert is raised when new or worse findings appear since the previous health check; ignored findings do not count.',
+    severity: 'Alert for new or worse findings',
+    severities: {
+      critical: 'critical only',
+      warning: 'critical and warnings',
+      info: 'of any severity',
+    },
+    unsupported: 'No health check for this database',
+    alert: {
+      one: '{name}: {count} new or worse finding',
+      other: '{name}: {count} new or worse findings',
+    },
+    more: { one: 'and {count} more', other: 'and {count} more' },
+    findings: { one: '{count} new or worse', other: '{count} new or worse' },
+    watch: 'Watch',
+    watchHint: 'Run this health check at regular intervals and alert when findings appear',
+    watched: 'Watched',
+    watchedHint: 'Health check run {interval}: edit the watch',
+    open: 'Open the health check',
+  },
 };

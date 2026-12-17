@@ -478,7 +478,8 @@ export const en: HelpContent = {
     watches: {
       title: 'Watched queries',
       summary: 'A query run again at a regular interval, with an alert.',
-      keywords: 'watch alert threshold interval minutes monitoring operations scheduled task',
+      keywords:
+        'watch alert threshold interval minutes monitoring operations scheduled task health check',
       blocks: [
         {
           type: 'p',
@@ -491,6 +492,7 @@ export const en: HelpContent = {
             'An alert lands in the notification center (a click leads back to the connection), the window flashes in the taskbar when it is not in front; a threshold only alerts when it is crossed, then “back to normal”.',
             'Interval from one minute to one day, maximum duration per run (cancelled beyond it), one run at a time per watch; “Try” runs it right away.',
             'The list is kept between launches (and carried by the environment transfer); a watch can be paused, edited or opened in a worksheet. Only read queries are accepted; a connection whose password is not saved cannot be watched.',
+            'The [health check](#checkup) of a schema can be watched too (“Watch” in its worksheet): from every hour to every week, with an alert for new or worse findings since the previous health check.',
           ],
         },
       ],
@@ -721,7 +723,7 @@ export const en: HelpContent = {
       title: 'Health check',
       summary: 'The weak spots of a schema, with fixes to review.',
       keywords:
-        'health check history since last time compare trend new resolved worse fix ai explain action plan audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
+        'health check watch periodic scheduled daily alert history since last time compare trend new resolved worse fix ai explain action plan audit wraparound replication slot vacuum pg_hba trust backup tablespace rman archivelog privileges  dba administration tuning redundant duplicate index foreign key without index primary key diagnosis report',
       blocks: [
         {
           type: 'p',
@@ -774,6 +776,10 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: 'Each health check is kept (30 per schema, with the connection and in the transferred environment; without the text of errors, the values of queries replaced by `?`) and compared with the previous one: “**Since the health check of …**” gives the new, resolved, worse and better findings, each finding carries its mark (“New”, “Worse”…; “Changed” when a value changed, the old one in a tooltip) and the resolved findings are listed at the bottom. The list picks an older health check (last week, before a release); the bin forgets it. A finding fixed by “Fix” updates the saved health check. The Markdown report and the AI action plan take the comparison into account.',
+        },
+        {
+          type: 'p',
+          text: '“**Watch**” runs the health check again at regular intervals (every hour, every day, every week…) from the [Watch](#watches) panel, on a separate connection and read-only; each health check run this way is kept in the history like one opened by hand. An alert goes out when new or worse findings appear since the previous health check, from the chosen severity (critical only, critical and warnings, or all); ignored findings do not count. The button becomes “Watched”; a click edits the watch.',
         },
         {
           type: 'p',

@@ -4513,3 +4513,19 @@ button.dep-node:focus-visible {
   flex: none;
   color: var(--ok);
 }
+
+/* Bilan surveillé (bouton de l'en-tête du bilan) et surveillance d'un bilan dans le panneau. */
+.checkup-watched {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+.watch-kind {
+  flex: none;
+  align-self: center;
+  color: var(--text-muted);
+}
+.watch-checkup-note {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
