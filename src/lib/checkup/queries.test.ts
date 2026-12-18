@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type Translate } from '../../i18n';
+import { isMariaDb, MYSQL_CHECKS } from './checks/mysql';
 import { ORACLE_CHECKS } from './checks/oracle';
 import { POSTGRES_CHECKS, settingBytes } from './checks/postgres';
 import { SQL_SERVER_CHECKS } from './checks/sqlserver';
@@ -7,6 +8,7 @@ import {
   mssqlFamily,
   mssqlTopSql,
   mssqlTopWaits,
+  mysqlTopSql,
   oracleFamily,
   oraTopSql,
   oraTopWaits,
@@ -24,6 +26,7 @@ import {
   sqlExcerpt,
   rowObjects,
   runQueryCheck,
+  sortFindings,
   summarize,
   type CheckContext,
   type CheckRow,
@@ -272,6 +275,174 @@ describe('bilan de santé : contrôles Oracle', () => {
   });
 });
 
+describe('bilan de santé : contrôles MySQL et MariaDB', () => {
+  const mysql8 = { ...ctx('mysql'), version: 8 };
+  const maria = { ...ctx('mariadb'), version: 10 };
+
+  it('MariaDB reconnue à sa version, même déclarée « MySQL »', () => {
+    expect(isMariaDb(mysql8)).toBe(false);
+    expect(isMariaDb(maria)).toBe(true);
+    expect(isMariaDb({ provider: 'mysql', version: 11 })).toBe(true);
+    expect(isMariaDb({ provider: 'mysql', version: null })).toBe(false);
+    expect(majorVersion('mariadb', '10.11.14-MariaDB-0ubuntu0.24.04.1')).toBe(10);
+    expect(majorVersion('mysql', '8.0.46-0ubuntu0.24.04.6')).toBe(8);
+    // Requêtes propres à chacun : compteurs, comptes, réplication.
+    expect(checkSql(check('mysqlSettings'), mysql8)).toContain('performance_schema.global_status');
+    expect(checkSql(check('mysqlSettings'), maria)).toContain('information_schema.GLOBAL_STATUS');
+    expect(checkSql(check('mysqlAccounts'), mysql8)).toContain('FROM mysql.user');
+    expect(checkSql(check('mysqlAccounts'), { ...mysql8, version: 11 })).toContain(
+      'FROM mysql.global_priv',
+    );
+    expect(checkSql(check('mysqlReplication'), mysql8)).toMatch(/SHOW REPLICA STATUS$/);
+    expect(checkSql(check('mysqlReplication'), maria)).toMatch(/SHOW ALL SLAVES STATUS$/);
+  });
+
+  it('paramètres : validation non écrite, connexions à la limite, journal lent, cache d’origine', () => {
+    const findings = sortFindings(evaluate('mysqlSettings', SAMPLES.mysqlSettings, mysql8));
+    expect(findings.map((f) => [f.variant, f.severity])).toEqual([
+      ['connections', 'critical'],
+      ['flushAtCommit', 'warning'],
+      ['bufferPoolDefault', 'info'],
+      ['slowLogOff', 'info'],
+    ]);
+    const byVariant = Object.fromEntries(findings.map((f) => [f.variant, f]));
+    expect(byVariant.connections.params).toMatchObject({ peak: '151', percent: '100' });
+    expect(byVariant.flushAtCommit.script).toBe('SET PERSIST innodb_flush_log_at_trx_commit = 1;');
+    expect(byVariant.slowLogOff.script).toBe('SET PERSIST slow_query_log = ON;');
+    expect(byVariant.bufferPoolDefault.params.value).toBe('128 MB');
+    expect(byVariant.bufferPoolDefault.script).toBeUndefined();
+    // MariaDB : pas de SET PERSIST.
+    expect(
+      evaluate('mysqlSettings', SAMPLES.mysqlSettings, maria).find(
+        (f) => f.variant === 'slowLogOff',
+      )?.script,
+    ).toBe('SET GLOBAL slow_query_log = ON;');
+    // Pic à 88 % : avertissement ; serveur réglé : rien.
+    expect(
+      evaluate(
+        'mysqlSettings',
+        [
+          {
+            buffer_pool: 8 * 1024 ** 3,
+            slow_log: 'ON',
+            flush_at_commit: 1,
+            max_connections: 500,
+            max_used: 440,
+          },
+        ],
+        mysql8,
+      ).map((f) => [f.variant, f.severity]),
+    ).toEqual([['connections', 'warning']]);
+    expect(
+      evaluate(
+        'mysqlSettings',
+        [
+          {
+            buffer_pool: 8 * 1024 ** 3,
+            slow_log: 1,
+            flush_at_commit: 1,
+            max_connections: 500,
+            max_used: null,
+          },
+        ],
+        mysql8,
+      ),
+    ).toEqual([]);
+  });
+
+  it('journal binaire coupé, jamais purgé', () => {
+    expect(evaluate('mysqlBinlog', [{ binlog: '0', expire_s: '0' }], maria)).toMatchObject([
+      { variant: 'off', severity: 'warning' },
+    ]);
+    expect(evaluate('mysqlBinlog', SAMPLES.mysqlBinlog, mysql8)).toMatchObject([
+      {
+        variant: 'neverPurged',
+        severity: 'info',
+        script: 'SET PERSIST binlog_expire_logs_seconds = 604800;',
+      },
+    ]);
+    expect(evaluate('mysqlBinlog', SAMPLES.mysqlBinlog, maria)[0].script).toBe(
+      'SET GLOBAL expire_logs_days = 7;',
+    );
+    expect(evaluate('mysqlBinlog', [{ binlog: 1, expire_s: '2592000' }], mysql8)).toEqual([]);
+  });
+
+  it('comptes : root distant, anonyme, sans mot de passe (authentification externe exclue)', () => {
+    const findings = sortFindings(evaluate('mysqlAccounts', SAMPLES.mysqlAccounts, maria));
+    expect(findings.map((f) => [f.variant, f.severity, f.params.account])).toEqual([
+      ['noPassword', 'critical', "'app'@'%'"],
+      ['noPassword', 'critical', "'root'@'vm'"],
+      ['anonymous', 'warning', "''@'localhost'"],
+      ['remoteRoot', 'warning', "'root'@'vm'"],
+    ]);
+    expect(findings.find((f) => f.variant === 'remoteRoot')?.script).toBe(
+      "ALTER USER 'root'@'vm' ACCOUNT LOCK;",
+    );
+    expect(findings.find((f) => f.variant === 'anonymous')?.script).toBe(
+      "DROP USER ''@'localhost';",
+    );
+    // Le nouveau mot de passe ne s'écrit jamais dans un script.
+    expect(findings.filter((f) => f.variant === 'noPassword').map((f) => f.script)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    // Clés distinctes pour deux constats du même compte.
+    expect(new Set(findings.map((f) => f.object)).size).toBe(findings.length);
+    // Nom de compte échappé (apostrophe, barre oblique inverse).
+    expect(
+      evaluate(
+        'mysqlAccounts',
+        [{ account_user: 'root', account_host: "o'k\\", blank_auth: 0 }],
+        mysql8,
+      )[0].script,
+    ).toBe("ALTER USER 'root'@'o''k\\\\' ACCOUNT LOCK;");
+  });
+
+  it('réplication : réception, application arrêtées, retard ; rien sur un serveur seul', () => {
+    const findings = sortFindings(evaluate('mysqlReplication', SAMPLES.mysqlReplication, mysql8));
+    expect(findings.map((f) => [f.variant, f.severity, f.params])).toEqual([
+      ['lag', 'critical', { source: 'db-main', lag: '90' }],
+      ['receiving', 'critical', { source: '10.0.0.5', state: 'Connecting', errno: '2003' }],
+      ['applying', 'critical', { source: 'db-eu (eu)', errno: '1062' }],
+    ]);
+    expect(
+      evaluate(
+        'mysqlReplication',
+        [
+          {
+            source_host: 'db',
+            replica_io_running: 'Yes',
+            replica_sql_running: 'Yes',
+            seconds_behind_source: '400',
+          },
+        ],
+        mysql8,
+      ).map((f) => [f.variant, f.severity]),
+    ).toEqual([['lag', 'warning']]);
+    expect(evaluate('mysqlReplication', [], maria)).toEqual([]);
+  });
+
+  it('requêtes coûteuses : empreinte abrégée, EXPLAIN du texte normalisé, performance_schema coupé', () => {
+    const findings = mysqlTopSql.evaluate(SAMPLES.mysqlTopSql, mysql8);
+    expect(findings.map((f) => [f.severity, f.object, f.params.owner, f.params.percent])).toEqual([
+      ['warning', 'cc476cef1bf3991d', 'shop', '97'],
+    ]);
+    expect(findings[0].script).toBe('EXPLAIN\nSELECT `benchmark` ( ? , `md5` (?) );');
+    const row = { ...SAMPLES.mysqlTopSql[0], share_pct: '30' };
+    // Liste repliée ou texte tronqué (`...`), instruction sans plan : pas de script.
+    for (const sql_text of [
+      'SELECT * FROM t WHERE id IN (...)',
+      'SHOW TABLES',
+      'CALL refresh ( ? )',
+    ])
+      expect(mysqlTopSql.evaluate([{ ...row, sql_text }], mysql8)[0].script).toBeUndefined();
+    expect(() => mysqlTopSql.evaluate([{ ps_enabled: 0, query_id: null }], maria)).toThrow(
+      CheckUnavailable,
+    );
+    expect(mysqlTopSql.evaluate([{ ps_enabled: 1, query_id: null }], maria)).toEqual([]);
+  });
+});
+
 describe('bilan de santé : charge (requêtes coûteuses, attentes)', () => {
   it('PostgreSQL : requête dominante, texte sous EXPLAIN ; requêtes illisibles laissées de côté', () => {
     const findings = evaluate('pgTopSql', SAMPLES.pgTopSql);
@@ -403,6 +574,7 @@ describe('bilan de santé : contrôles par requête', () => {
     }
     findings.push(
       ...evaluate('pgStatStatements', [{ installed: 0, preload: 'pg_stat_statements' }]),
+      ...evaluate('mysqlBinlog', [{ binlog: 0 }]),
     );
     for (const language of ['fr', 'en', 'sr']) {
       for (const c of QUERY_CHECKS) {
@@ -417,8 +589,11 @@ describe('bilan de santé : contrôles par requête', () => {
         expect(text, `${language} ${findingKeyText(f)}`).not.toBe(findingKeyText(f));
         for (const [, name] of text.matchAll(/\{(\w+)\}/g)) expect(f.params).toHaveProperty(name);
       }
-      const pluggable = 'checkup.checks.oraResourceLimits.pluggable';
-      expect(translate(language, pluggable as never)).not.toBe(pluggable);
+      for (const reason of [
+        'checkup.checks.oraResourceLimits.pluggable',
+        'checkup.checks.mysqlTopSql.performanceSchemaOff',
+      ])
+        expect(translate(language, reason as never)).not.toBe(reason);
     }
   });
 
@@ -431,6 +606,8 @@ describe('bilan de santé : contrôles par requête', () => {
       mssqlTopWaits,
     ]);
     expect(checksFor(QUERY_CHECKS, 'oracle')).toEqual([...ORACLE_CHECKS, oraTopSql, oraTopWaits]);
+    expect(checksFor(QUERY_CHECKS, 'mysql')).toEqual([...MYSQL_CHECKS, mysqlTopSql]);
+    expect(checksFor(QUERY_CHECKS, 'mariadb')).toEqual([...MYSQL_CHECKS, mysqlTopSql]);
     expect(checksFor(QUERY_CHECKS, 'sqlite')).toEqual([]);
   });
 

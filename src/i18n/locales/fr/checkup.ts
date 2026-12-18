@@ -198,6 +198,16 @@ export const checkup = {
         'Le réseau ({events}) représente {percent} % du temps relevé ({elapsed}) : trop d’allers-retours avec le client (lignes lues une à une).',
       cpu: 'Le processeur ({events}) représente {percent} % du temps actif ({elapsed}) : commencer par les requêtes les plus coûteuses.',
     },
+    mysqlTopSql: {
+      title: 'Requêtes les plus coûteuses',
+      why: 'D’après les empreintes de performance_schema (events_statements_summary_by_digest), cumulées depuis le démarrage du serveur : une requête qui prend une grosse part du temps est la première à optimiser. Le script ouvre son texte normalisé sous EXPLAIN : remplacer les ? par des valeurs réelles avant de l’exécuter.',
+      requires:
+        'Lire les statistiques des requêtes demande le droit SELECT sur performance_schema.',
+      performanceSchemaOff:
+        'performance_schema est coupé (c’est le réglage par défaut de MariaDB) : l’activer (performance_schema = ON dans la configuration) demande un redémarrage.',
+      finding:
+        'La requête {id} ({owner}) prend {percent} % du temps des requêtes : {elapsed} pour {executions} exécutions, {average} en moyenne — {excerpt}',
+    },
     pgSettings: {
       title: 'Paramètres du serveur',
       why: 'Quelques paramètres mettent les données ou les performances en danger : sans autovacuum ni comptage des statistiques, les tables gonflent et le bouclage des identifiants de transaction approche ; sans fsync ni full_page_writes, une panne peut corrompre la base.',
@@ -345,6 +355,47 @@ export const checkup = {
       requires: 'Lire V$RMAN_BACKUP_JOB_DETAILS demande un droit sur le dictionnaire.',
       never: 'Aucune sauvegarde RMAN complète ou incrémentale réussie n’est connue.',
       old: 'La dernière sauvegarde RMAN réussie date de {days} jours.',
+    },
+    mysqlSettings: {
+      title: 'Paramètres du serveur',
+      why: 'Quelques paramètres dont la valeur d’installation ne convient pas à une base en service. Les scripts changent le paramètre à chaud : SET PERSIST le garde au redémarrage sur MySQL ; sur MariaDB, SET GLOBAL est à reporter dans le fichier de configuration.',
+      flushAtCommit:
+        'innodb_flush_log_at_trx_commit vaut {value} : le journal InnoDB n’est pas écrit sur disque à chaque validation, les dernières transactions validées sont perdues si le serveur tombe.',
+      connections:
+        'Le pic de connexions depuis le démarrage ({peak}) atteint {percent} % de max_connections ({limit}) : au-delà, les nouvelles connexions sont refusées (« Too many connections »).',
+      slowLogOff:
+        'Le journal des requêtes lentes (slow_query_log) est coupé : rien ne garde la trace des requêtes qui dépassent long_query_time.',
+      bufferPoolDefault:
+        'innodb_buffer_pool_size est resté à sa valeur d’installation ({value}) : bien trop peu pour une base en service, où l’on y consacre souvent la moitié de la mémoire ou plus. Le changer demande de connaître la mémoire du serveur : pas de script.',
+    },
+    mysqlBinlog: {
+      title: 'Journal binaire',
+      why: 'Le journal binaire (binlog) garde chaque modification : sans lui, une restauration s’arrête à la dernière sauvegarde, et aucune réplication n’est possible. Ses fichiers jamais purgés finissent par remplir le disque.',
+      off: 'Le journal binaire est coupé (log_bin) : pas de restauration à un instant donné ni de réplication. L’activer demande un redémarrage : pas de script.',
+      neverPurged:
+        'Les journaux binaires ne sont jamais purgés : ils s’accumulent jusqu’à remplir le disque. Le script les garde {days} jours ; à ajuster selon la fréquence des sauvegardes.',
+    },
+    mysqlAccounts: {
+      title: 'Comptes à risque',
+      why: 'Les comptes que mysql_secure_installation retire ou protège : root ouvert à d’autres machines, comptes anonymes, comptes sans mot de passe. Comptes verrouillés et rôles exclus. Avant de verrouiller ou de supprimer un compte, s’assurer qu’un autre compte d’administration existe et qu’aucune application ne s’en sert.',
+      requires: 'Lire les comptes demande le droit SELECT sur la base mysql.',
+      remoteRoot:
+        'Le compte {account} donne les droits de root depuis une autre machine que celle du serveur ({host}).',
+      anonymous:
+        'Le compte anonyme {account} accepte n’importe quel nom d’utilisateur, sans mot de passe.',
+      noPassword:
+        'Le compte {account} n’a pas de mot de passe : en définir un dans Administration › Utilisateurs et rôles.',
+    },
+    mysqlReplication: {
+      title: 'Réplication',
+      why: 'Sur un réplica : un thread arrêté laisse la copie de plus en plus en retard, sans bruit. Rien à signaler sur un serveur qui n’est pas un réplica. Pas de script : la reprise dépend de l’erreur (voir Last_IO_Error et Last_SQL_Error de SHOW REPLICA STATUS).',
+      requires:
+        'Lire l’état de la réplication demande le droit REPLICATION CLIENT (SLAVE MONITOR sur MariaDB).',
+      receiving:
+        'La réplication depuis {source} ne reçoit plus les changements (état {state}, erreur {errno}).',
+      applying:
+        'La réplication depuis {source} n’applique plus les changements reçus (erreur {errno}).',
+      lag: 'La réplication depuis {source} a {lag} minutes de retard.',
     },
     fkWithoutIndex: {
       title: 'Clés étrangères sans index',

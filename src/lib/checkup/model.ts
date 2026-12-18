@@ -61,7 +61,13 @@ export type CheckId =
   | 'oraFailedJobs'
   | 'oraBackups'
   | 'oraTopSql'
-  | 'oraTopWaits';
+  | 'oraTopWaits'
+  // MySQL et MariaDB.
+  | 'mysqlSettings'
+  | 'mysqlBinlog'
+  | 'mysqlAccounts'
+  | 'mysqlReplication'
+  | 'mysqlTopSql';
 
 /** Constat d'un contrôle : l'objet en cause et ce qu'il faut savoir pour le corriger. */
 export interface Finding {

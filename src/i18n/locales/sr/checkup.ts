@@ -210,6 +210,15 @@ export const checkup: Messages['checkup'] = {
         'Mreža ({events}) čini {percent} % zabeleženog vremena ({elapsed}): previše povratnih putovanja sa klijentom (redovi čitani jedan po jedan).',
       cpu: 'Procesor ({events}) čini {percent} % aktivnog vremena ({elapsed}): počnite od najskupljih upita.',
     },
+    mysqlTopSql: {
+      title: 'Najskuplji upiti',
+      why: 'Prema otiscima upita u performance_schema (events_statements_summary_by_digest), od pokretanja servera: upit koji uzima veliki deo vremena prvi se optimizuje. Skripta otvara njegov normalizovani tekst pod EXPLAIN: zamenite ? stvarnim vrednostima pre izvršavanja.',
+      requires: 'Čitanje statistike upita zahteva pravo SELECT nad performance_schema.',
+      performanceSchemaOff:
+        'performance_schema je isključen (podrazumevano na MariaDB-u): uključivanje (performance_schema = ON u konfiguraciji) zahteva ponovno pokretanje.',
+      finding:
+        'Upit {id} ({owner}) uzima {percent} % vremena upita: {elapsed} za {executions} izvršavanja, u proseku {average} — {excerpt}',
+    },
     pgSettings: {
       title: 'Parametri servera',
       why: 'Nekoliko parametara ugrožava podatke ili performanse: bez autovacuum-a i brojanja statistike tabele bubre i približava se prelivanje identifikatora transakcija; bez fsync-a i full_page_writes-a, pad može da ošteti bazu.',
@@ -349,6 +358,43 @@ export const checkup: Messages['checkup'] = {
       requires: 'Čitanje V$RMAN_BACKUP_JOB_DETAILS zahteva pravo na rečnik.',
       never: 'Nije poznata nijedna uspešna potpuna ili inkrementalna RMAN rezervna kopija.',
       old: 'Poslednja uspešna RMAN rezervna kopija je stara {days} dana.',
+    },
+    mysqlSettings: {
+      title: 'Parametri servera',
+      why: 'Nekoliko parametara čija vrednost iz instalacije ne odgovara bazi u upotrebi. Skripte menjaju parametar odmah: SET PERSIST ga čuva i posle ponovnog pokretanja na MySQL-u; na MariaDB-u, SET GLOBAL treba preneti u konfiguracionu datoteku.',
+      flushAtCommit:
+        'innodb_flush_log_at_trx_commit je {value}: InnoDB dnevnik se ne upisuje na disk pri svakoj potvrdi, poslednje potvrđene transakcije se gube ako server padne.',
+      connections:
+        'Najveći broj veza od pokretanja ({peak}) dostiže {percent} % od max_connections ({limit}): preko toga, nove veze se odbijaju („Too many connections”).',
+      slowLogOff:
+        'Dnevnik sporih upita (slow_query_log) je isključen: ništa ne beleži upite koji prelaze long_query_time.',
+      bufferPoolDefault:
+        'innodb_buffer_pool_size je ostao na vrednosti iz instalacije ({value}): mnogo premalo za bazu u upotrebi, kojoj se često daje polovina memorije ili više. Za promenu treba znati memoriju servera: nema skripte.',
+    },
+    mysqlBinlog: {
+      title: 'Binarni dnevnik',
+      why: 'Binarni dnevnik (binlog) čuva svaku izmenu: bez njega, vraćanje se zaustavlja na poslednjoj rezervnoj kopiji i replikacija nije moguća. Njegove datoteke, ako se nikad ne brišu, na kraju popune disk.',
+      off: 'Binarni dnevnik je isključen (log_bin): nema vraćanja na određeni trenutak ni replikacije. Uključivanje zahteva ponovno pokretanje: nema skripte.',
+      neverPurged:
+        'Binarni dnevnici se nikad ne brišu: gomilaju se dok ne popune disk. Skripta ih čuva {days} dana; prilagodite prema učestalosti rezervnih kopija.',
+    },
+    mysqlAccounts: {
+      title: 'Rizični nalozi',
+      why: 'Nalozi koje mysql_secure_installation uklanja ili štiti: root otvoren za druge mašine, anonimni nalozi, nalozi bez lozinke. Zaključani nalozi i uloge nisu uključeni. Pre zaključavanja ili brisanja naloga, proverite da postoji drugi administratorski nalog i da ga nijedna aplikacija ne koristi.',
+      requires: 'Čitanje naloga zahteva pravo SELECT nad bazom mysql.',
+      remoteRoot: 'Nalog {account} daje prava root-a sa mašine različite od servera ({host}).',
+      anonymous: 'Anonimni nalog {account} prihvata bilo koje korisničko ime, bez lozinke.',
+      noPassword:
+        'Nalog {account} nema lozinku: postavite je u Administracija › Korisnici i uloge.',
+    },
+    mysqlReplication: {
+      title: 'Replikacija',
+      why: 'Na replici: zaustavljena nit ostavlja kopiju sve više u zaostatku, bez upozorenja. Ništa za prijaviti na serveru koji nije replika. Nema skripte: nastavak zavisi od greške (videti Last_IO_Error i Last_SQL_Error iz SHOW REPLICA STATUS).',
+      requires:
+        'Čitanje stanja replikacije zahteva pravo REPLICATION CLIENT (SLAVE MONITOR na MariaDB-u).',
+      receiving: 'Replikacija sa {source} više ne prima izmene (stanje {state}, greška {errno}).',
+      applying: 'Replikacija sa {source} više ne primenjuje primljene izmene (greška {errno}).',
+      lag: 'Replikacija sa {source} kasni {lag} minuta.',
     },
     fkWithoutIndex: {
       title: 'Strani ključevi bez indeksa',

@@ -36,14 +36,20 @@ describe('catalogue du diagnostic guidé', () => {
     const ora = diagnosisTools('oracle', { trend: true }).map((t) => t.id);
     expect(ora.slice(0, 2)).toEqual(['sessions', 'activityTrend']);
     expect(ora).toContain('oraTopWaits');
-    // MySQL : pas de contrôle par requête, les autres lectures.
-    expect(diagnosisTools('mysql', { trend: false }).map((t) => t.id)).toEqual([
-      'sessions',
-      'structure',
-      'parameters',
-      'storage',
-      'jobs',
-    ]);
+    // MySQL et MariaDB : leurs contrôles du bilan, puis les autres lectures.
+    for (const provider of ['mysql', 'mariadb'] as const)
+      expect(diagnosisTools(provider, { trend: false }).map((t) => t.id)).toEqual([
+        'sessions',
+        'mysqlSettings',
+        'mysqlBinlog',
+        'mysqlAccounts',
+        'mysqlReplication',
+        'mysqlTopSql',
+        'structure',
+        'parameters',
+        'storage',
+        'jobs',
+      ]);
   });
 
   it('catalogue en texte : identifiant et ce qu’il lit, en anglais', () => {

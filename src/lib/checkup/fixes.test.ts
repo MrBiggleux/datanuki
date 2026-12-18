@@ -52,6 +52,7 @@ describe('bilan de santé : corrections appliquées', () => {
       'mssqlDatabaseOptions.pageVerify',
       'mssqlFileGrowth.percent',
       'mssqlSettings.costThreshold',
+      'mysqlSettings.slowLogOff',
       'oraUnusableIndexes.finding',
       'oraUnusableIndexes.partition',
       'pgDeadTuples.finding',
@@ -63,7 +64,7 @@ describe('bilan de santé : corrections appliquées', () => {
     // Aucune ne demande un redémarrage ni ne touche aux comptes.
     for (const { finding } of fixable)
       expect(finding.script).not.toMatch(
-        /SPFILE|shared_preload_libraries|ALTER LOGIN|ALTER USER|pg_drop_replication_slot|DROP INDEX/i,
+        /SPFILE|shared_preload_libraries|ALTER LOGIN|ALTER USER|DROP USER|pg_drop_replication_slot|DROP INDEX/i,
       );
     // Celles qui restent à relire, même avec un script.
     const kept = ALL.filter(({ finding }) => finding.script && !canApply(finding));
@@ -83,6 +84,11 @@ describe('bilan de santé : corrections appliquées', () => {
         'pgTopSql.finding',
         'mssqlTopSql.finding',
         'oraTopSql.finding',
+        'mysqlSettings.flushAtCommit',
+        'mysqlBinlog.neverPurged',
+        'mysqlAccounts.anonymous',
+        'mysqlAccounts.remoteRoot',
+        'mysqlTopSql.finding',
       ]),
     );
   });

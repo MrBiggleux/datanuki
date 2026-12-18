@@ -809,7 +809,7 @@ export const sr: HelpContent = {
         },
         {
           type: 'p',
-          text: 'Na **PostgreSQL**-u, **SQL Server**-u i **Oracle**-u provera čita i konfiguraciju i administrativne poglede, u posebnoj sesiji (transakcija lista se nikad ne dira), uporedo sa strukturom; rezultati se prikazuju kako stižu:',
+          text: 'Na **PostgreSQL**-u, **SQL Server**-u, **Oracle**-u, **MySQL**-u i **MariaDB**-u provera čita i konfiguraciju i administrativne poglede, u posebnoj sesiji (transakcija lista se nikad ne dira), uporedo sa strukturom; rezultati se prikazuju kako stižu:',
         },
         {
           type: 'list',
@@ -817,11 +817,12 @@ export const sr: HelpContent = {
             '**PostgreSQL**: rizični parametri (autovacuum, fsync…), **prelivanje identifikatora transakcija**, **neaktivni slotovi replikacije** i dnevnik koji zadržavaju, redovi `trust` u pg_hba.conf, mrtvi redovi, indeksi koji se nikad ne čitaju, nedostaje pg_stat_statements.',
             '**SQL Server**: opcije servera (memorija, paralelizam), opcije baza (AUTO_SHRINK, AUTO_CLOSE, PAGE_VERIFY, statistika), potpune rezervne kopije i kopije dnevnika prema msdb, rast datoteka u procentima, aktivan nalog sa, indeksi koji se nikad ne čitaju.',
             '**Oracle**: dnevnik se ne arhivira, skoro puni tablespace-ovi, ograničenja procesa i sesija, lozinke iz instalacije, neupotrebljivi indeksi, neuspeli planirani poslovi, RMAN rezervne kopije — samo V$ i rečnik, nikad pogledi plaćenih paketa (AWR, ASH).',
+            '**MySQL / MariaDB**: parametri (InnoDB keš ostao na 128 MB, isključen dnevnik sporih upita, InnoDB dnevnik koji se ne upisuje pri svakoj potvrdi, veze blizu max_connections), binarni dnevnik isključen ili se nikad ne briše, rizični nalozi (root otvoren za druge mašine, anonimni nalozi, nalozi bez lozinke), **replikacija** zaustavljena ili u zaostatku na replici. „MySQL” veza ka MariaDB serveru prepoznaje se po verziji.',
           ],
         },
         {
           type: 'p',
-          text: 'Iste baze dobijaju i svoje **opterećenje**: **najskuplje upite** (upit koji uzima bar 20 % vremena; „Skripta” otvara njegov stvarni plan ili plan iz keša) i **dominantna čekanja**, grupisana po porodici (zaključavanja, disk, potvrde, paralelizam, procesor, mreža…), svako sa uobičajenim uzrokom.',
+          text: 'Iste baze dobijaju i svoje **opterećenje**: **najskuplje upite** (upit koji uzima bar 20 % vremena; „Skripta” otvara njegov stvarni plan ili plan iz keša; MySQL i MariaDB: prema performance_schema, podrazumevano isključenom na MariaDB-u, njegov tekst pod EXPLAIN) i, osim za MySQL i MariaDB, **dominantna čekanja**, grupisana po porodici (zaključavanja, disk, potvrde, paralelizam, procesor, mreža…), svako sa uobičajenim uzrokom.',
         },
         {
           type: 'tip',
@@ -833,11 +834,11 @@ export const sr: HelpContent = {
         },
         {
           type: 'p',
-          text: '„**Ispravi**” jednim klikom primenjuje najbezbednije ispravke: indeks stranog ključa, brisanje suvišnog indeksa, VACUUM tabele, parametri učitani bez ponovnog pokretanja, opcije baza i rast datoteka SQL Servera, ponovna izgradnja neupotrebljivog Oracle indeksa. Skripta se prikazuje i potvrđuje (uz zaštite veze: samo čitanje, produkcija), izvršava na zasebnoj vezi, svaka naredba odmah potvrđena, a zatim se provera ponovo pokreće: nalaz nestaje, ili provera kaže da se i dalje prijavljuje. „**Ispravi sve**” radi isto za celu proveru.',
+          text: '„**Ispravi**” jednim klikom primenjuje najbezbednije ispravke: indeks stranog ključa, brisanje suvišnog indeksa, VACUUM tabele, parametri učitani bez ponovnog pokretanja, opcije baza i rast datoteka SQL Servera, ponovna izgradnja neupotrebljivog Oracle indeksa, dnevnik sporih upita MySQL-a i MariaDB-a. Skripta se prikazuje i potvrđuje (uz zaštite veze: samo čitanje, produkcija), izvršava na zasebnoj vezi, svaka naredba odmah potvrđena, a zatim se provera ponovo pokreće: nalaz nestaje, ili provera kaže da se i dalje prijavljuje. „**Ispravi sve**” radi isto za celu proveru.',
         },
         {
           type: 'tip',
-          text: 'Ono što traži ponovno pokretanje (SPFILE, shared_preload_libraries), dira bezbednost (nalog sa, zaključani nalozi) ili zahteva poznavanje baze (indeksi koji se nikad ne čitaju, slot replikacije, VACUUM cele baze) ostaje skripta za pregled.',
+          text: 'Ono što traži ponovno pokretanje (SPFILE, shared_preload_libraries), dira bezbednost (nalog sa, zaključani ili obrisani nalozi) ili zahteva poznavanje baze (indeksi koji se nikad ne čitaju, slot replikacije, VACUUM cele baze) ostaje skripta za pregled.',
         },
         {
           type: 'p',

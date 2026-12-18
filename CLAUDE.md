@@ -261,8 +261,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (tested). `model.ts`: findings, summary, ignored, `runQueryCheck`, value readers (`num`, `bool`,
   `formatBytes`), `majorVersion`. Structure checks (`structure.ts`, `StructureCheck`) read the batched
   snapshot of `compareSnapshot`: foreign keys without an index, redundant indexes, tables without a
-  primary key. Query checks (`checks/postgres.ts`, `sqlserver.ts`, `oracle.ts`, list in `queries.ts`,
-  workload in `checks/workload.ts`: top SQL and dominant waits grouped by family; tested in
+  primary key. Query checks (`checks/postgres.ts`, `sqlserver.ts`, `oracle.ts`, `mysql.ts` — MySQL and MariaDB,
+  a MariaDB server recognized by its version even when declared `mysql` (`isMariaDb`) —, list in `queries.ts`,
+  workload in `checks/workload.ts`: top SQL and dominant waits grouped by family, top SQL only for MySQL /
+  MariaDB from performance_schema digests; tested in
   `queries.test.ts` on rows shaped like real servers' output): `QueryCheck` = SQL + pure
   `evaluate`, `providers`, `minVersion`, `requires` (privileges beyond a plain account, text
   `checkup.checks.<id>.requires`); a refused read, an older version or a `CheckUnavailable` reason is
@@ -270,7 +272,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `checkIdOf`; demo answers in `demoCheckup.ts`). Oracle licensing: ASH / AWR (Diagnostics Pack)
   only when the connection declares it (`ConnectionConfig.diagnosticsPack`, off by default,
   `CheckContext.diagnosticsPack`; otherwise V$ views only, tested against `ORACLE_PACK_VIEWS`). Result
-  column names must not look sensitive to the masker (no `hash`) nor be T-SQL keywords (`percent`).
+  column names must not look sensitive to the masker (no `hash`, `password`, `username`) nor be T-SQL
+  keywords (`percent`).
   `report.ts`: texts and Markdown report. `lib/checkupActions.ts`: `openCheckup`, `runCheckup` (snapshot and query checks in
   parallel, results shown as they arrive; query checks on their own session, closed at the end, so a
   refused read never aborts a worksheet's PostgreSQL transaction; named run `checkup`), fix scripts

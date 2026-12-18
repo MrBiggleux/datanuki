@@ -34,6 +34,9 @@ const APPLICABLE: Partial<Record<CheckId, 'all' | readonly string[]>> = {
   mssqlFileGrowth: 'all',
   // Oracle : reconstruction d'un index inutilisable.
   oraUnusableIndexes: 'all',
+  // MySQL / MariaDB : journal des requêtes lentes, paramètre dynamique (SET PERSIST / GLOBAL).
+  // innodb_flush_log_at_trx_commit reste à relire : souvent un choix de performance.
+  mysqlSettings: ['slowLogOff'],
 };
 
 /** Contrôles dont la correction retire un objet : confirmation en rouge. */

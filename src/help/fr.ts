@@ -808,7 +808,7 @@ export const fr: HelpContent = {
         },
         {
           type: 'p',
-          text: 'Sous **PostgreSQL**, **SQL Server** et **Oracle**, le bilan lit aussi la configuration et les vues d’administration, sur une session à part (la transaction de la feuille n’est jamais touchée), en même temps que la structure ; les résultats s’affichent à mesure :',
+          text: 'Sous **PostgreSQL**, **SQL Server**, **Oracle**, **MySQL** et **MariaDB**, le bilan lit aussi la configuration et les vues d’administration, sur une session à part (la transaction de la feuille n’est jamais touchée), en même temps que la structure ; les résultats s’affichent à mesure :',
         },
         {
           type: 'list',
@@ -816,11 +816,12 @@ export const fr: HelpContent = {
             '**PostgreSQL** : paramètres risqués (autovacuum, fsync…), **bouclage des identifiants de transaction**, **slots de réplication inactifs** et le journal qu’ils retiennent, lignes `trust` de pg_hba.conf, lignes mortes, index jamais lus, pg_stat_statements absent.',
             '**SQL Server** : options du serveur (mémoire, parallélisme), options des bases (AUTO_SHRINK, AUTO_CLOSE, PAGE_VERIFY, statistiques), sauvegardes complètes et du journal d’après msdb, croissance des fichiers en pourcentage, compte sa actif, index jamais lus.',
             '**Oracle** : journal non archivé, tablespaces presque pleins, limites de processus et de sessions, mots de passe d’installation, index inutilisables, tâches planifiées en échec, sauvegardes RMAN — uniquement V$ et le dictionnaire, jamais les vues des packs payants (AWR, ASH).',
+            '**MySQL / MariaDB** : paramètres (cache InnoDB resté à 128 Mo, journal des requêtes lentes coupé, journal InnoDB non écrit à chaque validation, connexions proches de max_connections), journal binaire coupé ou jamais purgé, comptes à risque (root ouvert à d’autres machines, comptes anonymes, comptes sans mot de passe), **réplication** arrêtée ou en retard sur un réplica. Une connexion « MySQL » vers un serveur MariaDB est reconnue à sa version.',
           ],
         },
         {
           type: 'p',
-          text: 'Les mêmes bases ont aussi leur **charge** : les **requêtes les plus coûteuses** (une requête qui prend au moins 20 % du temps ; « Script » ouvre son plan réel ou en cache) et les **attentes dominantes**, regroupées par famille (verrous, disque, validations, parallélisme, processeur, réseau…), chacune avec la cause habituelle.',
+          text: 'Les mêmes bases ont aussi leur **charge** : les **requêtes les plus coûteuses** (une requête qui prend au moins 20 % du temps ; « Script » ouvre son plan réel ou en cache ; MySQL et MariaDB : d’après performance_schema, coupé par défaut sur MariaDB, son texte sous EXPLAIN) et, sauf MySQL et MariaDB, les **attentes dominantes**, regroupées par famille (verrous, disque, validations, parallélisme, processeur, réseau…), chacune avec la cause habituelle.',
         },
         {
           type: 'tip',
@@ -832,11 +833,11 @@ export const fr: HelpContent = {
         },
         {
           type: 'p',
-          text: '« **Corriger** » applique les corrections les plus sûres d’un clic : création de l’index d’une clé étrangère, suppression d’un index redondant, VACUUM d’une table, paramètres relus sans redémarrage, options des bases et croissance des fichiers SQL Server, reconstruction d’un index inutilisable Oracle. Le script est affiché et confirmé (garde-fous de la connexion compris : lecture seule, production), exécuté sur une connexion à part, chaque instruction validée aussitôt, puis le contrôle est relancé : le constat disparaît, ou le bilan dit qu’il est encore signalé. « **Corriger les N** » fait de même pour tout un contrôle.',
+          text: '« **Corriger** » applique les corrections les plus sûres d’un clic : création de l’index d’une clé étrangère, suppression d’un index redondant, VACUUM d’une table, paramètres relus sans redémarrage, options des bases et croissance des fichiers SQL Server, reconstruction d’un index inutilisable Oracle, journal des requêtes lentes de MySQL et MariaDB. Le script est affiché et confirmé (garde-fous de la connexion compris : lecture seule, production), exécuté sur une connexion à part, chaque instruction validée aussitôt, puis le contrôle est relancé : le constat disparaît, ou le bilan dit qu’il est encore signalé. « **Corriger les N** » fait de même pour tout un contrôle.',
         },
         {
           type: 'tip',
-          text: 'Ce qui demande un redémarrage (SPFILE, shared_preload_libraries), touche à la sécurité (compte sa, comptes verrouillés) ou se décide en connaissant la base (index jamais lus, slot de réplication, VACUUM de toute la base) reste un script à relire.',
+          text: 'Ce qui demande un redémarrage (SPFILE, shared_preload_libraries), touche à la sécurité (compte sa, comptes verrouillés ou supprimés) ou se décide en connaissant la base (index jamais lus, slot de réplication, VACUUM de toute la base) reste un script à relire.',
         },
         {
           type: 'p',

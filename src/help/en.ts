@@ -805,7 +805,7 @@ export const en: HelpContent = {
         },
         {
           type: 'p',
-          text: 'On **PostgreSQL**, **SQL Server** and **Oracle**, the health check also reads the configuration and the administration views, on a separate session (the worksheet’s transaction is never touched), while it reads the structure; results show up as they arrive:',
+          text: 'On **PostgreSQL**, **SQL Server**, **Oracle**, **MySQL** and **MariaDB**, the health check also reads the configuration and the administration views, on a separate session (the worksheet’s transaction is never touched), while it reads the structure; results show up as they arrive:',
         },
         {
           type: 'list',
@@ -813,11 +813,12 @@ export const en: HelpContent = {
             '**PostgreSQL**: risky settings (autovacuum, fsync…), **transaction ID wraparound**, **inactive replication slots** and the WAL they retain, `trust` lines of pg_hba.conf, dead rows, indexes never read, missing pg_stat_statements.',
             '**SQL Server**: server options (memory, parallelism), database options (AUTO_SHRINK, AUTO_CLOSE, PAGE_VERIFY, statistics), full and log backups from msdb, percentage file growth, enabled sa login, indexes never read.',
             '**Oracle**: log not archived, nearly full tablespaces, process and session limits, installation passwords, unusable indexes, failed scheduler jobs, RMAN backups — only V$ and the dictionary, never the views of the paid packs (AWR, ASH).',
+            '**MySQL / MariaDB**: settings (InnoDB buffer pool still at 128 MB, slow query log off, InnoDB log not written at every commit, connections close to max_connections), binary log off or never purged, risky accounts (root open to other machines, anonymous accounts, accounts without a password), **replication** stopped or lagging on a replica. A “MySQL” connection to a MariaDB server is recognized by its version.',
           ],
         },
         {
           type: 'p',
-          text: 'The same databases also get their **workload**: the **most expensive queries** (a query taking at least 20% of the time; “Script” opens its actual or cached plan) and the **dominant waits**, grouped by family (locks, disk, commits, parallelism, CPU, network…), each with its usual cause.',
+          text: 'The same databases also get their **workload**: the **most expensive queries** (a query taking at least 20% of the time; “Script” opens its actual or cached plan; MySQL and MariaDB: from performance_schema, off by default on MariaDB, its text under EXPLAIN) and, except for MySQL and MariaDB, the **dominant waits**, grouped by family (locks, disk, commits, parallelism, CPU, network…), each with its usual cause.',
         },
         {
           type: 'tip',
@@ -829,11 +830,11 @@ export const en: HelpContent = {
         },
         {
           type: 'p',
-          text: '“**Fix**” applies the safest fixes in one click: index of a foreign key created, redundant index dropped, VACUUM of a table, settings reloaded without a restart, SQL Server database options and file growth, unusable Oracle index rebuilt. The script is shown and confirmed (with the connection’s safeguards: read-only, production), run on a separate connection, each statement committed at once, then the check runs again: the finding goes away, or the health check says it is still reported. “**Fix all N**” does the same for a whole check.',
+          text: '“**Fix**” applies the safest fixes in one click: index of a foreign key created, redundant index dropped, VACUUM of a table, settings reloaded without a restart, SQL Server database options and file growth, unusable Oracle index rebuilt, slow query log of MySQL and MariaDB. The script is shown and confirmed (with the connection’s safeguards: read-only, production), run on a separate connection, each statement committed at once, then the check runs again: the finding goes away, or the health check says it is still reported. “**Fix all N**” does the same for a whole check.',
         },
         {
           type: 'tip',
-          text: 'What needs a restart (SPFILE, shared_preload_libraries), touches security (sa login, locked accounts) or needs knowledge of the database (indexes never read, replication slot, VACUUM of the whole database) stays a script to review.',
+          text: 'What needs a restart (SPFILE, shared_preload_libraries), touches security (sa login, locked or dropped accounts) or needs knowledge of the database (indexes never read, replication slot, VACUUM of the whole database) stays a script to review.',
         },
         {
           type: 'p',

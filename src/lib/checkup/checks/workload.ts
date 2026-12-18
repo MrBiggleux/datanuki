@@ -1,7 +1,7 @@
 // Charge de la base (bilan de santé, #110) : requêtes qui prennent l'essentiel du temps et
-// attentes dominantes, pour PostgreSQL, SQL Server et Oracle. Requêtes essayées sur
-// PostgreSQL 16, SQL Server 2022 et Oracle 23ai Free ; évaluations testées dans
-// `queries.test.ts`.
+// attentes dominantes, pour PostgreSQL, SQL Server et Oracle (requêtes seulement pour MySQL et
+// MariaDB). Requêtes essayées sur PostgreSQL 16, SQL Server 2022, Oracle 23ai Free, MySQL 8.0
+// et MariaDB 10.11 ; évaluations testées dans `queries.test.ts`.
 //
 // Oracle : sans le Diagnostics Pack (réglage de la connexion, `CheckContext.diagnosticsPack`),
 // seulement les vues V$ cumulées depuis le démarrage (V$SQLAREA, V$SYSTEM_EVENT) ; avec lui,
@@ -9,6 +9,8 @@
 
 import { sqlString } from '../../ddl/comment';
 import {
+  bool,
+  CheckUnavailable,
   formatDuration,
   formatNumber,
   num,
@@ -438,3 +440,60 @@ export const oraTopSql: QueryCheck = {
 /** Vues des packs payants d'Oracle (Diagnostics, Tuning) : jamais lues sans licence. */
 export const ORACLE_PACK_VIEWS =
   /\b(v\$active_session_history|gv\$active_session_history|dba_hist_\w+|v\$sql_monitor\w*|dba_advisor_\w+|dbms_workload_repository|dbms_sqltune|dbms_addm)\b/i;
+
+/* MySQL et MariaDB. */
+
+/** Instructions dont EXPLAIN donne le plan. */
+const EXPLAINABLE = /^\s*(select|insert|update|delete|replace|with)\b/i;
+
+/**
+ * Requêtes qui prennent l'essentiel du temps, d'après les empreintes de performance_schema
+ * (events_statements_summary_by_digest, cumulé depuis le démarrage ou la dernière remise à
+ * zéro), tout le serveur. performance_schema coupé (par défaut sur MariaDB) : « non vérifié »,
+ * d'où la ligne toujours rendue par la jointure externe. Le texte normalisé (`?` à la place des
+ * valeurs) ne contient aucune donnée ; tronqué ou avec une liste repliée (`...`), pas de script.
+ */
+export const mysqlTopSql: QueryCheck = {
+  id: 'mysqlTopSql',
+  category: 'performance',
+  providers: ['mysql', 'mariadb'],
+  minVersion: 8,
+  requires: true,
+  sql: () => `SELECT @@GLOBAL.performance_schema AS ps_enabled, d.query_id, d.schema_name, d.calls,
+  d.elapsed_s, d.share_pct, d.sql_text
+FROM (SELECT 1 AS one) one
+LEFT JOIN (
+  SELECT DIGEST AS query_id, SCHEMA_NAME AS schema_name, COUNT_STAR AS calls,
+    ROUND(SUM_TIMER_WAIT / 1e12, 1) AS elapsed_s,
+    ROUND(100 * SUM_TIMER_WAIT / NULLIF(SUM(SUM_TIMER_WAIT) OVER (), 0), 1) AS share_pct,
+    LEFT(DIGEST_TEXT, 4000) AS sql_text
+  FROM performance_schema.events_statements_summary_by_digest
+  WHERE DIGEST IS NOT NULL
+  ORDER BY SUM_TIMER_WAIT DESC
+  LIMIT 10
+) d ON TRUE`,
+  evaluate(rows, ctx) {
+    if (rows.length && !bool(rows[0].ps_enabled))
+      throw new CheckUnavailable('performanceSchemaOff');
+    return topSqlFindings(
+      'mysqlTopSql',
+      'finding',
+      rows
+        .filter((row) => text(row.query_id))
+        .map((row) => {
+          const sql = text(row.sql_text).trim();
+          return {
+            // Empreinte de 32 (MariaDB) ou 64 (MySQL) chiffres : le début suffit à la retrouver.
+            id: text(row.query_id).slice(0, 16),
+            owner: text(row.schema_name),
+            percent: num(row.share_pct) ?? 0,
+            seconds: num(row.elapsed_s) ?? 0,
+            executions: num(row.calls),
+            text: sql,
+            script: EXPLAINABLE.test(sql) && !sql.includes('...') ? `EXPLAIN\n${sql};` : undefined,
+          };
+        }),
+      ctx,
+    );
+  },
+};

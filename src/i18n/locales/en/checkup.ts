@@ -198,6 +198,15 @@ export const checkup: Messages['checkup'] = {
         'The network ({events}) accounts for {percent}% of the recorded time ({elapsed}): too many round trips with the client (rows fetched one by one).',
       cpu: 'The processor ({events}) accounts for {percent}% of the active time ({elapsed}): start with the most expensive queries.',
     },
+    mysqlTopSql: {
+      title: 'Most expensive queries',
+      why: 'From the performance_schema digests (events_statements_summary_by_digest), accumulated since the server started: a query that takes a large share of the time is the first one to optimize. The script opens its normalized text under EXPLAIN: replace the ? with real values before running it.',
+      requires: 'Reading query statistics requires the SELECT privilege on performance_schema.',
+      performanceSchemaOff:
+        'performance_schema is off (MariaDB’s default): turning it on (performance_schema = ON in the configuration) requires a restart.',
+      finding:
+        'Query {id} ({owner}) takes {percent}% of the query time: {elapsed} for {executions} executions, {average} on average — {excerpt}',
+    },
     pgSettings: {
       title: 'Server settings',
       why: 'A few settings put data or performance at risk: without autovacuum or statistics counting, tables bloat and transaction ID wraparound draws near; without fsync or full_page_writes, a crash can corrupt the database.',
@@ -342,6 +351,46 @@ export const checkup: Messages['checkup'] = {
       requires: 'Reading V$RMAN_BACKUP_JOB_DETAILS requires a dictionary privilege.',
       never: 'No successful full or incremental RMAN backup is known.',
       old: 'The last successful RMAN backup is {days} days old.',
+    },
+    mysqlSettings: {
+      title: 'Server settings',
+      why: 'A few settings whose installation value does not suit a database in service. The scripts change the setting live: SET PERSIST keeps it across restarts on MySQL; on MariaDB, SET GLOBAL must be copied into the configuration file.',
+      flushAtCommit:
+        'innodb_flush_log_at_trx_commit is {value}: the InnoDB log is not written to disk at every commit, the last committed transactions are lost if the server goes down.',
+      connections:
+        'The connection peak since startup ({peak}) reaches {percent}% of max_connections ({limit}): beyond it, new connections are refused (“Too many connections”).',
+      slowLogOff:
+        'The slow query log (slow_query_log) is off: nothing keeps track of the queries that exceed long_query_time.',
+      bufferPoolDefault:
+        'innodb_buffer_pool_size is still at its installation value ({value}): far too little for a database in service, which often gets half of the memory or more. Changing it requires knowing the server’s memory: no script.',
+    },
+    mysqlBinlog: {
+      title: 'Binary log',
+      why: 'The binary log (binlog) keeps every change: without it, a restore stops at the last backup, and no replication is possible. Its files, if never purged, end up filling the disk.',
+      off: 'The binary log is off (log_bin): no point-in-time restore and no replication. Turning it on requires a restart: no script.',
+      neverPurged:
+        'The binary logs are never purged: they pile up until the disk is full. The script keeps them {days} days; adjust it to the backup frequency.',
+    },
+    mysqlAccounts: {
+      title: 'Risky accounts',
+      why: 'The accounts that mysql_secure_installation removes or protects: root open to other machines, anonymous accounts, accounts without a password. Locked accounts and roles are left out. Before locking or dropping an account, make sure another administration account exists and that no application uses it.',
+      requires: 'Reading the accounts requires the SELECT privilege on the mysql database.',
+      remoteRoot:
+        'The account {account} gives root privileges from a machine other than the server’s ({host}).',
+      anonymous: 'The anonymous account {account} accepts any user name, without a password.',
+      noPassword:
+        'The account {account} has no password: set one in Administration › Users and roles.',
+    },
+    mysqlReplication: {
+      title: 'Replication',
+      why: 'On a replica: a stopped thread leaves the copy further and further behind, silently. Nothing to report on a server that is not a replica. No script: recovering depends on the error (see Last_IO_Error and Last_SQL_Error of SHOW REPLICA STATUS).',
+      requires:
+        'Reading the replication state requires the REPLICATION CLIENT privilege (SLAVE MONITOR on MariaDB).',
+      receiving:
+        'Replication from {source} no longer receives changes (state {state}, error {errno}).',
+      applying:
+        'Replication from {source} no longer applies the changes it received (error {errno}).',
+      lag: 'Replication from {source} is {lag} minutes behind.',
     },
     fkWithoutIndex: {
       title: 'Foreign keys without an index',
