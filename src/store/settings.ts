@@ -47,6 +47,16 @@ export interface SettingsState {
    * graphique ou à distance (lib/renderMode.ts), toujours, ou jamais.
    */
   liteMode: LiteMode;
+  /**
+   * Neige qui tombe avec les thèmes des fêtes (`lib/festive.ts`) ; jamais sans animations ni en
+   * affichage allégé.
+   */
+  snowfall: boolean;
+  /**
+   * Bonnet de Père Noël sur le logo et l'icône de la fenêtre du 1er décembre au 6 janvier
+   * (`hatSeason`), quel que soit le thème.
+   */
+  seasonalHat: boolean;
   /** Thème à contraste élevé : selon le système, toujours ou jamais. */
   contrast: ContrastMode;
   /** Contour de focus épais sur l'élément actif au clavier. */
@@ -197,6 +207,8 @@ export const useSettings = create<SettingsState>()(
       codeSize: 13,
       animations: true,
       liteMode: 'auto',
+      snowfall: true,
+      seasonalHat: true,
       contrast: 'system',
       strongFocus: false,
       maxRows: 1000,

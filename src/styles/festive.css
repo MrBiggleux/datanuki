@@ -1,0 +1,55 @@
+/* Thèmes des fêtes : neige (components/Snowfall.tsx) et bonnet du logo (FestiveLogo.tsx).
+   Couleurs : variables `--snow*` et `--festive-*` des palettes (themes.css). */
+
+/* Sous les fenêtres modales (500) et les notifications, sans jamais capter la souris. */
+.snowfall {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 450;
+  pointer-events: none;
+}
+
+.festive-logo {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.santa-hat {
+  position: absolute;
+  width: 78%;
+  left: -14%;
+  top: -44%;
+  transform: rotate(-16deg);
+  transform-origin: 30% 80%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.25));
+}
+.santa-hat-red {
+  fill: var(--festive-red);
+}
+.santa-hat-fur {
+  fill: var(--festive-fur);
+}
+[data-motion='on'] .santa-hat {
+  animation: santa-hat-drop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes santa-hat-drop {
+  from {
+    transform: translateY(-120%) rotate(-40deg);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(-16deg);
+    opacity: 1;
+  }
+}
+
+/* Barre d'onglets étroite : le logo n'y est plus montré (app.css), le bonnet non plus. */
+@media (max-width: 760px) {
+  .tab-logo-wrap {
+    display: none;
+  }
+}

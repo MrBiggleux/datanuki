@@ -176,6 +176,11 @@ export interface Backend {
    * fonction de désabonnement.
    */
   onCloseRequested(confirm: () => Promise<boolean>, pending: () => boolean): () => void;
+  /**
+   * Icône de la fenêtre (barre des tâches sous Windows et Linux ; sans effet sur le Dock de
+   * macOS), dessinée par lib/seasonIcon.ts ; la démonstration change celle de l'onglet.
+   */
+  setAppIcon(icon: HTMLCanvasElement): Promise<void>;
   /** Les fichiers peuvent-ils être relus par leur chemin (fichiers récents, rechargement) ? */
   readonly filesByPath: boolean;
 

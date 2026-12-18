@@ -16,11 +16,13 @@ export const THEMES: ThemeInfo[] = [
   { id: 'nord', kind: 'dark', name: 'Nord' },
   { id: 'solarized-dark', kind: 'dark' },
   { id: 'github-dark', kind: 'dark' },
+  { id: 'festive-dark', kind: 'dark' },
   { id: 'high-contrast-dark', kind: 'dark' },
   { id: 'datanuki-light', kind: 'light' },
   { id: 'intellij-light', kind: 'light' },
   { id: 'github-light', kind: 'light' },
   { id: 'solarized-light', kind: 'light' },
+  { id: 'festive-light', kind: 'light' },
   { id: 'high-contrast-light', kind: 'light' },
 ];
 

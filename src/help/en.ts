@@ -372,7 +372,7 @@ export const en: HelpContent = {
       title: 'Panels and layout',
       summary: 'Put the panels wherever you like, as in Visual Studio.',
       keywords:
-        'dock docking zone group tab layout drag light display slow lag smooth remote desktop rdp virtual machine server graphics card gpu',
+        'dock docking zone group tab layout drag light display slow lag smooth remote desktop rdp virtual machine server graphics card gpu festive holidays christmas snow snowflakes theme winter',
       blocks: [
         {
           type: 'p',
@@ -394,6 +394,11 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: '{key:palette} (or the magnifying glass at the top right) opens the **command palette**: actions of the active tab (save, commit, disconnect…) then general ones, panels, connections, open or saved worksheets, objects. {key:goTo} opens **Go to…**, without the commands: tables, views, routines and packages already read from connected tabs, worksheets and connections. The search is approximate (“oi” finds `order_items`, accents ignored); “>” at the start keeps only commands. **Enter** opens (table designer, code of a view or routine), **Shift+Enter** reads the data of a table or view; recently chosen entries come first.',
+        },
+        { type: 'h', text: 'Festive themes' },
+        {
+          type: 'p',
+          text: 'Settings › Appearance: **Festive night** (dark) and **Snowy morning** (light) bring a discreet snowfall, which moves aside as the mouse passes and piles up at the bottom of the window. It never falls without animations or in light display, and the **Festive snow** setting turns it off while keeping the colors. From December 1 to January 6, whatever the theme, the logo and the window icon wear a Santa hat (**Seasonal hat** setting; the macOS Dock icon does not change). A few surprises hide in these themes: up to you to find them.',
         },
       ],
     },

@@ -595,6 +595,16 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (editor: `workspace/editorSearch.ts`, grid: `lib/gridSearch.ts`).
 - Themes: palettes as CSS variables (`src/styles/themes.css`, list in `src/lib/themes.ts`);
   never a hard-coded color in components. Object icons: `src/components/objectIcons.tsx`.
+- Festive themes (`festive-dark`, `festive-light`): logic in `lib/festive.ts` (tested: flakes, snow
+  ridge, pointer push, Konami code, logo clicks, greetings, sleigh), canvas `components/Snowfall.tsx`
+  (`Festive` mounted by `App`: only for a festive palette with animations on and setting `snowfall`;
+  30 fps, paused when hidden, colors `--snow*` / `--festive-*`), session store `store/festive.ts`
+  (tested: hat, storm), `FestiveLogo` (home and tab logo), `styles/festive.css`; palette read by
+  `useThemePalette` / `useFestiveTheme`. Easter eggs stay out of the help texts. Seasonal hat
+  (December 1 to January 6, any theme, setting `seasonalHat`): `hatSeason` and `SANTA_HAT` in
+  `lib/festive.ts`, `useSantaHat` (clicks override the season), window icon drawn by
+  `lib/seasonIcon.ts` and set through `backend.setAppIcon` (capability `core:window:allow-set-icon`;
+  demo: the tab's favicon).
 - Languages:
   - Documentation and instructions in English: this file, READMEs, `docs/`, issue and PR
     templates, label descriptions, workflow comments; commit messages and PR descriptions too.

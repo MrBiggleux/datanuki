@@ -42,6 +42,8 @@ export const common = {
     'intellij-light': 'IntelliJ clair',
     'github-light': 'GitHub clair',
     'solarized-light': 'Solarized clair',
+    'festive-dark': 'Nuit de fête',
+    'festive-light': 'Matin enneigé',
     'high-contrast-dark': 'Contraste élevé sombre',
     'high-contrast-light': 'Contraste élevé clair',
   },

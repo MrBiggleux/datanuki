@@ -44,6 +44,8 @@ export const common: Messages['common'] = {
     'intellij-light': 'IntelliJ light',
     'github-light': 'GitHub light',
     'solarized-light': 'Solarized light',
+    'festive-dark': 'Festive night',
+    'festive-light': 'Snowy morning',
     'high-contrast-dark': 'High contrast dark',
     'high-contrast-light': 'High contrast light',
   },

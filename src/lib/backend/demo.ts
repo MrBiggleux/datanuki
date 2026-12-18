@@ -1237,6 +1237,13 @@ export const demoBackend: Backend = {
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
   },
+  async setAppIcon(icon) {
+    // Navigateur : l'icône de l'onglet.
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) return;
+    link.type = 'image/png';
+    link.href = icon.toDataURL('image/png');
+  },
   onSqlFilesDropped(callback, onHover) {
     // Le survol cesse quand plus aucun `dragover` n'arrive (sortie de la fenêtre).
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -107,6 +107,19 @@ export const tauriBackend: Backend = {
     return () => void unlisten.then((stop) => stop());
   },
 
+  async setAppIcon(icon) {
+    const ctx = icon.getContext('2d');
+    if (!ctx) return;
+    const { data } = ctx.getImageData(0, 0, icon.width, icon.height);
+    const { Image } = await import('@tauri-apps/api/image');
+    const image = await Image.new(new Uint8Array(data.buffer), icon.width, icon.height);
+    try {
+      await getCurrentWindow().setIcon(image);
+    } finally {
+      await image.close();
+    }
+  },
+
   async pickDatabaseFile(title, provider) {
     const filter =
       provider === 'duckdb'

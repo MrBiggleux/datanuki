@@ -1,5 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { liteActive, useRenderEnv } from '../lib/renderMode';
+import { isFestive } from '../lib/festive';
 import { HIGH_CONTRAST_THEMES, themeFor, type ThemeKind } from '../lib/themes';
 import { CODE_FONTS, ROW_HEIGHTS, useSettings } from '../store/settings';
 
@@ -58,20 +59,34 @@ export function useHighContrast() {
   return contrast === 'more' || (contrast === 'system' && (systemMore || forced));
 }
 
+/** Palette affichée : contraste élevé, ou thème choisi pour la famille affichée. */
+export function useThemePalette(): string {
+  const lightTheme = useSettings((s) => s.lightTheme);
+  const darkTheme = useSettings((s) => s.darkTheme);
+  const kind = useThemeKind();
+  const highContrast = useHighContrast();
+  return highContrast
+    ? HIGH_CONTRAST_THEMES[kind]
+    : themeFor(kind, kind === 'dark' ? darkTheme : lightTheme);
+}
+
+/** Thème des fêtes affiché (palette `festive-*`, lib/festive.ts). */
+export function useFestiveTheme(): boolean {
+  return isFestive(useThemePalette());
+}
+
 /**
  * Applique les réglages d'apparence sur `<html>` : thème (`data-palette`, `data-kind`, voir
  * styles/themes.css), animations (`data-motion`), affichage allégé (`data-lite`), focus
  * renforcé (`data-focus`) et variables CSS.
  */
 export function useTheme(): ThemeKind {
-  const { lightTheme, darkTheme, accent, density, codeFont, codeSize, strongFocus } = useSettings();
+  const { accent, density, codeFont, codeSize, strongFocus } = useSettings();
   const animations = useAnimations();
   const lite = useLiteMode();
   const kind = useThemeKind();
   const highContrast = useHighContrast();
-  const palette = highContrast
-    ? HIGH_CONTRAST_THEMES[kind]
-    : themeFor(kind, kind === 'dark' ? darkTheme : lightTheme);
+  const palette = useThemePalette();
 
   // Avant l'affichage (astuce React : `useLayoutEffect`), pour ne jamais montrer un
   // instant l'ancien thème.

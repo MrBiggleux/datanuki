@@ -348,6 +348,15 @@ function Appearance() {
       <Setting title={t('dialogs.settings.animations')} desc={t('dialogs.settings.animationsDesc')}>
         <Switch on={s.animations} onChange={(animations) => s.set({ animations })} />
       </Setting>
+      <Setting title={t('dialogs.settings.snowfall')} desc={t('dialogs.settings.snowfallDesc')}>
+        <Switch on={s.snowfall} onChange={(snowfall) => s.set({ snowfall })} />
+      </Setting>
+      <Setting
+        title={t('dialogs.settings.seasonalHat')}
+        desc={t('dialogs.settings.seasonalHatDesc')}
+      >
+        <Switch on={s.seasonalHat} onChange={(seasonalHat) => s.set({ seasonalHat })} />
+      </Setting>
       <LiteModeSetting />
     </div>
   );

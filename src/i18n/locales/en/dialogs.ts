@@ -41,6 +41,12 @@ export const dialogs: Messages['dialogs'] = {
     codeSizeValue: '{size} px',
     animations: 'Animations',
     animationsDesc: 'Transitions and fade-ins (also disabled when the system requests it)',
+    snowfall: 'Festive snow',
+    snowfallDesc:
+      'Snowflakes falling with the Festive night and Snowy morning themes (never without animations nor in light display)',
+    seasonalHat: 'Seasonal hat',
+    seasonalHatDesc:
+      'From December 1 to January 6, the Datanuki logo and its window icon wear a Santa hat, whatever the theme',
     liteMode: 'Light display',
     liteModeDesc:
       'No blur, large shadows or animations: smoother without a graphics card (virtual machine, server) or over Remote Desktop.',

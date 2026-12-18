@@ -41,6 +41,12 @@ export const dialogs: Messages['dialogs'] = {
     codeSizeValue: '{size} px',
     animations: 'Animacije',
     animationsDesc: 'Prelazi i pojavljivanja (isključeni i kada sistem to zahteva)',
+    snowfall: 'Praznični sneg',
+    snowfallDesc:
+      'Pahulje koje padaju uz teme Praznična noć i Snežno jutro (nikad bez animacija ni u olakšanom prikazu)',
+    seasonalHat: 'Sezonska kapa',
+    seasonalHatDesc:
+      'Od 1. decembra do 6. januara, logo Datanukija i ikona njegovog prozora nose kapu Deda Mraza, bez obzira na temu',
     liteMode: 'Lakši prikaz',
     liteModeDesc:
       'Bez zamućenja, velikih senki i animacija: glatkije bez grafičke kartice (virtuelna mašina, server) ili preko udaljene radne površine.',

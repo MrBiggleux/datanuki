@@ -44,6 +44,8 @@ export const common: Messages['common'] = {
     'intellij-light': 'IntelliJ svetla',
     'github-light': 'GitHub svetla',
     'solarized-light': 'Solarized svetla',
+    'festive-dark': 'Praznična noć',
+    'festive-light': 'Snežno jutro',
     'high-contrast-dark': 'Visok kontrast, tamna',
     'high-contrast-light': 'Visok kontrast, svetla',
   },

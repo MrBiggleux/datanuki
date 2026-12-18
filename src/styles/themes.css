@@ -92,11 +92,16 @@
   --terminal-bright-magenta: #d99ae9;
   --terminal-bright-cyan: #6fd8e6;
   --terminal-bright-white: #ffffff;
+  /* Bonnet de saison (logo, icône de la fenêtre), quel que soit le thème. */
+  --festive-red: #d23a4b;
+  --festive-fur: #f8faf8;
   color-scheme: dark;
 }
 
 [data-kind='light'] {
   --row-alt: rgba(15, 23, 42, 0.025);
+  --festive-red: #c22f42;
+  --festive-fur: #ffffff;
   --logo-surface: var(--bg-elev-2);
   --logo-border: var(--border);
   --shadow: 0 12px 40px rgba(15, 23, 42, 0.14);
@@ -342,6 +347,42 @@
   --syn-path: #a5d6ff;
 }
 
+/* Nuit de fête : sapin de nuit, accent rouge houx, surlignage doré ; la neige tombe
+   (components/Snowfall.tsx, réglage « Neige »). */
+[data-palette='festive-dark'] {
+  --bg: #0c1613;
+  --bg-elev: #12201b;
+  --bg-elev-2: #182a23;
+  --bg-hover: #20352d;
+  --border: #22372f;
+  --border-strong: #31493f;
+  --text: #eef3ee;
+  --text-muted: #a5b6ad;
+  --text-faint: #71877c;
+  --highlight: #f2c14e;
+  --highlight-text: #1a1408;
+  --accent: #d23a4b;
+  --error: #ff6b5e;
+  --warn: #f2b84e;
+  --info: #7cc3f0;
+  --ok: #4cc38a;
+  --syn-keyword: #ff8592;
+  --syn-string: #7fd49b;
+  --syn-number: #f2c14e;
+  --syn-comment: #7f958a;
+  --syn-type: #f5d48a;
+  --syn-method: #8fd3ff;
+  --syn-key: #e6a3ff;
+  --syn-constant: #ffab70;
+  --syn-path: #9cc8b5;
+  --snow: rgba(255, 255, 255, 0.92);
+  --snow-ridge: rgba(240, 246, 255, 0.85);
+  --festive-gold: #f2c14e;
+  --festive-red: #d23a4b;
+  --festive-fur: #f8faf8;
+  --festive-sleigh: rgba(238, 243, 238, 0.55);
+}
+
 /* Contraste élevé sombre : blanc sur noir, accent jaune (repris de Makeneko). */
 [data-palette='high-contrast-dark'] {
   --bg: #000000;
@@ -487,6 +528,42 @@
   --syn-key: #5a5fba;
   --syn-constant: #b8410f;
   --syn-path: #4f6a70;
+}
+
+/* Matin enneigé : blanc de neige, accent rouge canneberge, verts de sapin ; flocons bleutés
+   pour se voir sur le fond clair. */
+[data-palette='festive-light'] {
+  --bg: #f5f8fa;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #edf2f5;
+  --bg-hover: #e4ecf0;
+  --border: #dae3e9;
+  --border-strong: #c3d0d8;
+  --text: #17252a;
+  --text-muted: #55686e;
+  --text-faint: #7a8b90;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #b5283a;
+  --error: #dc2626;
+  --warn: #c76a00;
+  --info: #2563eb;
+  --ok: #15803d;
+  --syn-keyword: #b5283a;
+  --syn-string: #17794a;
+  --syn-number: #9a6200;
+  --syn-comment: #6b7d82;
+  --syn-type: #855400;
+  --syn-method: #1d5fa8;
+  --syn-key: #8b3fa8;
+  --syn-constant: #c2410c;
+  --syn-path: #2b6f7a;
+  --snow: rgba(120, 158, 184, 0.75);
+  --snow-ridge: rgba(206, 222, 233, 0.95);
+  --festive-gold: #c99a1e;
+  --festive-red: #b5283a;
+  --festive-fur: #ffffff;
+  --festive-sleigh: rgba(23, 37, 42, 0.35);
 }
 
 /* Contraste élevé clair : noir sur blanc, accent bleu profond (repris de Makeneko). */

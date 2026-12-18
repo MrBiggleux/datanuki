@@ -373,7 +373,7 @@ export const sr: HelpContent = {
       title: 'Paneli i raspored',
       summary: 'Postavite panele gde želite, kao u Visual Studiju.',
       keywords:
-        'dock usidravanje zona grupa kartica raspored prevlačenje layout lakši prikaz sporo glatko udaljena radna površina rdp virtuelna mašina server grafička kartica',
+        'dock usidravanje zona grupa kartica raspored prevlačenje layout lakši prikaz sporo glatko udaljena radna površina rdp virtuelna mašina server grafička kartica praznici božić sneg pahulje tema zima',
       blocks: [
         {
           type: 'p',
@@ -395,6 +395,11 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: '{key:palette} (ili lupa gore desno) otvara **paletu komandi**: radnje aktivne kartice (sačuvaj, potvrdi, prekini vezu…) pa opšte, paneli, veze, otvoreni ili sačuvani radni listovi, objekti. {key:goTo} otvara **Idi na…**, bez komandi: tabele, pogledi, rutine i paketi već učitani iz povezanih kartica, radni listovi i veze. Pretraga je približna („oi” pronalazi `order_items`, akcenti se zanemaruju); „>” na početku ostavlja samo komande. **Enter** otvara (dizajner tabele, kod pogleda ili rutine), **Shift+Enter** čita podatke tabele ili pogleda; nedavno izabrane stavke dolaze prve.',
+        },
+        { type: 'h', text: 'Praznične teme' },
+        {
+          type: 'p',
+          text: 'Podešavanja › Izgled: **Praznična noć** (tamna) i **Snežno jutro** (svetla) donose diskretan sneg, koji se pomera pred mišem i gomila se na dnu prozora. Nikad ne pada bez animacija ni u olakšanom prikazu, a podešavanje **Praznični sneg** ga isključuje uz zadržane boje. Od 1. decembra do 6. januara, bez obzira na temu, logo i ikona prozora nose kapu Deda Mraza (podešavanje **Sezonska kapa**; ikona u Dock-u na macOS-u se ne menja). U ovim temama krije se nekoliko iznenađenja: na vama je da ih pronađete.',
         },
       ],
     },

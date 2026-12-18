@@ -39,6 +39,12 @@ export const dialogs = {
     codeSizeValue: '{size} px',
     animations: 'Animations',
     animationsDesc: 'Transitions et apparitions (désactivées aussi si le système le demande)',
+    snowfall: 'Neige des fêtes',
+    snowfallDesc:
+      'Flocons qui tombent avec les thèmes Nuit de fête et Matin enneigé (jamais sans animations ni en affichage allégé)',
+    seasonalHat: 'Bonnet de saison',
+    seasonalHatDesc:
+      'Du 1er décembre au 6 janvier, le logo de Datanuki et l’icône de sa fenêtre portent un bonnet de Père Noël, quel que soit le thème',
     liteMode: 'Affichage allégé',
     liteModeDesc:
       'Sans flou, grandes ombres ni animations : plus fluide sans carte graphique (machine virtuelle, serveur) ou en Bureau à distance.',

@@ -11,6 +11,7 @@ import { TourDialog } from './components/help/TourDialog';
 import { Home } from './components/home/Home';
 import { TabStrip } from './components/TabStrip';
 import { Toasts } from './components/Toasts';
+import { Festive } from './components/Snowfall';
 import { Workspace } from './components/workspace/Workspace';
 import { CompareView } from './components/compare/CompareView';
 import { useShortcuts } from './hooks/useShortcuts';
@@ -180,6 +181,7 @@ export function App() {
         {tourOpen && <TourDialog />}
         <ContextMenu />
         <DragGhost />
+        <Festive />
         <Toasts />
       </div>
     </MotionConfig>
