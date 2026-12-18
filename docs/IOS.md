@@ -63,4 +63,5 @@ xcrun devicectl device install app --device <identifier> src-tauri/gen/apple/bui
 
 Development with hot reload on a connected iPad: `npm run tauri ios dev`.
 
-Never in CI: no workflow builds the iPad version (macOS minutes count ×10).
+Never in CI: no workflow builds the iPad version (it needs the Apple developer team and its
+signing certificates, which stay on the author's Mac).

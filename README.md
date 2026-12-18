@@ -364,16 +364,22 @@
 
 Installers for each version on the
 [Releases](https://github.com/MrBiggleux/datanuki/releases) page (and on the Bestiaire site).
-From 0.2.0, releases ship Windows installers only; Linux packages exist for 0.1.0 and can be
-built from source (or by a manual run of the Release workflow):
+Releases 0.2.0 to 0.8.0 ship Windows installers only (Linux packages exist for 0.1.0); from the
+next release, every version ships Windows, Linux and macOS installers:
 
-| System                | File                                     | Installation                                               |
-| --------------------- | ---------------------------------------- | ---------------------------------------------------------- |
-| Windows 10 / 11 (x64) | `Datanuki_x.y.z_x64-setup.exe` or `.msi` | Double-click                                               |
-| Debian, Ubuntu…       | `Datanuki_x.y.z_amd64.deb` (0.1.0)       | `sudo apt install ./Datanuki_x.y.z_amd64.deb`              |
-| Fedora, openSUSE…     | `Datanuki-x.y.z-1.x86_64.rpm` (0.1.0)    | `sudo dnf install ./Datanuki-x.y.z-1.x86_64.rpm`           |
-| Any distribution      | `Datanuki_x.y.z_amd64.AppImage` (0.1.0)  | `chmod +x Datanuki_x.y.z_amd64.AppImage` then run it       |
-| macOS                 | no installer for now                     | build from source (`npm run app:build`, see "Development") |
+| System                | File                                     | Installation                                         |
+| --------------------- | ---------------------------------------- | ---------------------------------------------------- |
+| Windows 10 / 11 (x64) | `Datanuki_x.y.z_x64-setup.exe` or `.msi` | Double-click                                         |
+| Debian, Ubuntu…       | `Datanuki_x.y.z_amd64.deb`               | `sudo apt install ./Datanuki_x.y.z_amd64.deb`        |
+| Fedora, openSUSE…     | `Datanuki-x.y.z-1.x86_64.rpm`            | `sudo dnf install ./Datanuki-x.y.z-1.x86_64.rpm`     |
+| Any distribution      | `Datanuki_x.y.z_amd64.AppImage`          | `chmod +x Datanuki_x.y.z_amd64.AppImage` then run it |
+| macOS (Apple Silicon) | `Datanuki_x.y.z_aarch64.dmg`             | Open it, drag Datanuki into Applications (see below) |
+
+On macOS: the application is not signed by Apple, so the first launch is refused. Open
+**System Settings › Privacy & Security** and click **Open Anyway** next to Datanuki. If macOS
+says the application is damaged, remove the download quarantine:
+`xattr -dr com.apple.quarantine /Applications/Datanuki.app`. Intel Macs: build from source
+(`npm run app:build`, see "Development").
 
 On Linux:
 
@@ -490,11 +496,9 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
    (`## x.y.z (YYYY-MM-DD)`): these are the notes of the release and of the help.
 2. Tag the version on `main` and push it: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The **Release** workflow checks that the tag carries the version in `package.json`, builds
-   the **Windows** (NSIS, MSI) installers, attaches them to a draft release, then publishes it
-   once they have all succeeded. Linux (AppImage, deb, rpm) is built only on a manual run
-   for now (`linux` box ticked). macOS is paused (Actions
-   minutes count ten times over): to bring it back, add it to the `verifier` job in
-   `.github/workflows/release.yml`.
+   the **Windows** (NSIS, MSI), **Linux** (AppImage, deb, rpm) and **macOS** (Apple Silicon,
+   dmg; not signed by Apple) installers, attaches them to a draft release, then publishes it
+   once they have all succeeded.
 4. Bestiaire site: rerun it (_Publication_ workflow) or notify it
    (`gh api repos/MrBiggleux/bestiaire/dispatches -f event_type=release-publiee`).
 
@@ -505,7 +509,7 @@ a workstation (below); without a tag, plain workflow artifacts. With the reposit
 
 ### Releasing a version yourself (Bestiaire site)
 
-Without building on GitHub Actions (and without using any minutes): `npm run publication` builds
+Without building on GitHub Actions: `npm run publication` builds
 the installers on this machine and prepares the folder expected by the Bestiaire site
 (`public/telechargements/datanuki/`); `--release` also publishes them on GitHub.
 
@@ -553,5 +557,12 @@ and exports; passwords stay in the system keyring.
 
 ## License
 
-MIT. The Entity Framework T4 templates (in the Bestiaire kit, `vendor/bestiaire/packages/ef/src/edmx/templates/`) come from
-[dotnet/ef6tools](https://github.com/dotnet/ef6tools) (MIT, © .NET Foundation and Contributors).
+[GPL-3.0-or-later](LICENSE): you may use, study, change and share Datanuki; a modified version
+you distribute must stay under the same license, with its source code. Code published before
+this change remains available under the MIT license it was published with. Contributions: see
+[CONTRIBUTING.md](CONTRIBUTING.md); security reports: [SECURITY.md](SECURITY.md).
+
+Third-party code keeps its own license: the Bestiaire kit (`vendor/bestiaire`, MPL-2.0), whose
+Entity Framework T4 templates (`vendor/bestiaire/packages/ef/src/edmx/templates/`) come from
+[dotnet/ef6tools](https://github.com/dotnet/ef6tools) (MIT, © .NET Foundation and Contributors);
+database logos and icons (`src/assets/`, see their README).

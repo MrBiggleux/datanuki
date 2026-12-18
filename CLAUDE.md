@@ -31,9 +31,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `@xmldom/xmldom` and `@xterm/*` are installed by Datanuki), crate `bestiaire-terminal`
   (Cargo `path` dependency of `src-tauri`). Shared code is fixed in the `bestiaire`
   repository, then the submodule is bumped (`build(kit): …`); never a change in `vendor/`.
-  ESLint and Prettier ignore `vendor/`; Cargo `exclude = ["vendor"]`. CI: `submodules: true`
-  with the `BESTIAIRE_TOKEN` secret (fine-grained token, Contents read-only on `bestiaire`) for
-  the UI and Rust jobs (Cargo reads the kit crate) and the release. Docs: "Bestiaire kit" in docs/ARCHITECTURE.md.
+  ESLint and Prettier ignore `vendor/`; Cargo `exclude = ["vendor"]`. CI: `submodules: true`,
+  no token (the `bestiaire` repository is public), for the UI and Rust jobs (Cargo reads the kit
+  crate) and the release. Docs: "Bestiaire kit" in docs/ARCHITECTURE.md.
 - UI: `src/` (zustand, CodeMirror 6, @tanstack/react-virtual, motion, lucide-react).
   Visual Studio-style dockable panels, tab groups per zone (left, right, below the editor,
   bottom `footer`; shares normalized by `groupShare`, taken from Makeneko and Loginu: fix them
@@ -619,25 +619,26 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   - Code comments are in French so far: follow the language of the surrounding file. A few
     "React tip" comments (« astuce React : … ») are welcome (the author is learning React).
 - PR titles / commits in Conventional Commits.
-- CI (`.github/workflows/ci.yml`, private repository: minutes are counted, Windows ×2,
-  macOS ×10; same rules as Makeneko): manual runs only (no push or pull request trigger, at the
-  owner's request; releases are checked by release.yml), so run the checks below locally before
-  pushing; only Dependabot's pull requests are checked automatically, on Linux
-  (`.github/workflows/dependabot.yml`: npm or Cargo job from the branch name; the
-  `BESTIAIRE_TOKEN` secret is also needed among the Dependabot secrets); jobs chosen from the
-  changed files (`changes`) if the triggers come back, Rust caches written by main only. Keep
-  these savings.
+- Public repository, maintained by its author alone (CONTRIBUTING.md: outside pull requests
+  are not merged; SECURITY.md: private vulnerability reports). License GPL-3.0-or-later (code
+  published before stays MIT). Actions logs are public: never print a secret, a server name
+  or data in a workflow. Actions pinned by SHA (with the version in a comment; Dependabot
+  updates them).
+- CI (`.github/workflows/ci.yml`): pull requests (except drafts), main and manual runs; jobs
+  chosen from the changed files (`changes`), Rust caches written by main only; engine tests on
+  Windows and macOS too. Still run the checks below locally before pushing: one push, never an
+  empty commit. PR title checked by `pr-title.yml` (`pull_request_target`, never checks out the
+  pull request's code).
 - Windows runtime: `.cargo/config.toml` sets `+crt-static` for MSVC, so the C / C++
   dependencies (DuckDB) are compiled with /MT and `Datanuki.exe` imports neither `MSVCP140.dll`
   nor `VCRUNTIME140.dll` (Tauri's `staticVCRuntime` keeps the UCRT dynamic): no Visual C++
   Redistributable needed to start (Oracle Instant Client still needs it). Check the imports of
   a built exe with `objdump -p` (exe extracted from the .msi by 7-Zip).
 - Release (`.github/workflows/release.yml`): tag `v*` (checked against the version in
-  package.json) → Windows installers in a draft (Linux, ubuntu-22.04: AppImage, deb, rpm, only
-  on a manual run with `linux` ticked, for now),
-  notes taken from CHANGELOG.md (`publication.mjs --notes-seules`), published once all have
-  succeeded; manual run: systems to choose, tag to complete a release. macOS paused
-  (minutes ×10): add it to `systemes` in the `verifier` job to bring it back.
+  package.json) → Windows, Linux (ubuntu-22.04: AppImage, deb, rpm) and macOS (Apple Silicon,
+  `--target aarch64-apple-darwin`, not signed by Apple) installers in a draft, notes taken from
+  CHANGELOG.md (`publication.mjs --notes-seules`), published once all have succeeded; manual
+  run: systems to choose, tag to complete a release.
 - Local publication (without Actions) for the Bestiaire site: `npm run publication`
   (`scripts/publication.mjs`, logic tested in `scripts/lib/publication.mjs`) →
   `publication/historique.json` + `publication/<version>/notes.md` + installers (format of the

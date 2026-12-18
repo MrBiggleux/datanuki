@@ -591,6 +591,6 @@ Baku's ADR 0018). After a clone: `git submodule update --init`.
   (`@xmldom/xmldom`); the T4 templates are imported with Vite's `?raw`.
 - Rules: a fix to shared code goes to the `bestiaire` repository, then the submodule is bumped
   (`build(kit): …`); never a change in `vendor/`. ESLint, Prettier and Vitest ignore `vendor/`;
-  Cargo excludes it (`exclude = ["vendor"]`). CI reads the private submodule with the
-  `BESTIAIRE_TOKEN` secret (fine-grained token, Contents read-only on `bestiaire`): UI and Rust
-  jobs of `ci.yml`, both jobs of `dependabot.yml` and the build job of `release.yml`.
+  Cargo excludes it (`exclude = ["vendor"]`). CI reads the submodule without a token (the
+  `bestiaire` repository is public): UI and Rust jobs of `ci.yml` and the build job of
+  `release.yml`.
