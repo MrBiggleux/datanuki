@@ -503,7 +503,7 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 2. Tag the version on `main` and push it: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The **Release** workflow checks that the tag carries the version in `package.json`, builds
    the **Windows** (NSIS, MSI), **Linux** (AppImage, deb, rpm) and **macOS** (Apple Silicon,
-   dmg; not signed by Apple) installers, attaches them to a draft release, then publishes it
+   dmg; see [docs/MACOS_SIGNING.md](docs/MACOS_SIGNING.md)) installers, attaches them to a draft release, then publishes it
    once they have all succeeded. With the `TAURI_SIGNING_PRIVATE_KEY` and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets, each installer is signed and `latest.json`
    is attached: installed copies update themselves from the latest published release
