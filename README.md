@@ -367,18 +367,17 @@ Installers for each version on the
 Releases 0.2.0 to 0.8.0 ship Windows installers only (Linux packages exist for 0.1.0); from the
 next release, every version ships Windows, Linux and macOS installers:
 
-| System                | File                                     | Installation                                         |
-| --------------------- | ---------------------------------------- | ---------------------------------------------------- |
-| Windows 10 / 11 (x64) | `Datanuki_x.y.z_x64-setup.exe` or `.msi` | Double-click                                         |
-| Debian, Ubuntu…       | `Datanuki_x.y.z_amd64.deb`               | `sudo apt install ./Datanuki_x.y.z_amd64.deb`        |
-| Fedora, openSUSE…     | `Datanuki-x.y.z-1.x86_64.rpm`            | `sudo dnf install ./Datanuki-x.y.z-1.x86_64.rpm`     |
-| Any distribution      | `Datanuki_x.y.z_amd64.AppImage`          | `chmod +x Datanuki_x.y.z_amd64.AppImage` then run it |
-| macOS (Apple Silicon) | `Datanuki_x.y.z_aarch64.dmg`             | Open it, drag Datanuki into Applications (see below) |
+| System                | File                                                 | Installation                                         |
+| --------------------- | ---------------------------------------------------- | ---------------------------------------------------- |
+| Windows 10 / 11 (x64) | `Datanuki_x.y.z_x64-setup.exe` or `.msi`             | Double-click                                         |
+| Debian, Ubuntu…       | `Datanuki_x.y.z_amd64.deb`                           | `sudo apt install ./Datanuki_x.y.z_amd64.deb`        |
+| Fedora, openSUSE…     | `Datanuki-x.y.z-1.x86_64.rpm`                        | `sudo dnf install ./Datanuki-x.y.z-1.x86_64.rpm`     |
+| Any distribution      | `Datanuki_x.y.z_amd64.AppImage`                      | `chmod +x Datanuki_x.y.z_amd64.AppImage` then run it |
+| Linux ARM64           | `…_arm64.deb`, `….aarch64.rpm`, `…_aarch64.AppImage` | From 0.8.2; same commands                            |
+| macOS (Apple Silicon) | `Datanuki_x.y.z_aarch64.dmg`                         | Open it, drag Datanuki into Applications (see below) |
 
-On macOS: the application is not signed by Apple, so the first launch is refused. Open
-**System Settings › Privacy & Security** and click **Open Anyway** next to Datanuki. If macOS
-says the application is damaged, remove the download quarantine:
-`xattr -dr com.apple.quarantine /Applications/Datanuki.app`. Intel Macs: build from source
+On macOS: the application is signed and notarized by Apple; macOS only asks for the usual
+confirmation of a downloaded application. Intel Macs: build from source
 (`npm run app:build`, see "Development").
 
 **Updates**: from 0.8.1, Datanuki looks for a new release at startup and then every six hours
