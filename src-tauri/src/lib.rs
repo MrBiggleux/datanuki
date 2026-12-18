@@ -40,6 +40,7 @@ mod store;
 mod terminal;
 #[cfg(target_os = "macos")]
 mod terminate;
+mod updates;
 mod utplsql_kit;
 mod worksheets;
 mod workspace;
@@ -110,7 +111,10 @@ pub fn run() {
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
                 .build(),
-        );
+        )
+        // Mises à jour depuis les releases GitHub (`updates.rs`) : vérifiées et installées à
+        // la demande de l'interface, jamais d'elles-mêmes.
+        .plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .plugin(applog::plugin())
         .plugin(tauri_plugin_dialog::init())
@@ -123,6 +127,7 @@ pub fn run() {
             app.manage(launcher::PendingLaunch::from_process());
             app.manage(assist::AiState::new());
             app.manage(terminal::TerminalState::new());
+            app.manage(updates::UpdateState::new());
             let config = app.path().app_config_dir()?;
             // Clés des serveurs SSH approuvées dans Datanuki (tunnels).
             datanuki_core::ssh::set_known_hosts(config.join("known_hosts"));
@@ -304,6 +309,10 @@ pub fn run() {
             commands::masking_forced,
             commands::set_launcher,
             app_icon::set_app_icon,
+            updates::update_status,
+            updates::update_check,
+            updates::update_download,
+            updates::update_install,
             commands::take_launch,
             commands::oracle_client_package,
             commands::oracle_client_install,

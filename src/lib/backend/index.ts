@@ -83,6 +83,9 @@ import type {
   Launcher,
   TerminalEvent,
   TerminalInfo,
+  UpdateInfo,
+  UpdateProgress,
+  UpdateStatus,
   TerminalOpenOptions,
 } from '../types';
 
@@ -182,6 +185,21 @@ export interface Backend {
    * (`app_icon.rs`) ; la démonstration change celle de l'onglet. Rejetée si elle n'est pas posée.
    */
   setAppIcon(icon: HTMLCanvasElement): Promise<void>;
+  /* Mises à jour automatiques (releases GitHub, `updates.rs`) */
+  /** Mises à jour possibles sur ce poste, et version en cours. */
+  updateStatus(): Promise<UpdateStatus>;
+  /**
+   * Release plus récente que la version en cours (`null` : à jour). Erreur `updateUnavailable`
+   * quand la dernière release ne propose pas de paquet pour cette installation.
+   */
+  updateCheck(): Promise<UpdateInfo | null>;
+  /** Télécharge le paquet de la mise à jour trouvée et vérifie sa signature ; rien n'est installé. */
+  updateDownload(onProgress: (progress: UpdateProgress) => void): Promise<void>;
+  /**
+   * Installe le paquet téléchargé puis redémarre l'application (ne revient qu'en cas d'échec) ;
+   * transactions réglées et espace de travail enregistré avant.
+   */
+  updateInstall(): Promise<void>;
   /** Les fichiers peuvent-ils être relus par leur chemin (fichiers récents, rechargement) ? */
   readonly filesByPath: boolean;
 

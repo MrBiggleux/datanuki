@@ -603,10 +603,37 @@ export const fr: HelpContent = {
       ],
     },
     releases: {
-      title: 'Notes de version',
-      summary: 'Les nouveautés de chaque version.',
-      keywords: 'nouveautés version changelog mise à jour',
-      blocks: [{ type: 'releases' }],
+      title: 'Mises à jour et notes de version',
+      summary: 'Les nouveautés de chaque version, et comment mettre Datanuki à jour.',
+      keywords: 'nouveautés version changelog mise à jour automatique installer github signature',
+      blocks: [
+        { type: 'h', text: 'Mises à jour' },
+        {
+          type: 'p',
+          text: 'Datanuki cherche une nouvelle version peu après son lancement, puis toutes les six heures, parmi les versions publiées sur GitHub. Quand il en trouve une, une pastille apparaît dans la barre d’onglets, à côté de la cloche : un clic montre ses nouveautés.',
+        },
+        {
+          type: 'steps',
+          items: [
+            '**Télécharger** : le paquet est téléchargé pendant que vous continuez à travailler, puis sa **signature est vérifiée** ; un paquet qui ne correspond pas n’est jamais installé.',
+            '**Redémarrer et installer** : les transactions en cours vous sont proposées à valider ou annuler (comme à la fermeture), feuilles et onglets sont enregistrés, puis Datanuki redémarre sur la nouvelle version et en affiche les nouveautés.',
+          ],
+        },
+        {
+          type: 'list',
+          items: [
+            '**Réglages › À propos** : recherche automatique activée ou non, « Rechercher maintenant », et la page de toutes les versions.',
+            '« Ignorer cette version » : elle ne s’annonce plus ; la suivante le sera.',
+            'Windows : l’installateur affiche sa progression puis relance Datanuki. Linux : une installation par paquet .deb ou .rpm demande le mot de passe administrateur ; l’AppImage se remplace d’elle-même. macOS : l’application est remplacée en place.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Une recherche automatique qui échoue (hors ligne, proxy) reste silencieuse et ne laisse qu’une ligne dans le journal. Sur un poste géré, la variable d’environnement `DATANUKI_UPDATES=off` coupe toute recherche : les mises à jour sont alors déployées par le service informatique.',
+        },
+        { type: 'h', text: 'Notes de version' },
+        { type: 'releases' },
+      ],
     },
     constants: {
       title: 'Packages de constantes',

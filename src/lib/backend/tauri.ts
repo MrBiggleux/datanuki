@@ -15,6 +15,7 @@ import type {
   SnapshotStep,
   SqlFile,
   TerminalEvent,
+  UpdateProgress,
 } from '../types';
 import type { Backend } from './index';
 
@@ -332,6 +333,14 @@ export const tauriBackend: Backend = {
     const unlisten = listen<LaunchAction>('datanuki://launch', (e) => callback(e.payload));
     return () => void unlisten.then((stop) => stop());
   },
+  updateStatus: () => invoke('update_status'),
+  updateCheck: () => call<never>('update_check')(),
+  updateDownload(onProgress) {
+    const channel = new Channel<UpdateProgress>();
+    channel.onmessage = onProgress;
+    return call<never>('update_download')({ onProgress: channel });
+  },
+  updateInstall: () => call<never>('update_install')(),
   oracleClientPackage: () => call<never>('oracle_client_package')(),
   oracleClientInstall(path, onProgress) {
     const channel = new Channel<{ received: number; total: number }>();

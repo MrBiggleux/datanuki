@@ -1466,3 +1466,29 @@ export interface TerminalScript {
 /** Évènement d'un terminal (la sortie arrive à part, en octets). */
 export type TerminalEvent =
   { kind: 'answered' } | { kind: 'exit'; code: number | null; signal: string | null };
+
+/* Mises à jour automatiques (moteur : src-tauri/src/updates.rs) */
+
+/** Ce que l'interface peut proposer sur ce poste. */
+export interface UpdateStatus {
+  /** Faux sur iPad, ou interdit par `DATANUKI_UPDATES=off`. */
+  allowed: boolean;
+  policy: { disabled: boolean };
+  currentVersion: string;
+}
+
+/** Release GitHub plus récente que la version en cours. */
+export interface UpdateInfo {
+  version: string;
+  currentVersion: string;
+  /** Date de publication (RFC 3339) ; absente si `latest.json` ne la donne pas. */
+  date: string | null;
+  /** Notes de version (Markdown, texte de la release). */
+  notes: string | null;
+}
+
+/** Avancement du téléchargement (`total` absent : taille inconnue). */
+export interface UpdateProgress {
+  received: number;
+  total: number | null;
+}

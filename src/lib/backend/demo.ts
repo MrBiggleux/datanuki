@@ -1154,6 +1154,23 @@ function demoSchemas(demo: (typeof DEMO_DATABASES)[number]): SchemaInfo[] {
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Mise à jour simulée par la démonstration (stockage local). */
+const DEMO_UPDATE_FLAG = 'datanuki.demo.update';
+
+const DEMO_UPDATE_NOTES = `### ✨ Nouveautés
+
+- Mises à jour automatiques depuis les versions publiées sur GitHub.
+
+### 🐛 Corrections
+
+- DESC / DESCRIBE sur Oracle affiche les colonnes au lieu de l’erreur ORA-00900.`;
+
+/** Version mineure suivante (0.8.1 → 0.9.0). */
+function nextMinor(version: string): string {
+  const [major = 0, minor = 0] = version.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  return `${major}.${minor + 1}.0`;
+}
+
 export const demoBackend: Backend = {
   kind: 'demo',
   // Dans le navigateur, un fichier ne peut pas être relu par son chemin.
@@ -2454,6 +2471,33 @@ export const demoBackend: Backend = {
     const handler = (e: Event) => callback((e as CustomEvent<LaunchAction>).detail);
     window.addEventListener('datanuki:launch', handler);
     return () => window.removeEventListener('datanuki:launch', handler);
+  },
+  // Mises à jour : aucune, sauf si `datanuki.demo.update` est posé dans le stockage local
+  // (captures d'écran, essais de l'interface) ; l'installation « redémarre » la page.
+  async updateStatus() {
+    return { allowed: true, policy: { disabled: false }, currentVersion: __APP_VERSION__ };
+  },
+  async updateCheck() {
+    await latency(400);
+    if (!localStorage.getItem(DEMO_UPDATE_FLAG)) return null;
+    return {
+      version: nextMinor(__APP_VERSION__),
+      currentVersion: __APP_VERSION__,
+      date: new Date().toISOString(),
+      notes: DEMO_UPDATE_NOTES,
+    };
+  },
+  async updateDownload(onProgress) {
+    const total = 18_874_368;
+    for (let i = 1; i <= 12; i++) {
+      await latency(150);
+      onProgress({ received: Math.round((total * i) / 12), total });
+    }
+  },
+  async updateInstall() {
+    await latency(400);
+    localStorage.removeItem(DEMO_UPDATE_FLAG);
+    location.reload();
   },
   async oracleClientPackage() {
     return { size: 76_612_271, version: '23.26' };

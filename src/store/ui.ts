@@ -90,6 +90,8 @@ export type Dialog =
   | { kind: 'azure-firewall'; connectionId: string; tabId?: string; block: FirewallBlock }
   /** Prérequis du poste (Oracle Instant Client, libaio, trousseau, Azure CLI). */
   | { kind: 'prerequisites' }
+  /** Mise à jour trouvée : notes, téléchargement, installation (`UpdateDialog`). */
+  | { kind: 'update' }
   /** Versions successives d'une ligne (voyage dans le temps). */
   | { kind: 'row-history'; tabId: string; target: EditTarget; metas: ColumnMeta[]; row: Row }
   /** Journal des modifications d'une table (feuille « Données »). */

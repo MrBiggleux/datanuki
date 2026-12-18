@@ -50,6 +50,7 @@ import { PROVIDERS, type Provider } from '../../lib/types';
 import { AiSettings } from './AiSettings';
 import { KeyboardSettings } from './KeyboardSettings';
 import { TransferSettings } from './TransferSettings';
+import { UpdateSettings } from './UpdateSettings';
 import { LanguageSelect } from './LanguageSelect';
 import { useUi, type SettingsSection } from '../../store/ui';
 import { connectionItems } from '../connectionItems';
@@ -869,6 +870,7 @@ function About() {
               : t('dialogs.settings.engineDemo'),
         })}
       </p>
+      <UpdateSettings />
       <Setting title={t('notifications.logsTitle')} desc={t('notifications.logsDesc')}>
         <button
           type="button"

@@ -601,10 +601,37 @@ export const en: HelpContent = {
       ],
     },
     releases: {
-      title: 'Release notes',
-      summary: 'What’s new in each version.',
-      keywords: 'new features version changelog update release',
-      blocks: [{ type: 'releases' }],
+      title: 'Updates and release notes',
+      summary: 'What’s new in each version, and how to keep Datanuki up to date.',
+      keywords: 'new features version changelog update release automatic install github signature',
+      blocks: [
+        { type: 'h', text: 'Updates' },
+        {
+          type: 'p',
+          text: 'Datanuki looks for a new version shortly after it starts, then every six hours, among the releases published on GitHub. When it finds one, a badge appears in the tab bar next to the bell: click it to see what’s new.',
+        },
+        {
+          type: 'steps',
+          items: [
+            '**Download**: the package is downloaded while you keep working, then its **signature is verified**; a package that does not match is never installed.',
+            '**Restart and install**: you are asked to commit or roll back any open transaction (as when closing), worksheets and tabs are saved, then Datanuki restarts on the new version and shows what’s new.',
+          ],
+        },
+        {
+          type: 'list',
+          items: [
+            '**Settings › About**: automatic checks on or off, “Check now”, and the page of all releases.',
+            '“Skip this version”: it is no longer announced; the next one will be.',
+            'Windows: the installer shows its progress, then starts Datanuki again. Linux: a .deb or .rpm installation asks for the administrator password; the AppImage replaces itself. macOS: the application is replaced in place.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'A failed automatic check (offline, proxy) stays silent and only leaves a line in the log. On a managed computer, the environment variable `DATANUKI_UPDATES=off` turns all checks off: updates are then deployed by the IT department.',
+        },
+        { type: 'h', text: 'Release notes' },
+        { type: 'releases' },
+      ],
     },
     constants: {
       title: 'Constants packages',

@@ -7,6 +7,10 @@ visible.
 
 ## 0.8.1
 
+### ✨ Nouveautés
+
+* Mises à jour automatiques : Datanuki cherche une nouvelle version au lancement puis toutes les six heures parmi les versions publiées sur GitHub ; une pastille dans la barre d’onglets l’annonce, ses nouveautés se lisent avant de la télécharger, le paquet est vérifié par sa signature, puis « Redémarrer et installer » règle les transactions en cours et enregistre feuilles et onglets avant de relancer Datanuki sur la nouvelle version (Windows, macOS, Linux : AppImage, .deb, .rpm) ; recherche automatique à couper dans Réglages › À propos, ou sur tout un poste par `DATANUKI_UPDATES=off`
+
 ### 🐛 Corrections
 
 * Bonnet de saison sous Windows : l’icône de la barre des tâches et d’Alt+Tab porte maintenant le bonnet (seule celle de la barre de titre le prenait)

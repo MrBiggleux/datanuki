@@ -381,6 +381,12 @@ says the application is damaged, remove the download quarantine:
 `xattr -dr com.apple.quarantine /Applications/Datanuki.app`. Intel Macs: build from source
 (`npm run app:build`, see "Development").
 
+**Updates**: from 0.8.1, Datanuki looks for a new release at startup and then every six hours
+(Settings › About; `DATANUKI_UPDATES=off` turns it off for a whole computer), shows its notes,
+downloads it, checks its signature and installs it on restart — Windows (NSIS or MSI), macOS,
+Linux AppImage, `.deb` and `.rpm` (the last two ask for the administrator password). Versions up
+to 0.8.0 have no updater: install 0.8.1 once by hand.
+
 On Linux:
 
 - **Passwords**: kept in the desktop keyring (Secret Service: GNOME Keyring,
@@ -498,7 +504,11 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 3. The **Release** workflow checks that the tag carries the version in `package.json`, builds
    the **Windows** (NSIS, MSI), **Linux** (AppImage, deb, rpm) and **macOS** (Apple Silicon,
    dmg; not signed by Apple) installers, attaches them to a draft release, then publishes it
-   once they have all succeeded.
+   once they have all succeeded. With the `TAURI_SIGNING_PRIVATE_KEY` and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets, each installer is signed and `latest.json`
+   is attached: installed copies update themselves from the latest published release
+   (`releases/latest/download/latest.json`; public key in `src-tauri/tauri.conf.json`,
+   updater files enabled by `src-tauri/tauri.updater.conf.json`).
 4. Bestiaire site: rerun it (_Publication_ workflow) or notify it
    (`gh api repos/MrBiggleux/bestiaire/dispatches -f event_type=release-publiee`).
 
@@ -533,7 +543,10 @@ npm run publication -- --notes-seules --depuis v0.1.0
   even after an error or Ctrl+C.
 - **Signatures**: with the update private key (`TAURI_SIGNING_PRIVATE_KEY_PATH`, its path, or
   `TAURI_SIGNING_PRIVATE_KEY`, its content, plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), each
-  installer gets its `.sig`, published next to it; without a key, just a warning.
+  installer gets its `.sig`, published next to it; without a key, just a warning. No
+  `latest.json` is written: installed copies are not offered a release published this way, and
+  while it is the latest release, automatic updates stay silent. Prefer the Release workflow for
+  any version meant to reach existing installations.
 - **Systems**: each machine only produces its own installers; build on each system
   then merge the folders (an existing folder is completed). A non-numeric pre-release
   (`-beta.1`) has no MSI installer: WiX rejects it, only the NSIS installer is produced.

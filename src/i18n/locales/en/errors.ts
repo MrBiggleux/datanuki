@@ -85,6 +85,13 @@ export const errors: Messages['errors'] = {
   terminalReadOnly: '“{subject}” is read-only: no connected terminal',
   terminalMasked: 'The data of “{subject}” is masked: no connected terminal',
   terminalConfirm: '“{subject}” is a production database: opening the terminal must be confirmed',
+  updatesDisabled: 'Automatic updates are disabled on this computer (DATANUKI_UPDATES)',
+  updateCheck: 'Could not check for updates ({subject} unreachable?)',
+  updateUnavailable:
+    'No automatic update for this installation: download the new version from the releases page',
+  updateSignature: 'Update package rejected: its signature does not match. Nothing was installed.',
+  updateCancelled: 'Update installation cancelled',
+  updateInstall: 'Could not download or install the update',
   oracleClientArchive: 'Invalid or damaged Oracle Instant Client archive: {subject}',
   utplsqlChecksum: 'The downloaded utPLSQL archive is damaged (SHA-256 mismatch)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).
