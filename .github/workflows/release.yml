@@ -1,6 +1,7 @@
 # Windows (NSIS, MSI), Linux (AppImage, deb, rpm) and macOS (Apple Silicon, dmg) installers
-# (public repository: standard runners cost nothing). macOS builds are not signed by Apple:
-# Gatekeeper asks for a confirmation on the first launch.
+# (public repository: standard runners cost nothing). macOS: signed (Developer ID) and notarized
+# by Apple when the Apple secrets exist (scripts/macos-signing.sh, docs/MACOS_SIGNING.md);
+# otherwise an ad-hoc signature, and the first launch must be allowed in the system settings.
 #
 # - `v*` tag pushed: checks that the tag carries the package.json version, builds on each
 #   system, attaches the installers to a draft release (notes: the version's section of
@@ -175,6 +176,17 @@ jobs:
           echo "args=$args" >> "$GITHUB_OUTPUT"
         shell: bash
 
+      # Just before the build: nothing else runs with the certificate in the keychain.
+      - name: Apple certificate and notarization key (macOS)
+        if: runner.os == 'macOS'
+        run: bash scripts/macos-signing.sh setup
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+
       - name: Build and attach to the release
         if: needs.verifier.outputs.tag != ''
         uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
@@ -201,6 +213,10 @@ jobs:
           ARGS: ${{ steps.options.outputs.args }}
         run: npx tauri build $ARGS
         shell: bash
+
+      - name: Remove the Apple certificate (macOS)
+        if: always() && runner.os == 'macOS'
+        run: bash scripts/macos-signing.sh cleanup
 
       - name: Artifacts (manual run without a tag)
         if: needs.verifier.outputs.tag == ''

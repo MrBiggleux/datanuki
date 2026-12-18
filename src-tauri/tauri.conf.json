@@ -42,7 +42,8 @@
     ],
     "macOS": {
       "signingIdentity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": true,
+      "entitlements": "Entitlements.plist"
     },
     "iOS": {
       "developmentTeam": "9F7GMZVX4Q",
