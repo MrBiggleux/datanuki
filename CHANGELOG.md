@@ -5,17 +5,19 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
-## 0.8.1
+## 0.8.1 (2026-12-18)
 
 ### ✨ Nouveautés
 
 * Mises à jour automatiques : Datanuki cherche une nouvelle version au lancement puis toutes les six heures parmi les versions publiées sur GitHub ; une pastille dans la barre d’onglets l’annonce, ses nouveautés se lisent avant de la télécharger, le paquet est vérifié par sa signature, puis « Redémarrer et installer » règle les transactions en cours et enregistre feuilles et onglets avant de relancer Datanuki sur la nouvelle version (Windows, macOS, Linux : AppImage, .deb, .rpm) ; recherche automatique à couper dans Réglages › À propos, ou sur tout un poste par `DATANUKI_UPDATES=off`
+* Licence : le code source de Datanuki est désormais public, sous licence GPL-3.0 ou ultérieure (au lieu de MIT) ; les versions jusqu’à la 0.8.0 restent sous licence MIT
 
 ### 🐛 Corrections
 
 * Bonnet de saison sous Windows : l’icône de la barre des tâches et d’Alt+Tab porte maintenant le bonnet (seule celle de la barre de titre le prenait)
 * Oracle : `DESC` / `DESCRIBE` fonctionne dans les feuilles comme dans SQL*Plus (il renvoyait « ORA-00900: instruction non valide ») : colonnes d’une table ou d’une vue (nom, NOT NULL, type), synonymes compris, arguments d’une procédure, d’une fonction ou des membres d’un package, attributs d’un type objet, affichés dans la grille
 * Neige des fêtes : la description du réglage dit si la neige tombe en ce moment, ou pourquoi elle ne tombe pas (thème, animations désactivées, affichage allégé, animations réduites par le système)
+* Sécurité : les composants de Datanuki sont à jour, dont celui des tunnels SSH, qui reçoit plusieurs correctifs de sécurité
 
 ## 0.8.0 (2026-12-18)
 
