@@ -57,6 +57,11 @@ export interface SettingsState {
    * (`hatSeason`), quel que soit le thème.
    */
   seasonalHat: boolean;
+  /**
+   * Recherche automatique des mises à jour (releases GitHub, au lancement puis toutes les six
+   * heures : `lib/updateActions.ts`) ; la recherche à la demande reste possible.
+   */
+  updateCheck: boolean;
   /** Thème à contraste élevé : selon le système, toujours ou jamais. */
   contrast: ContrastMode;
   /** Contour de focus épais sur l'élément actif au clavier. */
@@ -209,6 +214,7 @@ export const useSettings = create<SettingsState>()(
       liteMode: 'auto',
       snowfall: true,
       seasonalHat: true,
+      updateCheck: true,
       contrast: 'system',
       strongFocus: false,
       maxRows: 1000,

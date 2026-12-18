@@ -86,6 +86,14 @@ export const errors = {
   terminalReadOnly: '« {subject} » est en lecture seule : pas de terminal connecté',
   terminalMasked: 'Les données de « {subject} » sont masquées : pas de terminal connecté',
   terminalConfirm: '« {subject} » est une base de production : ouverture du terminal à confirmer',
+  updatesDisabled: 'Mises à jour automatiques désactivées sur ce poste (DATANUKI_UPDATES)',
+  updateCheck: 'Recherche de mise à jour impossible ({subject} injoignable ?)',
+  updateUnavailable:
+    'Pas de mise à jour automatique pour cette installation : téléchargez la nouvelle version depuis la page des versions',
+  updateSignature:
+    'Paquet de mise à jour refusé : sa signature ne correspond pas. Rien n’a été installé.',
+  updateCancelled: 'Installation de la mise à jour annulée',
+  updateInstall: 'Téléchargement ou installation de la mise à jour impossible',
   oracleClientArchive: 'Archive d’Oracle Instant Client invalide ou abîmée : {subject}',
   utplsqlChecksum: 'Archive d’utPLSQL téléchargée abîmée (somme SHA-256 différente)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).

@@ -46,6 +46,7 @@ import { openMenu, openMenuBelow, type MenuItem } from './Menu';
 import { NotificationCenter } from './NotificationCenter';
 import { usePalette } from '../store/palette';
 import { ActivityCenter } from './ActivityCenter';
+import { UpdateBadge } from './UpdateBadge';
 import { CONNECTION_COLORS, connectionColor, ProviderBadge } from './objectIcons';
 import { untilText } from '../lib/safeguards';
 import { neighbour, nextColor, stripItems, type TabGroup } from '../lib/tabGroups';
@@ -199,6 +200,7 @@ export function TabStrip() {
         >
           <Search size={16} />
         </button>
+        <UpdateBadge />
         <ActivityCenter />
         <NotificationCenter />
         <button

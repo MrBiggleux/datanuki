@@ -39,6 +39,7 @@ import { ImportDataDialog } from './ImportDataDialog';
 import { ExportDialog } from './ExportDialog';
 import { SchemaFilterDialog } from './SchemaFilterDialog';
 import { SettingsDialog } from './SettingsDialog';
+import { UpdateDialog } from './UpdateDialog';
 
 /** Fenêtre de dialogue courante, et confirmation éventuelle par-dessus. */
 export function Dialogs() {
@@ -71,6 +72,7 @@ export function Dialogs() {
         <CompareResultsDialog a={dialog.a} b={dialog.b} onClose={close} />
       )}
       {dialog?.kind === 'prerequisites' && <PrerequisitesDialog onClose={close} />}
+      {dialog?.kind === 'update' && <UpdateDialog onClose={close} />}
       {dialog?.kind === 'azure-firewall' && (
         <AzureFirewallDialog
           connectionId={dialog.connectionId}

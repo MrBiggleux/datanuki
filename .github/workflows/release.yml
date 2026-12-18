@@ -7,6 +7,10 @@
 #   CHANGELOG.md), then publishes it once all systems have succeeded. Except for a local
 #   publication (`npm run publication -- --release`): when the release already has files, or
 #   the repository variable PUBLICATION_LOCALE is `true`, nothing is rebuilt (the release is already complete).
+# - Automatic updates (src-tauri/src/updates.rs): with the TAURI_SIGNING_PRIVATE_KEY secret (and
+#   its password), each installer is signed (`.sig`) and tauri-action attaches `latest.json`,
+#   read by the application at releases/latest/download/latest.json. Without the secret (a
+#   fork), plain installers: the updater files are only produced through tauri.updater.conf.json.
 # - Manual run: systems to choose. With a tag, the installers are attached to its release
 #   (created as a draft if needed), e.g. Linux in addition to Windows installers published from
 #   a workstation; without a tag, they are only workflow artifacts.
@@ -154,22 +158,49 @@ jobs:
 
       - run: npm ci
 
+      # Updater files (signatures, macOS .app.tar.gz, latest.json) only when the signing key is
+      # there: without it, `tauri build` would refuse to produce them.
+      - name: Build options
+        id: options
+        env:
+          SIGNING: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          ARGS: ${{ matrix.args }}
+        run: |
+          args="$ARGS"
+          if [ "$SIGNING" = true ]; then
+            args="$args --config src-tauri/tauri.updater.conf.json"
+          else
+            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: installers without automatic updates."
+          fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+        shell: bash
+
       - name: Build and attach to the release
         if: needs.verifier.outputs.tag != ''
         uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ needs.verifier.outputs.tag }}
           releaseName: Datanuki ${{ needs.verifier.outputs.version }}
           releaseBody: ${{ needs.verifier.outputs.notes }}
           releaseDraft: true
           releaseId: ${{ needs.verifier.outputs.release }}
-          args: ${{ matrix.args }}
+          args: ${{ steps.options.outputs.args }}
+          # Windows entry of latest.json without a bundle suffix: the NSIS installer (the
+          # `-setup.exe` offered for download); MSI installations get their own entry.
+          updaterJsonPreferNsis: true
 
       - name: Build only
         if: needs.verifier.outputs.tag == ''
-        run: npx tauri build ${{ matrix.args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARGS: ${{ steps.options.outputs.args }}
+        run: npx tauri build $ARGS
+        shell: bash
 
       - name: Artifacts (manual run without a tag)
         if: needs.verifier.outputs.tag == ''

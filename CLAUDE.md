@@ -639,6 +639,19 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `--target aarch64-apple-darwin`, not signed by Apple) installers in a draft, notes taken from
   CHANGELOG.md (`publication.mjs --notes-seules`), published once all have succeeded; manual
   run: systems to choose, tag to complete a release.
+- Automatic updates (GitHub releases): `tauri-plugin-updater` (desktop only), public key and
+  endpoint `releases/latest/download/latest.json` in `tauri.conf.json` (`plugins.updater`);
+  updater files (`.sig`, macOS `.app.tar.gz`, `latest.json`) produced only by `release.yml` with
+  the `TAURI_SIGNING_PRIVATE_KEY` secret, through `src-tauri/tauri.updater.conf.json` (never in
+  the main config: local builds have no key; the private key never leaves the secrets). Engine
+  `src-tauri/src/updates.rs` (commands `update_status`, `update_check`, `update_download`:
+  package verified and kept in memory, `update_install`: install then restart; machine policy
+  `DATANUKI_UPDATES=off`, error codes `update*`); UI `lib/updates.ts` (tested: due checks,
+  progress, badge), `lib/updateActions.ts` (`startUpdateChecks` in `main.tsx`, automatic failures
+  only logged, `confirmQuit` + `saveWorkspaceNow` before installing), `store/updates.ts`
+  (skipped version persisted `datanuki.updates`), `UpdateBadge` (tab strip), `UpdateDialog`
+  (release notes through `MarkdownView`), `UpdateSettings` (Settings › About), setting
+  `updateCheck`; demo: `localStorage['datanuki.demo.update']` simulates one.
 - Local publication (without Actions) for the Bestiaire site: `npm run publication`
   (`scripts/publication.mjs`, logic tested in `scripts/lib/publication.mjs`) →
   `publication/historique.json` + `publication/<version>/notes.md` + installers (format of the

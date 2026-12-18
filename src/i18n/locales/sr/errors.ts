@@ -87,6 +87,13 @@ export const errors: Messages['errors'] = {
   terminalReadOnly: '„{subject}” je samo za čitanje: nema povezanog terminala',
   terminalMasked: 'Podaci baze „{subject}” su maskirani: nema povezanog terminala',
   terminalConfirm: '„{subject}” je produkciona baza: otvaranje terminala mora da se potvrdi',
+  updatesDisabled: 'Automatska ažuriranja su isključena na ovom računaru (DATANUKI_UPDATES)',
+  updateCheck: 'Provera ažuriranja nije uspela ({subject} nedostupan?)',
+  updateUnavailable:
+    'Nema automatskog ažuriranja za ovu instalaciju: preuzmite novu verziju sa stranice izdanja',
+  updateSignature: 'Paket ažuriranja je odbijen: potpis se ne poklapa. Ništa nije instalirano.',
+  updateCancelled: 'Instalacija ažuriranja je otkazana',
+  updateInstall: 'Preuzimanje ili instalacija ažuriranja nije uspela',
   oracleClientArchive: 'Neispravna ili oštećena arhiva Oracle Instant Client-a: {subject}',
   utplsqlChecksum: 'Preuzeta arhiva utPLSQL-a je oštećena (SHA-256 se ne poklapa)',
   // EDMX refusé par `@bestiaire/ef` (EdmxError).

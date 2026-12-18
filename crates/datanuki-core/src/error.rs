@@ -135,6 +135,20 @@ pub enum ErrorCode {
     TerminalMasked,
     /// Terminal connecté à une base de production sans confirmation de l'utilisateur.
     TerminalConfirm,
+    /* Mises à jour (application : src-tauri/src/updates.rs) */
+    /// Mises à jour automatiques interdites sur ce poste (`DATANUKI_UPDATES=off`).
+    UpdatesDisabled,
+    /// Vérification impossible : réseau, réponse illisible (`subject` : le site).
+    UpdateCheck,
+    /// La dernière release ne propose pas de mise à jour automatique pour ce type
+    /// d'installation (publiée sans `latest.json`, ou sans paquet pour ce système).
+    UpdateUnavailable,
+    /// Paquet téléchargé qui ne correspond pas à sa signature : jamais installé.
+    UpdateSignature,
+    /// Installation annulée (mot de passe administrateur refusé ou fenêtre fermée).
+    UpdateCancelled,
+    /// Téléchargement ou installation impossible.
+    UpdateInstall,
     /* Génériques */
     Io,
     Export,

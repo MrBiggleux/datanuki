@@ -6,6 +6,7 @@ import { backend } from './lib/backend';
 import { useSettings } from './store/settings';
 import { startWatches } from './lib/watchActions';
 import { startLauncher } from './lib/launcherActions';
+import { startUpdateChecks } from './lib/updateActions';
 import { initRenderEnv } from './lib/renderMode';
 import './styles/themes.css';
 import './styles/app.css';
@@ -35,6 +36,10 @@ startWatches();
 // Jump List (Windows) et menu du Dock (macOS) : tâches, connexions épinglées et récentes
 // (lib/launcherActions.ts) ; action du lancement exécutée une fois l'application prête.
 startLauncher();
+
+// Mises à jour depuis les releases GitHub : recherche peu après le lancement, puis toutes les
+// six heures (lib/updateActions.ts).
+startUpdateChecks();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

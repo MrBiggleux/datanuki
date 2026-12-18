@@ -604,10 +604,38 @@ export const sr: HelpContent = {
       ],
     },
     releases: {
-      title: 'Beleške o izdanju',
-      summary: 'Novosti svake verzije.',
-      keywords: 'novosti verzija izdanje changelog ažuriranje release notes',
-      blocks: [{ type: 'releases' }],
+      title: 'Ažuriranja i beleške o izdanju',
+      summary: 'Novosti svake verzije, i kako da Datanuki bude ažuran.',
+      keywords:
+        'novosti verzija izdanje changelog ažuriranje release notes automatsko instalacija github potpis',
+      blocks: [
+        { type: 'h', text: 'Ažuriranja' },
+        {
+          type: 'p',
+          text: 'Datanuki traži novu verziju ubrzo posle pokretanja, zatim na svakih šest sati, među izdanjima objavljenim na GitHubu. Kada je pronađe, na traci kartica, pored zvona, pojavljuje se oznaka: klik prikazuje novosti.',
+        },
+        {
+          type: 'steps',
+          items: [
+            '**Preuzmi**: paket se preuzima dok vi nastavljate sa radom, zatim se **proverava njegov potpis**; paket koji se ne poklapa nikada se ne instalira.',
+            '**Ponovo pokreni i instaliraj**: otvorene transakcije možete da potvrdite ili poništite (kao pri zatvaranju), listovi i kartice se čuvaju, zatim se Datanuki ponovo pokreće u novoj verziji i prikazuje novosti.',
+          ],
+        },
+        {
+          type: 'list',
+          items: [
+            '**Podešavanja › O programu**: automatska provera uključena ili ne, „Proveri sada” i stranica svih izdanja.',
+            '„Preskoči ovu verziju”: više se ne najavljuje; sledeća hoće.',
+            'Windows: instalacioni program prikazuje napredak, zatim ponovo pokreće Datanuki. Linux: instalacija .deb ili .rpm paketom traži administratorsku lozinku; AppImage se sam zamenjuje. macOS: aplikacija se zamenjuje na mestu.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: 'Neuspela automatska provera (bez mreže, proksi) ostaje tiha i ostavlja samo red u dnevniku. Na upravljanom računaru promenljiva okruženja `DATANUKI_UPDATES=off` isključuje svaku proveru: ažuriranja tada raspoređuje IT služba.',
+        },
+        { type: 'h', text: 'Beleške o izdanju' },
+        { type: 'releases' },
+      ],
     },
     constants: {
       title: 'Paketi konstanti',

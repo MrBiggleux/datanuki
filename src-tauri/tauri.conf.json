@@ -44,5 +44,14 @@
       "developmentTeam": "9F7GMZVX4Q",
       "minimumSystemVersion": "16.0"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhBRDJFQjMwNEU5QTcwM0EKUldRNmNKcE9NT3ZTaWpkRzBacmQwVjU5WmN1SStMUTk3dHRkWWFLa0xJSDBEK0tNK3cwN2lCNU0K",
+      "endpoints": ["https://github.com/MrBiggleux/datanuki/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
