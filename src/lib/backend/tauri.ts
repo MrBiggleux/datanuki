@@ -108,16 +108,22 @@ export const tauriBackend: Backend = {
   },
 
   async setAppIcon(icon) {
-    const ctx = icon.getContext('2d');
+    // 64 × 64 suffit à la barre des tâches (Windows la réduit) et garde l'appel léger.
+    const size = 64;
+    const small = document.createElement('canvas');
+    small.width = size;
+    small.height = size;
+    const ctx = small.getContext('2d');
     if (!ctx) return;
-    const { data } = ctx.getImageData(0, 0, icon.width, icon.height);
-    const { Image } = await import('@tauri-apps/api/image');
-    const image = await Image.new(new Uint8Array(data.buffer), icon.width, icon.height);
-    try {
-      await getCurrentWindow().setIcon(image);
-    } finally {
-      await image.close();
-    }
+    ctx.drawImage(icon, 0, 0, size, size);
+    const { data } = ctx.getImageData(0, 0, size, size);
+    // Pose par le moteur (app_icon.rs) : sous Windows, la grande icône aussi (barre des tâches).
+    const applied = await call<boolean>('set_app_icon')({
+      rgba: Array.from(data),
+      width: size,
+      height: size,
+    });
+    if (!applied) throw new Error('setAppIcon');
   },
 
   async pickDatabaseFile(title, provider) {

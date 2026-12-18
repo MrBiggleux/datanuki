@@ -27,7 +27,13 @@ import { invalidPatterns } from '../../lib/constantPatterns';
 import { shortcutText } from '../../lib/shortcuts';
 import { themeName } from '../../lib/themeName';
 import { THEMES, type ThemeInfo } from '../../lib/themes';
-import { useHighContrast, useLiteMode, useThemeKind } from '../../hooks/useTheme';
+import {
+  useHighContrast,
+  useLiteMode,
+  useSnowState,
+  useThemeKind,
+  type SnowState,
+} from '../../hooks/useTheme';
 import {
   CODE_FONTS,
   MAX_ROWS_CHOICES,
@@ -348,9 +354,7 @@ function Appearance() {
       <Setting title={t('dialogs.settings.animations')} desc={t('dialogs.settings.animationsDesc')}>
         <Switch on={s.animations} onChange={(animations) => s.set({ animations })} />
       </Setting>
-      <Setting title={t('dialogs.settings.snowfall')} desc={t('dialogs.settings.snowfallDesc')}>
-        <Switch on={s.snowfall} onChange={(snowfall) => s.set({ snowfall })} />
-      </Setting>
+      <SnowfallSetting />
       <Setting
         title={t('dialogs.settings.seasonalHat')}
         desc={t('dialogs.settings.seasonalHatDesc')}
@@ -359,6 +363,32 @@ function Appearance() {
       </Setting>
       <LiteModeSetting />
     </div>
+  );
+}
+
+/** Textes de l'état de la neige (`useSnowState`) ; `off` : le réglage suffit à le dire. */
+const SNOW_STATES: Record<Exclude<SnowState, 'off'>, MessageKey> = {
+  falling: 'dialogs.settings.snowFalling',
+  theme: 'dialogs.settings.snowTheme',
+  animations: 'dialogs.settings.snowAnimations',
+  lite: 'dialogs.settings.snowLite',
+  system: 'dialogs.settings.snowSystem',
+};
+
+/** Neige des fêtes : la description dit si elle tombe en ce moment, ou pourquoi elle ne tombe pas. */
+function SnowfallSetting() {
+  const t = useT();
+  const snowfall = useSettings((s) => s.snowfall);
+  const set = useSettings((s) => s.set);
+  const state = useSnowState();
+  const desc = t('dialogs.settings.snowfallDesc');
+  return (
+    <Setting
+      title={t('dialogs.settings.snowfall')}
+      desc={state === 'off' ? desc : `${desc}. ${t(SNOW_STATES[state])}`}
+    >
+      <Switch on={snowfall} onChange={(value) => set({ snowfall: value })} />
+    </Setting>
   );
 }
 

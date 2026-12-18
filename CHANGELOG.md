@@ -5,6 +5,13 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.8.1
+
+### 🐛 Corrections
+
+* Bonnet de saison sous Windows : l’icône de la barre des tâches et d’Alt+Tab porte maintenant le bonnet (seule celle de la barre de titre le prenait)
+* Neige des fêtes : la description du réglage dit si la neige tombe en ce moment, ou pourquoi elle ne tombe pas (thème, animations désactivées, affichage allégé, animations réduites par le système)
+
 ## 0.8.0 (2026-12-18)
 
 ### ✨ Nouveautés

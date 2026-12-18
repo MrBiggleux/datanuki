@@ -4,6 +4,7 @@
 
 mod ai;
 mod answers;
+mod app_icon;
 mod applog;
 mod assist;
 mod azure;
@@ -302,6 +303,7 @@ pub fn run() {
             commands::table_stats,
             commands::masking_forced,
             commands::set_launcher,
+            app_icon::set_app_icon,
             commands::take_launch,
             commands::oracle_client_package,
             commands::oracle_client_install,

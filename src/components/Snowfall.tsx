@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useSantaHat } from '../hooks/useSantaHat';
-import { useAnimations, useFestiveTheme, useThemePalette } from '../hooks/useTheme';
+import { useFestiveTheme, useSnowState, useThemePalette } from '../hooks/useTheme';
 import { useT } from '../i18n';
 import {
   KONAMI,
@@ -21,7 +21,6 @@ import {
 import { backend } from '../lib/backend';
 import { drawAppIcon } from '../lib/seasonIcon';
 import { useFestive } from '../store/festive';
-import { useSettings } from '../store/settings';
 import { useToasts } from '../store/toasts';
 
 /** Clé des vœux déjà montrés (le jour, `AAAA-MM-JJ`). */
@@ -37,8 +36,7 @@ const FRAME_MS = 1000 / 30;
  */
 export function Festive() {
   const festive = useFestiveTheme();
-  const animations = useAnimations();
-  const snowfall = useSettings((s) => s.snowfall);
+  const snowing = useSnowState() === 'falling';
   const hat = useSantaHat();
   const t = useT();
   // Icône changée au moins une fois : sans bonnet, on ne touche pas à celle d'origine.
@@ -50,8 +48,12 @@ export function Festive() {
     let current = true;
     void drawAppIcon(hat)
       .then((icon) => (current ? backend.setAppIcon(icon) : undefined))
-      // Sans importance : l'icône d'origine reste.
-      .catch(() => {});
+      // L'icône d'origine reste ; noté dans le journal pour comprendre pourquoi.
+      .catch((error: unknown) => {
+        void backend
+          .logFrontend('warn', `Icône de saison non posée : ${String(error)}`)
+          .catch(() => {});
+      });
     return () => {
       current = false;
     };
@@ -74,7 +76,7 @@ export function Festive() {
     );
   }, [festive, t]);
 
-  return festive && animations && snowfall ? <Snowfall /> : null;
+  return snowing ? <Snowfall /> : null;
 }
 
 /** Lit une variable CSS du thème (couleur de la neige, du traîneau). */

@@ -76,6 +76,26 @@ export function useFestiveTheme(): boolean {
 }
 
 /**
+ * Neige des thèmes des fêtes : elle tombe (`falling`), ou la raison pour laquelle elle ne tombe
+ * pas, montrée par le réglage « Neige des fêtes ». Seule règle, suivie aussi par `Festive`.
+ */
+export type SnowState = 'falling' | 'off' | 'theme' | 'animations' | 'lite' | 'system';
+
+export function useSnowState(): SnowState {
+  const snowfall = useSettings((s) => s.snowfall);
+  const animations = useSettings((s) => s.animations);
+  const festive = useFestiveTheme();
+  const lite = useLiteMode();
+  const reduced = useMedia(motionQuery);
+  if (!snowfall) return 'off';
+  if (!festive) return 'theme';
+  if (!animations) return 'animations';
+  if (lite) return 'lite';
+  if (reduced) return 'system';
+  return 'falling';
+}
+
+/**
  * Applique les réglages d'apparence sur `<html>` : thème (`data-palette`, `data-kind`, voir
  * styles/themes.css), animations (`data-motion`), affichage allégé (`data-lite`), focus
  * renforcé (`data-focus`) et variables CSS.

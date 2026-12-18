@@ -177,8 +177,9 @@ export interface Backend {
    */
   onCloseRequested(confirm: () => Promise<boolean>, pending: () => boolean): () => void;
   /**
-   * Icône de la fenêtre (barre des tâches sous Windows et Linux ; sans effet sur le Dock de
-   * macOS), dessinée par lib/seasonIcon.ts ; la démonstration change celle de l'onglet.
+   * Icône de la fenêtre (barre des tâches et Alt+Tab sous Windows, Linux sous X11 ; sans effet
+   * sur le Dock de macOS), dessinée par lib/seasonIcon.ts et posée par le moteur
+   * (`app_icon.rs`) ; la démonstration change celle de l'onglet. Rejetée si elle n'est pas posée.
    */
   setAppIcon(icon: HTMLCanvasElement): Promise<void>;
   /** Les fichiers peuvent-ils être relus par leur chemin (fichiers récents, rechargement) ? */

@@ -44,6 +44,13 @@ export const dialogs: Messages['dialogs'] = {
     snowfall: 'Praznični sneg',
     snowfallDesc:
       'Pahulje koje padaju uz teme Praznična noć i Snežno jutro (nikad bez animacija ni u olakšanom prikazu)',
+    snowFalling: 'Sneg trenutno pada.',
+    snowTheme:
+      'Sneg ne pada: izaberite Prazničnu noć kao tamnu temu ili Snežno jutro kao svetlu temu.',
+    snowAnimations: 'Sneg ne pada: animacije su isključene.',
+    snowLite: 'Sneg ne pada: olakšani prikaz je uključen.',
+    snowSystem:
+      'Sneg ne pada: sistem traži manje animacija (Windows: Podešavanja › Pristupačnost › Vizuelni efekti › Efekti animacije; macOS: Pristupačnost › Ekran › Smanji pokrete).',
     seasonalHat: 'Sezonska kapa',
     seasonalHatDesc:
       'Od 1. decembra do 6. januara, logo Datanukija i ikona njegovog prozora nose kapu Deda Mraza, bez obzira na temu',
