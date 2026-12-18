@@ -639,6 +639,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `--target aarch64-apple-darwin`, not signed by Apple) installers in a draft, notes taken from
   CHANGELOG.md (`publication.mjs --notes-seules`), published once all have succeeded; manual
   run: systems to choose, tag to complete a release.
+  macOS bundle sealed with an ad-hoc signature (`bundle.macOS.signingIdentity` `-`): without it
+  macOS calls the downloaded application damaged. `hardenedRuntime` off: library validation
+  would refuse Oracle Instant Client.
 - Automatic updates (GitHub releases): `tauri-plugin-updater` (desktop only), public key and
   endpoint `releases/latest/download/latest.json` in `tauri.conf.json` (`plugins.updater`);
   updater files (`.sig`, macOS `.app.tar.gz`, `latest.json`) produced only by `release.yml` with
