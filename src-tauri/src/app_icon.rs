@@ -19,7 +19,7 @@ fn valid(rgba: &[u8], width: u32, height: u32) -> bool {
 #[cfg_attr(not(windows), allow(dead_code))]
 fn bgra_and_mask(mut rgba: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
     let mut mask = Vec::with_capacity(rgba.len() / 4);
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         mask.push(pixel[3].wrapping_sub(u8::MAX));
         pixel.swap(0, 2);
     }

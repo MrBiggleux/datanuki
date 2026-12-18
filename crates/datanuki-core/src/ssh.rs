@@ -552,6 +552,71 @@ mod tests {
         assert!(expand_home("~/.ssh/id_ed25519").ends_with(".ssh/id_ed25519"));
     }
 
+    /// Les capacités de russh sont des features (0.66) : en perdre une compile encore, mais
+    /// coupe des serveurs, des clés, ou fait passer une clé changée pour inconnue.
+    #[test]
+    fn algorithms_offered() {
+        let offered = russh::Preferred::DEFAULT;
+        let kex: Vec<&str> = offered.kex.iter().map(|n| n.as_ref()).collect();
+        for name in [
+            "mlkem768x25519-sha256",
+            "curve25519-sha256",
+            "diffie-hellman-group-exchange-sha256",
+            "diffie-hellman-group14-sha256",
+        ] {
+            assert!(kex.contains(&name), "{name} absent de {kex:?}");
+        }
+        let ciphers: Vec<&str> = offered.cipher.iter().map(|n| n.as_ref()).collect();
+        for name in [
+            "chacha20-poly1305@openssh.com",
+            "aes256-gcm@openssh.com",
+            "aes256-ctr",
+            "aes128-ctr",
+        ] {
+            assert!(ciphers.contains(&name), "{name} absent de {ciphers:?}");
+        }
+        let keys: Vec<String> = offered.key.iter().map(|k| k.to_string()).collect();
+        for name in ["ssh-ed25519", "ecdsa-sha2-nistp256", "rsa-sha2-512"] {
+            assert!(keys.iter().any(|k| k == name), "{name} absent de {keys:?}");
+        }
+    }
+
+    /// Ligne hachée de `known_hosts` (réglage `HashKnownHosts` de Debian et d'Ubuntu) : clé
+    /// reconnue, et clé différente signalée comme changée, pas comme inconnue.
+    #[test]
+    fn hashed_known_hosts() {
+        let known = "AAAAC3NzaC1lZDI1NTE5AAAAIP1O2AcMzQlYlti55lITmnwiCwFSjEQD//60eT3WKUcm";
+        let other = "AAAAC3NzaC1lZDI1NTE5AAAAIEBp5vDVply7T+THoE3sDY+9OryxtP5pGjvX02JsNsqu";
+        // Écrite par `ssh-keygen -H` pour « example.com ».
+        let hash = "|1|LGCu4tSgKZhRPXrwCzOoOETESm4=|HJz2HTREhI4dXLCJY7bWZA6hYys=";
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("known_hosts");
+        std::fs::write(&path, format!("{hash} ssh-ed25519 {known}\n")).unwrap();
+        let check = |key: &str| {
+            let key = keys::parse_public_key_base64(key).unwrap();
+            keys::check_known_hosts_path("example.com", 22, &key, &path)
+        };
+        assert!(check(known).unwrap());
+        assert!(matches!(check(other), Err(keys::Error::KeyChanged { .. })));
+    }
+
+    /// Clé privée protégée par une phrase de passe (format OpenSSH : bcrypt et AES).
+    #[test]
+    fn encrypted_private_key() {
+        let mut rng = keys::key::safe_rng();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("id_ed25519");
+        keys::PrivateKey::random(&mut rng, keys::Algorithm::Ed25519)
+            .unwrap()
+            .encrypt(&mut rng, "phrase")
+            .unwrap()
+            .write_openssh_file(&path, keys::ssh_key::LineEnding::LF)
+            .unwrap();
+        assert!(keys::load_secret_key(&path, None).is_err());
+        assert!(keys::load_secret_key(&path, Some("faux")).is_err());
+        assert!(keys::load_secret_key(&path, Some("phrase")).is_ok());
+    }
+
     #[test]
     fn trusting_needs_the_key_seen() {
         assert_eq!(
