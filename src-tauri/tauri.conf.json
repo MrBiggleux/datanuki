@@ -40,6 +40,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "macOS": {
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    },
     "iOS": {
       "developmentTeam": "9F7GMZVX4Q",
       "minimumSystemVersion": "16.0"
