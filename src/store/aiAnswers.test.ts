@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../lib/backend', () => ({ backend: {} }));
+vi.mock('../lib/backend', () => ({
+  // Règle du poste lue dès le chargement de `store/assist.ts`.
+  backend: {
+    aiPolicy: () => Promise.resolve({ disabled: false, localOnly: false, noData: false }),
+  },
+}));
 const { chatThread, chatThreads, currentThread } = await import('./aiAnswers');
 type Answer = Parameters<typeof chatThread>[0][number];
 
