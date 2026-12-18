@@ -635,7 +635,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   Redistributable needed to start (Oracle Instant Client still needs it). Check the imports of
   a built exe with `objdump -p` (exe extracted from the .msi by 7-Zip).
 - Release (`.github/workflows/release.yml`): tag `v*` (checked against the version in
-  package.json) → Windows, Linux (ubuntu-22.04: AppImage, deb, rpm) and macOS (Apple Silicon,
+  package.json) → Windows, Linux x64 and ARM64 (ubuntu-22.04, ubuntu-22.04-arm: AppImage, deb,
+  rpm) and macOS (Apple Silicon,
   `--target aarch64-apple-darwin`) installers in a draft, notes taken from
   CHANGELOG.md (`publication.mjs --notes-seules`), published once all have succeeded; manual
   run: systems to choose, tag to complete a release.

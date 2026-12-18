@@ -5,6 +5,13 @@ Notes de version de Datanuki, lues par l'aide intégrée (F1, « Notes de versio
 `### ✨ Nouveautés`, `### 🐛 Corrections`, `### ⚡ Performances` ; une ligne par changement
 visible.
 
+## 0.8.2
+
+### ✨ Nouveautés
+
+* Linux ARM64 : Datanuki s’installe aussi sur les machines Linux à processeur ARM (`.deb`, `.rpm`, AppImage), par exemple Ubuntu dans une machine virtuelle sur un Mac Apple Silicon
+* macOS : Datanuki est signé et validé par Apple ; il s’ouvre sans passer par Réglages Système › Confidentialité et sécurité
+
 ## 0.8.1 (2026-12-18)
 
 ### ✨ Nouveautés

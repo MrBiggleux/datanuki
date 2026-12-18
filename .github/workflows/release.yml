@@ -1,5 +1,5 @@
-# Windows (NSIS, MSI), Linux (AppImage, deb, rpm) and macOS (Apple Silicon, dmg) installers
-# (public repository: standard runners cost nothing). macOS: signed (Developer ID) and notarized
+# Windows (NSIS, MSI), Linux x64 and ARM64 (AppImage, deb, rpm) and macOS (Apple Silicon, dmg)
+# installers (public repository: standard runners cost nothing). macOS: signed (Developer ID) and notarized
 # by Apple when the Apple secrets exist (scripts/macos-signing.sh, docs/MACOS_SIGNING.md);
 # otherwise an ad-hoc signature, and the first launch must be allowed in the system settings.
 #
@@ -31,7 +31,11 @@ on:
         type: boolean
         default: true
       linux:
-        description: 'Linux (AppImage, deb, rpm)'
+        description: 'Linux x64 (AppImage, deb, rpm)'
+        type: boolean
+        default: true
+      linux_arm:
+        description: 'Linux ARM64 (AppImage, deb, rpm)'
         type: boolean
         default: true
       macos:
@@ -66,6 +70,7 @@ jobs:
           # Every system on a pushed tag; those ticked on a manual run.
           WINDOWS: ${{ github.event_name == 'push' || inputs.windows }}
           LINUX: ${{ github.event_name == 'push' || inputs.linux }}
+          LINUX_ARM: ${{ github.event_name == 'push' || inputs.linux_arm }}
           MACOS: ${{ github.event_name == 'push' || inputs.macos }}
         run: |
           version=$(node -p "require('./package.json').version")
@@ -77,6 +82,7 @@ jobs:
           ajouter() { systemes=$(echo "$systemes" | jq -c --argjson s "$1" '. + [$s]'); }
           [ "$WINDOWS" = true ] && ajouter '{"name":"Windows","platform":"windows-latest","args":""}'
           [ "$LINUX" = true ] && ajouter '{"name":"Linux","platform":"ubuntu-22.04","args":""}'
+          [ "$LINUX_ARM" = true ] && ajouter '{"name":"Linux ARM64","platform":"ubuntu-22.04-arm","args":""}'
           [ "$MACOS" = true ] && ajouter '{"name":"macOS","platform":"macos-latest","args":"--target aarch64-apple-darwin"}'
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             if [ "$PUBLICATION_LOCALE" = true ]; then
@@ -141,7 +147,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev patchelf rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev patchelf rpm xdg-utils
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
