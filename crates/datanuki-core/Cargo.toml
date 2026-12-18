@@ -1,6 +1,6 @@
 [package]
 name = "datanuki-core"
-version = "0.7.0"
+version = "0.8.0"
 description = "Moteur de Datanuki : pilotes de bases de données, sessions, résultats, plans d'exécution, export"
 edition.workspace = true
 license.workspace = true
