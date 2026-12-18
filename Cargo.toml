@@ -8,7 +8,7 @@ resolver = "2"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/MrBiggleux/datanuki"
-rust-version = "1.88"
+rust-version = "1.94"
 
 [workspace.dependencies]
 datanuki-core = { path = "crates/datanuki-core" }
