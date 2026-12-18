@@ -593,8 +593,8 @@ export interface Backend {
   terminalProfiles(): Promise<TerminalInfo>;
   /**
    * Ouvre un terminal du profil `profile` (jamais une ligne de commande), SQL*Plus connecté
-   * à `options.connection` : rend son identifiant ; sa sortie arrive en octets par
-   * `onOutput`, l'invite du mot de passe et sa fin par `onEvent`.
+   * à `options.connection` (et exécutant `options.script`) : rend son identifiant ; sa sortie
+   * arrive en octets par `onOutput`, l'invite du mot de passe et sa fin par `onEvent`.
    */
   terminalOpen(
     profile: string,

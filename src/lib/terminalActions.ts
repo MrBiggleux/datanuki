@@ -4,26 +4,38 @@
  * programme lancé par le moteur. Chargé avec le panneau (`React.lazy`), pas au démarrage.
  * SQL*Plus et outils des bases connectés : le moteur lit la connexion et son mot de passe
  * lui-même ; ici, la confirmation d'une base de production et la note « session à part ».
+ * « Exécuter dans SQL*Plus » : SQL*Plus connecté qui exécute un script à son ouverture.
  */
 import { readTerminalTheme, TerminalView, type TerminalRenderer } from '@bestiaire/terminal';
 import { t } from '../i18n';
 import { describeError } from '../i18n/errors';
 import { useLayout } from '../store/layout';
+import { sheetTitle } from '../store/sessions';
 import { useSettings } from '../store/settings';
-import { useTabs } from '../store/tabs';
+import { tabById, useTabs } from '../store/tabs';
 import { useTerminals, type TerminalItem } from '../store/terminals';
 import { notify } from '../store/toasts';
 import { confirm } from '../store/ui';
 import { backend } from './backend';
+import { editorOf } from './editors';
 import { liteActive, useRenderEnv } from './renderMode';
 import { isProduction } from './safeguards';
 import { isMac } from './shortcuts';
-import { connectedRefusal, shellName, terminalAppKey, toolName } from './terminal';
-import type { SavedConnection, TerminalEvent, TerminalInfo } from './types';
+import {
+  connectedRefusal,
+  shellName,
+  terminalAppKey,
+  sqlplusRun,
+  toolName,
+  type SqlplusRun,
+} from './terminal';
+import type { SavedConnection, TerminalEvent, TerminalInfo, TerminalScript } from './types';
 
 const views = new Map<string, TerminalView>();
 /** Abonnements d'un terminal à son émulateur (saisie, taille, titre). */
 const links = new Map<string, (() => void)[]>();
+/** Script exécuté par SQL*Plus à l'ouverture d'un terminal (hors du store : texte entier). */
+const scripts = new Map<string, TerminalScript>();
 
 /** Émulateur d'un terminal. */
 export const viewOf = (key: string) => views.get(key);
@@ -118,6 +130,9 @@ async function launch(key: string) {
         }),
       ).slice(2),
     );
+  const script = scripts.get(key);
+  if (script && current.scriptName)
+    view.write(note(t('terminal.scriptNote', { name: current.scriptName })).slice(2));
   let id: number;
   try {
     id = await backend.terminalOpen(
@@ -126,8 +141,8 @@ async function launch(key: string) {
       (bytes) => view.write(bytes),
       (event) => onEvent(key, event),
       current.connection
-        ? { connection: current.connection, confirmed: current.confirmed }
-        : undefined,
+        ? { connection: current.connection, confirmed: current.confirmed, script }
+        : { script },
     );
   } catch (error) {
     patch(key, { status: 'failed' });
@@ -158,6 +173,16 @@ async function launch(key: string) {
 
 let counter = 0;
 
+/** Base de production : l'utilisateur confirme l'outil connecté, ou le script à exécuter. */
+const confirmProduction = (name: string, tool: string, script: string | null) =>
+  ask(
+    script ? t('terminal.productionRunTitle', { tool }) : t('terminal.productionTitle', { tool }),
+    script
+      ? t('terminal.productionScript', { name, tool, script })
+      : t('terminal.productionMessage', { name, tool }),
+    script ? t('terminal.productionRun', { tool }) : t('terminal.productionConfirm', { tool }),
+  );
+
 /** Confirmation attendue : `true` si l'utilisateur accepte. */
 const ask = (title: string, message: string, label: string) =>
   new Promise<boolean>((resolve) =>
@@ -175,20 +200,32 @@ const ask = (title: string, message: string, label: string) =>
  * Ouvre un terminal dans l'onglet `tabId` (profil par défaut si aucun n'est donné) et
  * montre le panneau. `connection` : SQL*Plus ou l'outil de la base connecté à cette connexion
  * (production : confirmée d'abord ; lecture seule ou masquée : refusé, comme par le moteur).
- * Un outil (`tool:psql`…) est toujours connecté.
+ * Un outil (`tool:psql`…) est toujours connecté. `run` : SQL*Plus seulement, qui exécute ce
+ * script à son ouverture (SQL*Plus absent : le panneau s'ouvre sur son téléchargement).
  */
 export async function openTerminal(
   tabId: string,
   profileId?: string,
   connection?: SavedConnection | null,
+  run?: SqlplusRun,
 ) {
   const info = await loadTerminalProfiles();
-  if (!info.allowed) return;
-  const profile =
-    info.profiles.find((p) => p.id === profileId) ??
-    info.profiles.find((p) => p.default) ??
-    info.profiles[0];
-  if (!profile) return;
+  if (!info.allowed) {
+    if (run) notify.warning(t('errors.terminalDisabled'));
+    return;
+  }
+  const profile = run
+    ? info.profiles.find((p) => p.id === 'sqlplus')
+    : (info.profiles.find((p) => p.id === profileId) ??
+      info.profiles.find((p) => p.default) ??
+      info.profiles[0]);
+  if (!profile) {
+    if (run) {
+      notify.warning(t('errors.sqlplusMissing'));
+      useLayout.getState().show('terminal');
+    }
+    return;
+  }
   const connected = profile.kind !== 'shell' && connection ? connection : null;
   if (profile.kind === 'tool' && !connected) return;
   const shell =
@@ -206,11 +243,7 @@ export async function openTerminal(
   const confirmed =
     !!connected &&
     isProduction(connected) &&
-    (await ask(
-      t('terminal.productionTitle', { tool }),
-      t('terminal.productionMessage', { name: connected.name, tool }),
-      t('terminal.productionConfirm', { tool }),
-    ));
+    (await confirmProduction(connected.name, tool, run?.name ?? null));
   if (connected && isProduction(connected) && !confirmed) return;
   watchTabs();
   const key = `term-${Date.now().toString(36)}-${(counter++).toString(36)}`;
@@ -223,6 +256,7 @@ export async function openTerminal(
     platform: { mac: isMac, windows: /Win/.test(navigator.platform) },
   });
   views.set(key, view);
+  if (run) scripts.set(key, run.script);
   const entry: TerminalItem = {
     key,
     tabId,
@@ -230,6 +264,7 @@ export async function openTerminal(
     shell,
     connection: connected?.id ?? null,
     connectionName: connected?.name ?? null,
+    scriptName: run?.name ?? null,
     confirmed,
     id: null,
     status: 'starting',
@@ -239,6 +274,30 @@ export async function openTerminal(
   useTerminals.getState().add(entry);
   useLayout.getState().show('terminal');
   await launch(key);
+}
+
+/**
+ * « Exécuter dans SQL*Plus » (menu du bouton Exécuter d'une feuille Oracle) : la sélection,
+ * sinon la feuille (son fichier s'il est enregistré tel quel), exécutée par un SQL*Plus connecté
+ * à `connection`, dans un nouveau terminal : sa propre session, pas celle de la feuille.
+ */
+export async function runSheetInSqlplus(
+  tabId: string,
+  sheetId: string,
+  connection: SavedConnection,
+) {
+  const sheet = tabById(tabId)?.sheets.find((s) => s.id === sheetId);
+  if (!sheet) return;
+  const view = editorOf(sheetId);
+  const range = view?.state.selection.main;
+  const selected = view && range && !range.empty ? view.state.sliceDoc(range.from, range.to) : null;
+  const titled = { ...sheet, title: sheetTitle(sheet.title) };
+  const run = sqlplusRun(titled, selected, backend.filesByPath);
+  if (!run) {
+    notify.flash(t('terminal.runNothing'));
+    return;
+  }
+  await openTerminal(tabId, 'sqlplus', connection, run);
 }
 
 /**
@@ -264,10 +323,24 @@ export async function installSqlplus() {
   }
 }
 
-/** Relance le programme d'un terminal terminé (même émulateur, écran effacé). */
+/**
+ * Relance le programme d'un terminal terminé (même émulateur, écran effacé). Script sur une
+ * base de production : exécuté à nouveau après une nouvelle confirmation.
+ */
 export async function restartTerminal(key: string) {
   const view = views.get(key);
-  if (!view || item(key)?.status === 'running') return;
+  const current = item(key);
+  if (!view || !current || current.status === 'running') return;
+  if (
+    scripts.has(key) &&
+    current.confirmed &&
+    !(await confirmProduction(
+      current.connectionName ?? '',
+      shellName(t, current.shell),
+      current.scriptName,
+    ))
+  )
+    return;
   unlink(key);
   view.xterm.reset();
   useTerminals.getState().patch(key, { title: null });
@@ -281,6 +354,7 @@ export function closeTerminal(key: string) {
   if (current?.id != null) void backend.terminalClose(current.id).catch(() => {});
   views.get(key)?.dispose();
   views.delete(key);
+  scripts.delete(key);
   useTerminals.getState().remove(key);
 }
 

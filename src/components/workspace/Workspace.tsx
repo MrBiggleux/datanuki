@@ -5,6 +5,7 @@ import {
   Braces,
   BrickWallShield,
   CheckCheck,
+  ChevronDown,
   ChevronsDown,
   Rows3,
   CircleStop,
@@ -48,6 +49,7 @@ import {
   HeartPulse,
   Stethoscope,
   Server,
+  SquareTerminal,
 } from 'lucide-react';
 import {
   lazy,
@@ -117,7 +119,7 @@ import type { ValueTarget } from '../../lib/sql/values';
 import { loadColumnValues } from '../../lib/valueCompletionActions';
 import { useUi } from '../../store/ui';
 import { useWorksheets } from '../../store/worksheets';
-import { openMenu, openMenuBelow } from '../Menu';
+import { openMenu, openMenuBelow, type MenuItem } from '../Menu';
 import { connectionColor, ObjectIcon, ProviderBadge } from '../objectIcons';
 import { Empty, Spinner } from '../ui';
 import { ErrorBoundary } from '../ErrorBoundary';
@@ -803,6 +805,49 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
     const file = tab.sheets.find((s) => s.id === sheetId)?.file;
     useUi.getState().open({ kind: 'multi-run', sql, dir: file ? directoryOf(file.path) : null });
   };
+  /**
+   * « Exécuter dans SQL*Plus » : actions du terminal chargées à la demande, comme le panneau.
+   * Astuce React : `import()` dans un gestionnaire d'évènement garde ce code hors du paquet de
+   * départ, sans `React.lazy` (qui ne sert qu'aux composants).
+   */
+  const runInSqlplus = (sheetId: string) =>
+    void import('../../lib/terminalActions')
+      .then((m) => m.runSheetInSqlplus(tab.id, sheetId, connection))
+      .catch((error: unknown) => notify.error(t('terminal.failed'), error));
+  /** Menu du bouton Exécuter (flèche ou clic droit) : toutes les façons d'exécuter la feuille. */
+  const runMenu = (): MenuItem[] => [
+    {
+      label: t('workspace.toolbar.run'),
+      icon: <Play size={15} />,
+      shortcut: shortcutText('run', t),
+      onClick: () => run(false),
+    },
+    {
+      label: t('workspace.toolbar.runAll'),
+      icon: <ChevronsDown size={15} />,
+      shortcut: shortcutText('runAll', t),
+      onClick: () => run(false, true),
+    },
+    {
+      label: t('workspace.toolbar.runScript'),
+      icon: <ListVideo size={15} />,
+      shortcut: shortcutText('runScript', t),
+      onClick: () => run(true),
+    },
+    '-',
+    {
+      label: t('multiRun.menu'),
+      title: t('multiRun.menuHint'),
+      icon: <Layers size={15} />,
+      onClick: () => openMultiRun(sheet.id, dialect),
+    },
+    connection.provider === 'oracle' && {
+      label: t('terminal.runInSqlplus'),
+      title: t('terminal.runInSqlplusHint'),
+      icon: <SquareTerminal size={15} />,
+      onClick: () => runInSqlplus(sheet.id),
+    },
+  ];
   const plan = (analyze: boolean) => {
     const view = editorOf(sheet.id);
     if (!view) return;
@@ -820,44 +865,33 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
         )}
         {isEditorSheet(sheet) && !sheet.runbook && (
           <>
-            <button
-              type="button"
-              className="btn small primary run-btn"
-              disabled={!connected || running}
-              onClick={() => run(false)}
-              onContextMenu={(e) =>
-                openMenu(e, [
-                  {
-                    label: t('workspace.toolbar.run'),
-                    icon: <Play size={15} />,
-                    shortcut: shortcutText('run', t),
-                    onClick: () => run(false),
-                  },
-                  {
-                    label: t('workspace.toolbar.runAll'),
-                    icon: <ChevronsDown size={15} />,
-                    shortcut: shortcutText('runAll', t),
-                    onClick: () => run(false, true),
-                  },
-                  {
-                    label: t('workspace.toolbar.runScript'),
-                    icon: <ListVideo size={15} />,
-                    shortcut: shortcutText('runScript', t),
-                    onClick: () => run(true),
-                  },
-                  '-',
-                  {
-                    label: t('multiRun.menu'),
-                    title: t('multiRun.menuHint'),
-                    icon: <Layers size={15} />,
-                    onClick: () => openMultiRun(sheet.id, dialect),
-                  },
-                ])
-              }
-              title={withShortcut(t(runLabel), 'run', t)}
-            >
-              <Play size={14} /> <span className="toolbar-label">{t(runLabel)}</span>
-            </button>
+            {/* Bouton partagé : exécuter, et sa flèche qui ouvre les autres façons d'exécuter
+                (le clic droit sur le bouton les ouvre aussi). */}
+            <div className="run-split">
+              <button
+                type="button"
+                className="btn small primary run-btn"
+                disabled={!connected || running}
+                onClick={() => run(false)}
+                onContextMenu={(e) => openMenu(e, runMenu())}
+                title={withShortcut(t(runLabel), 'run', t)}
+              >
+                <Play size={14} /> <span className="toolbar-label">{t(runLabel)}</span>
+              </button>
+              <button
+                type="button"
+                className="btn small primary run-menu-btn"
+                disabled={!connected || running}
+                aria-haspopup="menu"
+                title={t('workspace.toolbar.runMenu')}
+                aria-label={t('workspace.toolbar.runMenu')}
+                onClick={(e) =>
+                  openMenuBelow(e.currentTarget.parentElement ?? e.currentTarget, runMenu())
+                }
+              >
+                <ChevronDown size={14} />
+              </button>
+            </div>
             <button
               type="button"
               className="icon-btn"

@@ -48,6 +48,7 @@ export const workspace: Messages['workspace'] = {
     unwrap: 'Dešifruj wrapovani kod (u novom listu)',
     runSelection: 'Izvrši izbor',
     runScript: 'Izvrši skriptu',
+    runMenu: 'Drugi načini izvršavanja…',
     runAll: 'Izvrši i učitaj sve redove',
     rowsFirst: '{rows} redova',
     rowsAll: 'Svi redovi',

@@ -360,6 +360,7 @@ export const tauriBackend: Backend = {
       rows: size.rows,
       onOutput: output,
       onEvent: events,
+      script: options.script ?? null,
     });
   },
   terminalWrite: (id, data) => invoke('terminal_write', { id, data: Array.from(data) }),

@@ -25,6 +25,15 @@ export const terminal: Messages['terminal'] = {
   productionMessage:
     '„{name}” je produkciona baza. {tool} izvršava sve što otkucate, bez zaštita radnih listova (provera rizičnih naredbi, potvrda pre potvrđivanja transakcije).',
   productionConfirm: 'Otvori {tool}',
+  productionScript:
+    '„{name}” je produkciona baza. {tool} će izvršiti „{script}” takav kakav je, bez zaštita radnih listova (pregled rizičnih naredbi, potvrda pre potvrđivanja transakcije).',
+  productionRun: 'Izvrši u alatu {tool}',
+  productionRunTitle: 'Izvršiti u alatu {tool} na produkciji?',
+  runInSqlplus: 'Izvrši u SQL*Plus-u',
+  runInSqlplusHint:
+    'Izbor, ili ceo radni list, izvršava SQL*Plus povezan sa ovom bazom u panelu Terminal (sopstvena sesija, sa pravilima SQL*Plus-a: ; ili / završavaju naredbe).',
+  runNothing: 'Nema ničega za izvršavanje u SQL*Plus-u',
+  scriptNote: 'SQL*Plus izvršava „{name}”.',
   refused: {
     readOnly: '„{name}” je samo za čitanje: {tool} bi mogao da je izmeni, pa se ne nudi.',
     masked: 'Podaci baze „{name}” su maskirani: {tool} bi ih prikazao otvoreno, pa se ne nudi.',

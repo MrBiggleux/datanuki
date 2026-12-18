@@ -25,6 +25,15 @@ export const terminal: Messages['terminal'] = {
   productionMessage:
     '“{name}” is a production database. {tool} runs everything you type, without the worksheets’ safeguards (risky statements checked, confirmation before a commit).',
   productionConfirm: 'Open {tool}',
+  productionScript:
+    '“{name}” is a production database. {tool} will run “{script}” as is, without the worksheets’ safeguards (review of risky statements, confirmation before commit).',
+  productionRun: 'Run in {tool}',
+  productionRunTitle: 'Run in {tool} on production?',
+  runInSqlplus: 'Run in SQL*Plus',
+  runInSqlplusHint:
+    'The selection, or else the whole worksheet, run by SQL*Plus connected to this database in the Terminal panel (its own session, with SQL*Plus rules: ; or / end statements).',
+  runNothing: 'Nothing to run in SQL*Plus',
+  scriptNote: 'Running “{name}” in SQL*Plus.',
   refused: {
     readOnly: '“{name}” is read-only: {tool} could change it, so it is not offered.',
     masked: 'The data of “{name}” is masked: {tool} would show it in clear, so it is not offered.',

@@ -527,7 +527,7 @@ export const sr: HelpContent = {
       summary:
         'PowerShell, cmd, zsh, bash, SQL*Plus, psql, sqlcmd, mysql ili sqlite3 u panelu, pored radnih listova.',
       keywords:
-        'terminal konzola komandna linija shell interpreter powershell pwsh cmd bash zsh fish sh git bash kopiraj nalepi kartice sqlplus sql*plus oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite klijent alat',
+        'terminal konzola komandna linija shell interpreter powershell pwsh cmd bash zsh fish sh git bash kopiraj nalepi kartice sqlplus sql*plus izvrši u sql*plus-u skripta @ start oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite klijent alat',
       blocks: [
         {
           type: 'p',
@@ -553,6 +553,18 @@ export const sr: HelpContent = {
             'Na **produkcionoj** bazi otvaranje se prvo potvrđuje: SQL*Plus izvršava sve što otkucate, bez zaštita radnih listova.',
             'Nema povezanog SQL*Plus-a za vezu **samo za čitanje** ili sa **maskiranim podacima** (ni pod `DATANUKI_MASK=force`): mogao bi da izmeni bazu ili da prikaže podatke otvoreno.',
             'Ako SQL*Plus nedostaje: „**Instaliraj SQL*Plus**” ga preuzima sa Oracle-ovog sajta zajedno sa Instant Client-om (veličina i SHA-256 zbir se proveravaju) u fasciklu podataka Datanukija, na Windows-u i Linux-u. Inače ga Datanuki traži u fascikli Instant Client-a iz podešavanja, u `ORACLE_HOME`, pa u `PATH`.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '**Izvrši u SQL*Plus-u**: na Oracle radnom listu, strelica pored **Izvrši naredbu** (ili desni klik na dugme) › „**Izvrši u SQL*Plus-u**” otvara SQL*Plus povezan sa bazom kartice, koji izvršava izbor, ili ceo radni list, i ostaje otvoren za nastavak. Komande SQL*Plus-a (`PROMPT`, `SET`, `SPOOL`, `@script`, `WHENEVER SQLERROR`, `EXIT`…) rade kao i obično.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Radni list vezan za sačuvanu `.sql` datoteku: SQL*Plus izvršava samu datoteku (`@datoteka`) iz njene fascikle, pa njeni relativni `@` i `@@` nalaze svoje skripte. Izmenjen radni list ili izbor: tekst, pokrenut iz fascikle datoteke.',
+            'Skripta se čita po pravilima SQL*Plus-a, ne radnih listova: `;` završava naredbu, `/` PL/SQL blok; poslednja naredba bez ijednog od njih se ne izvršava.',
+            'Iste mere opreza kao povezani SQL*Plus: zasebna sesija, odbijeno za vezu samo za čitanje ili sa maskiranim podacima; na **produkcionoj** bazi skripta se potvrđuje pre izvršavanja, i pri svakom „**Pokreni ponovo**”.',
           ],
         },
         {

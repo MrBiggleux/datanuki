@@ -524,7 +524,7 @@ export const en: HelpContent = {
       summary:
         'PowerShell, cmd, zsh, bash, SQL*Plus, psql, sqlcmd, mysql or sqlite3 in a panel, next to the worksheets.',
       keywords:
-        'terminal console command prompt shell powershell pwsh cmd bash zsh fish sh git bash command line copy paste tabs sqlplus sql*plus oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite client tool',
+        'terminal console command prompt shell powershell pwsh cmd bash zsh fish sh git bash command line copy paste tabs sqlplus sql*plus run in sql*plus script @ start oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite client tool',
       blocks: [
         {
           type: 'p',
@@ -550,6 +550,18 @@ export const en: HelpContent = {
             'On a **production** database, opening it is confirmed first: SQL*Plus runs everything you type, without the worksheets’ safeguards.',
             'No connected SQL*Plus for a **read-only** connection or one with **masked data** (nor under `DATANUKI_MASK=force`): it could change the database or show the data in clear.',
             'SQL*Plus missing: “**Install SQL*Plus**” downloads it from Oracle’s website with Instant Client (size and SHA-256 checksum verified) into Datanuki’s data folder, on Windows and Linux. Otherwise Datanuki looks for it in the Instant Client folder of the settings, in `ORACLE_HOME`, then in the `PATH`.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '**Run in SQL*Plus**: on an Oracle worksheet, the arrow next to **Run statement** (or a right-click on the button) › “**Run in SQL*Plus**” opens a SQL*Plus connected to the tab’s database that runs the selection, or else the whole worksheet, then stays open for what comes next. SQL*Plus commands (`PROMPT`, `SET`, `SPOOL`, `@script`, `WHENEVER SQLERROR`, `EXIT`…) work as usual.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Worksheet linked to a saved `.sql` file: SQL*Plus runs the file itself (`@file`) from its folder, so its relative `@` and `@@` find their scripts. Changed worksheet or selection: the text, started from the file’s folder.',
+            'The script is read with SQL*Plus rules, not the worksheets’ ones: `;` ends a statement, `/` a PL/SQL block; a final statement with neither is not run.',
+            'Same precautions as connected SQL*Plus: separate session, refused when read-only or masked; on a **production** database, the script is confirmed before it runs, and on every “**Restart**”.',
           ],
         },
         {

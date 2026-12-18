@@ -48,6 +48,7 @@ export const workspace: Messages['workspace'] = {
     unwrap: 'Unwrap the wrapped code (in a new sheet)',
     runSelection: 'Run selection',
     runScript: 'Run script',
+    runMenu: 'More ways to run…',
     runAll: 'Run and fetch all rows',
     rowsFirst: '{rows} rows',
     rowsAll: 'All rows',

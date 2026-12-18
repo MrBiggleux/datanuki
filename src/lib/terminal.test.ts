@@ -7,6 +7,7 @@ import {
   connectedRefusal,
   terminalAppKey,
   terminalChoices,
+  sqlplusRun,
   terminalLabels,
   terminalLetsThrough,
 } from './terminal';
@@ -49,10 +50,17 @@ describe('terminalLabels', () => {
           { shell: 'sqlplus', title: null },
           { shell: 'sqlplus', connectionName: 'RH', title: null },
           { shell: 'sqlplus', connectionName: 'Compta', title: null },
+          { shell: 'sqlplus', connectionName: 'RH', scriptName: 'deploie.sql', title: null },
         ],
         name,
       ),
-    ).toEqual(['SQL*Plus · RH', 'SQL*Plus', 'SQL*Plus · RH (2)', 'SQL*Plus · Compta']);
+    ).toEqual([
+      'SQL*Plus · RH',
+      'SQL*Plus',
+      'SQL*Plus · RH (2)',
+      'SQL*Plus · Compta',
+      'SQL*Plus · RH · deploie.sql',
+    ]);
   });
 });
 
@@ -201,5 +209,49 @@ describe('touches dans un terminal', () => {
     const inside = { closest: (s: string) => (s === '.bl-terminal' ? {} : null) };
     expect(inTerminal(inside as unknown as EventTarget)).toBe(true);
     expect(inTerminal({ closest: () => null } as unknown as EventTarget)).toBe(false);
+  });
+});
+
+describe('sqlplusRun', () => {
+  const file = { path: '/srv/scripts/deploie.sql', name: 'deploie.sql' };
+  const sql = 'prompt Début\n@@tables.sql\n';
+
+  it('fichier enregistré tel quel : appelé par son chemin', () => {
+    expect(sqlplusRun({ title: 'deploie.sql', sql, file, savedSql: sql }, null, true)).toEqual({
+      script: { file: '/srv/scripts/deploie.sql' },
+      name: 'deploie.sql',
+      selection: false,
+    });
+  });
+
+  it('fichier modifié, ou sélection : le texte, depuis le dossier du fichier', () => {
+    expect(
+      sqlplusRun({ title: 'deploie.sql', sql: `${sql}commit;`, file, savedSql: sql }, null, true),
+    ).toEqual({
+      script: { text: `${sql}commit;`, dir: '/srv/scripts' },
+      name: 'deploie.sql',
+      selection: false,
+    });
+    expect(
+      sqlplusRun({ title: 'deploie.sql', sql, file, savedSql: sql }, 'prompt Début', true),
+    ).toEqual({
+      script: { text: 'prompt Début', dir: '/srv/scripts' },
+      name: 'deploie.sql',
+      selection: true,
+    });
+  });
+
+  it('feuille sans fichier, démo, rien à exécuter', () => {
+    expect(sqlplusRun({ title: 'Feuille 1', sql: 'select 1 from dual;' }, ' ', true)).toEqual({
+      script: { text: 'select 1 from dual;', dir: null },
+      name: 'Feuille 1',
+      selection: false,
+    });
+    // Démo : pas de lecture par chemin, le texte part toujours.
+    expect(sqlplusRun({ title: 'x', sql, file, savedSql: sql }, null, false)?.script).toEqual({
+      text: sql,
+      dir: null,
+    });
+    expect(sqlplusRun({ title: 'Feuille 1', sql: '  \n' }, null, true)).toBeNull();
   });
 });

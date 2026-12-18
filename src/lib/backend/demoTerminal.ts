@@ -47,7 +47,17 @@ export interface DemoSqlPlus {
   database?: string | null;
   /** Invite du mot de passe « répondue » (comme le moteur). */
   answered?: () => void;
+  /** « Exécuter dans SQL*Plus » : script exécuté à l'ouverture (`@fichier` ou texte). */
+  script?: string | null;
 }
+
+/** Commandes de SQL*Plus (une ligne, sans `;`), reconnues par leur premier mot. */
+const SQLPLUS_COMMANDS =
+  /^(@|@@|sta(rt)?\b|pro(mpt)?\b|set\b|sho(w)?\b|spo(ol)?\b|def(ine)?\b|undef(ine)?\b|col(umn)?\b|whenever\b|exit\b|quit\b|conn(ect)?\b|disc(onnect)?\b|cl(ear)?\b|timi(ng)?\b|rem(ark)?\b|help\b)/i;
+
+/** Bloc PL/SQL : terminé par `/` seulement. */
+const PLSQL_BLOCK =
+  /^(begin|declare|create\s+(or\s+replace\s+)?(editionable\s+|noneditionable\s+)?(procedure|function|package|trigger|type)\b)/i;
 
 const ORACLE_BANNER =
   'Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production\r\nVersion 19.27.0.0.0';
@@ -64,6 +74,8 @@ export class DemoShell {
   private escape = false;
   /** sqlcmd : lignes du lot en cours (exécuté par `GO`). */
   private batch: string[] = [];
+  /** SQL*Plus : `SET ECHO ON` (lignes du script affichées). */
+  private echo = false;
 
   constructor(
     private readonly flavor: Flavor,
@@ -147,7 +159,38 @@ export class DemoShell {
       this.write(`\r\nConnected to:\r\n${ORACLE_BANNER}\r\n\r\n`);
       if (this.sqlplus.schema) this.write('\r\nSession altered.\r\n\r\n');
     }
+    if (this.sqlplus.script && this.runScript(this.sqlplus.script) === 'exit') return;
     this.write(this.prompt());
+  }
+
+  /**
+   * Script de départ, lu comme SQL*Plus : commande d'une ligne, instruction terminée par `;`
+   * ou `/`, bloc PL/SQL par `/` ; une instruction inachevée à la fin n'est pas exécutée.
+   */
+  private runScript(script: string): 'exit' | undefined {
+    let buffer: string[] = [];
+    for (const raw of script.split(/\r?\n/)) {
+      const line = raw.trimEnd();
+      const trimmed = line.trim();
+      if (this.echo) this.write(`${this.prompt()}${line}\r\n`);
+      if (!buffer.length) {
+        if (!trimmed || trimmed.startsWith('--')) continue;
+        if (SQLPLUS_COMMANDS.test(trimmed)) {
+          if (this.runSqlPlus(trimmed) === 'exit') return 'exit';
+          continue;
+        }
+      }
+      if (trimmed === '/') {
+        if (buffer.length && this.runSqlPlus(buffer.join(' ')) === 'exit') return 'exit';
+        buffer = [];
+        continue;
+      }
+      buffer.push(trimmed);
+      if (!PLSQL_BLOCK.test(buffer[0]) && trimmed.endsWith(';')) {
+        if (this.runSqlPlus(buffer.join(' ')) === 'exit') return 'exit';
+        buffer = [];
+      }
+    }
   }
 
   private runSqlPlus(command: string): 'exit' | undefined {
@@ -160,7 +203,24 @@ export class DemoShell {
       this.exit(0);
       return 'exit';
     }
-    if (lower === 'help') {
+    if (/^pro(mpt)?\b/.test(lower)) {
+      out(text.replace(/^\S+\s?/, ''));
+    } else if (/^set echo (on|off)$/.test(lower)) {
+      this.echo = lower.endsWith('on');
+    } else if (
+      /^(set|spo(ol)?|def(ine)?|undef(ine)?|col(umn)?|whenever|timi(ng)?|rem(ark)?)\b/.test(lower)
+    ) {
+      // Réglages : sans effet visible dans la démo.
+    } else if (/^(@|sta(rt)?\b)/.test(lower)) {
+      const file = text.replace(/^(@@?|\S+\s+)/, '').replace(/"/g, '');
+      out(`SP2-0310: unable to open file "${file}"`);
+    } else if (lower === 'commit') {
+      out(user ? '\r\nCommit complete.\r\n' : 'SP2-0640: Not connected');
+    } else if (lower === 'rollback') {
+      out(user ? '\r\nRollback complete.\r\n' : 'SP2-0640: Not connected');
+    } else if (/^(begin|declare)\b/.test(lower)) {
+      out(user ? '\r\nPL/SQL procedure successfully completed.\r\n' : 'SP2-0640: Not connected');
+    } else if (lower === 'help') {
       out(dim('(demo) SHOW USER, SELECT … FROM DUAL, CONNECT, DISCONNECT, CLEAR SCREEN, EXIT'));
     } else if (lower === 'show user' || lower === 'sho user') {
       out(`USER is "${user ?? ''}"`);
@@ -489,6 +549,9 @@ export const demoTerminal = {
     // Un outil est toujours connecté ; SQL*Plus, au choix.
     if (found.kind === 'tool' && !options.connection)
       throw { code: 'terminalProfile', subject: profile } satisfies EngineError;
+    // Script : SQL*Plus seulement (comme le moteur).
+    if (options.script && found.id !== 'sqlplus')
+      throw { code: 'terminalProfile', subject: profile } satisfies EngineError;
     const connection = options.connection ? await connectionLookup(options.connection) : undefined;
     const sqlplus: DemoSqlPlus =
       found.kind !== 'shell' && options.connection
@@ -499,6 +562,8 @@ export const demoTerminal = {
         ? toolName(found.shell, connection.provider)
         : found.shell;
     sqlplus.answered = () => setTimeout(() => onEvent({ kind: 'answered' }), 0);
+    const { file, text } = options.script ?? {};
+    sqlplus.script = file ? `@"${file}"` : (text ?? null);
     const id = ++next;
     const encoder = new TextEncoder();
     const entry = {

@@ -417,8 +417,20 @@
   gap: 2px;
   flex: none;
 }
-.run-btn {
+/* Bouton Exécuter partagé : action principale + flèche de son menu, collées. */
+.run-split {
+  display: inline-flex;
   margin-right: 4px;
+}
+.run-split .run-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.run-split .run-menu-btn {
+  padding: 0 4px;
+  border-left-color: color-mix(in srgb, var(--on-accent) 35%, var(--accent));
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 .cancel-btn {
   color: var(--error);

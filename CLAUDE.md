@@ -428,7 +428,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `azure_status`, `azure_login`, `azure_find_server`, `azure_add_firewall_rule`;
   `lib/azureFirewall.ts` (tested), `AzureFirewallDialog` (from `ConnectionOverlay` and
   `ConnectionCheckDialog`); demo connection `demo-azure`.
-- Run on several databases (right-click on Run, Home › Tools without AI, or "Write with AI" ›
+- Run on several databases (arrow or right-click of the split Run button, `runMenu` in `Workspace`, Home › Tools without AI, or "Write with AI" ›
   "For several databases"; script editable in the window): `lib/multiRun.ts` (tested: databases
   of a home folder or tag, or chosen one by one: `MultiTarget` `manual`, `ManualPicker`, skipped ones — read-only,
   Salesforce, missing password —, DDL auto-committed by Oracle / MySQL that a simulation would
@@ -501,7 +501,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `tool_dirs`: Program Files, Homebrew, Postgres.app, `/opt/mssql-tools18`; missing: `terminalToolMissing`),
   same refusals; real psql and mariadb checked by an ignored test (`DATANUKI_TEST_PG`,
   `DATANUKI_TEST_MYSQL`); UI `PROVIDER_TOOLS` / `toolName` mirror `Tool::for_provider` (missing tool:
-  greyed entry, refusal `missing`); demo tools in `demoTerminal.ts`. Next step of #112: "Run in SQL*Plus".
+  greyed entry, refusal `missing`); demo tools in `demoTerminal.ts`. "Run in SQL*Plus" (Run button menu `runMenu` of an Oracle worksheet):
+  `sqlplusRun` in `lib/terminal.ts` (tested: selection, else the sheet; the linked file itself through `@file`
+  when saved as is, else the text started from its folder), `runSheetInSqlplus` in `lib/terminalActions.ts`
+  (imported on demand; production confirmed again on restart), `script` of `terminal_open` (`TerminalScript`:
+  file checked by `file_access.check_script`, called by its name from its folder so that its `@@` work even
+  with a space in the path; text written to the start file after the current schema by
+  `datanuki_core::sqlplus::start_script`, in the OEM code page on Windows; start file passed as `@path`
+  without quotes, quotes give SP2-0310; real SQL*Plus checked by an ignored test);
+  demo SQL*Plus runs it with SQL*Plus rules (`runScript`).
 - Database activity (sessions, locks): `Driver::activity` / `Driver::end_session` (queries per
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the

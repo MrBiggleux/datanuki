@@ -23,6 +23,15 @@ export const terminal = {
   productionMessage:
     '« {name} » est une base de production. {tool} exécute tout ce que vous tapez, sans les garde-fous des feuilles (lecture des instructions risquées, confirmation avant validation).',
   productionConfirm: 'Ouvrir {tool}',
+  productionScript:
+    '« {name} » est une base de production. {tool} va exécuter « {script} » tel quel, sans les garde-fous des feuilles (lecture des instructions risquées, confirmation avant validation).',
+  productionRun: 'Exécuter dans {tool}',
+  productionRunTitle: 'Exécuter dans {tool} sur la production ?',
+  runInSqlplus: 'Exécuter dans SQL*Plus',
+  runInSqlplusHint:
+    'La sélection, sinon toute la feuille, exécutée par SQL*Plus connecté à cette base dans le panneau Terminal (sa propre session, avec les règles de SQL*Plus : ; ou / terminent les instructions).',
+  runNothing: 'Rien à exécuter dans SQL*Plus',
+  scriptNote: 'Exécution de « {name} » par SQL*Plus.',
   refused: {
     readOnly:
       '« {name} » est en lecture seule : {tool} pourrait la modifier, il n’est pas proposé.',

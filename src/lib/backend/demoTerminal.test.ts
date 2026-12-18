@@ -81,6 +81,47 @@ describe('SQL*Plus de la démo', () => {
     expect(exited()).toBe(0);
   });
 
+  it('script de départ : commandes, instructions, bloc PL/SQL, instruction inachevée', () => {
+    const { s, out, exited } = shell('sqlplus', {
+      user: 'HR',
+      script: [
+        '-- déploiement',
+        'set echo off',
+        'prompt Version :',
+        'select user',
+        '  from dual;',
+        'begin',
+        '  null;',
+        'end;',
+        '/',
+        'commit;',
+        '@@suite.sql',
+        'select 1 from dual',
+      ].join('\n'),
+    });
+    s.start();
+    const text = out();
+    expect(text).toContain('Version :\r\n\r\nUSER\r\n----\r\nHR');
+    expect(text).toContain('PL/SQL procedure successfully completed.');
+    expect(text).toContain('Commit complete.');
+    expect(text).toContain('SP2-0310: unable to open file "suite.sql"');
+    // Sans `;` ni `/` à la fin : pas exécutée, comme par SQL*Plus.
+    expect(text).not.toContain('\r\n1\r\n');
+    expect(text.endsWith('SQL> ')).toBe(true);
+    expect(exited()).toBeNull();
+  });
+
+  it('script de départ : SET ECHO ON, EXIT met fin à SQL*Plus', () => {
+    const { s, out, exited } = shell('sqlplus', {
+      user: 'HR',
+      script: 'set echo on\nshow user\nexit\nshow user\n',
+    });
+    s.start();
+    expect(out()).toContain('SQL> show user\r\nUSER is "HR"');
+    expect(out().match(/USER is/g)).toHaveLength(1);
+    expect(exited()).toBe(0);
+  });
+
   it('sans connexion : CONNECT, puis requête', () => {
     const { s, out } = shell('sqlplus');
     s.start();

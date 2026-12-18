@@ -12,6 +12,8 @@ export interface TerminalItem {
   /** SQL*Plus connecté : connexion enregistrée (le moteur lit adresse et mot de passe). */
   connection: string | null;
   connectionName: string | null;
+  /** « Exécuter dans SQL*Plus » : nom du script lancé à l'ouverture (et aux relances). */
+  scriptName: string | null;
   /** Base de production : connexion confirmée par l'utilisateur (relances comprises). */
   confirmed: boolean;
   /** Identifiant du moteur, une fois le programme lancé. */

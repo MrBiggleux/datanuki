@@ -1448,6 +1448,19 @@ export interface TerminalOpenOptions {
   connection?: string;
   /** Base de production : l'utilisateur a confirmé. */
   confirmed?: boolean;
+  /** « Exécuter dans SQL*Plus » : script lancé par SQL*Plus à son ouverture. */
+  script?: TerminalScript;
+}
+
+/**
+ * Script exécuté par SQL*Plus à son ouverture (`TerminalScript` de `src-tauri/src/terminal.rs`) :
+ * `file` (appelé par `@`, dossier de travail : le sien), sinon `text` (dossier de travail :
+ * `dir`, celui du fichier de la feuille).
+ */
+export interface TerminalScript {
+  text?: string;
+  file?: string;
+  dir?: string | null;
 }
 
 /** Évènement d'un terminal (la sortie arrive à part, en octets). */

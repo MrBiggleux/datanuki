@@ -5,7 +5,14 @@
  */
 import type { MessageKey, Translate } from '../i18n';
 import { matchesShortcut, type ShortcutName } from './shortcuts';
-import type { Provider, SavedConnection, TerminalInfo, TerminalProfile } from './types';
+import { directoryOf } from './sql/sqlplus';
+import type {
+  Provider,
+  SavedConnection,
+  TerminalInfo,
+  TerminalProfile,
+  TerminalScript,
+} from './types';
 
 /** Interpréteurs dont le nom est traduit (« Invite de commandes »…). */
 const SHELL_NAMES = [
@@ -29,6 +36,8 @@ export interface LabeledTerminal {
   shell: string;
   /** Connexion de l'outil (« SQL*Plus · RH », « psql · Ventes »). */
   connectionName?: string | null;
+  /** Script exécuté à l'ouverture (« SQL*Plus · RH · deploie.sql »). */
+  scriptName?: string | null;
   title: string | null;
 }
 
@@ -43,9 +52,9 @@ export function terminalLabels(
 ): string[] {
   const seen = new Map<string, number>();
   return items.map((item) => {
-    const base = item.connectionName
-      ? `${name(item.shell)} · ${item.connectionName}`
-      : name(item.shell);
+    const base = [name(item.shell), item.connectionName, item.scriptName]
+      .filter(Boolean)
+      .join(' · ');
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     const label = n > 1 ? `${base} (${n})` : base;
@@ -213,3 +222,41 @@ export const inTerminal = (target: EventTarget | null) =>
   !!target &&
   typeof (target as Partial<Element>).closest === 'function' &&
   !!(target as Element).closest('.bl-terminal');
+
+/** Feuille vue par « Exécuter dans SQL*Plus ». */
+export interface RunnableSheet {
+  title: string;
+  sql: string;
+  file?: { path: string; name: string };
+  savedSql?: string;
+}
+
+/** Ce que « Exécuter dans SQL*Plus » lance, et sous quel nom. */
+export interface SqlplusRun {
+  script: TerminalScript;
+  /** Nom du fichier, sinon de la feuille. */
+  name: string;
+  /** Sélection seulement. */
+  selection: boolean;
+}
+
+/**
+ * « Exécuter dans SQL*Plus » : la sélection, sinon toute la feuille. Le fichier lié lui-même
+ * s'il est enregistré tel quel (`@fichier` : ses `@@` restent relatifs à son dossier), sinon le
+ * texte, lancé depuis le dossier du fichier (ses `@` relatifs). `filesByPath` : le moteur lit
+ * les fichiers par leur chemin (pas la démo). `null` : rien à exécuter.
+ */
+export function sqlplusRun(
+  sheet: RunnableSheet,
+  selected: string | null,
+  filesByPath: boolean,
+): SqlplusRun | null {
+  const selection = !!selected?.trim();
+  const text = selection ? selected! : sheet.sql;
+  if (!text.trim()) return null;
+  const file = filesByPath ? sheet.file : undefined;
+  const name = sheet.file?.name ?? sheet.title;
+  if (file && !selection && sheet.sql === sheet.savedSql)
+    return { script: { file: file.path }, name, selection };
+  return { script: { text, dir: file ? directoryOf(file.path) : null }, name, selection };
+}

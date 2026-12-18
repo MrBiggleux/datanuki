@@ -20,10 +20,15 @@
 //! l'environnement du programme (`PGPASSWORD`, `SQLCMDPASSWORD`) ou écrit à l'invite (mysql,
 //! mariadb), mêmes refus que SQL*Plus. Cherchés dans le `PATH`, puis aux emplacements usuels
 //! que le `PATH` d'une application ne contient pas toujours (`tool_dirs`).
+//!
+//! « Exécuter dans SQL*Plus » : `terminal_open` reçoit aussi un script (`TerminalScript`), texte
+//! d'une feuille ou fichier `.sql` (lisible par l'interface, `file_access`), lancé par le script
+//! de départ de SQL*Plus après le schéma courant. Jamais une commande : le texte n'est lu que par
+//! SQL*Plus, connecté et refusé comme sans script.
 
 use datanuki_core::types::{ConnectionConfig, ConnectionEnvironment};
 use datanuki_core::{err, Error};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(desktop)]
 use std::path::{Path, PathBuf};
 #[cfg(desktop)]
@@ -86,6 +91,17 @@ pub struct TerminalInfo {
     pub sqlplus_download: Option<u64>,
     /// Masquage imposé sur ce poste (`DATANUKI_MASK=force`) : pas de SQL*Plus connecté.
     pub mask_forced: bool,
+}
+
+/// Script lancé par SQL*Plus à son ouverture (« Exécuter dans SQL*Plus ») : `file` (appelé par
+/// `@`, dossier de travail : le sien), sinon `text` (dossier de travail : `dir`, celui du fichier
+/// de la feuille, pour ses `@` relatifs).
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalScript {
+    pub text: Option<String>,
+    pub file: Option<String>,
+    pub dir: Option<String>,
 }
 
 /// Fin d'un terminal, ou invite reconnue (outils des bases, plus tard).
@@ -433,8 +449,71 @@ fn sqlplus_command(sqlplus: &SqlPlus) -> bestiaire_terminal::Command {
     command
 }
 
-/// Script de départ de SQL*Plus (schéma courant), dans le dossier temporaire ; retiré à la fin
-/// du terminal. Aucun secret dedans.
+/// Octets d'un script pour SQL*Plus, qui lit ses fichiers dans le jeu de caractères de
+/// `NLS_LANG` (`sqlplus_command`) : UTF-8, sauf sous Windows où c'est la page OEM de la console
+/// (caractère absent de la page : « ? », comme à la saisie).
+#[cfg(desktop)]
+fn script_bytes(text: &str) -> Vec<u8> {
+    #[cfg(windows)]
+    if let Some(bytes) = oem_bytes(text) {
+        return bytes;
+    }
+    text.as_bytes().to_vec()
+}
+
+/// Texte dans la page OEM de la console, si `NLS_LANG` la désigne (`terminal_charset`).
+#[cfg(windows)]
+fn oem_bytes(text: &str) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Globalization::{GetOEMCP, WideCharToMultiByte, CP_OEMCP};
+    // SAFETY : simple lecture d'un réglage du système, sans argument.
+    let code_page = unsafe { GetOEMCP() };
+    if code_page == 65001 || datanuki_core::sqlplus::charset_of_code_page(code_page).is_none() {
+        return None;
+    }
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    if wide.is_empty() {
+        return Some(Vec::new());
+    }
+    let count = i32::try_from(wide.len()).ok()?;
+    // SAFETY : tampons valides pour les longueurs données ; premier appel pour la taille.
+    let size = unsafe {
+        WideCharToMultiByte(
+            CP_OEMCP,
+            0,
+            wide.as_ptr(),
+            count,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if size <= 0 {
+        return None;
+    }
+    let mut out = vec![0u8; size as usize];
+    // SAFETY : `out` a la taille rendue par le premier appel.
+    let written = unsafe {
+        WideCharToMultiByte(
+            CP_OEMCP,
+            0,
+            wide.as_ptr(),
+            count,
+            out.as_mut_ptr(),
+            size,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if written <= 0 {
+        return None;
+    }
+    out.truncate(written as usize);
+    Some(out)
+}
+
+/// Script de départ de SQL*Plus (schéma courant, script à exécuter), dans le dossier
+/// temporaire ; retiré à la fin du terminal. Aucun secret dedans.
 #[cfg(desktop)]
 fn write_start_script(text: &str) -> CmdResult<PathBuf> {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -444,7 +523,7 @@ fn write_start_script(text: &str) -> CmdResult<PathBuf> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::write(&path, text)?;
+    std::fs::write(&path, script_bytes(text))?;
     Ok(path)
 }
 
@@ -545,8 +624,75 @@ pub fn terminal_sqlplus_install() -> CmdResult<()> {
     Err(err!(Unsupported))
 }
 
+/// Script à lancer et dossier de travail : fichier lisible par l'interface (script SQL ou
+/// fichier choisi) et son dossier, ou texte et dossier du fichier de la feuille s'il existe.
+/// Seulement pour SQL*Plus.
+#[cfg(desktop)]
+fn script_folder(
+    state: &crate::commands::AppState,
+    profile: &str,
+    script: Option<&TerminalScript>,
+) -> CmdResult<Option<PathBuf>> {
+    let Some(script) = script else {
+        return Ok(None);
+    };
+    if profile != "sqlplus" {
+        return Err(err!(TerminalProfile).subject(profile));
+    }
+    if let Some(file) = &script.file {
+        let path = Path::new(file);
+        if !path.is_absolute() {
+            return Err(err!(FileNotAllowed).subject(file.as_str()));
+        }
+        state.file_access.check_script(path)?;
+        return Ok(path.parent().map(Path::to_path_buf));
+    }
+    Ok(script
+        .dir
+        .as_deref()
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute() && dir.is_dir()))
+}
+
+/// Script de `script` pour `datanuki_core::sqlplus::start_script` : le fichier, appelé par son
+/// seul nom (SQL*Plus est lancé dans son dossier, `script_folder`) : ses `@@` restent relatifs
+/// au dossier courant, que SQL*Plus ne sait pas couper quand il contient une espace ; sinon
+/// le texte.
+#[cfg(desktop)]
+fn script_of(script: Option<&TerminalScript>) -> Option<datanuki_core::sqlplus::Script<'_>> {
+    use datanuki_core::sqlplus::Script;
+    let script = script?;
+    match (&script.file, &script.text) {
+        (Some(file), _) => Path::new(file)
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .map(Script::File),
+        (None, Some(text)) => Some(Script::Text(text)),
+        (None, None) => None,
+    }
+}
+
+/// Ajoute à SQL*Plus son script de départ (schéma courant `start`, puis le script demandé) :
+/// rend le fichier temporaire écrit, à retirer à la fin du terminal.
+#[cfg(desktop)]
+fn with_start(
+    command: bestiaire_terminal::Command,
+    start: Option<&str>,
+    script: Option<&TerminalScript>,
+) -> CmdResult<(bestiaire_terminal::Command, Option<PathBuf>)> {
+    match datanuki_core::sqlplus::start_script(start, script_of(script))? {
+        Some(text) => {
+            let path = write_start_script(&text)?;
+            let command = command.arg(datanuki_core::sqlplus::start_arg(&path.to_string_lossy()));
+            Ok((command, Some(path)))
+        }
+        None => Ok((command, None)),
+    }
+}
+
 /// Programme et arguments d'un profil : interpréteur, ou SQL*Plus (générique, ou connecté à
-/// `connection` : mot de passe du trousseau écrit à l'invite, script du schéma courant).
+/// `connection` : mot de passe du trousseau écrit à l'invite, script du schéma courant, puis
+/// `script` s'il y en a un).
 #[cfg(desktop)]
 async fn profile_command(
     app: &tauri::AppHandle,
@@ -554,6 +700,7 @@ async fn profile_command(
     profile: &str,
     connection: Option<&str>,
     confirmed: bool,
+    script: Option<&TerminalScript>,
 ) -> CmdResult<(bestiaire_terminal::Command, Option<PathBuf>)> {
     if let Some(id) = profile.strip_prefix("shell:") {
         let shell = shell_profiles()
@@ -579,7 +726,8 @@ async fn profile_command(
     let sqlplus = find_sqlplus(client_root(app).as_deref()).ok_or_else(|| err!(SqlplusMissing))?;
     let command = sqlplus_command(&sqlplus);
     let Some(id) = connection else {
-        return Ok((command.args(datanuki_core::sqlplus::generic_args()), None));
+        let command = command.args(datanuki_core::sqlplus::generic_args());
+        return with_start(command, None, script);
     };
     let saved = state.connections.get(id)?;
     check_connected(&saved.config, confirmed, datanuki_core::masking::forced())?;
@@ -601,15 +749,7 @@ async fn profile_command(
             password,
         ));
     }
-    let script = match &login.start {
-        Some(text) => {
-            let path = write_start_script(text)?;
-            command = command.arg(datanuki_core::sqlplus::start_arg(&path.to_string_lossy()));
-            Some(path)
-        }
-        None => None,
-    };
-    Ok((command, script))
+    with_start(command, login.start.as_deref(), script)
 }
 
 /// Outil `tool` connecté à la connexion enregistrée `id` : refus de `check_connected`, mot de
@@ -672,7 +812,8 @@ async fn tool_command(
 /// Ouvre un terminal du profil `profile` (connecté à `connection` pour SQL*Plus), de
 /// `cols` × `rows` caractères, dans le dossier personnel : rend son identifiant. Sortie sur
 /// `on_output` (octets), invite reconnue et fin sur `on_event`. `confirmed` : connexion à une
-/// base de production confirmée par l'utilisateur.
+/// base de production confirmée par l'utilisateur. `script` : SQL*Plus l'exécute à son
+/// ouverture (dossier de travail : celui du script).
 #[cfg(desktop)]
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -687,18 +828,21 @@ pub async fn terminal_open(
     rows: u16,
     on_output: Channel<InvokeResponseBody>,
     on_event: Channel<TerminalEvent>,
+    script: Option<TerminalScript>,
 ) -> CmdResult<u64> {
     check_allowed()?;
+    let folder = script_folder(&app_state, &profile, script.as_ref())?;
     let (mut command, script) = profile_command(
         &app,
         &app_state,
         &profile,
         connection.as_deref(),
         confirmed.unwrap_or(false),
+        script.as_ref(),
     )
     .await?;
-    if let Ok(home) = app.path().home_dir() {
-        command = command.cwd(home);
+    if let Some(dir) = folder.or_else(|| app.path().home_dir().ok()) {
+        command = command.cwd(dir);
     }
     let size = bestiaire_terminal::Size::new(rows, cols);
     let cleanup = script.clone();
@@ -900,6 +1044,75 @@ mod tests {
         assert!(!text.contains(secret), "{text}");
     }
 
+    /// Vrai SQL*Plus sans connexion (`DATANUKI_TEST_SQLPLUS`) qui exécute un script de départ,
+    /// fichier puis texte (dossier avec une espace) : `@` relatif au dossier de travail, `@@` à
+    /// celui du script, accents
+    /// lus dans le jeu de caractères de `NLS_LANG`, `EXIT` du script.
+    #[cfg(all(desktop, unix))]
+    #[test]
+    #[ignore]
+    fn vrai_sqlplus_execute_un_script() {
+        let Ok(dir) = std::env::var("DATANUKI_TEST_SQLPLUS") else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        let sqlplus = SqlPlus {
+            program: dir.join("sqlplus"),
+            client: Some(dir),
+        };
+        let work = std::env::temp_dir().join(format!("dnk run-{}", std::process::id()));
+        std::fs::create_dir_all(work.join("lot")).unwrap();
+        std::fs::write(work.join("voisin.sql"), "prompt Voisin trouvé\n").unwrap();
+        std::fs::write(work.join("lot/suite.sql"), "prompt Suite trouvée\n").unwrap();
+        let main = work.join("lot/déploie.sql");
+        std::fs::write(&main, "prompt Fichier é\n@@suite.sql\nexit\n").unwrap();
+        let run = |script: TerminalScript, cwd: &Path| {
+            let command = sqlplus_command(&sqlplus).args(datanuki_core::sqlplus::generic_args());
+            let (command, start) = with_start(command, None, Some(&script)).unwrap();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _terminal = bestiaire_terminal::Terminal::spawn(
+                command.cwd(cwd),
+                bestiaire_terminal::Size::new(24, 100),
+                move |e| {
+                    let _ = tx.send(e);
+                },
+            )
+            .unwrap();
+            let mut output = Vec::new();
+            loop {
+                match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+                    Ok(bestiaire_terminal::Event::Output(bytes)) => output.extend(bytes),
+                    Ok(bestiaire_terminal::Event::Answered) => {}
+                    Ok(bestiaire_terminal::Event::Exit(_)) => break,
+                    Err(e) => panic!("{e:?} : {}", String::from_utf8_lossy(&output)),
+                }
+            }
+            let _ = std::fs::remove_file(start.unwrap());
+            String::from_utf8_lossy(&output).into_owned()
+        };
+        let text = run(
+            TerminalScript {
+                file: Some(main.to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+            main.parent().unwrap(),
+        );
+        println!("{text}");
+        assert!(text.contains("Fichier é"), "{text}");
+        assert!(text.contains("Suite trouvée"), "{text}");
+        let text = run(
+            TerminalScript {
+                text: Some("prompt Texte é\n@voisin.sql\nexit".into()),
+                ..Default::default()
+            },
+            &work,
+        );
+        println!("{text}");
+        assert!(text.contains("Texte é"), "{text}");
+        assert!(text.contains("Voisin trouvé"), "{text}");
+        let _ = std::fs::remove_dir_all(&work);
+    }
+
     #[cfg(all(desktop, unix))]
     #[test]
     fn chemins_et_sqlplus_installe() {
@@ -948,6 +1161,45 @@ mod tests {
     }
 
     #[cfg(all(desktop, unix))]
+    #[test]
+    fn script_de_depart_ecrit() {
+        let script = TerminalScript {
+            text: Some("select 'é' from dual;".into()),
+            file: None,
+            dir: None,
+        };
+        let (_, path) = with_start(
+            bestiaire_terminal::Command::new("sqlplus"),
+            Some("ALTER SESSION SET CURRENT_SCHEMA = HR;\n"),
+            Some(&script),
+        )
+        .unwrap();
+        let path = path.unwrap();
+        let written = std::fs::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            written,
+            "ALTER SESSION SET CURRENT_SCHEMA = HR;\nselect 'é' from dual;\n".as_bytes()
+        );
+        // Fichier : appelé par son nom (SQL*Plus lancé dans son dossier), prioritaire sur le texte.
+        let script = TerminalScript {
+            text: Some("ignoré".into()),
+            file: Some("/srv/mes scripts/a.sql".into()),
+            dir: None,
+        };
+        assert_eq!(
+            script_of(Some(&script)),
+            Some(datanuki_core::sqlplus::Script::File("a.sql"))
+        );
+        let (_, path) = with_start(
+            bestiaire_terminal::Command::new("sqlplus"),
+            None,
+            Some(&TerminalScript::default()),
+        )
+        .unwrap();
+        assert_eq!(path, None);
+    }
+
     #[test]
     fn dossiers_versionnes() {
         let dir = std::env::temp_dir().join(format!("dnk-tools-{}", std::process::id()));

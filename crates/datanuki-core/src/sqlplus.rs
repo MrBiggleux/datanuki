@@ -113,9 +113,51 @@ pub fn connected(config: &ConnectionConfig) -> Result<SqlPlusLogin> {
     })
 }
 
-/// Chemin du script de départ sur la ligne de commande (`@"…"` : espaces permis).
+/// Script de départ sur la ligne de commande : `@chemin`, **sans** guillemets (un argument à
+/// lui seul, espaces compris ; entre guillemets, SQL*Plus répond « SP2-0310: unable to open
+/// file "" », vérifié avec SQL*Plus 23.26).
 pub fn start_arg(path: &str) -> String {
+    format!("@{path}")
+}
+
+/// Appel d'un script **dans** un script : `@"chemin"` (guillemets obligatoires s'il y a des
+/// espaces).
+fn script_call(path: &str) -> String {
     format!("@\"{path}\"")
+}
+
+/// Script lancé par « Exécuter dans SQL*Plus » : texte d'une feuille (lu par SQL*Plus avec ses
+/// propres règles : `;` ou `/` terminent les instructions), ou fichier `.sql` appelé par `@`
+/// (chemin, ou nom seul quand SQL*Plus est lancé dans son dossier : ses `@@` le suivent).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Script<'a> {
+    Text(&'a str),
+    File(&'a str),
+}
+
+/// Script de départ : schéma courant (`SqlPlusLogin::start`), puis le script demandé ;
+/// `None` s'il n'y a rien à lancer. SQL*Plus reste ouvert à la fin, sauf `EXIT` du script.
+pub fn start_script(start: Option<&str>, script: Option<Script>) -> Result<Option<String>> {
+    let mut text = start.unwrap_or_default().to_string();
+    match script {
+        Some(Script::File(path)) => {
+            // `@"…"` : un guillemet dans le chemin couperait l'argument.
+            if path.contains('"') || path.trim().is_empty() {
+                return Err(err!(FileNotAllowed).subject(path));
+            }
+            text.push_str(&script_call(path));
+            text.push('\n');
+        }
+        Some(Script::Text(body)) => {
+            let body = body.trim_end();
+            if !body.is_empty() {
+                text.push_str(body);
+                text.push('\n');
+            }
+        }
+        None => {}
+    }
+    Ok((!text.is_empty()).then_some(text))
 }
 
 /// `NLS_LANG` du client : langue et territoire de l'utilisateur gardés (messages, dates),
@@ -227,11 +269,36 @@ mod tests {
     }
 
     #[test]
+    fn script_de_depart() {
+        let schema = Some("ALTER SESSION SET CURRENT_SCHEMA = HR;\n");
+        assert_eq!(start_script(None, None).unwrap(), None);
+        assert_eq!(start_script(schema, None).unwrap().as_deref(), schema);
+        assert_eq!(
+            start_script(schema, Some(Script::Text("select 1 from dual;\n\n")))
+                .unwrap()
+                .as_deref(),
+            Some("ALTER SESSION SET CURRENT_SCHEMA = HR;\nselect 1 from dual;\n")
+        );
+        assert_eq!(
+            start_script(None, Some(Script::Text("  \n"))).unwrap(),
+            None
+        );
+        assert_eq!(
+            start_script(None, Some(Script::File("/srv/scripts/déploie v2.sql")))
+                .unwrap()
+                .as_deref(),
+            Some("@\"/srv/scripts/déploie v2.sql\"\n")
+        );
+        let e = start_script(None, Some(Script::File("a\"b.sql"))).unwrap_err();
+        assert_eq!(e.code, crate::ErrorCode::FileNotAllowed);
+    }
+
+    #[test]
     fn noms_et_jeu_de_caracteres() {
         assert_eq!(oracle_name("hr"), "HR");
         assert_eq!(oracle_name("Mixed Case"), "\"Mixed Case\"");
         assert_eq!(oracle_name("1abc"), "\"1abc\"");
-        assert_eq!(start_arg("/tmp/a b.sql"), "@\"/tmp/a b.sql\"");
+        assert_eq!(start_arg("/tmp/a b.sql"), "@/tmp/a b.sql");
         assert_eq!(nls_lang(None, "AL32UTF8"), ".AL32UTF8");
         assert_eq!(
             nls_lang(Some("FRENCH_FRANCE.WE8MSWIN1252"), "AL32UTF8"),

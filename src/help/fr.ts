@@ -526,7 +526,7 @@ export const fr: HelpContent = {
       summary:
         'PowerShell, cmd, zsh, bash, SQL*Plus, psql, sqlcmd, mysql ou sqlite3 dans un panneau, à côté des feuilles.',
       keywords:
-        'terminal console invite de commandes shell interpréteur powershell pwsh cmd bash zsh fish sh git bash ligne de commande copier coller onglets sqlplus sql*plus oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite client outil',
+        'terminal console invite de commandes shell interpréteur powershell pwsh cmd bash zsh fish sh git bash ligne de commande copier coller onglets sqlplus sql*plus exécuter dans sql*plus script @ start oracle instant client nolog psql postgresql sqlcmd sql server mysql mariadb sqlite3 sqlite client outil',
       blocks: [
         {
           type: 'p',
@@ -552,6 +552,18 @@ export const fr: HelpContent = {
             'Sur une base de **production**, l’ouverture est confirmée d’abord : SQL*Plus exécute tout ce que vous tapez, sans les garde-fous des feuilles.',
             'Pas de SQL*Plus connecté pour une connexion **en lecture seule** ou aux **données masquées** (ni sous `DATANUKI_MASK=force`) : il pourrait modifier la base ou montrer les données en clair.',
             'SQL*Plus absent : « **Installer SQL*Plus** » le télécharge depuis le site d’Oracle avec Instant Client (taille et somme SHA-256 vérifiées) dans le dossier des données de Datanuki, sous Windows et Linux. Sinon, Datanuki le cherche dans le dossier d’Instant Client des réglages, dans `ORACLE_HOME`, puis dans le `PATH`.',
+          ],
+        },
+        {
+          type: 'p',
+          text: '**Exécuter dans SQL*Plus** : sur une feuille Oracle, la flèche à côté de **Exécuter l’instruction** (ou un clic droit sur le bouton) › « **Exécuter dans SQL*Plus** » ouvre un SQL*Plus connecté à la base de l’onglet qui exécute la sélection, sinon toute la feuille, puis reste ouvert pour la suite. Les commandes de SQL*Plus (`PROMPT`, `SET`, `SPOOL`, `@script`, `WHENEVER SQLERROR`, `EXIT`…) y fonctionnent comme d’habitude.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Feuille liée à un fichier `.sql` enregistré : SQL*Plus exécute le fichier lui-même (`@fichier`), depuis son dossier — ses `@` et `@@` relatifs trouvent leurs scripts. Feuille modifiée ou sélection : le texte, lancé depuis le dossier du fichier.',
+            'Le script est lu avec les règles de SQL*Plus, pas celles des feuilles : `;` termine une instruction, `/` un bloc PL/SQL ; une instruction sans l’un ni l’autre à la fin n’est pas exécutée.',
+            'Mêmes précautions que SQL*Plus connecté : session à part, refusé en lecture seule ou aux données masquées ; sur une base de **production**, le script est confirmé avant son exécution, et à chaque « **Relancer** ».',
           ],
         },
         {

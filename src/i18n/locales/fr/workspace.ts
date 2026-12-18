@@ -46,6 +46,7 @@ export const workspace = {
     unwrap: 'Déchiffrer le code wrappé (dans une nouvelle feuille)',
     runSelection: 'Exécuter la sélection',
     runScript: 'Exécuter le script',
+    runMenu: 'Autres façons d’exécuter…',
     runAll: 'Exécuter et lire toutes les lignes',
     rowsFirst: '{rows} lignes',
     rowsAll: 'Toutes les lignes',
