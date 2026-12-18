@@ -91,6 +91,11 @@ const SQLPLUS_COMMANDS = new Set([
   'sta',
   'exit',
   'quit',
+  'desc',
+  'descr',
+  'descri',
+  'describ',
+  'describe',
 ]);
 
 /** Mots qui commencent une instruction (en tête de ligne : fin de la précédente). */

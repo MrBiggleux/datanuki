@@ -4,11 +4,12 @@
 // UNDEFINE, ACCEPT, SET DEFINE, &1 des scripts appelés : `substitution.ts`), variables de
 // liaison (VARIABLE, PRINT : liées par le moteur aux instructions qui les citent), mise en
 // forme de la sortie texte (COLUMN, SET LINESIZE, PAGESIZE… : `spool.ts`), les autres
-// ignorées. Le découpage (une commande par ligne) est fait par `splitStatements`
+// DESCRIBE traduit en requêtes sur le dictionnaire (`describe.ts`), les autres ignorées. Le découpage (une commande par ligne) est fait par `splitStatements`
 // (`sqlplusCommand`).
 
 import type { BindKind } from '../types';
 import type { ColumnFormat } from './spool';
+import { type DescribeTarget, describeTarget } from './describe';
 import { sqlplusCommand } from './split';
 
 export type SqlPlus =
@@ -58,6 +59,8 @@ export type SqlPlus =
   | { kind: 'set'; options: SetOptions; ignored: string[] }
   /** EXIT, QUIT : fin de l'exécution. */
   | { kind: 'exit' }
+  /** DESCRIBE [schéma.]objet : colonnes ou arguments, lus dans le dictionnaire (`describe.ts`). */
+  | { kind: 'describe'; target?: DescribeTarget }
   /** WHENEVER SQLERROR EXIT (`stop`) ou CONTINUE. */
   | { kind: 'whenever'; stop: boolean }
   /** SET, SPOOL, REM… : sans effet ici ; `report` : signalée dans la console. */
@@ -108,6 +111,14 @@ export function parseSqlPlus(sql: string): SqlPlus | null {
     case 'exit':
     case 'quit':
       return { kind: 'exit' };
+    case 'desc':
+    case 'descr':
+    case 'descri':
+    case 'describ':
+    case 'describe': {
+      const target = describeTarget(rest);
+      return target ? { kind: 'describe', target } : { kind: 'describe' };
+    }
     case 'whenever': {
       // WHENEVER OSERROR : sans objet ici.
       const [what = '', action = ''] = rest.toLowerCase().split(/\s+/);

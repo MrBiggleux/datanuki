@@ -806,7 +806,8 @@ pub(crate) fn sql_error(e: oracle::Error) -> Error {
 /// Commande SQL*Plus d'un script (une ligne, sans `;`). L'interface les traite elle-même
 /// (`parseSqlPlus` de `src/lib/sql/sqlplus.ts` : scripts appelés, messages traduits) ; le
 /// pilote, si on les lui envoie, affiche PROMPT, exécute EXEC et ignore les autres plutôt
-/// que de les soumettre à Oracle (ORA-00900). Même liste que `sqlplusCommand` de
+/// que de les soumettre à Oracle (ORA-00900) ; DESCRIBE est traduit par l'interface en
+/// requêtes sur le dictionnaire (`describe.ts`). Même liste que `sqlplusCommand` de
 /// `src/lib/sql/split.ts`.
 #[derive(Debug, PartialEq)]
 enum SqlPlus {
@@ -851,7 +852,9 @@ fn sqlplus(sql: &str) -> Option<SqlPlus> {
         | "undefine" | "undef" | "whenever" | "column" | "col" | "ttitle" | "btitle" | "break"
         | "compute" | "clear" | "cl" | "pause" | "host" | "connect" | "conn" | "disconnect"
         | "disc" | "accept" | "acc" | "variable" | "var" | "print" | "timing" | "start" | "sta"
-        | "exit" | "quit" => Some(SqlPlus::Ignored),
+        | "exit" | "quit" | "desc" | "descr" | "descri" | "describ" | "describe" => {
+            Some(SqlPlus::Ignored)
+        }
         _ => None,
     }
 }
@@ -2978,6 +2981,7 @@ mod tests {
             "$ del params.sql.tmp",
             "! rm params.sql.tmp",
             "EXIT",
+            "DESC employees",
         ] {
             assert_eq!(sqlplus(command), Some(SqlPlus::Ignored), "{command}");
         }

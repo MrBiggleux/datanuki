@@ -156,7 +156,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Splitting scripts into statements (`src/lib/sql/split.ts`, tested): UI side, for "run the
   statement under the cursor"; `;` optional (`implicitEnd`: blank line or a line starting a
   new statement, never inside parentheses, a block or after/before a continuation word); the engine runs one statement at a time. SQL*Plus commands
-  (PROMPT, `@file`, EXIT…): handled by `runStatements` (`lib/sql/sqlplus.ts`). Editor: go to
+  (PROMPT, `@file`, EXIT…): handled by `runStatements` (`lib/sql/sqlplus.ts`); DESC / DESCRIBE
+  translated into dictionary queries by `lib/sql/describe.ts` (tested: object resolved through
+  synonyms, then columns, arguments or type attributes shown in the grid). Editor: go to
   definition (`lib/sql/definition.ts` tested, `lib/definition.ts`,
   `workspace/definitionLinks.ts`), upper case while typing (`lib/sql/keywordCase.ts`),
   formatting (`lib/sql/format.ts`, sql-formatter loaded on demand; `formatInEditor` in

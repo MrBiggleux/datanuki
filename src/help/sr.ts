@@ -688,7 +688,7 @@ export const sr: HelpContent = {
       title: 'Oracle i SQL*Plus',
       summary: 'SQL*Plus skripte, promenljive, rutine, wrapovan PL/SQL.',
       keywords:
-        'sqlplus prompt define promenljiva variable spool show errors exec @ start plsql wrap unwrap sysdba',
+        'sqlplus prompt define promenljiva variable spool show errors describe desc exec @ start plsql wrap unwrap sysdba',
       blocks: [
         {
           type: 'p',
@@ -700,6 +700,7 @@ export const sr: HelpContent = {
             '`PROMPT`, `EXEC`, pozvane skripte `@fajl`, `@@fajl` i `START` (sa argumentima).',
             'Zamenske promenljive `&naziv`, `&&naziv`, `&1` (`DEFINE`, `UNDEFINE`, `ACCEPT`): vrednost se traži ako nije definisana.',
             'Promenljive za povezivanje (`VARIABLE`, `:naziv`, `PRINT`, `REFCURSOR` prikazan u mreži).',
+            '`DESC` / `DESCRIBE` tabele, pogleda (uključujući sinonime), procedure, funkcije, paketa ili tipa: kolone (naziv, NOT NULL, tip), argumenti ili atributi u mreži.',
             '`SHOW ERRORS` i greške kompajliranja procedura, funkcija i paketa (red, kolona).',
             '`SPOOL` formatiran pomoću `COLUMN` i `SET LINESIZE`, `PAGESIZE`…; `SET AUTOCOMMIT`, `SHOW USER`, `WHENEVER SQLERROR`, `EXIT`.',
           ],

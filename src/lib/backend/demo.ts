@@ -86,6 +86,7 @@ import {
   demoUnitLines,
 } from './demoDebug';
 import { fold } from '../sql/values';
+import { DESCRIBE_TAG } from '../sql/describe';
 
 /**
  * Moteur de démonstration : de vraies bases SQLite dans le navigateur (sql.js, WebAssembly),
@@ -2064,6 +2065,18 @@ export const demoBackend: Backend = {
     }
     const dropTrigger = DROP_TRIGGER.exec(sql);
     if (dropTrigger) sql = `DROP TRIGGER ${dropTrigger[1]}`;
+    // DESCRIBE (`describe.ts`) : tables et vues de la base SQLite, types écrits comme Oracle.
+    if (provider === 'oracle' && sql.includes(DESCRIBE_TAG)) {
+      const name = (/'((?:[^']|'')*)' AS name/.exec(sql) ??
+        /table_name = '((?:[^']|'')*)'/.exec(sql))?.[1];
+      const lower = `'${(name ?? '').toLowerCase()}'`;
+      const query = sql.includes(`${DESCRIBE_TAG} resolve`)
+        ? `SELECT '${demo.schema}' AS owner, upper(name) AS object_name, CASE type WHEN 'table' THEN 'TABLE' ELSE 'VIEW' END AS object_type FROM sqlite_master WHERE lower(name) = ${lower} AND type IN ('table', 'view') LIMIT 1`
+        : sql.includes(`${DESCRIBE_TAG} columns`)
+          ? `SELECT upper(name) AS "Name", CASE WHEN "notnull" OR pk > 0 THEN 'NOT NULL' END AS "Null?", CASE upper(type) WHEN 'INTEGER' THEN 'NUMBER(38)' WHEN 'REAL' THEN 'NUMBER' WHEN 'TEXT' THEN 'VARCHAR2(4000)' WHEN '' THEN 'VARCHAR2(4000)' ELSE upper(type) END AS "Type" FROM pragma_table_info(${lower}) ORDER BY cid`
+          : 'SELECT \'\' AS "Name" WHERE 0';
+      return runQuery(db, provider, query, maxRows, started);
+    }
     // ALL_ERRORS (SHOW ERRORS) : la démonstration ne compile pas le PL/SQL, aucune erreur.
     if (provider === 'oracle' && /\bfrom\s+all_errors\b/i.test(sql))
       return runQuery(

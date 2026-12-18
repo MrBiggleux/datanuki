@@ -33,6 +33,13 @@ import { normalizeLineEndings } from './lineEndings';
 import { editorOf } from './editors';
 import { qualifiedName, quoteIdent, selectTop } from './sql/ident';
 import { splitStatements } from './sql/split';
+import {
+  describedObject,
+  describeSql,
+  resolveSql,
+  targetText,
+  type DescribeTarget,
+} from './sql/describe';
 import { unwrapPlsql } from './sql/unwrap';
 import {
   columnFormat,
@@ -273,6 +280,20 @@ async function showErrors(sessionId: string, object: CompiledObject, log: Log) {
   });
 }
 
+/**
+ * DESCRIBE : objet trouvé comme SQL*Plus (schéma, synonymes), puis requête qui le décrit ;
+ * erreur si l'objet n'existe pas ou n'est pas visible.
+ */
+async function describeQuery(sessionId: string, target: DescribeTarget, run: string) {
+  if (target.dbLink) throw new Error(t('workspace.console.describeLink'));
+  const found = await backend.execute(sessionId, resolveSql(target), 1, undefined, run);
+  if (found.resultId) void backend.releaseResult(found.resultId).catch(() => undefined);
+  const object = describedObject(found.firstRows[0]);
+  if (!object)
+    throw new Error(t('workspace.console.describeMissing', { name: targetText(target) }));
+  return describeSql(object);
+}
+
 /** Valeur d'une variable de substitution non définie, demandée comme SQL*Plus. */
 const askVariable = (name: string) =>
   askText({
@@ -448,9 +469,11 @@ async function executeStatements(
   const provider = connectionById(connectionId)?.provider ?? 'sqlite';
   const oracle = provider === 'oracle';
   const sqlplus = (sql: string) => (oracle ? parseSqlPlus(sql) : null);
-  // Une commande SQL*Plus (sauf EXEC) n'a pas de résultat : la console en rend compte.
+  // Une commande SQL*Plus (sauf EXEC et DESCRIBE) n'a pas de résultat : la console en rend
+  // compte.
   const script =
-    statements.length > 1 || statements.some((sql) => (sqlplus(sql)?.kind ?? 'exec') !== 'exec');
+    statements.length > 1 ||
+    statements.some((sql) => !['exec', 'describe'].includes(sqlplus(sql)?.kind ?? 'exec'));
   // Dossier de la feuille (fichier .sql) : référence des chemins relatifs des scripts appelés.
   const sheetFile = tab.sheets.find((s) => s.id === sheetId)?.file?.path;
   // Démonstration : les fichiers ne sont connus que par leur nom (`readSqlFile`).
@@ -860,6 +883,13 @@ async function executeStatements(
       }
       continue;
     }
+    // DESCRIBE sans nom : son usage, comme SQL*Plus.
+    const describe = command?.kind === 'describe' ? command.target : undefined;
+    if (command?.kind === 'describe' && !describe) {
+      log({ level: 'info', text: t('workspace.console.describeUsage') });
+      ok++;
+      continue;
+    }
     // Instruction d'un script appelé (@fichier) : garde-fous vérifiés à son tour (celles de
     // la feuille l'ont été avant l'exécution).
     if (pending.depth > 0 && !(await allowStatements(tabId, [sql]))) {
@@ -868,20 +898,25 @@ async function executeStatements(
     }
     // Paramètres (`:id`, `@p0`, `?`, `$1`… d'une requête reprise d'un journal) : valeurs de
     // la feuille, demandées si l'une manque. Les variables VARIABLE d'Oracle restent liées.
-    const withValues = await withParams(
-      tabId,
-      sheetId,
-      command?.kind === 'exec' ? command.sql : sql,
-      provider,
-      oracle ? new Set(binds.keys()) : undefined,
-      log,
-    );
+    // DESCRIBE : ni paramètres ni constantes, la requête est écrite à l'exécution.
+    const withValues = describe
+      ? sql
+      : await withParams(
+          tabId,
+          sheetId,
+          command?.kind === 'exec' ? command.sql : sql,
+          provider,
+          oracle ? new Set(binds.keys()) : undefined,
+          log,
+        );
     if (withValues === null) {
       log({ level: 'info', text: t('workspace.console.paramsCancelled') });
       break;
     }
     // Constantes des packages marqués (`PKG.CONSTANTE`) : remplacées par leur valeur.
-    const executed = await withConstants(tabId, withValues, (text) => log({ level: 'info', text }));
+    const executed = describe
+      ? withValues
+      : await withConstants(tabId, withValues, (text) => log({ level: 'info', text }));
     // Valeur secrète dans l'instruction : texte masqué, et pas de requête gardée pour la relire
     // (tri, pages suivantes), qui la contiendrait.
     const secret = hide(executed) !== executed;
@@ -897,10 +932,15 @@ async function executeStatements(
     };
     addRun(sheetId, run, replace);
     try {
-      const declared = oracle ? [...binds.values()].map(({ cursor: _, ...b }) => b) : [];
+      const declared =
+        oracle && !describe ? [...binds.values()].map(({ cursor: _, ...b }) => b) : [];
+      // DESCRIBE : la requête qui décrit l'objet, gardée pour le tri et les lignes suivantes.
+      const described = describe
+        ? await describeQuery(info.sessionId, describe, runName(sheetId))
+        : null;
       const outcome = await backend.execute(
         info.sessionId,
-        executed,
+        described ?? executed,
         maxRows,
         declared.length ? declared : undefined,
         runName(sheetId),
@@ -940,6 +980,7 @@ async function executeStatements(
         status: 'done',
         outcome: shown,
         rows: shown.firstRows,
+        ...(described ? { query: described } : {}),
         ...(more.length ? { set: 1 } : {}),
       };
       store.patchRun(sheetId, run.id, done);

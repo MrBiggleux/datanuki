@@ -684,7 +684,7 @@ export const en: HelpContent = {
       title: 'Oracle and SQL*Plus',
       summary: 'SQL*Plus scripts, variables, routines, wrapped PL/SQL.',
       keywords:
-        'sqlplus prompt define variable spool show errors exec @ start plsql wrap unwrap sysdba',
+        'sqlplus prompt define variable spool show errors describe desc exec @ start plsql wrap unwrap sysdba',
       blocks: [
         {
           type: 'p',
@@ -696,6 +696,7 @@ export const en: HelpContent = {
             '`PROMPT`, `EXEC`, scripts called with `@file`, `@@file` and `START` (with their arguments).',
             'Substitution variables `&name`, `&&name`, `&1` (`DEFINE`, `UNDEFINE`, `ACCEPT`): the value is asked for if it is not defined.',
             'Bind variables (`VARIABLE`, `:name`, `PRINT`, `REFCURSOR` shown in the grid).',
+            '`DESC` / `DESCRIBE` of a table, a view (synonyms included), a procedure, a function, a package or a type: columns (name, NOT NULL, type), arguments or attributes in the grid.',
             '`SHOW ERRORS` and compilation errors of procedures, functions and packages (line, column).',
             '`SPOOL` formatted by `COLUMN` and `SET LINESIZE`, `PAGESIZE`…; `SET AUTOCOMMIT`, `SHOW USER`, `WHENEVER SQLERROR`, `EXIT`.',
           ],

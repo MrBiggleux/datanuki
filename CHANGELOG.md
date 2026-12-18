@@ -10,6 +10,7 @@ visible.
 ### 🐛 Corrections
 
 * Bonnet de saison sous Windows : l’icône de la barre des tâches et d’Alt+Tab porte maintenant le bonnet (seule celle de la barre de titre le prenait)
+* Oracle : `DESC` / `DESCRIBE` fonctionne dans les feuilles comme dans SQL*Plus (il renvoyait « ORA-00900: instruction non valide ») : colonnes d’une table ou d’une vue (nom, NOT NULL, type), synonymes compris, arguments d’une procédure, d’une fonction ou des membres d’un package, attributs d’un type objet, affichés dans la grille
 * Neige des fêtes : la description du réglage dit si la neige tombe en ce moment, ou pourquoi elle ne tombe pas (thème, animations désactivées, affichage allégé, animations réduites par le système)
 
 ## 0.8.0 (2026-12-18)

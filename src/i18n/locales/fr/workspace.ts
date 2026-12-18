@@ -378,6 +378,10 @@ export const workspace = {
     noBinds: 'Aucune variable de liaison déclarée (VARIABLE)',
     undefinedBind: 'Variable de liaison {name} non déclarée',
     cursorClosed: 'Curseur {name} non ouvert (ou déjà affiché par PRINT)',
+    describeUsage: 'Usage : DESCRIBE [schéma.]objet',
+    describeMissing: 'DESCRIBE : l’objet {name} n’existe pas ou n’est pas visible',
+    describeLink:
+      'DESCRIBE : la description d’un objet par un lien de base de données (@lien) n’est pas prise en charge',
     noCompiled: 'SHOW ERRORS : aucun objet créé dans cette session (indiquez son type et son nom)',
     noErrors: '{name} : aucune erreur',
     errorsFor: 'Erreurs de {name}',
