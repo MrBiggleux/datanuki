@@ -190,9 +190,10 @@ export interface Backend {
   updateStatus(): Promise<UpdateStatus>;
   /**
    * Release plus récente que la version en cours (`null` : à jour). Erreur `updateUnavailable`
-   * quand la dernière release ne propose pas de paquet pour cette installation.
+   * quand la dernière release ne propose pas de paquet pour cette installation. Notes dans
+   * `language` (langue de l'interface), anglais à défaut de traduction.
    */
-  updateCheck(): Promise<UpdateInfo | null>;
+  updateCheck(language: string): Promise<UpdateInfo | null>;
   /** Télécharge le paquet de la mise à jour trouvée et vérifie sa signature ; rien n'est installé. */
   updateDownload(onProgress: (progress: UpdateProgress) => void): Promise<void>;
   /**

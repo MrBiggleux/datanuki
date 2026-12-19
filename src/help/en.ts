@@ -630,6 +630,10 @@ export const en: HelpContent = {
           text: 'A failed automatic check (offline, proxy) stays silent and only leaves a line in the log. On a managed computer, the environment variable `DATANUKI_UPDATES=off` turns all checks off: updates are then deployed by the IT department.',
         },
         { type: 'h', text: 'Release notes' },
+        {
+          type: 'p',
+          text: 'Release notes are shown in the language of the interface, like those of an update; a version not translated yet stays in English.',
+        },
         { type: 'releases' },
       ],
     },
@@ -1085,8 +1089,9 @@ export const en: HelpContent = {
   releases: {
     installed: 'Installed',
     isNew: 'New',
-    note: 'Release notes are written in French.',
+    note: '',
     empty: 'No release notes yet.',
+    untranslated: '',
     sections: {
       '✨': 'New features',
       '🐛': 'Fixes',

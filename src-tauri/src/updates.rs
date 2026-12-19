@@ -11,6 +11,11 @@
 //! travailler) puis `update_install` (une fois les transactions réglées et l'espace de travail
 //! enregistré par l'interface) : installation et redémarrage.
 //!
+//! Notes de la mise à jour dans la langue de l'interface (comme Gitsune) : `CHANGELOG.md` (en
+//! anglais) du tag de la release et sa traduction (`src/help/changelog/<langue>.md`), lus sur
+//! raw.githubusercontent.com, pour toutes les versions sautées ; à défaut, le texte de la
+//! release (anglais, version annoncée seule).
+//!
 //! `DATANUKI_UPDATES=off` (postes gérés, mises à jour déployées par le service informatique)
 //! coupe tout : ni vérification, ni téléchargement.
 
@@ -64,7 +69,8 @@ pub struct UpdateInfo {
     pub current_version: String,
     /// Date de publication (RFC 3339), telle que `latest.json` la donne.
     pub date: Option<String>,
-    /// Notes de version (Markdown, texte de la release).
+    /// Notes de version (Markdown) : changelog du tag dans la langue de l'interface, sinon
+    /// texte de la release.
     pub notes: Option<String>,
 }
 
@@ -109,6 +115,125 @@ fn info_of(update: &tauri_plugin_updater::Update) -> UpdateInfo {
             .map(str::to_string),
         notes: update.body.clone().filter(|b| !b.trim().is_empty()),
     }
+}
+
+/// Dépôt des releases, et ses fichiers bruts (changelog d'un tag).
+#[cfg(desktop)]
+const RAW: &str = "https://raw.githubusercontent.com/MrBiggleux/datanuki";
+
+/// Version `x.y.z` comparable (suffixe de préversion ignoré : seules les versions publiées,
+/// jamais les préversions, sont proposées).
+#[cfg(desktop)]
+fn version_key(text: &str) -> Option<(u64, u64, u64)> {
+    let core = text.trim().trim_start_matches('v');
+    let core = core.split(['-', '+']).next()?;
+    let mut parts = core.split('.').map(|n| n.parse::<u64>().ok());
+    let key = (parts.next()??, parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(key)
+}
+
+/// Version d'un titre de section du changelog (`## 0.9.0 (2026-12-20)`, `## [0.9.0](…)`).
+#[cfg(desktop)]
+fn heading_version(line: &str) -> Option<(u64, u64, u64)> {
+    let rest = line.strip_prefix("## ")?.trim_start_matches('[');
+    let end = rest.find([']', ' ', '(']).unwrap_or(rest.len());
+    version_key(&rest[..end])
+}
+
+/// Sections du changelog par version (texte Markdown sans le titre de version ni les
+/// commentaires HTML de l'en-tête).
+#[cfg(desktop)]
+fn changelog_sections(markdown: &str) -> Vec<((u64, u64, u64), String)> {
+    let mut out: Vec<((u64, u64, u64), String)> = Vec::new();
+    for line in markdown.lines() {
+        if line.starts_with("## ") {
+            if let Some(version) = heading_version(line) {
+                out.push((version, String::new()));
+            }
+            continue;
+        }
+        let Some((_, text)) = out.last_mut() else {
+            continue;
+        };
+        let line = line.trim_end();
+        // Une seule ligne vide à la suite.
+        if line.is_empty() && (text.is_empty() || text.ends_with("\n\n")) {
+            continue;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    for (_, text) in &mut out {
+        *text = text.trim().to_string();
+    }
+    out.retain(|(_, text)| !text.is_empty());
+    out
+}
+
+/// Notes des versions de `from` (exclue) à `to` (comprise), la plus récente d'abord : la
+/// traduction de chaque version, sinon le texte anglais. Titre de version seulement s'il y en
+/// a plusieurs ; `None` si le changelog n'a aucune de ces versions.
+#[cfg(desktop)]
+fn notes_between(original: &str, translated: Option<&str>, from: &str, to: &str) -> Option<String> {
+    let (from, to) = (version_key(from)?, version_key(to)?);
+    let translated = translated.map(changelog_sections).unwrap_or_default();
+    let mut sections: Vec<_> = changelog_sections(original)
+        .into_iter()
+        .filter(|(v, _)| *v > from && *v <= to)
+        .map(|(v, text)| {
+            let text = translated
+                .iter()
+                .find(|(t, _)| *t == v)
+                .map_or(text, |(_, body)| body.clone());
+            (v, text)
+        })
+        .collect();
+    sections.sort_by(|(a, _), (b, _)| b.cmp(a));
+    match sections.len() {
+        0 => None,
+        1 => sections.pop().map(|(_, text)| text),
+        _ => Some(
+            sections
+                .into_iter()
+                .map(|((x, y, z), text)| format!("## {x}.{y}.{z}\n\n{text}"))
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+        ),
+    }
+}
+
+/// Fichier texte du dépôt au tag donné (`None` : absent ou illisible).
+#[cfg(desktop)]
+async fn raw_file(client: &reqwest::Client, tag: &str, path: &str) -> Option<String> {
+    let response = client
+        .get(format!("{RAW}/{tag}/{path}"))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    response.text().await.ok()
+}
+
+/// Notes de la mise à jour dans la langue de l'interface (`en`, `fr`, `sr`) ; `None` si le
+/// changelog du tag ne peut pas être lu (la recherche aboutit quand même).
+#[cfg(desktop)]
+async fn release_notes(language: &str, from: &str, to: &str) -> Option<String> {
+    use std::time::Duration;
+    crate::ai::install_tls();
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .ok()?;
+    let tag = format!("v{to}");
+    let original = raw_file(&client, &tag, "CHANGELOG.md").await?;
+    let translated = match language {
+        "fr" | "sr" => raw_file(&client, &tag, &format!("src/help/changelog/{language}.md")).await,
+        _ => None,
+    };
+    notes_between(&original, translated.as_deref(), from, to)
 }
 
 /// Code d'erreur d'une vérification.
@@ -160,19 +285,27 @@ pub fn update_status(app: tauri::AppHandle) -> UpdateStatus {
     }
 }
 
-/// Release plus récente que la version en cours (aucune : `None`).
+/// Release plus récente que la version en cours (aucune : `None`), ses notes dans `language`
+/// (langue de l'interface).
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn update_check(
     app: tauri::AppHandle,
     state: State<'_, UpdateState>,
+    language: Option<String>,
 ) -> CmdResult<Option<UpdateInfo>> {
     use tauri_plugin_updater::UpdaterExt;
     refuse_if_disabled()?;
     let updater = app.updater().map_err(check_error)?;
     let found = updater.check().await.map_err(check_error)?;
+    let mut info = found.as_ref().map(info_of);
+    if let Some(info) = info.as_mut() {
+        let language = language.as_deref().unwrap_or("en");
+        if let Some(notes) = release_notes(language, &info.current_version, &info.version).await {
+            info.notes = Some(notes);
+        }
+    }
     let mut slot = state.found.lock().unwrap_or_else(|e| e.into_inner());
-    let info = found.as_ref().map(info_of);
     match found {
         // Même version déjà téléchargée : le paquet est gardé.
         Some(update)
@@ -301,5 +434,43 @@ mod tests {
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["currentVersion"], "0.8.1");
         assert_eq!(json["date"], "2026-12-20T10:00:00Z");
+    }
+
+    const ORIGINAL: &str = "# Changelog\n\nIntro.\n\n## 0.10.0 (2026-12-22)\n\n### ✨ New features\n\n* tabs\n\n## 0.9.0 (2026-12-20)\n\n### 🐛 Fixes\n\n* grid\n\n## 0.8.2 (2026-12-18)\n\n### ✨ New features\n\n* ARM64\n";
+    const FRENCH: &str = "# Changelog (français)\n\n<!--\n  Traduction.\n-->\n\n## 0.11.0\n\n### ✨ Nouveautés\n\n* d'avance\n\n## 0.10.0 (2026-12-22)\n\n### ✨ Nouveautés\n\n* onglets\n";
+
+    #[test]
+    fn versions_are_compared_by_number() {
+        assert_eq!(version_key("0.10.0"), Some((0, 10, 0)));
+        assert_eq!(version_key("v1.2.3-beta.1"), Some((1, 2, 3)));
+        assert!(version_key("0.10.0") > version_key("0.9.1"));
+        assert_eq!(version_key("1.2"), None);
+        assert_eq!(
+            heading_version("## [0.9.0](https://x) (2026-12-20)"),
+            Some((0, 9, 0))
+        );
+        assert_eq!(heading_version("### ✨ New features"), None);
+    }
+
+    #[test]
+    fn notes_of_the_skipped_versions_in_the_language() {
+        // Une seule version : pas de titre de version.
+        assert_eq!(
+            notes_between(ORIGINAL, None, "0.9.0", "0.10.0").as_deref(),
+            Some("### ✨ New features\n\n* tabs")
+        );
+        // Plusieurs : la plus récente d'abord, traduite si possible, sinon en anglais.
+        assert_eq!(
+            notes_between(ORIGINAL, Some(FRENCH), "0.8.2", "0.10.0").as_deref(),
+            Some(
+                "## 0.10.0\n\n### ✨ Nouveautés\n\n* onglets\n\n## 0.9.0\n\n### 🐛 Fixes\n\n* grid"
+            )
+        );
+        // Version absente du changelog : le texte de la release reste.
+        assert_eq!(
+            notes_between(ORIGINAL, Some(FRENCH), "0.10.0", "0.11.0"),
+            None
+        );
+        assert_eq!(notes_between(ORIGINAL, None, "x", "0.10.0"), None);
     }
 }

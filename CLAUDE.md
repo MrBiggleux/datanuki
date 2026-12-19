@@ -181,9 +181,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (`src/help/fr.ts`, `en.ts`, `sr.ts`, same topics and blocks, `help.test.ts`; `{key:run}` for a
   shortcut of `SHORTCUTS`, `shortcutNames` for each), window `components/help/HelpDialog.tsx`,
   guided tour `TourDialog` on first launch, release notes read from `CHANGELOG.md`
-  (`lib/releaseNotes.ts`, maintained by hand: no release-please; also read by
-  `npm run publication`) and shown after an update (`store/onboarding.ts`). New visible feature:
-  a line in CHANGELOG.md and the relevant help topic (all three languages).
+  (`lib/releaseNotes.ts`, in English, maintained by hand: no release-please; also read by
+  `npm run publication`) and shown after an update (`store/onboarding.ts`); translated in
+  `src/help/changelog/fr.md` and `sr.md` (taken from Gitsune: same versions, sections and items
+  in the same order, checked by `releaseNotes.test.ts`; `releaseNotesIn` / `TRANSLATED_RELEASES`
+  in `src/help/index.ts`; a version not translated yet shows in English with a note). The update
+  window reads the same files at the release's tag (`release_notes` / `notes_between` in
+  `updates.rs`, raw.githubusercontent.com; release text otherwise). New visible feature: a line
+  in CHANGELOG.md and in both translations, and the relevant help topic (all three languages).
 - Record linked by a foreign key (cell button, cell menu): `lib/foreignKeys.ts` (tested: result
   columns carrying a key of the query's tables, record query), `hooks/useResultLinks.ts`
   (relations read with autocompletion), card `workspace/LinkedRecord.tsx` (read on demand in the
@@ -614,8 +619,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
     templates, label descriptions, workflow comments; commit messages and PR descriptions too.
   - UI texts: French is the typed reference, English and Serbian (Latin) translations are
     mandatory (`src/i18n/locales/`); built-in help in the three languages (see above).
-  - `CHANGELOG.md` stays in French: it is shown in the application ("What's new") and is the
-    text of the GitHub releases and of the Bestiaire site.
+  - `CHANGELOG.md` in English: it is the text of the GitHub releases and of the Bestiaire
+    site; the application shows it ("What's new") translated by `src/help/changelog/fr.md` and
+    `sr.md` (see Built-in help), to complete in the same pull request.
   - Code comments are in French so far: follow the language of the surrounding file. A few
     "React tip" comments (« astuce React : … ») are welcome (the author is learning React).
 - PR titles / commits in Conventional Commits.

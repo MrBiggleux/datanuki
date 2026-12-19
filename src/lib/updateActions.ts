@@ -33,7 +33,7 @@ export async function checkForUpdates(manual: boolean): Promise<void> {
   const previous = state.phase;
   state.set({ phase: 'checking', error: null });
   try {
-    const info = await backend.updateCheck();
+    const info = await backend.updateCheck(useSettings.getState().language);
     useUpdates.getState().set({
       phase: info ? 'available' : 'upToDate',
       info,
