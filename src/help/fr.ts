@@ -632,6 +632,10 @@ export const fr: HelpContent = {
           text: 'Une recherche automatique qui échoue (hors ligne, proxy) reste silencieuse et ne laisse qu’une ligne dans le journal. Sur un poste géré, la variable d’environnement `DATANUKI_UPDATES=off` coupe toute recherche : les mises à jour sont alors déployées par le service informatique.',
         },
         { type: 'h', text: 'Notes de version' },
+        {
+          type: 'p',
+          text: 'Les notes s’affichent dans la langue de l’interface, comme celles d’une mise à jour ; une version pas encore traduite reste en anglais.',
+        },
         { type: 'releases' },
       ],
     },
@@ -1094,6 +1098,7 @@ export const fr: HelpContent = {
     isNew: 'Nouveau',
     note: '',
     empty: 'Aucune note de version pour le moment.',
+    untranslated: 'Pas encore traduite : texte d’origine en anglais.',
     sections: {
       '✨': 'Nouveautés',
       '🐛': 'Corrections',

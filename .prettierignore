@@ -5,6 +5,7 @@ src-tauri/icons
 node_modules
 package-lock.json
 CHANGELOG.md
+src/help/changelog/
 
 # Kit du Bestiaire (sous-module, vérifié dans son propre dépôt).
 vendor

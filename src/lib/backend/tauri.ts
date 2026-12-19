@@ -334,7 +334,7 @@ export const tauriBackend: Backend = {
     return () => void unlisten.then((stop) => stop());
   },
   updateStatus: () => invoke('update_status'),
-  updateCheck: () => call<never>('update_check')(),
+  updateCheck: (language) => invoke('update_check', { language }),
   updateDownload(onProgress) {
     const channel = new Channel<UpdateProgress>();
     channel.onmessage = onProgress;
