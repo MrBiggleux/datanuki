@@ -634,6 +634,10 @@ export const sr: HelpContent = {
           text: 'Neuspela automatska provera (bez mreže, proksi) ostaje tiha i ostavlja samo red u dnevniku. Na upravljanom računaru promenljiva okruženja `DATANUKI_UPDATES=off` isključuje svaku proveru: ažuriranja tada raspoređuje IT služba.',
         },
         { type: 'h', text: 'Beleške o izdanju' },
+        {
+          type: 'p',
+          text: 'Beleške o izdanju prikazuju se na jeziku interfejsa, kao i beleške ažuriranja; verzija koja još nije prevedena ostaje na engleskom.',
+        },
         { type: 'releases' },
       ],
     },
@@ -1095,8 +1099,9 @@ export const sr: HelpContent = {
   releases: {
     installed: 'Instalirana',
     isNew: 'Novo',
-    note: 'Beleške o izdanju su napisane na francuskom.',
+    note: '',
     empty: 'Još nema beležaka o izdanju.',
+    untranslated: 'Još nije prevedeno: originalni tekst na engleskom.',
     sections: {
       '✨': 'Novosti',
       '🐛': 'Ispravke',

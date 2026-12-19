@@ -1157,13 +1157,30 @@ function demoSchemas(demo: (typeof DEMO_DATABASES)[number]): SchemaInfo[] {
 /** Mise à jour simulée par la démonstration (stockage local). */
 const DEMO_UPDATE_FLAG = 'datanuki.demo.update';
 
-const DEMO_UPDATE_NOTES = `### ✨ Nouveautés
+/** Notes de la mise à jour simulée, par langue (anglais à défaut). */
+const DEMO_UPDATE_NOTES: Record<string, string> = {
+  en: `### ✨ New features
+
+- Automatic updates from the releases published on GitHub.
+
+### 🐛 Fixes
+
+- DESC / DESCRIBE on Oracle shows the columns instead of error ORA-00900.`,
+  fr: `### ✨ Nouveautés
 
 - Mises à jour automatiques depuis les versions publiées sur GitHub.
 
 ### 🐛 Corrections
 
-- DESC / DESCRIBE sur Oracle affiche les colonnes au lieu de l’erreur ORA-00900.`;
+- DESC / DESCRIBE sur Oracle affiche les colonnes au lieu de l’erreur ORA-00900.`,
+  sr: `### ✨ Novosti
+
+- Automatska ažuriranja iz izdanja objavljenih na GitHub-u.
+
+### 🐛 Ispravke
+
+- DESC / DESCRIBE na Oracle-u prikazuje kolone umesto greške ORA-00900.`,
+};
 
 /** Version mineure suivante (0.8.1 → 0.9.0). */
 function nextMinor(version: string): string {
@@ -2477,14 +2494,14 @@ export const demoBackend: Backend = {
   async updateStatus() {
     return { allowed: true, policy: { disabled: false }, currentVersion: __APP_VERSION__ };
   },
-  async updateCheck() {
+  async updateCheck(language) {
     await latency(400);
     if (!localStorage.getItem(DEMO_UPDATE_FLAG)) return null;
     return {
       version: nextMinor(__APP_VERSION__),
       currentVersion: __APP_VERSION__,
       date: new Date().toISOString(),
-      notes: DEMO_UPDATE_NOTES,
+      notes: DEMO_UPDATE_NOTES[language] ?? DEMO_UPDATE_NOTES.en,
     };
   },
   async updateDownload(onProgress) {

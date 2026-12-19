@@ -490,7 +490,9 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
   follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`…).
 - UI texts: French is the reference (typed), English and Serbian (Latin) translations are
   required (`src/i18n/locales/`), as is the built-in help (`src/help/`).
-- `CHANGELOG.md` stays in French: it is shown in the application and used as release notes.
+- `CHANGELOG.md` in English: release notes of GitHub and of the Bestiaire site; the
+  application shows them in the user's language, translated in `src/help/changelog/fr.md` and
+  `sr.md` (same versions, sections and items, checked by `src/lib/releaseNotes.test.ts`).
 - Code comments are mostly in French for now: follow the language of the file you edit.
 - More details for contributors (and AI agents): [CLAUDE.md](CLAUDE.md).
 
@@ -498,7 +500,8 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 
 1. Same version in `package.json`, `src-tauri/Cargo.toml` and
    `crates/datanuki-core/Cargo.toml`, and its dated section in `CHANGELOG.md`
-   (`## x.y.z (YYYY-MM-DD)`): these are the notes of the release and of the help.
+   (`## x.y.z (YYYY-MM-DD)`), translated in `src/help/changelog/fr.md` and `sr.md`: these
+   are the notes of the release and of the help.
 2. Tag the version on `main` and push it: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The **Release** workflow checks that the tag carries the version in `package.json`, builds
    the **Windows** (NSIS, MSI), **Linux** (AppImage, deb, rpm) and **macOS** (Apple Silicon,
@@ -536,7 +539,8 @@ npm run publication -- --notes-seules --depuis v0.1.0
   `CHANGELOG.md` versions included).
 - **Notes**: the version's section in `CHANGELOG.md` if there is one, otherwise the commits
   (Conventional Commits) since the previous tag, grouped like the other
-  applications' changelogs (✨ Nouveautés, 🐛 Corrections…).
+  applications' changelogs (✨ Nouveautés, 🐛 Corrections…: headings of the script shared by
+  the suite).
 - **Version**: `--version` is written into `package.json` and `Cargo.toml` for the duration of
   the build (the version seen by the interface and the engine), then these files are restored,
   even after an error or Ctrl+C.
