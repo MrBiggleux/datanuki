@@ -33,6 +33,12 @@ describe('nature d’un contenu binaire', () => {
 
   it('textes : SVG, JSON, XML, HTML, texte ; binaire sinon', () => {
     expect(blobKind(utf8('<?xml version="1.0"?>\n<svg xmlns="…"></svg>'))).toBe('svg');
+    expect(blobKind(utf8('<!-- a --> <!----><svg>'))).toBe('svg');
+    expect(blobKind(utf8('<!-- jamais fermé <svg>'))).toBe('text');
+    // Commentaires répétés sans fin : réponse immédiate (plus de retour arrière exponentiel).
+    const started = performance.now();
+    blobKind(utf8(`<!--${'-->'.repeat(200)}`));
+    expect(performance.now() - started).toBeLessThan(100);
     expect(blobKind(utf8(' {"a": [1, 2]}'))).toBe('json');
     expect(blobKind(utf8('{pas du json'))).toBe('text');
     expect(blobKind(utf8('<?xml version="1.0"?><root/>'))).toBe('xml');

@@ -65,6 +65,8 @@ describe('runbooks', () => {
     expect(isRunbookText(text)).toBe(true);
     expect(isRunbookFile('sans-nom.md', text)).toBe(true);
     expect(parseRunbook(text)[0]).toEqual({ kind: 'markdown', text: '# T\n\nI\n\n## 1. C' });
+    // Commentaires imbriqués : aucun `<!--` ne reste dans le texte affiché.
+    expect(parseRunbook('A <!<!-- x -->-- y --> B')[0]).toEqual({ kind: 'markdown', text: 'A  B' });
     // La marque seule n'est pas une cellule.
     expect(parseRunbook(`${RUNBOOK_MARK}\n\`\`\`sql\nSELECT 1\n\`\`\``)).toHaveLength(1);
   });

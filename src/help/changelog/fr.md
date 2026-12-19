@@ -12,6 +12,10 @@
 
 * Notes de version dans votre langue : les « Notes de version » de l’aide et la fenêtre de mise à jour les montrent en français, en anglais ou en serbe, selon la langue de l’interface ; la fenêtre d’une mise à jour réunit aussi les notes de toutes les versions qu’elle apporte
 
+### 🐛 Corrections
+
+* Sécurité : une valeur binaire ou une instruction EXEC commençant par de nombreux commentaires répétés ne fige plus l’interface ; le mot de passe du compte utPLSQL créé par « Préparer les tests… » est tiré uniformément parmi tous ses caractères
+
 ## 0.8.2 (2026-12-18)
 
 ### ✨ Nouveautés
