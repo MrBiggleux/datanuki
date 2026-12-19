@@ -11,7 +11,15 @@ const SQL_FENCE = /^(sql|plsql|pgsql|tsql|mysql|psql|oracle)$/i;
 const COMMENTS = /<!--[\s\S]*?-->/g;
 
 /** Texte Markdown affiché d'un passage (sans commentaires HTML), vide s'il n'y a rien. */
-const markdownOf = (text: string) => text.replace(COMMENTS, '').trim();
+const markdownOf = (text: string) => {
+  // Jusqu'à ce que rien ne change : retirer `<!-- -->` peut en reformer un (`<!<!-- -->-- -->`).
+  let out = text;
+  for (let before = ''; before !== out;) {
+    before = out;
+    out = out.replace(COMMENTS, '');
+  }
+  return out.trim();
+};
 
 export type RunbookCell =
   | { kind: 'markdown'; text: string }

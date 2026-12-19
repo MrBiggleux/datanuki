@@ -72,9 +72,11 @@ export function AzureFirewallDialog({
 }) {
   const t = useT();
   const connection = connectionById(connectionId);
-  const host = connection?.host.includes('.database.windows.net')
-    ? connection.host
-    : `${block.server}.database.windows.net`;
+  // Nom complet d'un serveur Azure SQL : se termine par le domaine (jamais « contient »).
+  const host =
+    connection && /\.database\.windows\.net$/i.test(connection.host.trim())
+      ? connection.host.trim()
+      : `${block.server}.database.windows.net`;
   const [phase, setPhase] = useState<Phase>('checking');
   const [status, setStatus] = useState<AzureStatus | null>(null);
   const [server, setServer] = useState<AzureServer | null>(null);

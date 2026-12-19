@@ -108,7 +108,27 @@ function namedArgument(sql: string, from: number, to: number, dialect: Dialect):
   // Début de l'instruction : après le dernier `;` (ou le début du texte).
   const start = sql.lastIndexOf(';', from) + 1;
   const before = sql.slice(start, from).replace(/'(?:[^']|'')*'/g, "''");
-  return /^\s*(?:(?:--[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*exec(?:ute)?\b/i.test(before);
+  return /^exec(?:ute)?\b/i.test(withoutLeadingComments(before));
+}
+
+/**
+ * Texte sans ses commentaires de tête (`-- …` jusqu'à la fin de ligne, `/* … *\/`), lus pas à
+ * pas : une expression régulière avec `(…)*` pouvait boucler longuement (ReDoS). Commentaire
+ * non terminé : rien ne suit.
+ */
+function withoutLeadingComments(text: string): string {
+  let rest = text.trimStart();
+  for (;;) {
+    if (rest.startsWith('--')) {
+      const end = rest.indexOf('\n');
+      if (end < 0) return '';
+      rest = rest.slice(end + 1).trimStart();
+    } else if (rest.startsWith('/*')) {
+      const end = rest.indexOf('*/', 2);
+      if (end < 0) return '';
+      rest = rest.slice(end + 2).trimStart();
+    } else return rest;
+  }
 }
 
 /** Fin d'une chaîne, d'un identifiant entre délimiteurs ou d'un commentaire qui commence en `i`. */

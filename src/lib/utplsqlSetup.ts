@@ -61,12 +61,28 @@ export function randomPassword(
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const digits = '23456789';
   const all = lower + upper + digits;
-  const bytes = random(length);
-  const pick = (set: string, i: number) => set[bytes[i] % set.length];
-  const chars = Array.from({ length }, (_, i) => pick(all, i));
-  chars[0] = pick(upper, 0);
-  chars[1] = pick(lower, 1);
-  chars[2] = pick(digits, 2);
+  // Tirage sans biais : octet masqué à la puissance de deux supérieure, rejeté s'il dépasse
+  // l'ensemble (un modulo favoriserait les premiers caractères).
+  let pool = random(length * 2);
+  let next = 0;
+  const byte = () => {
+    if (next >= pool.length) {
+      pool = random(length * 2);
+      next = 0;
+    }
+    return pool[next++];
+  };
+  const pick = (set: string) => {
+    const mask = 2 ** Math.ceil(Math.log2(set.length)) - 1;
+    for (;;) {
+      const value = byte() & mask;
+      if (value < set.length) return set[value];
+    }
+  };
+  const chars = Array.from({ length }, () => pick(all));
+  chars[0] = pick(upper);
+  chars[1] = pick(lower);
+  chars[2] = pick(digits);
   chars[Math.floor(length / 2)] = '_';
   chars[length - 2] = '#';
   return chars.join('');

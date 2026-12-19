@@ -12,6 +12,10 @@
 
 * Beleške o izdanju na vašem jeziku: „Beleške o izdanju” u pomoći i prozor za ažuriranje prikazuju ih na engleskom, francuskom ili srpskom, prema jeziku interfejsa; prozor ažuriranja takođe okuplja beleške svih verzija koje ono donosi
 
+### 🐛 Ispravke
+
+* Bezbednost: binarna vrednost ili EXEC naredba koja počinje mnogim ponovljenim komentarima više ne zamrzava interfejs; lozinka utPLSQL naloga koji priprema „Pripremi testove…” bira se ravnomerno među svim njenim znakovima
+
 ## 0.8.2 (2026-12-18)
 
 ### ✨ Novosti

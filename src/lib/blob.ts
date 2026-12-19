@@ -90,6 +90,20 @@ export function decodeText(bytes: Uint8Array, encoding: TextEncoding): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
+/**
+ * Début d'un SVG : `<svg` après une éventuelle déclaration XML et des commentaires. Lu pas à
+ * pas : une expression régulière avec `(<!--…-->)*` pouvait boucler longuement (ReDoS).
+ */
+function startsWithSvg(head: string): boolean {
+  let rest = head.replace(/^<\?xml[^>]*>/, '').trimStart();
+  while (rest.startsWith('<!--')) {
+    const end = rest.indexOf('-->', 4);
+    if (end < 0) return false;
+    rest = rest.slice(end + 3).trimStart();
+  }
+  return /^<svg[\s>]/.test(rest);
+}
+
 /** Le contenu se lit-il comme du texte (peu de caractères de contrôle) ? */
 function looksLikeText(text: string): boolean {
   if (!text) return true;
@@ -231,7 +245,7 @@ export function blobKind(bytes: Uint8Array, partial = false): BlobKind {
   const text = decodeText(bytes.subarray(0, 8192), textEncoding(bytes));
   if (!looksLikeText(text)) return 'binary';
   const head = text.trimStart().slice(0, 512).toLowerCase();
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/.test(head)) return 'svg';
+  if (startsWithSvg(head)) return 'svg';
   if (/^<!doctype html|^<html[\s>]/.test(head)) return 'html';
   if (head.startsWith('<?xml') || /^<[a-z_][\w.-]*[\s>/]/.test(head)) return 'xml';
   if (looksLikeEml(text)) return 'eml';

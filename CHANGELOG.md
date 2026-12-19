@@ -12,6 +12,10 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 
 * Release notes in your language: the help’s “Release notes” and the update window show them in English, French or Serbian, following the language of the interface; the window of an update also gathers the notes of every version it brings
 
+### 🐛 Fixes
+
+* Security: a binary value or an EXEC statement starting with many repeated comments no longer freezes the interface; the password of the utPLSQL account prepared by “Prepare tests…” is drawn evenly over all its characters
+
 ## 0.8.2 (2026-12-18)
 
 ### ✨ New features

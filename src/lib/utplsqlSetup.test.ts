@@ -77,6 +77,12 @@ describe('noms et mots de passe', () => {
     }
     const fixed = randomPassword(12, (n) => new Uint8Array(n));
     expect(fixed).toBe('Aa2aaa_aaa#a');
+    // Tirage sans biais : 255 tombe hors des lettres (57 ou 25 caractères), il est rejeté et
+    // l'octet suivant (1) est pris ; parmi les 8 chiffres, 255 & 7 donne le dernier.
+    const rejected = randomPassword(6, (n) =>
+      Uint8Array.from({ length: n }, (_, i) => (i % 2 ? 1 : 255)),
+    );
+    expect(rejected).toBe('Bb9_#b');
   });
 });
 

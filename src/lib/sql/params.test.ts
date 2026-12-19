@@ -51,6 +51,12 @@ describe('requêtes paramétrées', () => {
     // Hors EXEC, `@p = …` reste un paramètre (comparaison).
     expect(names('SELECT * FROM t WHERE @p0 = id', 'tsql')).toEqual(['@p0']);
     expect(names("SELECT 'exec'; SELECT * FROM t WHERE @p0 = id", 'tsql')).toEqual(['@p0']);
+    // Commentaires avant l'EXEC : sautés ; commentaire non terminé : pas un EXEC.
+    expect(names('-- appel\n/* a */ /* b */ EXEC p @id = 1', 'tsql')).toEqual([]);
+    expect(names('/* jamais fermé EXEC p @id = 1', 'tsql')).toEqual([]);
+    const started = performance.now();
+    names(`${'/*'.repeat(3000)} @x = 1`, 'tsql');
+    expect(performance.now() - started).toBeLessThan(200);
   });
 
   it('notations proches des marques, selon la base : rien de détecté', () => {

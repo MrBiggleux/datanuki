@@ -14,7 +14,7 @@ const other = (schema: string): TableColumns[] | undefined =>
 /** Contexte au curseur `|` de `sql` (instruction entière : le texte sans le `|`). */
 const at = (sql: string, schema = 'dbo') => {
   const cursor = sql.indexOf('|');
-  const statement = sql.replace('|', '');
+  const statement = sql.slice(0, cursor) + sql.slice(cursor + 1);
   return valueTarget(statement.slice(0, cursor), statement, tables, schema, other);
 };
 

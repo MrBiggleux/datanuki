@@ -1166,7 +1166,9 @@ function changeParameter(provider: Provider, state: State, sql: string): boolean
       const boot = row.unit
         ? pgUnitValue(String(row.boot_val), String(row.unit))
         : String(row.boot_val);
-      const value = set ? literalValue(set[2]).replace(row.unit ? /\s+/g : /^$/, '') : boot;
+      // Valeur avec unité (`64 MB`) : sans espaces, comme pg_settings l'affiche.
+      const literal = set ? literalValue(set[2]) : '';
+      const value = set ? (row.unit ? literal.replace(/\s+/g, '') : literal) : boot;
       // Paramètre lu au démarrage : la valeur attend le redémarrage du serveur.
       if (row.context === 'postmaster') row.pending_restart = value !== row.display;
       else {

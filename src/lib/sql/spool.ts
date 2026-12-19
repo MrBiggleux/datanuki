@@ -70,7 +70,7 @@ export function formatNumber(value: number | string, mask: string): string {
   const fm = /^FM/i.test(mask);
   const pattern = mask.replace(/^FM/i, '');
   const dollar = pattern.includes('$');
-  const [intMask, decMask = ''] = pattern.replace('$', '').split('.');
+  const [intMask, decMask = ''] = pattern.replace(/\$/g, '').split('.');
   const decimals = decMask.length;
   const width = pattern.length + 1;
   const n = Number(value);
