@@ -18,6 +18,7 @@ import { useShortcuts } from './hooks/useShortcuts';
 import { useAnimations, useLiteMode, useTheme } from './hooks/useTheme';
 import { languageInfo, useT } from './i18n';
 import { backend } from './lib/backend';
+import { openDataFiles } from './lib/dataFileActions';
 import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
@@ -91,10 +92,14 @@ export function App() {
     void useDiagrams.getState().load();
   }, []);
 
-  // Fichiers .sql déposés sur la fenêtre ; au retour sur la fenêtre, fichiers modifiés ailleurs.
+  // Fichiers déposés sur la fenêtre : scripts dans l'onglet « Fichiers », fichiers de données
+  // (CSV, Parquet…) dans un onglet DuckDB ; au retour sur la fenêtre, fichiers modifiés ailleurs.
   // Astuce React : la fonction renvoyée par l'effet le défait (désabonnement au démontage).
   useEffect(() => {
-    const stop = backend.onSqlFilesDropped((files) => openFiles(files), setDropping);
+    const stop = backend.onFilesDropped(({ sql, data }) => {
+      openFiles(sql);
+      void openDataFiles(data);
+    }, setDropping);
     // Fermer la fenêtre avec des modifications non validées : les valider ou les annuler.
     // Les feuilles sont enregistrées avant que la fenêtre ne se ferme.
     const stopClose = backend.onCloseRequested(

@@ -202,6 +202,11 @@ pub trait Driver: Send {
     async fn invalid_objects(&mut self, _schema: &str) -> Result<Vec<InvalidObject>> {
         Err(err!(Unsupported).subject("invalid-objects"))
     }
+    /// Rattache un fichier de données (CSV, JSON, Parquet : une vue ; classeur : une table par
+    /// feuille), DuckDB seulement (`datafile.rs`).
+    async fn attach_data_file(&mut self, _path: &str) -> Result<crate::datafile::AttachedFile> {
+        Err(err!(Unsupported).subject("data-files"))
+    }
     /// Recompile un objet (`object_type` : celui d'`InvalidObject`).
     async fn recompile(
         &mut self,

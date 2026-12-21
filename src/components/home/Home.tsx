@@ -22,6 +22,7 @@ import {
   Wrench,
   X,
   ListChecks,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -38,6 +39,7 @@ import {
   type ConnectionUsage,
   type FolderNode,
 } from '../../lib/connectionList';
+import { chooseDataFiles } from '../../lib/dataFileActions';
 import { openSqlFiles } from '../../lib/fileActions';
 import { displayOrder } from '../../lib/homeSelection';
 import { extractShare } from '../../lib/share';
@@ -69,6 +71,12 @@ const fileMenu = (t: Translate): MenuItem[] => [
     icon: <FileInput size={15} />,
     shortcut: shortcutText('open', t),
     onClick: () => void openSqlFiles(),
+  },
+  {
+    label: t('dataFiles.open'),
+    title: t('dataFiles.openHint'),
+    icon: <FileSpreadsheet size={15} />,
+    onClick: () => void chooseDataFiles(),
   },
   '-',
   {

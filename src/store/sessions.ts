@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
+import { isDataConnection } from '../lib/dataFiles';
 import { withHostTrust } from '../lib/ssh';
 import { restoredSessions, touched } from '../lib/restoredTabs';
 import { forgetSchemaIndex, scheduleIndex } from '../lib/schemaIndex';
@@ -80,6 +81,18 @@ const emptyAt = new Map<string, number>();
 /** Délai avant de relire un schéma resté sans tables (connexion lente, droits ajoutés…). */
 const RETRY_EMPTY = 30_000;
 
+/** Appelés à chaque session ouverte, avant la lecture de l'auto-complétion. */
+const openedListeners = new Set<(tabId: string, info: SessionInfo) => Promise<void>>();
+
+/**
+ * Travail à faire à l'ouverture de chaque session (fichiers de données rattachés de nouveau…) ;
+ * ses erreurs sont à lui : la connexion reste ouverte. Renvoie la fonction de désabonnement.
+ */
+export function onSessionOpened(listener: (tabId: string, info: SessionInfo) => Promise<void>) {
+  openedListeners.add(listener);
+  return () => void openedListeners.delete(listener);
+}
+
 /** Ouvertures en cours, pour ne pas ouvrir deux sessions pour le même onglet. */
 const pending = new Map<string, Promise<SessionInfo | null>>();
 
@@ -109,7 +122,10 @@ export const useSessions = create<SessionsState>()((set, get) => {
       const info = await withHostTrust(() => backend.openSession(connection.id, password));
       // Validation manuelle (réglage, ou choix gardé de l'onglet) : dès l'ouverture.
       // Choix de l'onglet gardé ; sinon le réglage de ce type de base, ou le réglage général.
-      const autoCommit = get().byTab[tabId]?.autoCommit ?? autoCommitFor(info.provider);
+      // Fichiers de données (DuckDB en mémoire) : rien à valider, validation automatique.
+      const autoCommit =
+        get().byTab[tabId]?.autoCommit ??
+        (isDataConnection(connection) || autoCommitFor(info.provider));
       if (!autoCommit) await backend.setAutoCommit(info.sessionId, false);
       patch(tabId, { status: 'connected', info, completion: {}, autoCommit, transaction: false });
       useConnections.getState().touch(connection.id);
@@ -119,6 +135,8 @@ export const useSessions = create<SessionsState>()((set, get) => {
         ? info.server.defaultSchema
         : tabById(tabId)?.schema || info.server.defaultSchema;
       if (tabById(tabId)?.schema !== schema) useTabs.getState().setSchema(tabId, schema);
+      // Avant l'auto-complétion : les objets rattachés (fichiers de données) y figurent.
+      for (const listener of openedListeners) await listener(tabId, info).catch(() => undefined);
       void get().loadCompletion(tabId, schema);
       return info;
     } catch (error) {

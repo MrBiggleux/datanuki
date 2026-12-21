@@ -285,6 +285,32 @@ export const fr: HelpContent = {
         },
       ],
     },
+    dataFiles: {
+      title: 'Fichiers de données',
+      summary: 'Interroger en SQL des fichiers CSV, JSON, Parquet ou Excel, sans les importer.',
+      keywords:
+        'csv tsv json jsonl parquet excel xlsx ods classeur fichier données duckdb glisser déposer jointure',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Déposez des fichiers **CSV, TSV, JSON, Parquet ou Excel / OpenDocument** sur la fenêtre, ou choisissez « Ouvrir un fichier de données… » (menu Fichier de l’accueil, menu de l’application, palette de commandes) : ils s’ouvrent dans l’onglet **Fichiers de données**, une base DuckDB en mémoire.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Chaque fichier devient une **vue** à son nom (`ventes 2024.csv` → `ventes_2024`) qui relit le fichier à chaque requête ; un classeur donne une **table** par feuille non vide (`Budget_Charges`…), colonnes typées d’après ses cellules.',
+            'Une requête de départ s’ouvre dans la feuille ; l’arborescence et l’auto-complétion montrent les colonnes, comme pour une base.',
+            'Plusieurs fichiers dans le même onglet se **joignent** : `SELECT … FROM ventes v JOIN clients c ON c.id = v.client`. Un fichier déposé quand cet onglet est affiché s’y ajoute.',
+            'L’onglet garde la liste de ses fichiers et les rouvre au redémarrage ; un fichier déplacé ou supprimé est signalé puis retiré de la liste.',
+            'La connexion « Fichiers de données » est créée au premier fichier ouvert et figure à l’accueil ; un clic rouvre l’onglet.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: "Rien n’est téléchargé : les lecteurs CSV, JSON et Parquet de DuckDB sont intégrés à Datanuki (les classeurs sont lus par Datanuki lui-même). `COPY (SELECT …) TO 'resultat.parquet' (FORMAT parquet)` écrit un résultat en Parquet.",
+        },
+      ],
+    },
     params: {
       title: 'Requêtes paramétrées',
       summary: 'Exécuter une requête reprise d’un journal, sans ses valeurs.',
