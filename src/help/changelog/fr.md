@@ -11,6 +11,8 @@
 ### ✨ Nouveautés
 
 * Notes de version dans votre langue : les « Notes de version » de l’aide et la fenêtre de mise à jour les montrent en français, en anglais ou en serbe, selon la langue de l’interface ; la fenêtre d’une mise à jour réunit aussi les notes de toutes les versions qu’elle apporte
+* Réglages : la section « Éditeur et résultats », trop chargée, est partagée en **Éditeur**, **Exécution et résultats**, **Connexions** et **Oracle**, chacune avec ses sous-titres
+* Réglages › Connexions : « Reconnecter automatiquement les onglets restaurés » active ou désactive la connexion automatique des onglets rouverts au lancement, et s’applique désormais tout de suite, sans relancer Datanuki
 
 ### 🐛 Corrections
 

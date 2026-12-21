@@ -149,7 +149,7 @@ export const en: HelpContent = {
         { type: 'h', text: 'Dropped connection' },
         {
           type: 'p',
-          text: 'A firewall, an Oracle profile’s idle timeout or a network outage can close a connection left open for a long time. Datanuki checks idle sessions every 4 minutes and when you come back to the window, and reopens them if needed (which also keeps them open). A statement that hits a dropped connection is run again on the reopened connection by itself when it is safe: a read, or a statement that had not reached the server; otherwise, run it again. The tab’s dot turns **orange** while the connection is dropped. An open transaction is lost with the connection (rolled back by the server): this is always reported. Setting **Connect a restored tab when it is shown**: when off, restored tabs stay disconnected until “Connect” or running a query.',
+          text: 'A firewall, an Oracle profile’s idle timeout or a network outage can close a connection left open for a long time. Datanuki checks idle sessions every 4 minutes and when you come back to the window, and reopens them if needed (which also keeps them open). A statement that hits a dropped connection is run again on the reopened connection by itself when it is safe: a read, or a statement that had not reached the server; otherwise, run it again. The tab’s dot turns **orange** while the connection is dropped. An open transaction is lost with the connection (rolled back by the server): this is always reported. Setting **Reconnect restored tabs automatically** (Settings › Connections): when off, restored tabs stay disconnected until “Connect” or running a query.',
         },
         { type: 'h', text: 'Azure SQL firewall' },
         {
@@ -166,7 +166,7 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             '**TNS alias** mode of the connection window: the alias is picked among those of the machine’s `tnsnames.ora` (`IFILE` includes too), with the address it points to. The connection keeps the alias: a changed `tnsnames.ora` is read again at the next connection.',
-            '`tnsnames.ora` is looked up in the folder chosen in the settings (“Editor and results”), then `TNS_ADMIN`, `ORACLE_HOME` and the Instant Client’s `network/admin` folder.',
+            '`tnsnames.ora` is looked up in the folder chosen in the settings (“Oracle”), then `TNS_ADMIN`, `ORACLE_HOME` and the Instant Client’s `network/admin` folder.',
             '**Convert to a direct connection**: host, port and service copied into the fields (service name or SID; the whole descriptor when it has several addresses or options); the connection no longer depends on the file.',
             'A connection imported (Toad, SQL Developer) whose alias was not in the `tnsnames.ora` found at import time keeps the alias and connects as soon as the file is found — pick its folder in the settings, no new import needed.',
             '**Import** a `tnsnames.ora` (“File” menu › Import connections, or the file picked by hand): one connection per alias, with a shared account if needed; “Keep TNS aliases”, or direct connections by turning it off.',
@@ -219,14 +219,14 @@ export const en: HelpContent = {
         },
         {
           type: 'p',
-          text: 'The `;` is not required: a **blank line** separates two statements, as does a line that **starts a new statement** (`SELECT`, `INSERT`, `UPDATE`…). A statement is never cut in the middle: blank line after a comma or an `AND`, before `FROM`, `WHERE` or `UNION`, inside parentheses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blocks and procedures (which keep `/` or `GO`). Used to Toad? Settings › Editor and results › **A blank line ends the statement**, turned off: a blank line is just white space, only `;`, `/`, `GO` or a new statement at the start of a line ends the statement.',
+          text: 'The `;` is not required: a **blank line** separates two statements, as does a line that **starts a new statement** (`SELECT`, `INSERT`, `UPDATE`…). A statement is never cut in the middle: blank line after a comma or an `AND`, before `FROM`, `WHERE` or `UNION`, inside parentheses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blocks and procedures (which keep `/` or `GO`). Used to Toad? Settings › Editor › **A blank line ends the statement**, turned off: a blank line is just white space, only `;`, `/`, `GO` or a new statement at the start of a line ends the statement.',
         },
         { type: 'h', text: 'Write faster' },
         {
           type: 'list',
           items: [
             '**Clause-aware autocomplete**: columns after `SELECT`, `WHERE`, `SET`, tables after `FROM` or `JOIN`, and `ON` conditions suggested from the foreign keys ({key:complete} to open it).',
-            "**Column values**: in `WHERE Brand = '`, `<>`, `LIKE` or `IN ('…', '`, the column’s values read from the table (distinct, sorted, 100 at most, filtered by what you typed, ignoring case and accents: `elo` finds “Élodie”); without a quote, {key:complete} inserts the whole value. Settings › Editor and results › **Suggest column values**.",
+            "**Column values**: in `WHERE Brand = '`, `<>`, `LIKE` or `IN ('…', '`, the column’s values read from the table (distinct, sorted, 100 at most, filtered by what you typed, ignoring case and accents: `elo` finds “Élodie”); without a quote, {key:complete} inserts the whole value. Settings › Editor › **Suggest column values**.",
             '**Compound keywords** offered whole: `ORD` offers `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (and each database’s own: `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
             'Oracle: **data dictionary views** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) and their columns, after the schema’s tables.',
             '**Functions, procedures and packages** of the current schema, inserted with their parameters to fill in (Tab).',
@@ -359,7 +359,7 @@ export const en: HelpContent = {
         {
           type: 'list',
           items: [
-            'Settings › Editor and results › **Team library** (or right-click in the panel): a folder of shared snippets, usually the **clone of a Git repository**. Its snippets appear in the panel’s “Team” section, and in autocompletion.',
+            'Settings › Editor › **Team library** (or right-click in the panel): a folder of shared snippets, usually the **clone of a Git repository**. Its snippets appear in the panel’s “Team” section, and in autocompletion.',
             'One `.sql` file per snippet, its subfolders as folders; optional comment header: `-- name:`, `-- provider:` (oracle, sql-server…), `-- description:`, `-- icon:`, `-- color:`.',
             'Editing, creating or deleting a team snippet writes the file directly: **commit and push it yourself** with Git or Gitsune (Datanuki does not embed Git). After a `git pull`, the library is read again when you come back to the window (or with the ⟳ button).',
             '“Publish to the team library” copies a personal snippet into the folder; “Copy to my snippets” does the opposite, to keep it for yourself.',
@@ -409,7 +409,7 @@ export const en: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Each tab is in **automatic** commit (each statement is committed straight away) or **manual** commit: the “Auto / Manual” button on the toolbar. Commit is **manual** by default; the settings (“Editor and results”) change it for every database or **per database type** (automatic for SQLite, manual for Oracle…).',
+          text: 'Each tab is in **automatic** commit (each statement is committed straight away) or **manual** commit: the “Auto / Manual” button on the toolbar. Commit is **manual** by default; the settings (“Connections”) change it for every database or **per database type** (automatic for SQLite, manual for Oracle…).',
         },
         {
           type: 'list',
@@ -443,7 +443,7 @@ export const en: HelpContent = {
             '**Read-only**: every change is refused (data, structure, permissions, grid edits, designers, import, recompilation). SQLite, PostgreSQL, MySQL and MariaDB also enforce it in the database session; elsewhere, Datanuki enforces it.',
             '**Data masking** (Security tab of the connection, for a demo or a customer database): Datanuki masks the values before any display, copy, export, comparison or sending to the AI — columns whose name denotes personal or secret data (e-mail, phone, IBAN, password, birth, address, name…) or whose values have that shape, and column rules (`EMAIL`, `*_PHONE`): hide entirely, keep the end, or stable token (the same for the same value during the session). Masked columns cannot be edited; a masked primary key makes the grid read-only. Enforced on a machine with the environment variable `DATANUKI_MASK=force`.',
             'To change something anyway, accept “Allow changes for 15 min”, or click the lock in the worksheet toolbar: the end time is shown, and another click restores read-only. Reconnecting restores it too.',
-            'Settings › Editor and results: **Confirm risky statements on every connection**, not only on production.',
+            'Settings › Execution and results: **Confirm risky statements on every connection**, not only on production.',
           ],
         },
         {
@@ -664,7 +664,7 @@ export const en: HelpContent = {
         { type: 'h', text: 'Recognise packages by name' },
         {
           type: 'p',
-          text: 'If your constants packages follow a naming rule, there is no need to mark them one by one: in **Settings › Editor and results › Constants packages**, write one pattern per line. It applies to every Oracle connection, and recognised packages get the π badge on their own.',
+          text: 'If your constants packages follow a naming rule, there is no need to mark them one by one: in **Settings › Oracle › Constants packages**, write one pattern per line. It applies to every Oracle connection, and recognised packages get the π badge on their own.',
         },
         {
           type: 'table',

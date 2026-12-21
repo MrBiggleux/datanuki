@@ -5,12 +5,15 @@ import {
   ArrowLeftRight,
   Check,
   Code,
+  Database,
   FolderOpen,
   Info,
   Keyboard,
   Monitor,
   Moon,
   Palette,
+  Play,
+  Plug,
   Plus,
   RotateCcw,
   Settings,
@@ -64,6 +67,9 @@ type Section = SettingsSection;
 const SECTIONS: { id: Section; icon: ReactNode }[] = [
   { id: 'appearance', icon: <Palette size={16} /> },
   { id: 'editor', icon: <Code size={16} /> },
+  { id: 'results', icon: <Play size={16} /> },
+  { id: 'connections', icon: <Plug size={16} /> },
+  { id: 'oracle', icon: <Database size={16} /> },
   { id: 'keyboard', icon: <Keyboard size={16} /> },
   { id: 'ai', icon: <Sparkles size={16} /> },
   { id: 'transfer', icon: <ArrowLeftRight size={16} /> },
@@ -131,6 +137,9 @@ export function SettingsDialog({
             >
               {section === 'appearance' && <Appearance />}
               {section === 'editor' && <EditorSettings />}
+              {section === 'results' && <ResultsSettings />}
+              {section === 'connections' && <ConnectionSettings />}
+              {section === 'oracle' && <OracleSettings />}
               {section === 'keyboard' && <KeyboardSettings />}
               {section === 'ai' && <AiSettings />}
               {section === 'transfer' && <TransferSettings />}
@@ -497,81 +506,14 @@ function ThemeCard({
   );
 }
 
-/* ── Éditeur et résultats ────────────────────────────────────────────────── */
+/* ── Éditeur ──────────────────────────────────────────────────────────────── */
 
 function EditorSettings() {
   const t = useT();
   const s = useSettings();
   return (
     <div className="settings-section">
-      <Setting title={t('dialogs.settings.maxRows')} desc={t('dialogs.settings.maxRowsDesc')}>
-        <Select
-          className="settings-select"
-          value={String(s.maxRows)}
-          aria-label={t('dialogs.settings.maxRows')}
-          onChange={(value) => s.set({ maxRows: Number(value) })}
-          options={MAX_ROWS_CHOICES.map((n) => ({ value: String(n), label: n.toLocaleString() }))}
-        />
-      </Setting>
-      <Setting title={t('dialogs.settings.mapTiles')} desc={t('dialogs.settings.mapTilesDesc')}>
-        <Switch on={s.mapTiles} onChange={(mapTiles) => s.set({ mapTiles })} />
-      </Setting>
-      <Setting
-        title={t('dialogs.settings.localTimes')}
-        desc={t('dialogs.settings.localTimesDesc', { zone: localTimeZone() })}
-      >
-        <Switch on={s.localTimes} onChange={(localTimes) => s.set({ localTimes })} />
-      </Setting>
-      <Setting
-        title={t('dialogs.settings.stopOnError')}
-        desc={t('dialogs.settings.stopOnErrorDesc')}
-      >
-        <Switch on={s.stopOnError} onChange={(stopOnError) => s.set({ stopOnError })} />
-      </Setting>
-      <Setting
-        title={t('safeguards.confirmEverywhere')}
-        desc={t('safeguards.confirmEverywhereDesc')}
-      >
-        <Switch
-          on={s.confirmRiskyEverywhere}
-          onChange={(confirmRiskyEverywhere) => s.set({ confirmRiskyEverywhere })}
-        />
-      </Setting>
-      <Setting title={t('dialogs.settings.autoSave')} desc={t('dialogs.settings.autoSaveDesc')}>
-        <Select<AutoSaveMode>
-          className="settings-select"
-          value={s.autoSave}
-          aria-label={t('dialogs.settings.autoSave')}
-          onChange={(autoSave) => s.set({ autoSave })}
-          options={(['off', 'worksheets', 'all'] as const).map((value) => ({
-            value,
-            label: t(`dialogs.settings.autoSaveModes.${value}`),
-          }))}
-        />
-      </Setting>
-      <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
-        <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />
-      </Setting>
-      <AutoCommitByProvider />
-      <Setting title={t('dialogs.settings.startPage')} desc={t('dialogs.settings.startPageDesc')}>
-        <Segmented<'home' | 'last'>
-          value={s.startPage}
-          onChange={(startPage) => s.set({ startPage })}
-          options={(['home', 'last'] as const).map((value) => ({
-            value,
-            label: t(`dialogs.settings.startPages.${value}`),
-          }))}
-        />
-      </Setting>
-      <Setting
-        title={t('dialogs.settings.reconnectOnStart')}
-        desc={t('dialogs.settings.reconnectOnStartDesc')}
-      >
-        <Switch
-          on={s.reconnectOnStart}
-          onChange={(reconnectOnStart) => s.set({ reconnectOnStart })}
-        />
-      </Setting>
+      <h3>{t('dialogs.settings.groups.typing')}</h3>
       <Setting title={t('dialogs.settings.uppercase')} desc={t('dialogs.settings.uppercaseDesc')}>
         <Switch
           on={s.uppercaseKeywords}
@@ -584,18 +526,13 @@ function EditorSettings() {
       >
         <Switch on={s.valueCompletion} onChange={(valueCompletion) => s.set({ valueCompletion })} />
       </Setting>
-      <ConstantPatternsSetting />
-      <TnsDirectorySetting />
-      <Setting title={t('prerequisites.title')} desc={t('prerequisites.oracle.folderHelp')}>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => useUi.getState().open({ kind: 'prerequisites' })}
-        >
-          <ListChecks size={14} /> {t('prerequisites.menu')}
-        </button>
+      <Setting
+        title={t('dialogs.settings.lineNumbers')}
+        desc={t('dialogs.settings.lineNumbersDesc')}
+      >
+        <Switch on={s.lineNumbers} onChange={(lineNumbers) => s.set({ lineNumbers })} />
       </Setting>
-      <TeamLibrarySetting />
+      <h3>{t('dialogs.settings.groups.statements')}</h3>
       <Setting
         title={t('dialogs.settings.blankLineSplit')}
         desc={t('dialogs.settings.blankLineSplitDesc')}
@@ -622,12 +559,67 @@ function EditorSettings() {
           />
         </Setting>
       )}
-      <Setting
-        title={t('dialogs.settings.lineNumbers')}
-        desc={t('dialogs.settings.lineNumbersDesc')}
-      >
-        <Switch on={s.lineNumbers} onChange={(lineNumbers) => s.set({ lineNumbers })} />
+      <h3>{t('dialogs.settings.groups.worksheets')}</h3>
+      <Setting title={t('dialogs.settings.autoSave')} desc={t('dialogs.settings.autoSaveDesc')}>
+        <Select<AutoSaveMode>
+          className="settings-select"
+          value={s.autoSave}
+          aria-label={t('dialogs.settings.autoSave')}
+          onChange={(autoSave) => s.set({ autoSave })}
+          options={(['off', 'worksheets', 'all'] as const).map((value) => ({
+            value,
+            label: t(`dialogs.settings.autoSaveModes.${value}`),
+          }))}
+        />
       </Setting>
+      <TeamLibrarySetting />
+    </div>
+  );
+}
+
+/* ── Exécution et résultats ──────────────────────────────────────────────── */
+
+function ResultsSettings() {
+  const t = useT();
+  const s = useSettings();
+  return (
+    <div className="settings-section">
+      <h3>{t('dialogs.settings.groups.execution')}</h3>
+      <Setting
+        title={t('dialogs.settings.stopOnError')}
+        desc={t('dialogs.settings.stopOnErrorDesc')}
+      >
+        <Switch on={s.stopOnError} onChange={(stopOnError) => s.set({ stopOnError })} />
+      </Setting>
+      <Setting
+        title={t('safeguards.confirmEverywhere')}
+        desc={t('safeguards.confirmEverywhereDesc')}
+      >
+        <Switch
+          on={s.confirmRiskyEverywhere}
+          onChange={(confirmRiskyEverywhere) => s.set({ confirmRiskyEverywhere })}
+        />
+      </Setting>
+      <h3>{t('dialogs.settings.groups.results')}</h3>
+      <Setting title={t('dialogs.settings.maxRows')} desc={t('dialogs.settings.maxRowsDesc')}>
+        <Select
+          className="settings-select"
+          value={String(s.maxRows)}
+          aria-label={t('dialogs.settings.maxRows')}
+          onChange={(value) => s.set({ maxRows: Number(value) })}
+          options={MAX_ROWS_CHOICES.map((n) => ({ value: String(n), label: n.toLocaleString() }))}
+        />
+      </Setting>
+      <Setting
+        title={t('dialogs.settings.localTimes')}
+        desc={t('dialogs.settings.localTimesDesc', { zone: localTimeZone() })}
+      >
+        <Switch on={s.localTimes} onChange={(localTimes) => s.set({ localTimes })} />
+      </Setting>
+      <Setting title={t('dialogs.settings.mapTiles')} desc={t('dialogs.settings.mapTilesDesc')}>
+        <Switch on={s.mapTiles} onChange={(mapTiles) => s.set({ mapTiles })} />
+      </Setting>
+      <h3>{t('dialogs.settings.groups.export')}</h3>
       <Setting
         title={t('dialogs.settings.csvDelimiter')}
         desc={t('dialogs.settings.csvDelimiterDesc')}
@@ -642,6 +634,63 @@ function EditorSettings() {
           ]}
         />
       </Setting>
+    </div>
+  );
+}
+
+/* ── Connexions ──────────────────────────────────────────────────────────── */
+
+function ConnectionSettings() {
+  const t = useT();
+  const s = useSettings();
+  return (
+    <div className="settings-section">
+      <h3>{t('dialogs.settings.groups.startup')}</h3>
+      <Setting title={t('dialogs.settings.startPage')} desc={t('dialogs.settings.startPageDesc')}>
+        <Segmented<'home' | 'last'>
+          value={s.startPage}
+          onChange={(startPage) => s.set({ startPage })}
+          options={(['home', 'last'] as const).map((value) => ({
+            value,
+            label: t(`dialogs.settings.startPages.${value}`),
+          }))}
+        />
+      </Setting>
+      <Setting
+        title={t('dialogs.settings.reconnectOnStart')}
+        desc={t('dialogs.settings.reconnectOnStartDesc')}
+      >
+        <Switch
+          on={s.reconnectOnStart}
+          onChange={(reconnectOnStart) => s.set({ reconnectOnStart })}
+        />
+      </Setting>
+      <h3>{t('dialogs.settings.groups.transactions')}</h3>
+      <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
+        <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />
+      </Setting>
+      <AutoCommitByProvider />
+    </div>
+  );
+}
+
+/* ── Oracle ──────────────────────────────────────────────────────────────── */
+
+function OracleSettings() {
+  const t = useT();
+  return (
+    <div className="settings-section">
+      <Setting title={t('prerequisites.title')} desc={t('prerequisites.oracle.folderHelp')}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => useUi.getState().open({ kind: 'prerequisites' })}
+        >
+          <ListChecks size={14} /> {t('prerequisites.menu')}
+        </button>
+      </Setting>
+      <TnsDirectorySetting />
+      <ConstantPatternsSetting />
     </div>
   );
 }
