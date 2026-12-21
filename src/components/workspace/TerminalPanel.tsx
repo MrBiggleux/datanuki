@@ -34,7 +34,7 @@ import {
 } from '../../lib/terminalActions';
 import { shortcutText } from '../../lib/shortcuts';
 import type { SavedConnection } from '../../lib/types';
-import { useHighContrast, useLiteMode, useThemeKind } from '../../hooks/useTheme';
+import { useLiteMode, useThemePalette } from '../../hooks/useTheme';
 import { useConnections } from '../../store/connections';
 import { useSettings } from '../../store/settings';
 import { useTabs } from '../../store/tabs';
@@ -46,19 +46,18 @@ import { Empty } from '../ui';
 /**
  * Relit couleurs, police et rendu des terminaux quand l'apparence change. Une image plus
  * tard : les variables du thème sont alors posées sur <html> (`useTheme`, effet du parent,
- * qui passe après celui-ci).
+ * qui passe après celui-ci). La palette affichée suit la famille, le contraste élevé, le thème
+ * choisi et l'occasion des thèmes « Saisons », dont le fond (`--bg`) change à minuit ou avec le
+ * réglage « Occasion ».
  */
 function useTerminalLook() {
-  const kind = useThemeKind();
-  const contrast = useHighContrast();
+  const palette = useThemePalette();
   const lite = useLiteMode();
-  const look = useSettings(
-    (s) => `${s.darkTheme}|${s.lightTheme}|${s.accent}|${s.codeFont}|${s.codeSize}`,
-  );
+  const look = useSettings((s) => `${s.accent}|${s.codeFont}|${s.codeSize}`);
   useEffect(() => {
     const frame = requestAnimationFrame(refreshTerminalLook);
     return () => cancelAnimationFrame(frame);
-  }, [kind, contrast, lite, look]);
+  }, [palette, lite, look]);
 }
 
 /** Connexion enregistrée de l'onglet (outil connecté), s'il en a une. */
