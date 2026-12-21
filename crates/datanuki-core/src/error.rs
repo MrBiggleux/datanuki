@@ -160,6 +160,9 @@ pub enum ErrorCode {
     FileNotAllowed,
     /// Partage de connexion arrivé à expiration.
     ShareExpired,
+    /// Dossier qui n'est pas un schéma exporté par Datanuki : `datanuki-schema.json` absent
+    /// ou illisible, ou chemin de fichier refusé (`subject` : le chemin).
+    SchemaFolder,
     /// Archive ou dossier sans les sources d'utPLSQL (`subject` : le chemin).
     UtplsqlNotFound,
     /// Téléchargement d'utPLSQL impossible (`subject` : le site).

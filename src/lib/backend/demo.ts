@@ -977,6 +977,12 @@ async function sqlFile(file: File): Promise<SqlFile> {
  */
 const openedFiles = new Map<string, SqlFile>();
 
+/**
+ * Dossiers de schéma « écrits » pendant la démonstration (chemin → fichiers), en mémoire :
+ * un export puis une comparaison avec le dossier fonctionnent comme avec le moteur.
+ */
+const schemaFolders = new Map<string, Map<string, string>>();
+
 const isSqlName = (name: string) => /\.(sql|pls|pks|pkb|prc|fnc|trg|ddl)$/i.test(name);
 
 /** Activité de démonstration : sessions d'applications, dont une qui en bloque deux. */
@@ -1254,6 +1260,31 @@ export const demoBackend: Backend = {
       /\.\w+$/.test(name) ? name : `${name}.sql`,
       new Blob(content, { type: 'application/sql;charset=utf-8' }),
     );
+  },
+  async writeSchemaFolder(folder, files) {
+    await latency(60);
+    const current = schemaFolders.get(folder) ?? new Map<string, string>();
+    const previous = current.has('datanuki-schema.json');
+    const next = new Map(files.map((f) => [f.path, f.text]));
+    let written = 0;
+    let unchanged = 0;
+    for (const f of files) {
+      if (current.get(f.path) === f.text) unchanged++;
+      else written++;
+    }
+    const removed = previous ? [...current.keys()].filter((p) => !next.has(p)).length : 0;
+    schemaFolders.set(folder, previous ? next : new Map([...current, ...next]));
+    return { written, unchanged, removed };
+  },
+  async readSchemaFolder(folder) {
+    await latency(40);
+    const files = schemaFolders.get(folder);
+    const manifest = files?.get('datanuki-schema.json');
+    if (!files || manifest === undefined) throw engineError('schemaFolder', undefined, folder);
+    return {
+      manifest,
+      files: Object.fromEntries([...files].filter(([path]) => path.endsWith('.sql'))),
+    };
   },
   async writeBinaryFile(path, data) {
     const name = path.split(/[\\/]/).pop() || 'fichier';

@@ -1679,6 +1679,33 @@ pub fn categories(provider: Provider) -> Vec<ObjectKind> {
     provider.categories().to_vec()
 }
 
+/* ── Schéma sous forme de fichiers ───────────────────────────────────────── */
+
+/// Écrit l'export d'un schéma dans un dossier choisi (`schema_folder.rs`).
+#[tauri::command]
+pub async fn write_schema_folder(
+    state: State<'_, AppState>,
+    folder: PathBuf,
+    files: Vec<crate::schema_folder::SchemaFile>,
+) -> CmdResult<crate::schema_folder::WriteSummary> {
+    state.file_access.check(&folder)?;
+    tauri::async_runtime::spawn_blocking(move || crate::schema_folder::write(&folder, &files))
+        .await
+        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+}
+
+/// Relit un dossier de schéma choisi, pour une comparaison.
+#[tauri::command]
+pub async fn read_schema_folder(
+    state: State<'_, AppState>,
+    folder: PathBuf,
+) -> CmdResult<crate::schema_folder::SchemaFolder> {
+    state.file_access.check(&folder)?;
+    tauri::async_runtime::spawn_blocking(move || crate::schema_folder::read(&folder))
+        .await
+        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+}
+
 /* ── Fichiers .sql ───────────────────────────────────────────────────────── */
 
 /// Script SQL, ou fichier choisi, trouvé ou écrit par le moteur (`file_access.rs`).

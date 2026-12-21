@@ -100,7 +100,12 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Schema and data comparison: engine `compare.rs` (batched snapshot: `Driver::schema_design`,
   `schema_sources`; streamed data: `Driver::scan`, `Matcher`), UI `lib/compare/` (tested:
   differences, scripts), `lib/compareActions.ts`, `components/compare/`; new driver: replace
-  these methods with batched queries.
+  these methods with batched queries. Schema as files (issue #9): `lib/schemaFiles.ts` (tested:
+  stable `datanuki-schema.json` + one `.sql` per object, `KIND_FOLDERS` mirrored by `FOLDERS` of
+  `src-tauri/src/schema_folder.rs`, tested), commands `write_schema_folder` /
+  `read_schema_folder`, schema menu "Export as files…" (`lib/schemaFileActions.ts`), folder side
+  of a comparison (`CompareSide.folder`, `chooseFolder`, `limitSnapshot`), Markdown report
+  `lib/compare/report.ts` (tested, `saveReport`).
 - Connection strings: `lib/connectionString.ts` (tested, field extraction; written back from the
   fields by `buildConnectionString` / `stringFormats`, tested both ways in
   `connectionStringBuild.test.ts`: "Copy string" menu and "From the fields" of `ConnectionDialog`,

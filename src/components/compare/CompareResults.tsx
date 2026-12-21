@@ -1,8 +1,17 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { CircleMinus, CirclePlus, Equal, FileCode2, PenLine, Rows3, Search } from 'lucide-react';
+import {
+  CircleMinus,
+  CirclePlus,
+  Equal,
+  FileCode2,
+  FileText,
+  PenLine,
+  Rows3,
+  Search,
+} from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
-import { dataTables, runData } from '../../lib/compareActions';
+import { dataTables, runData, saveReport } from '../../lib/compareActions';
 import { KIND_ORDER, type DiffStatus, type ObjectDiff } from '../../lib/compare/diff';
 import { formatDuration } from '../../lib/format';
 import type { ObjectKind } from '../../lib/types';
@@ -87,6 +96,8 @@ export function CompareResults({ tab, state }: { tab: TabShape; state: CompareSt
     });
   const tables = dataTables(diff.objects);
   const dataDone = tables.filter((o) => state.data[o.key]?.status === 'done');
+  // Données : seulement entre deux bases (un dossier de schéma n'en a pas).
+  const withData = !!state.a.session && !!state.b.session;
   const dataDiffering = dataDone.filter((o) => dataSummary(state.data[o.key]) > 0).length;
   const running = state.phase === 'reading' || state.phase === 'data';
   const current = tables.find((o) => state.data[o.key]?.status === 'running');
@@ -139,7 +150,7 @@ export function CompareResults({ tab, state }: { tab: TabShape; state: CompareSt
             </span>
           )
         )}
-        {!running && tables.length > 0 && dataDone.length === 0 && (
+        {!running && withData && tables.length > 0 && dataDone.length === 0 && (
           <button type="button" className="btn small ghost" onClick={() => void runData(tab.id)}>
             <Rows3 size={14} /> {t('compare.data.run')}
           </button>
@@ -151,6 +162,15 @@ export function CompareResults({ tab, state }: { tab: TabShape; state: CompareSt
           onClick={() => setScript(true)}
         >
           <FileCode2 size={14} /> {t('compare.script.open')}
+        </button>
+        <button
+          type="button"
+          className="btn small ghost"
+          disabled={running}
+          title={t('compare.report.openHint')}
+          onClick={() => void saveReport(tab.id)}
+        >
+          <FileText size={14} /> {t('compare.report.open')}
         </button>
       </div>
       <div className="compare-split">

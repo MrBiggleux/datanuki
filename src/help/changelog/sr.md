@@ -13,6 +13,7 @@
 * Beleške o izdanju na vašem jeziku: „Beleške o izdanju” u pomoći i prozor za ažuriranje prikazuju ih na engleskom, francuskom ili srpskom, prema jeziku interfejsa; prozor ažuriranja takođe okuplja beleške svih verzija koje ono donosi
 * Podešavanja: prenatrpani odeljak „Editor i rezultati” podeljen je na **Editor**, **Izvršavanje i rezultati**, **Veze** i **Oracle**, svaki sa svojim podnaslovima
 * Podešavanja › Veze: „Automatski ponovo poveži vraćene kartice” uključuje ili isključuje automatsko povezivanje kartica ponovo otvorenih pri pokretanju, i sada se primenjuje odmah, bez ponovnog pokretanja Datanuki-ja
+* Šema u obliku datoteka: „Izvezi u datoteke…” u meniju šeme upisuje po jednu `.sql` datoteku za svaki objekat (tabele, pogledi, rutine, paketi, okidači…) i `datanuki-schema.json`, sortirano i bez datuma, da bi Git diff pokazivao samo stvarne promene; poređenje prihvata takvu fasciklu umesto baze (baza ↔ fascikla sa skriptom koja usklađuje bazu, ili fascikla ↔ fascikla između dve verzije bez ijedne otvorene baze), a „Izveštaj…” čuva razlike u Markdown-u, kolonu po kolonu
 
 ### 🐛 Ispravke
 

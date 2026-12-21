@@ -44,7 +44,8 @@ export function ObjectDetail({
   const animations = useAnimations();
   const table = hasColumns(object.a ?? object.b);
   const source = object.a?.source !== undefined || object.b?.source !== undefined;
-  const data = object.kind === 'table' && !!object.a && !!object.b;
+  const data =
+    object.kind === 'table' && !!object.a && !!object.b && !!state.a.session && !!state.b.session;
   const views: View[] = [
     ...(table ? (['structure'] as const) : []),
     ...(source ? (['source'] as const) : []),

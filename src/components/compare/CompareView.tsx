@@ -4,6 +4,8 @@ import {
   Check,
   CircleStop,
   Database,
+  FolderGit2,
+  FolderOpen,
   GitCompareArrows,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -12,12 +14,15 @@ import { useT } from '../../i18n';
 import {
   cancelCompare,
   changeSettings,
+  chooseFolder,
   chooseSide,
   closeCompare,
   connectSide,
   runCompare,
+  sideChosen,
   swapSides,
 } from '../../lib/compareActions';
+import { folderName } from '../../lib/schemaFiles';
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import type { SnapshotStep } from '../../lib/types';
 import { useAnimations } from '../../hooks/useTheme';
@@ -30,6 +35,10 @@ import { Spinner, Switch } from '../ui';
 import { CompareResults } from './CompareResults';
 
 const STEPS: SnapshotStep[] = ['tables', 'columns', 'design', 'objects', 'sources'];
+
+/** Valeurs de la liste des connexions : le dossier choisi, en choisir un. */
+const FOLDER = '@folder';
+const PICK_FOLDER = '@pick-folder';
 
 /**
  * Onglet de comparaison de deux schémas : A (la référence) et B (la base comparée), chacun
@@ -56,7 +65,7 @@ export function CompareView({ tab, active }: { tab: TabShape; active: boolean })
     return () => void closeCompare(tab.id);
   }, [tab.id]);
 
-  const ready = !!setup.a.connectionId && !!setup.b.connectionId;
+  const ready = sideChosen(setup.a) && sideChosen(setup.b);
   return (
     <div className="compare">
       <div className="compare-head">
@@ -128,8 +137,30 @@ function SidePicker({
   const connections = useConnections((s) => s.list);
   const connection = connections.find((c) => c.id === value.connectionId);
   const snapshot = state.snapshot;
-  // Connexions rangées par dossier (titres de groupe), comme sur l'accueil.
-  const connectionOptions = useMemo(() => connectionItems(connections, t), [connections, t]);
+  // Connexions rangées par dossier (titres de groupe), comme sur l'accueil ; en tête, un
+  // dossier de schéma exporté en fichiers (`lib/schemaFiles.ts`).
+  const connectionOptions = useMemo(
+    (): SelectItem<string>[] => [
+      ...(value.folder
+        ? [
+            {
+              value: FOLDER,
+              label: folderName(value.folder),
+              icon: <FolderGit2 size={15} />,
+              hint: t('compare.folder.hint'),
+            },
+          ]
+        : []),
+      {
+        value: PICK_FOLDER,
+        label: t(value.folder ? 'compare.folder.other' : 'compare.folder.choose'),
+        icon: <FolderOpen size={15} />,
+      },
+      '-',
+      ...connectionItems(connections, t),
+    ],
+    [connections, t, value.folder],
+  );
   const schemaOptions = useMemo((): SelectItem<string>[] => {
     if (state.connecting || !state.schemas)
       return value.schema
@@ -164,22 +195,32 @@ function SidePicker({
       <div className="compare-side-fields">
         <Select
           className="compare-select connection"
-          value={value.connectionId ?? ''}
+          value={value.folder ? FOLDER : (value.connectionId ?? '')}
           options={connectionOptions}
           disabled={disabled}
           placeholder={t('compare.chooseConnection')}
           aria-label={t('compare.connection')}
-          onChange={(id) => chooseSide(tabId, side, id || null)}
+          onChange={(id) => {
+            if (id === PICK_FOLDER) void chooseFolder(tabId, side);
+            else if (id !== FOLDER) chooseSide(tabId, side, id || null);
+          }}
         />
-        <Select
-          className="compare-select schema"
-          value={value.schema ?? ''}
-          options={schemaOptions}
-          disabled={disabled || !state.schemas}
-          placeholder="…"
-          aria-label={t('compare.schema')}
-          onChange={(schema) => chooseSide(tabId, side, value.connectionId, schema)}
-        />
+        {value.folder ? (
+          <span className="compare-folder-path faint" title={value.folder}>
+            {snapshot ? `${snapshot.schema} · ` : ''}
+            {value.folder}
+          </span>
+        ) : (
+          <Select
+            className="compare-select schema"
+            value={value.schema ?? ''}
+            options={schemaOptions}
+            disabled={disabled || !state.schemas}
+            placeholder="…"
+            aria-label={t('compare.schema')}
+            onChange={(schema) => chooseSide(tabId, side, value.connectionId, schema)}
+          />
+        )}
       </div>
       {state.error !== undefined && !state.connecting && (
         <button
@@ -331,6 +372,7 @@ function Intro({ reading }: { reading: boolean }) {
           <li>{t('compare.intro.structure')}</li>
           <li>{t('compare.intro.code')}</li>
           <li>{t('compare.intro.data')}</li>
+          <li>{t('compare.intro.files')}</li>
           <li>{t('compare.intro.script')}</li>
         </ul>
       )}

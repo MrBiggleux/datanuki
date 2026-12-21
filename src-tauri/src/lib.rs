@@ -32,6 +32,7 @@ mod menu;
 mod oracle_client_kit;
 mod oracle_env;
 mod prerequisites;
+mod schema_folder;
 mod secrets;
 mod share;
 mod snippets;
@@ -323,6 +324,8 @@ pub fn run() {
             commands::debug_stop,
             commands::unit_source,
             commands::read_sql_file,
+            commands::write_schema_folder,
+            commands::read_schema_folder,
             commands::write_sql_file,
             commands::write_binary_file,
             commands::file_modified,

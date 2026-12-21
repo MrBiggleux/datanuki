@@ -1,5 +1,8 @@
 import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
+  SchemaFile,
+  SchemaFolderContent,
+  SchemaFolderSummary,
   DebugAction,
   DebugBreakpoint,
   DebugRequest,
@@ -160,6 +163,14 @@ export interface Backend {
    * ou sortie de SPOOL (`.sql`, `.txt`, `.csv`…), jamais `login.sql` ; sinon `fileNotAllowed`.
    */
   writeSqlFile(path: string, text: string, encoding: FileEncoding): Promise<FileInfo>;
+  /**
+   * Écrit l'export d'un schéma dans un dossier choisi par `pickDirectory` (moteur :
+   * `schema_folder.rs`) : fichiers identiques laissés tels quels, ceux des objets disparus
+   * d'un export précédent retirés.
+   */
+  writeSchemaFolder(folder: string, files: SchemaFile[]): Promise<SchemaFolderSummary>;
+  /** Relit un dossier de schéma choisi : `datanuki-schema.json` et les `.sql` des objets. */
+  readSchemaFolder(folder: string): Promise<SchemaFolderContent>;
   /** Écrit un fichier binaire (image d'un diagramme…), choisi par `pickSavePath`. */
   writeBinaryFile(path: string, data: Uint8Array): Promise<FileInfo>;
   /** Dernière modification (ms), `null` si inconnue ou fichier absent. */

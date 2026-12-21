@@ -794,7 +794,8 @@ export const fr: HelpContent = {
       title: 'Comparaison de schémas',
       summary:
         'Différences de structure et de données entre deux bases, et script de synchronisation.',
-      keywords: 'comparer schéma données différences synchronisation diff script',
+      keywords:
+        'comparer schéma données différences synchronisation diff script fichiers dossier git export versions rapport markdown',
       blocks: [
         {
           type: 'steps',
@@ -803,6 +804,15 @@ export const fr: HelpContent = {
             'Choisissez deux connexions et deux schémas (A et B), même de bases différentes.',
             'Parcourez les différences : structure (colonnes, types, index, clés…), définitions des vues et routines côte à côte, et **données** rapprochées par leur clé.',
             'Générez le **script de synchronisation** qui met B à l’image de A, à relire dans une feuille de B avant de l’exécuter.',
+          ],
+        },
+        { type: 'h', text: 'Schéma sous forme de fichiers' },
+        {
+          type: 'list',
+          items: [
+            '**Exporter en fichiers…** (menu d’un schéma) : un dossier, par exemple dans un dépôt Git, avec `datanuki-schema.json` (tables, colonnes, index, clés, commentaires) et un fichier `.sql` par objet, rangé par sorte (`tables/`, `views/`, `packages/`…). Les objets sont triés et rien ne dépend de la date : deux exports d’un même schéma donnent les mêmes fichiers, et un `git diff` ne montre que ce qui a changé. Un nouvel export du même dossier ne réécrit que les fichiers modifiés et retire ceux des objets disparus.',
+            'Dans la comparaison, **Dossier de schéma…** (liste des connexions de A ou de B) prend un dossier exporté à la place d’une base : une base comparée à la version gardée dans Git, avec le script qui la réaligne, ou deux versions (deux étiquettes Git) comparées sans aucune base ouverte. Les définitions des vues, routines et déclencheurs sont relues dans leurs `.sql` : une modification faite dans le dépôt compte ; les `.sql` des tables sont produits depuis `datanuki-schema.json`, pour la lecture.',
+            '**Rapport…** enregistre les différences en Markdown (résumé, objets ajoutés et retirés, changements colonne par colonne, index, clés, définitions, et données si elles ont été comparées), pour documenter ce qui change d’une version à l’autre.',
           ],
         },
       ],

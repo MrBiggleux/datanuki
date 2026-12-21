@@ -703,6 +703,28 @@ export interface SchemaSnapshot {
   elapsed: number;
 }
 
+/** Fichier d'un schéma exporté (`lib/schemaFiles.ts`) : chemin relatif (`/`), texte. */
+export interface SchemaFile {
+  path: string;
+  text: string;
+}
+
+/** Bilan d'un export de schéma en fichiers. */
+export interface SchemaFolderSummary {
+  /** Fichiers créés ou modifiés. */
+  written: number;
+  /** Fichiers déjà identiques. */
+  unchanged: number;
+  /** Fichiers d'objets disparus depuis l'export précédent, retirés. */
+  removed: number;
+}
+
+/** Dossier de schéma relu : manifeste et `.sql` (chemin relatif → texte). */
+export interface SchemaFolderContent {
+  manifest: string;
+  files: Record<string, string>;
+}
+
 export type SnapshotStep = 'tables' | 'columns' | 'design' | 'objects' | 'sources';
 
 /**

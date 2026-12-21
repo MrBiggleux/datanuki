@@ -146,6 +146,19 @@
   SQL Server). Side-by-side definitions: `@codemirror/merge` (`SourceDiff`), with the
   worksheets' rendering (`workspace/sqlTheme.ts`). Virtualized list and data rows. Demo: the
   "Boutique — production" database (`shopProductionScript`), `demoCompare.ts`.
+  Schema as files: `lib/schemaFiles.ts` (tested) turns a snapshot into `datanuki-schema.json`
+  (sorted, no duration, empty fields dropped: two exports of the same schema are identical) and
+  one `.sql` per object in a folder per kind (`KIND_FOLDERS`, mirrored by `FOLDERS` in
+  `src-tauri/src/schema_folder.rs`); definitions of views, routines… live in their `.sql`
+  (read back by `readSchemaFolder`, so a change made in Git counts), table files are generated
+  from the manifest by `tableScript`. Engine commands `write_schema_folder` (folder chosen by
+  `pick_folder`; paths checked before the first write, unchanged files left alone, stale `.sql`
+  removed only when the folder already has a manifest, symlinked kind folders refused) and
+  `read_schema_folder` (error code `schemaFolder`); schema menu "Export as files…"
+  (`lib/schemaFileActions.ts`), a comparison side can be a folder (`CompareSide.folder`,
+  `chooseFolder`, snapshot reduced to what the other side reads by `limitSnapshot`; no data
+  comparison with a folder). Markdown difference report: `lib/compare/report.ts` (tested),
+  `saveReport`. Demo: folders kept in memory.
 - **Connection strings**: `lib/connectionString.ts` (tested) recognizes the database and the
   format (URL, JDBC, ADO.NET, libpq, Oracle, file), extracts the fields and strips the password
   (keyring); `ConnectionConfig.connectionString` keeps the string when the engine can read it:

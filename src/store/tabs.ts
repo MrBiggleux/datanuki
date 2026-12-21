@@ -120,6 +120,8 @@ export const isEditorSheet = (
 export interface CompareSide {
   connectionId: string | null;
   schema?: string;
+  /** Dossier de schéma exporté (`lib/schemaFiles.ts`), à la place d'une connexion. */
+  folder?: string;
 }
 
 /** Réglages d'une comparaison, gardés avec son onglet. */
