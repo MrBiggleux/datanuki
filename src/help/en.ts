@@ -255,7 +255,7 @@ export const en: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'A statement run again, even edited, **replaces the displayed result tab**; **pin it** (pin next to Replay, or the tab menu) to keep it: the next run opens another one. A script opens one tab per result, and an identical query updates its own tab. The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported (**Export** button) to **Excel**, **CSV**, **JSON**, **SQL** (one INSERT statement per row, for a table of your choice) or **Markdown**. When the grid has not read everything, **All rows** reads the query again and writes it as it comes, with no limit and without going through the grid (progress shown, Stop button; Excel stops at 1,048,575 rows). A whole table or view is exported from the tree menu (**Export…**).',
+          text: 'Each query has its own **result tab**: another query, or the same one edited, opens a new one; the **same query** run again (white space aside) **updates its tab** instead of opening one more. **Pin** a result (pin next to Replay, or the tab menu) to keep it: the same query then opens another tab, to compare before and after. The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported (**Export** button) to **Excel**, **CSV**, **JSON**, **SQL** (one INSERT statement per row, for a table of your choice) or **Markdown**. When the grid has not read everything, **All rows** reads the query again and writes it as it comes, with no limit and without going through the grid (progress shown, Stop button; Excel stops at 1,048,575 rows). A whole table or view is exported from the tree menu (**Export…**).',
         },
         {
           type: 'list',

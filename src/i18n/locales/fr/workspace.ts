@@ -278,8 +278,8 @@ export const workspace = {
     unpin: 'Désépingler le résultat',
     pinned: 'Épinglé',
     pinHint:
-      'Épingler : la prochaine exécution ouvrira un autre onglet au lieu de remplacer celui-ci',
-    unpinHint: 'Désépingler : la prochaine exécution remplacera ce résultat',
+      'Épingler : la même requête exécutée de nouveau ouvrira un autre onglet au lieu de remplacer celui-ci',
+    unpinHint: 'Désépingler : la même requête exécutée de nouveau remplacera ce résultat',
     cells: { one: '{count} cellule', other: '{count} cellules' },
     selectionValues: { one: 'dont {count} valeur', other: 'dont {count} valeurs' },
     cellsCopied: { one: '{count} cellule copiée', other: '{count} cellules copiées' },

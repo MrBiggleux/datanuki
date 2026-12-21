@@ -14,6 +14,7 @@
 
 ### 🐛 Ispravke
 
+* Rezultati: samo isti upit izvršen ponovo ažurira svoju karticu rezultata; drugi upit, ili isti izmenjen, ponovo otvara svoju karticu umesto da zameni prikazanu
 * Bezbednost: binarna vrednost ili EXEC naredba koja počinje mnogim ponovljenim komentarima više ne zamrzava interfejs; lozinka utPLSQL naloga koji priprema „Pripremi testove…” bira se ravnomerno među svim njenim znakovima
 
 ## 0.8.2 (2026-12-18)

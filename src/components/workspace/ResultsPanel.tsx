@@ -131,9 +131,8 @@ const togglePin = (sheetId: string, run: Run) =>
   useResults.getState().patchRun(sheetId, run.id, { pinned: !run.pinned });
 
 /**
- * Panneau « Résultats » : un onglet par résultat d'un script ; une instruction seule exécutée
- * de nouveau remplace l'onglet affiché, sauf s'il est épinglé (on y revient sans l'exécuter de
- * nouveau), puis la grille.
+ * Panneau « Résultats » : un onglet par requête (on y revient sans l'exécuter de nouveau) ; la
+ * même requête exécutée de nouveau met son onglet à jour, sauf s'il est épinglé, puis la grille.
  */
 export function ResultsView({ tabId, sheetId }: { tabId: string; sheetId: string }) {
   const runs = useResults((s) => (s.bySheet[sheetId] ?? EMPTY_RESULTS).runs);

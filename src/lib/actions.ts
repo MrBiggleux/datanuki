@@ -83,11 +83,10 @@ function release(runs: Run[]) {
 }
 
 /**
- * Ajoute l'onglet de résultats d'une instruction (`replace` : onglet qu'il remplace, voir
+ * Ajoute l'onglet de résultats d'une instruction (la même requête reprend le sien, voir
  * `withRun`) ; les onglets remplacés sont libérés.
  */
-const addRun = (sheetId: string, run: Run, replace?: number) =>
-  release(useResults.getState().addRun(sheetId, run, replace));
+const addRun = (sheetId: string, run: Run) => release(useResults.getState().addRun(sheetId, run));
 
 /**
  * Simple lecture, qu'on peut exécuter de nouveau pour lire toutes ses lignes (SELECT, WITH
@@ -483,12 +482,6 @@ async function executeStatements(
   const previous = resultsOf(sheetId);
   const kept = keptRuns(previous.runs);
   release(kept.removed);
-  // Instruction seule : son résultat remplace l'onglet affiché (sauf s'il est épinglé), au
-  // lieu d'en ouvrir un de plus à chaque exécution. Un script garde un onglet par résultat.
-  const replace =
-    !script && kept.runs.some((r) => r.id === previous.activeRun && !r.pinned)
-      ? previous.activeRun
-      : undefined;
   const batch = nextId();
   store.patch(sheetId, { runs: kept.runs, running: true });
   // Script : la console suit son déroulement ; une instruction : son résultat.
@@ -930,7 +923,7 @@ async function executeStatements(
       startedAt: Date.now(),
       ...(!command && !secret && isQuery(executed) ? { query: executed } : {}),
     };
-    addRun(sheetId, run, replace);
+    addRun(sheetId, run);
     try {
       const declared =
         oracle && !describe ? [...binds.values()].map(({ cursor: _, ...b }) => b) : [];

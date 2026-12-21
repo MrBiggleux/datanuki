@@ -14,6 +14,7 @@
 
 ### 🐛 Corrections
 
+* Résultats : seule la même requête exécutée de nouveau met à jour son onglet de résultat ; une autre requête, ou la même modifiée, ouvre de nouveau son propre onglet au lieu de remplacer celui affiché
 * Sécurité : une valeur binaire ou une instruction EXEC commençant par de nombreux commentaires répétés ne fige plus l’interface ; le mot de passe du compte utPLSQL créé par « Préparer les tests… » est tiré uniformément parmi tous ses caractères
 
 ## 0.8.2 (2026-12-18)
