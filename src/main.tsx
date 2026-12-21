@@ -15,7 +15,8 @@ import './styles/home.css';
 import './styles/workspace.css';
 import './styles/compare.css';
 import './styles/help.css';
-import './styles/festive.css';
+// Saisons et fêtes (kit @bestiaire/seasons) : ciel animé et accessoire du logo.
+import '../vendor/bestiaire/packages/seasons/src/seasons.css';
 
 // Erreurs non rattrapées : journal de l'application et centre de notifications.
 installErrorLogging();

@@ -1,8 +1,9 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { liteActive, useRenderEnv } from '../lib/renderMode';
-import { isFestive } from '../lib/festive';
-import { HIGH_CONTRAST_THEMES, themeFor, type ThemeKind } from '../lib/themes';
+import { skyState, type SkyState } from '../lib/seasons';
+import { HIGH_CONTRAST_THEMES, seasonalPalette, themeFor, type ThemeKind } from '../lib/themes';
 import { CODE_FONTS, ROW_HEIGHTS, useSettings } from '../store/settings';
+import { useOccasion } from './useSeason';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -59,40 +60,32 @@ export function useHighContrast() {
   return contrast === 'more' || (contrast === 'system' && (systemMore || forced));
 }
 
-/** Palette affichée : contraste élevé, ou thème choisi pour la famille affichée. */
+/**
+ * Palette affichée : contraste élevé, ou thème choisi pour la famille affichée (pour un thème
+ * « Saisons », la variante de l'occasion du jour).
+ */
 export function useThemePalette(): string {
   const lightTheme = useSettings((s) => s.lightTheme);
   const darkTheme = useSettings((s) => s.darkTheme);
   const kind = useThemeKind();
   const highContrast = useHighContrast();
+  const occasion = useOccasion();
   return highContrast
     ? HIGH_CONTRAST_THEMES[kind]
-    : themeFor(kind, kind === 'dark' ? darkTheme : lightTheme);
-}
-
-/** Thème des fêtes affiché (palette `festive-*`, lib/festive.ts). */
-export function useFestiveTheme(): boolean {
-  return isFestive(useThemePalette());
+    : seasonalPalette(themeFor(kind, kind === 'dark' ? darkTheme : lightTheme), occasion);
 }
 
 /**
- * Neige des thèmes des fêtes : elle tombe (`falling`), ou la raison pour laquelle elle ne tombe
- * pas, montrée par le réglage « Neige des fêtes ». Seule règle, suivie aussi par `Festive`.
+ * Ciel des thèmes « Saisons » : il s'anime, ou la raison pour laquelle il ne s'anime pas
+ * (lib/seasons.ts `skyState`), montrée par le réglage « Ciel animé ».
  */
-export type SnowState = 'falling' | 'off' | 'theme' | 'animations' | 'lite' | 'system';
-
-export function useSnowState(): SnowState {
-  const snowfall = useSettings((s) => s.snowfall);
+export function useSkyState(): SkyState {
+  const setting = useSettings((s) => s.seasonalSky);
   const animations = useSettings((s) => s.animations);
-  const festive = useFestiveTheme();
+  const palette = useThemePalette();
   const lite = useLiteMode();
-  const reduced = useMedia(motionQuery);
-  if (!snowfall) return 'off';
-  if (!festive) return 'theme';
-  if (!animations) return 'animations';
-  if (lite) return 'lite';
-  if (reduced) return 'system';
-  return 'falling';
+  const reducedMotion = useMedia(motionQuery);
+  return skyState({ setting, palette, animations, lite, reducedMotion });
 }
 
 /**

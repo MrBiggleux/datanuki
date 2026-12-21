@@ -355,7 +355,9 @@
   (full scans, hot spots, wrong estimates, spills to disk); for
   Salesforce, the _Query Plan_ (candidate plans, chosen plan, non-selective queries).
 - **Themes** Datanuki (the icon's blue accent), Darcula, One Dark, Nord, Solarized, GitHub,
-  IntelliJ; accent, density, code font; animations (can be turned off). **Accessibility**:
+  IntelliJ, and **Seasons**, whose colors follow the occasion of the day (Christmas, New Year,
+  Easter, otherwise the season) with a discreet animated sky; the logo wears the occasion's
+  accessory all year round; accent, density, code font; animations (can be turned off). **Accessibility**:
   light and dark **high-contrast** themes (automatic when the system asks for it, Windows
   high-contrast mode included), stronger focus. Interface in **French, English and
   Serbian**.
@@ -458,6 +460,14 @@ On Linux:
 | Multiple selection (frame)                                        |
 | ----------------------------------------------------------------- |
 | ![Multiple selection](docs/screenshots/27-selection-multiple.png) |
+
+| “Seasons” theme at Christmas (dark)                       | “Seasons” theme in spring (light)                          |
+| --------------------------------------------------------- | ---------------------------------------------------------- |
+| ![Christmas](docs/screenshots/32-saisons-noel-sombre.png) | ![Spring](docs/screenshots/33-saisons-printemps-clair.png) |
+
+| Settings › Appearance › Seasons and holidays                  |
+| ------------------------------------------------------------- |
+| ![Seasons settings](docs/screenshots/34-saisons-reglages.png) |
 
 Desktop application on a real PostgreSQL 16 server:
 ![Application](docs/screenshots/07-application-postgres-reel.png)

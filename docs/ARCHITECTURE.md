@@ -608,6 +608,17 @@ Baku's ADR 0018). After a clone: `git submodule update --init`.
   account only) or the same prompt answer (mysql), never their command line. "Run in SQL*Plus"
   passes a script, not a command: a `.sql` file the UI may read, or a worksheet's text written to
   SQL*Plus's start file (after the current schema), which SQL*Plus alone reads.
+- **`@bestiaire/seasons`**: seasons and holidays, Datanuki's former festive themes
+  (`lib/festive.ts`, `components/Snowfall.tsx`, `FestiveLogo.tsx`) moved to the kit and made
+  dynamic: the occasion of the day (Christmas, New Year, Western or Orthodox Easter, otherwise
+  the astronomical season, southern hemisphere), `<SeasonalSky>` (canvas particles, rare
+  passers, Konami burst), `<SeasonalAccessory>` (logo accessory, shapes in `ACCESSORIES` for the
+  window icon) and `seasons.css`. Datanuki keeps its settings, texts and colors: the "Seasons"
+  themes (`seasonal-dark`, `seasonal-light`) apply one palette per occasion
+  (`seasonal-<kind>-<occasion>` in `themes.css`, with the sky's `--season-*` variables),
+  `lib/seasons.ts` decides the occasion and whether the sky moves (never without animations, in
+  light display or with reduced motion), `components/seasons/` mounts the sky, the greetings
+  and the logo, `lib/seasonIcon.ts` draws the window icon with the accessory.
 - Resolution: alias `@bestiaire/*` → `vendor/bestiaire/packages/*/src/index.ts`
   (`vite.config.ts`, `paths` of `tsconfig.app.json`); the packages are TypeScript sources
   checked with Datanuki's own options. Their dependencies are peers installed by Datanuki

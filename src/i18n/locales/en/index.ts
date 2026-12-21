@@ -57,6 +57,7 @@ import { checkup } from './checkup';
 import { diagnosis } from './diagnosis';
 import { terminal } from './terminal';
 import { updates } from './updates';
+import { seasons } from './seasons';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const en: Messages = {
@@ -118,4 +119,5 @@ export const en: Messages = {
   diagnosis,
   terminal,
   updates,
+  seasons,
 };

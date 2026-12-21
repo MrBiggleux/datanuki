@@ -9,6 +9,8 @@ const url = process.env.DATANUKI_URL ?? 'http://localhost:1420';
 const out = process.argv[2] ?? 'screenshots';
 const theme = process.env.DATANUKI_THEME ?? 'dark';
 const language = process.env.DATANUKI_LANG ?? 'fr';
+// `DATANUKI_SHOTS=saisons` : seulement les captures des thèmes « Saisons » (fin du script).
+const only = process.env.DATANUKI_SHOTS;
 mkdirSync(out, { recursive: true });
 
 // CHROMIUM_PATH : navigateur déjà installé (sinon celui de Playwright, `npx playwright install`).
@@ -76,6 +78,19 @@ const typeSql = async (sql) => {
 };
 
 try {
+  if (only !== 'saisons') await mainShots();
+  await seasonShots();
+} catch (error) {
+  // En cas d'échec : capture de l'état de la page pour comprendre.
+  console.error(error.message);
+  await page.screenshot({ path: `${out}/erreur.png` }).catch(() => undefined);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}
+
+/** Captures de l'application, dans l'ordre du README. */
+async function mainShots() {
   await page.goto(url);
   await page.waitForSelector('.connection-card');
   await shot('01-accueil');
@@ -379,11 +394,65 @@ ORDER BY prix_moyen DESC;`);
   await page.locator('.compare-script-editor .cm-content').waitFor();
   await shot('30-script-synchronisation');
   await page.keyboard.press('Escape');
-} catch (error) {
-  // En cas d'échec : capture de l'état de la page pour comprendre.
-  console.error(error.message);
-  await page.screenshot({ path: `${out}/erreur.png` }).catch(() => undefined);
-  process.exitCode = 1;
-} finally {
-  await browser.close();
+}
+
+/**
+ * Thèmes « Saisons » (kit `@bestiaire/seasons`) : une page neuve par occasion, choisie dans les
+ * réglages pour que les captures ne dépendent pas de la date ; affichage allégé coupé (Chromium
+ * sans carte graphique l'active, et le ciel ne s'anime jamais en affichage allégé).
+ */
+async function seasonShots() {
+  const seasonPage = async (kind, occasion) => {
+    const p = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1,
+    });
+    p.on('pageerror', (e) => console.error('Erreur de la page :', e.message));
+    await p.addInitScript(
+      ([language, kind, occasion]) => {
+        localStorage.clear();
+        localStorage.setItem(
+          'datanuki.settings',
+          JSON.stringify({
+            state: {
+              language,
+              theme: kind,
+              darkTheme: 'seasonal-dark',
+              lightTheme: 'seasonal-light',
+              seasonShown: occasion,
+              liteMode: 'off',
+            },
+            version: 3,
+          }),
+        );
+      },
+      [language, kind, occasion],
+    );
+    await p.goto(url);
+    await p.waitForSelector('.connection-card');
+    // Le temps que la neige se tasse un peu en bas de la fenêtre.
+    await p.waitForTimeout(6000);
+    return p;
+  };
+  const capture = async (p, name) => {
+    await p.screenshot({ path: `${out}/${name}.png` });
+    console.log(`${out}/${name}.png`);
+  };
+
+  const christmas = await seasonPage('dark', 'christmas');
+  await capture(christmas, '32-saisons-noel-sombre');
+  // Réglages › Apparence : section « Saisons et fêtes ».
+  await christmas.keyboard.press('Control+,');
+  await christmas.waitForSelector('.theme-card');
+  // Toute la section visible, jusqu'au « Logo de saison », sous les cartes des thèmes.
+  await christmas
+    .locator('.setting', { hasText: 'Logo de saison' })
+    .evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await christmas.waitForTimeout(450);
+  await capture(christmas, '34-saisons-reglages');
+  await christmas.close();
+
+  const spring = await seasonPage('light', 'spring');
+  await capture(spring, '33-saisons-printemps-clair');
+  await spring.close();
 }

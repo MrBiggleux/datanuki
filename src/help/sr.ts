@@ -373,7 +373,7 @@ export const sr: HelpContent = {
       title: 'Paneli i raspored',
       summary: 'Postavite panele gde želite, kao u Visual Studiju.',
       keywords:
-        'dock usidravanje zona grupa kartica raspored prevlačenje layout lakši prikaz sporo glatko udaljena radna površina rdp virtuelna mašina server grafička kartica praznici božić sneg pahulje tema zima',
+        'dock usidravanje zona grupa kartica raspored prevlačenje layout lakši prikaz sporo glatko udaljena radna površina rdp virtuelna mašina server grafička kartica godišnja doba praznici božić nova godina uskrs zima proleće leto jesen sneg pahulje latice lišće svici tema hemisfera pravoslavni logo dodatak',
       blocks: [
         {
           type: 'p',
@@ -396,10 +396,10 @@ export const sr: HelpContent = {
           type: 'p',
           text: '{key:palette} (ili lupa gore desno) otvara **paletu komandi**: radnje aktivne kartice (sačuvaj, potvrdi, prekini vezu…) pa opšte, paneli, veze, otvoreni ili sačuvani radni listovi, objekti. {key:goTo} otvara **Idi na…**, bez komandi: tabele, pogledi, rutine i paketi već učitani iz povezanih kartica, radni listovi i veze. Pretraga je približna („oi” pronalazi `order_items`, akcenti se zanemaruju); „>” na početku ostavlja samo komande. **Enter** otvara (dizajner tabele, kod pogleda ili rutine), **Shift+Enter** čita podatke tabele ili pogleda; nedavno izabrane stavke dolaze prve.',
         },
-        { type: 'h', text: 'Praznične teme' },
+        { type: 'h', text: 'Godišnja doba i praznici' },
         {
           type: 'p',
-          text: 'Podešavanja › Izgled: **Praznična noć** (tamna) i **Snežno jutro** (svetla) donose diskretan sneg, koji se pomera pred mišem i gomila se na dnu prozora. Nikad ne pada bez animacija ni u olakšanom prikazu, a podešavanje **Praznični sneg** ga isključuje uz zadržane boje. Od 1. decembra do 6. januara, bez obzira na temu, logo i ikona prozora nose kapu Deda Mraza (podešavanje **Sezonska kapa**; ikona u Dock-u na macOS-u se ne menja). U ovim temama krije se nekoliko iznenađenja: na vama je da ih pronađete.',
+          text: 'Podešavanja › Izgled: **Godišnja doba tamna** i **Godišnja doba svetla** menjaju boje prema prilici dana: **Božić** (od 1. do 29. decembra), **Nova godina** (od 30. decembra do 2. januara), **Uskrs** (od Cveti do Uskršnjeg ponedeljka), inače godišnje doba (**zima**, **proleće**, **leto**, **jesen**, u vreme ravnodnevica i dugodnevica). Prati ih diskretno nebo: sneg koji se gomila na dnu prozora, konfete i vatromet, latice, svici ili lišće, koji se pomeraju pred mišem. Nikad se ne pokreće bez animacija ni u olakšanom prikazu, a podešavanje **Animirano nebo** ga isključuje uz zadržane boje. Bez obzira na temu, logo i ikona prozora nose dodatak prilike: kapu Deda Mraza, šešir za proslavu, zečje uši, vunenu kapu, venac od cveća, slameni šešir ili beretku (podešavanje **Sezonski logo**; ikona u Dock-u na macOS-u se ne menja). Odeljak **Godišnja doba i praznici**: izbor prilike umesto one po datumu, **hemisfera** (na jugu su godišnja doba obrnuta) i **kalendar praznika** (pravoslavni: Uskrs po julijanskom kalendaru, Božić 7. januara). U ovim temama krije se nekoliko iznenađenja: na vama je da ih pronađete.',
         },
       ],
     },
