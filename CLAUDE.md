@@ -103,9 +103,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   these methods with batched queries. Schema as files (issue #9): `lib/schemaFiles.ts` (tested:
   stable `datanuki-schema.json` + one `.sql` per object, `KIND_FOLDERS` mirrored by `FOLDERS` of
   `src-tauri/src/schema_folder.rs`, tested), commands `write_schema_folder` /
-  `read_schema_folder`, schema menu "Export as files…" (`lib/schemaFileActions.ts`), folder side
-  of a comparison (`CompareSide.folder`, `chooseFolder`, `limitSnapshot`), Markdown report
-  `lib/compare/report.ts` (tested, `saveReport`).
+  `read_schema_folder`, schema menu "Export as files…" (`SchemaExportDialog`,
+  `lib/schemaFileActions.ts`), folder side of a comparison (`CompareSide.folder`, `chooseFolder`,
+  `limitSnapshot`). Reference data (phase 2): `lib/referenceData.ts` (tested: `data/<table>.json`,
+  one row per line sorted by key, at most `MAX_REFERENCE_ROWS`, binary columns dropped, masked
+  tables refused, never written; `referencePlan` for a folder side), read on a separate session
+  (`querySession`), `ManifestTable.data`, `folderData`, `SideState.reference`, folder rows matched
+  in the UI by `matchRows` (`lib/compare/rows.ts`, mirror of the engine's `Matcher`,
+  `dataAvailable`). Report `lib/compare/report.ts` (tested: blocks rendered as Markdown or as a
+  self-contained HTML page with system colors, differing rows; `saveReport`).
 - Connection strings: `lib/connectionString.ts` (tested, field extraction; written back from the
   fields by `buildConnectionString` / `stringFormats`, tested both ways in
   `connectionStringBuild.test.ts`: "Copy string" menu and "From the fields" of `ConnectionDialog`,

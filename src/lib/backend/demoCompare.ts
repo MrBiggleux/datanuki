@@ -2,7 +2,6 @@
 // de démo, lignes rapprochées comme le fait le moteur (`compare.rs`, `Matcher`).
 
 import type {
-  CellValue,
   ColumnMeta,
   DataDiff,
   DbObject,
@@ -10,7 +9,6 @@ import type {
   Provider,
   ResultDiff,
   Row,
-  RowDiff,
   SchemaSnapshot,
   SnapshotObject,
   SnapshotOptions,
@@ -18,6 +16,7 @@ import type {
   SnapshotTable,
 } from '../types';
 import type { Backend } from './index';
+import { matchRows } from '../compare/rows';
 
 const RELATIONS: ObjectKind[] = ['table', 'view', 'materialized-view'];
 
@@ -136,98 +135,6 @@ export async function demoSnapshot(
     objects,
     elapsed: Math.round(performance.now() - started),
   };
-}
-
-/** « +012.500 » → « 12.5 » ; un texte qui n'est pas un nombre reste tel quel (moteur : `decimal`). */
-function decimal(text: string): string {
-  const m = /^\s*([+-]?)(\d*)(?:\.(\d*))?\s*$/.exec(text);
-  if (!m || (!m[2] && !m[3])) return text;
-  const int = m[2].replace(/^0+/, '') || '0';
-  const frac = (m[3] ?? '').replace(/0+$/, '');
-  const zero = int === '0' && !frac;
-  return `${m[1] === '-' && !zero ? '-' : ''}${int}${frac ? `.${frac}` : ''}`;
-}
-
-/** Forme comparable d'une valeur (moteur : `canonical`). */
-function canonical(value: CellValue, number: boolean): string {
-  if (value === null) return '\u0000';
-  if (typeof value === 'boolean') return value ? '1' : '0';
-  if (typeof value === 'number') return String(value);
-  return number ? decimal(value) : value;
-}
-
-/** Lignes des deux côtés rapprochées par leur clé (moteur : `Matcher`). */
-export function matchRows(
-  columnsA: ColumnMeta[],
-  rowsA: Row[],
-  columnsB: ColumnMeta[],
-  rowsB: Row[],
-  keyColumns: number,
-  maxDifferences: number,
-): Omit<DataDiff, 'elapsed'> {
-  const width = Math.max(columnsA.length, columnsB.length);
-  const number = Array.from(
-    { length: width },
-    (_, i) => columnsA[i]?.kind === 'number' || columnsB[i]?.kind === 'number',
-  );
-  const keyLen = Math.min(Math.max(keyColumns, 1), Math.max(width, 1));
-  const key = (row: Row) =>
-    row
-      .slice(0, keyLen)
-      .map((v, i) => canonical(v, number[i]))
-      .join('\u001f');
-  const out: Omit<DataDiff, 'elapsed'> = {
-    rowsA: rowsA.length,
-    rowsB: rowsB.length,
-    same: 0,
-    changed: 0,
-    onlyA: 0,
-    onlyB: 0,
-    duplicates: 0,
-    differences: [],
-    truncated: false,
-  };
-  const keep = (diff: RowDiff) => {
-    if (out.differences.length < maxDifferences) out.differences.push(diff);
-    else out.truncated = true;
-  };
-  const byKey = new Map<string, Row>();
-  for (const row of rowsB) {
-    const k = key(row);
-    if (byKey.has(k)) out.duplicates++;
-    byKey.set(k, row);
-  }
-  const seen = new Set<string>();
-  const onlyA: [string, Row][] = [];
-  for (const a of rowsA) {
-    const k = key(a);
-    if (seen.has(k)) {
-      out.duplicates++;
-      continue;
-    }
-    seen.add(k);
-    const b = byKey.get(k);
-    if (!b) {
-      onlyA.push([k, a]);
-      continue;
-    }
-    byKey.delete(k);
-    const changed: number[] = [];
-    for (let i = keyLen; i < width; i++)
-      if (canonical(a[i] ?? null, number[i]) !== canonical(b[i] ?? null, number[i]))
-        changed.push(i);
-    if (changed.length) {
-      out.changed++;
-      keep({ kind: 'changed', a, b, changed });
-    } else out.same++;
-  }
-  const sorted = (list: [string, Row][]) =>
-    list.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(([, row]) => row);
-  out.onlyA = onlyA.length;
-  out.onlyB = byKey.size;
-  for (const a of sorted(onlyA)) keep({ kind: 'only-a', a });
-  for (const b of sorted([...byKey])) keep({ kind: 'only-b', b });
-  return out;
 }
 
 /** Deux résultats rapprochés par le nom de leurs colonnes (moteur : `compare_result_rows`). */

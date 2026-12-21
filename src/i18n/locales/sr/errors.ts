@@ -71,6 +71,8 @@ export const errors: Messages['errors'] = {
   wrongPassword: 'Pogrešna lozinka ili oštećena datoteka',
   fileNotAllowed:
     'Fajl nije izabran u Datanuki-ju: izaberite ga sa „Otvori…” ili „Sačuvaj kao…”, ili ga prevucite na prozor ({subject})',
+  referenceTooMany: 'Previše redova u {subject} za referentnu tabelu: uporedite je između dve baze',
+  referenceMasked: 'Maskirane vrednosti u {subject}: njeni podaci se ne mogu porediti sa datotekom',
   schemaFolder:
     'Nije Datanuki fascikla šeme (datanuki-schema.json nedostaje ili se ne može pročitati): {subject}',
   shareExpired: 'Ovo deljenje je isteklo: zatražite novo',

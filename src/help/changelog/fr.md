@@ -14,6 +14,7 @@
 * Réglages : la section « Éditeur et résultats », trop chargée, est partagée en **Éditeur**, **Exécution et résultats**, **Connexions** et **Oracle**, chacune avec ses sous-titres
 * Réglages › Connexions : « Reconnecter automatiquement les onglets restaurés » active ou désactive la connexion automatique des onglets rouverts au lancement, et s’applique désormais tout de suite, sans relancer Datanuki
 * Schéma sous forme de fichiers : « Exporter en fichiers… » dans le menu d’un schéma écrit un fichier `.sql` par objet (tables, vues, routines, packages, déclencheurs…) et `datanuki-schema.json`, triés et sans date pour que les diffs Git ne montrent que les vrais changements ; la comparaison prend un tel dossier à la place d’une base (base ↔ dossier avec le script qui réaligne la base, ou dossier ↔ dossier entre deux versions sans aucune base ouverte), et « Rapport… » enregistre les différences en Markdown, colonne par colonne
+* Schéma sous forme de fichiers, données de référence : la fenêtre d’export coche les tables de paramètres et de nomenclature dont les lignes accompagnent le schéma (`data/<table>.json`, une ligne par ligne de texte, triées par clé, pour qu’un diff Git montre chaque ligne ajoutée, retirée ou modifiée) ; la comparaison les confronte à une base (avec le script INSERT / UPDATE / DELETE) ou à un autre dossier, et « Rapport… » enregistre du Markdown ou une page HTML autonome qui liste les lignes différentes
 
 ### 🐛 Corrections
 

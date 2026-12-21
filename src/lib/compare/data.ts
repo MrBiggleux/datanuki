@@ -49,21 +49,29 @@ export function dataPlan(
       : [common, 'row'];
   const columns = [...key, ...common.filter((c) => !key.includes(c))];
   const columnsB = columns.map((c) => inB.get(fold(c))!);
-  const select = (provider: Provider, schema: string, table: string, names: string[]) => {
-    const list = names.map((n) => quoteIdent(provider, n));
-    return (
-      `SELECT ${list.join(', ')}\nFROM ${qualifiedName(provider, { schema, name: table })}\n` +
-      `ORDER BY ${list.slice(0, key.length).join(', ')}`
-    );
-  };
   return {
-    sqlA: select(a.provider, a.schema, a.table.name, columns),
-    sqlB: select(b.provider, b.schema, b.table.name, columnsB),
+    sqlA: selectSql(a.provider, a.schema, a.table.name, columns, key.length),
+    sqlB: selectSql(b.provider, b.schema, b.table.name, columnsB, key.length),
     columns,
     columnsB,
     keyColumns: key.length,
     keyKind,
   };
+}
+
+/** SELECT des colonnes d'une table, triées par les `keyColumns` premières. */
+export function selectSql(
+  provider: Provider,
+  schema: string,
+  table: string,
+  names: string[],
+  keyColumns: number,
+) {
+  const list = names.map((n) => quoteIdent(provider, n));
+  return (
+    `SELECT ${list.join(', ')}\nFROM ${qualifiedName(provider, { schema, name: table })}\n` +
+    `ORDER BY ${list.slice(0, Math.max(keyColumns, 1)).join(', ')}`
+  );
 }
 
 /** Littéral SQL d'une valeur lue. */

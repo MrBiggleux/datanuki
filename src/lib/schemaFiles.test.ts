@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { diffSchemas } from './compare/diff';
+import type { ReferenceData } from './referenceData';
 import {
   MANIFEST,
   fileName,
+  folderData,
+  manifestDataTables,
   limitSnapshot,
   readSchemaFolder,
   schemaFiles,
@@ -184,6 +187,35 @@ describe('schéma sous forme de fichiers', () => {
     expect(diff.objects.filter((o) => o.status === 'changed').map((o) => o.name)).toEqual([
       'trg_orders',
     ]);
+  });
+
+  it('données de référence : un .json par table cochée, cité par le manifeste et relu', () => {
+    const customers: ReferenceData = {
+      table: 'customers',
+      columns: ['id'],
+      kinds: ['number'],
+      key: 1,
+      rows: [[2], [1]],
+    };
+    const files = byPath(schemaFiles(snapshot(), [customers]));
+    expect(Object.keys(files).at(-1)).toBe('data/customers.json');
+    expect(files['data/customers.json']).toContain('"rows": [\n    [1],\n    [2]\n  ]');
+    const manifest = files[MANIFEST];
+    expect(
+      JSON.parse(manifest).tables.find((t: { name: string }) => t.name === 'customers').data,
+    ).toBe('data/customers.json');
+    expect(manifestDataTables(manifest)).toEqual(['customers']);
+    expect(folderData(manifest, files)).toEqual({
+      customers: { ...customers, rows: [[1], [2]], path: 'data/customers.json' },
+    });
+    // Fichier retiré à la main : la table n'a plus de données ; manifeste illisible : aucune.
+    const { ['data/customers.json']: _removed, ...rest } = files;
+    expect(folderData(manifest, rest)).toEqual({});
+    expect(manifestDataTables('{')).toEqual([]);
+    // Sans données cochées, l'export reste celui d'avant.
+    expect(Object.keys(byPath(schemaFiles(snapshot()))).some((p) => p.startsWith('data/'))).toBe(
+      false,
+    );
   });
 
   it('manifeste illisible, d’un autre format ou d’une version future : erreur codée', () => {

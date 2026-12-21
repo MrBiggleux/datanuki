@@ -38,6 +38,7 @@ import { GridFormatDialog } from './GridFormatDialog';
 import { ImportDataDialog } from './ImportDataDialog';
 import { ExportDialog } from './ExportDialog';
 import { SchemaFilterDialog } from './SchemaFilterDialog';
+import { SchemaExportDialog } from './SchemaExportDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { UpdateDialog } from './UpdateDialog';
 
@@ -146,6 +147,9 @@ export function Dialogs() {
           view={dialog.view}
           onClose={close}
         />
+      )}
+      {dialog?.kind === 'schema-export' && (
+        <SchemaExportDialog tabId={dialog.tabId} schema={dialog.schema} onClose={close} />
       )}
       {dialog?.kind === 'comments' && provider && (
         <CommentsDialog

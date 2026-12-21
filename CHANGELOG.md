@@ -14,6 +14,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Settings: the crowded “Editor and results” section is split into **Editor**, **Execution and results**, **Connections** and **Oracle**, each with group headings
 * Settings › Connections: “Reconnect restored tabs automatically” turns on or off the automatic connection of the tabs reopened at startup, and now applies right away, without restarting Datanuki
 * Schema as files: “Export as files…” in a schema’s menu writes one `.sql` file per object (tables, views, routines, packages, triggers…) plus `datanuki-schema.json`, sorted and without dates so that Git diffs only show real changes; the comparison takes such a folder instead of a database (database ↔ folder with the script that realigns the database, or folder ↔ folder between two versions without any open database), and “Report…” saves the differences as Markdown, column by column
+* Schema as files, reference data: the export window ticks the parameter and code-list tables whose rows go with the schema (`data/<table>.json`, one row per line, sorted by key, so a Git diff shows each added, removed or changed row); the comparison checks them against a database (with the INSERT / UPDATE / DELETE script) or another folder, and “Report…” saves Markdown or a self-contained HTML page that lists the differing rows
 
 ### 🐛 Fixes
 
