@@ -950,8 +950,8 @@ export interface BindOutcome {
   cursor?: ExecOutcome;
 }
 
-export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'sql' | 'markdown';
-export const EXPORT_FORMATS: ExportFormat[] = ['xlsx', 'csv', 'json', 'sql', 'markdown'];
+export type ExportFormat = 'csv' | 'xlsx' | 'json' | 'sql' | 'markdown' | 'parquet';
+export const EXPORT_FORMATS: ExportFormat[] = ['xlsx', 'csv', 'json', 'parquet', 'sql', 'markdown'];
 
 export interface ExportOptions {
   format: ExportFormat;
@@ -1199,6 +1199,15 @@ export interface AttachedFile {
   path: string;
   kind: DataFileKind;
   objects: string[];
+}
+
+/** Famille d'une base attachée à un onglet DuckDB (`attach.rs`). */
+export type AttachKind = 'postgres' | 'mysql' | 'sqlite' | 'duckdb';
+
+/** Base attachée à un onglet DuckDB, en lecture seule : son nom dans les requêtes. */
+export interface AttachedDatabase {
+  alias: string;
+  kind: AttachKind;
 }
 
 /** Fichiers déposés sur la fenêtre : scripts (lus) et fichiers de données (chemins). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogName, qualifiedName, quoteIdent, selectTop } from './ident';
+import { catalogName, qualifiedName, quoteIdent, schemaIdent, selectTop } from './ident';
 
 describe('quoteIdent', () => {
   it('guillemets seulement si nécessaire', () => {
@@ -55,5 +55,22 @@ describe('catalogName', () => {
     expect(catalogName('"Clients"', 'oracle', known)).toBe('Clients');
     expect(catalogName('[Order Lines]', 'sql-server')).toBe('Order Lines');
     expect(catalogName('`order lines`', 'mysql')).toBe('order lines');
+  });
+});
+
+describe('bases attachées à DuckDB (`base.schéma`)', () => {
+  it('écrit la base et le schéma en deux noms', () => {
+    expect(schemaIdent('duckdb', 'ventes.public')).toBe('ventes.public');
+    expect(schemaIdent('duckdb', 'ma base.public')).toBe('"ma base".public');
+    expect(qualifiedName('duckdb', { schema: 'ventes.public', name: 'clients' })).toBe(
+      'ventes.public.clients',
+    );
+    expect(qualifiedName('duckdb', { schema: 'stock.main', name: 'lignes de vente' })).toBe(
+      'stock.main."lignes de vente"',
+    );
+    // Schéma de la base courante : comme avant.
+    expect(qualifiedName('duckdb', { schema: 'main', name: 'clients' })).toBe('clients');
+    // Les autres bases ne découpent pas un nom qui contient un point.
+    expect(schemaIdent('postgres', 'a.b')).toBe('"a.b"');
   });
 });

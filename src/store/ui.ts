@@ -114,6 +114,8 @@ export type Dialog =
   | { kind: 'utplsql-setup'; tabId: string }
   /** Export d'un schéma en fichiers (dossier, tables de données de référence). */
   | { kind: 'schema-export'; tabId: string; schema: string }
+  /** Bases attachées à un onglet de données (DuckDB, issue #15). */
+  | { kind: 'attach-database'; tabId: string }
   /** Objets invalides d'un schéma (Oracle), à recompiler. */
   | {
       kind: 'invalid-objects';

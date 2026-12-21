@@ -5,7 +5,7 @@
 // textes ; testé (`dataFiles.test.ts`).
 
 import { quoteIdent, selectTop } from './sql/ident';
-import type { ConnectionConfig, DataFileKind } from './types';
+import type { ConnectionConfig, DataFileKind, Provider } from './types';
 
 /** Extensions proposées par le sélecteur de fichiers (`.gz` : CSV ou JSON compressés). */
 export const DATA_FILE_EXTENSIONS = [
@@ -87,12 +87,29 @@ export function objectName(base: string, taken: string[]): string {
   return chosen;
 }
 
+/**
+ * Atelier « Données locales » : base DuckDB gardée dans le dossier des données de
+ * l'application (`attach::WORKBENCH_FILE`, résolu par le moteur), créée au premier usage.
+ */
+export const WORKBENCH_FILE = ':workbench:';
+
+type DuckLike = Pick<ConnectionConfig, 'provider' | 'file'>;
+
 /** Connexion « Fichiers de données » : toute connexion DuckDB en mémoire en tient lieu. */
-export const isDataConnection = (c: Pick<ConnectionConfig, 'provider' | 'file'>) =>
+export const isMemoryData = (c: DuckLike) =>
   c.provider === 'duckdb' && c.file.trim() === MEMORY_FILE;
 
-/** Connexion créée au premier fichier ouvert, montrée à l'accueil comme les autres. */
-export const dataConnectionDraft = (name: string): ConnectionConfig => ({
+/** Connexion de l'atelier « Données locales ». */
+export const isWorkbench = (c: DuckLike) =>
+  c.provider === 'duckdb' && c.file.trim() === WORKBENCH_FILE;
+
+/**
+ * Connexion de données : « Fichiers de données » (en mémoire) ou atelier. Fichiers à y
+ * ouvrir, bases à y attacher, validation automatique.
+ */
+export const isDataConnection = (c: DuckLike) => isMemoryData(c) || isWorkbench(c);
+
+const duckDraft = (name: string, file: string): ConnectionConfig => ({
   id: '',
   name,
   provider: 'duckdb',
@@ -100,12 +117,53 @@ export const dataConnectionDraft = (name: string): ConnectionConfig => ({
   port: null,
   database: '',
   username: '',
-  file: MEMORY_FILE,
+  file,
   ssl: 'disable',
   integrated: false,
   color: null,
   folder: null,
 });
+
+/** Connexion créée au premier fichier ouvert, montrée à l'accueil comme les autres. */
+export const dataConnectionDraft = (name: string) => duckDraft(name, MEMORY_FILE);
+
+/** Connexion de l'atelier, créée à sa première ouverture. */
+export const workbenchDraft = (name: string) => duckDraft(name, WORKBENCH_FILE);
+
+/** Types de base que DuckDB sait attacher (extensions `postgres`, `mysql`, `sqlite`). */
+const ATTACHABLE: Provider[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'];
+
+/** Pourquoi une connexion ne s'attache pas (`null` : elle s'attache), miroir de `attach::check`. */
+export type AttachRefusal = 'provider' | 'masked' | 'integrated' | 'memory';
+
+export function attachRefusal(
+  c: Pick<ConnectionConfig, 'provider' | 'file' | 'integrated' | 'masking'>,
+  maskForced = false,
+): AttachRefusal | null {
+  if (!ATTACHABLE.includes(c.provider)) return 'provider';
+  if (maskForced || c.masking?.enabled) return 'masked';
+  if (c.integrated) return 'integrated';
+  if (isDataConnection(c) || c.file.trim() === MEMORY_FILE) return 'memory';
+  return null;
+}
+
+/** Base attachée gardée par l'onglet : rattachée à chaque ouverture de sa session. */
+export interface TabAttachment {
+  connectionId: string;
+  alias: string;
+}
+
+/** Liste des bases attachées d'un onglet, `added` remplaçant celle de la même connexion. */
+export function withAttachment(
+  current: readonly TabAttachment[] | undefined,
+  added: TabAttachment,
+): TabAttachment[] {
+  return [...(current ?? []).filter((a) => a.connectionId !== added.connectionId), added];
+}
+
+/** Requête de départ d'une base attachée : ses tables, à lire avec leur nom complet. */
+export const attachedQuery = (alias: string) =>
+  `SELECT table_schema, table_name, table_type\nFROM information_schema.tables\nWHERE table_catalog = '${alias.replace(/'/g, "''")}'\nORDER BY 1, 2;`;
 
 /** Liste des fichiers d'un onglet, les nouveaux ajoutés à la fin sans doublon. */
 export function withDataFiles(current: readonly string[] | undefined, added: readonly string[]) {

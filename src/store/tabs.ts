@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { backend } from '../lib/backend';
 import type { AdminSection } from '../lib/admin/model';
 import type { DataView } from '../lib/dataView';
+import type { TabAttachment } from '../lib/dataFiles';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
 import type { DbObject, DebugBreakpoint, DebugUnit, FileEncoding } from '../lib/types';
@@ -178,6 +179,11 @@ export interface SessionTab {
    * à chaque ouverture de sa session (`lib/dataFileActions.ts`).
    */
   dataFiles?: string[];
+  /**
+   * Onglet de données (« Fichiers de données » ou atelier) : connexions attachées en lecture
+   * seule, attachées de nouveau à chaque ouverture de sa session (`lib/attachActions.ts`).
+   */
+  attached?: TabAttachment[];
 }
 
 interface TabsState {
@@ -218,6 +224,7 @@ interface TabsState {
   setSchema: (tabId: string, schema: string) => void;
   /** Fichiers de données de l'onglet (liste complète). */
   setDataFiles: (tabId: string, files: string[]) => void;
+  setAttached: (tabId: string, attached: TabAttachment[]) => void;
 }
 
 /**
@@ -577,6 +584,13 @@ export const useTabs = create<TabsState>()(
           tabs: mapTab(s.tabs, tabId, (t) => ({
             ...t,
             dataFiles: files.length ? files : undefined,
+          })),
+        })),
+      setAttached: (tabId, attached) =>
+        set((s) => ({
+          tabs: mapTab(s.tabs, tabId, (t) => ({
+            ...t,
+            attached: attached.length ? attached : undefined,
           })),
         })),
     }),

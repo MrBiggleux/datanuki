@@ -8,7 +8,7 @@ import {
   runExport,
   type ExportSource,
 } from '../../lib/exportActions';
-import { backend } from '../../lib/backend';
+import { backend, realEngine } from '../../lib/backend';
 import { EXPORT_FORMATS, type ExportFormat } from '../../lib/types';
 import { connectionById } from '../../store/connections';
 import { useSettings } from '../../store/settings';
@@ -17,9 +17,12 @@ import { errorText, notify, record } from '../../store/toasts';
 import { Select } from '../Select';
 import { Field, Modal, Segmented, Spinner } from '../ui';
 
+/** Formats proposés : Parquet est écrit par DuckDB, dans le moteur de l'application seulement. */
+const FORMATS = EXPORT_FORMATS.filter((format) => realEngine || format !== 'parquet');
+
 /**
  * Export d'un résultat (lignes lues, ou toute la requête relue en flux) ou d'une table de
- * l'arborescence, en Excel, CSV, JSON, SQL (INSERT) ou Markdown (issue #8).
+ * l'arborescence, en Excel, CSV, JSON, Parquet, SQL (INSERT) ou Markdown (issue #8).
  */
 export function ExportDialog({ source, onClose }: { source: ExportSource; onClose: () => void }) {
   const t = useT();
@@ -28,7 +31,10 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
     const id = tabById(source.tabId)?.connectionId;
     return id ? connectionById(id)?.provider : undefined;
   })();
-  const [format, setFormat] = useState<ExportFormat>(settings.exportFormat);
+  // Format retenu, sauf s'il n'est pas proposé ici (Parquet dans la démonstration).
+  const [format, setFormat] = useState<ExportFormat>(() =>
+    FORMATS.includes(settings.exportFormat) ? settings.exportFormat : 'xlsx',
+  );
   // Grille incomplète : « toutes les lignes » par défaut (c'est souvent ce qu'on cherche).
   const canChoose = !!source.resultId && !!source.query && !!source.partial;
   const [all, setAll] = useState(!source.resultId || canChoose);
@@ -119,7 +125,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
           <Select<ExportFormat>
             value={format}
             aria-label={t('exports.format')}
-            options={EXPORT_FORMATS.map((value) => ({
+            options={FORMATS.map((value) => ({
               value,
               label: t(`exports.formats.${value}`),
             }))}

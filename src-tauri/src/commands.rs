@@ -1637,6 +1637,42 @@ pub async fn attach_data_file(
     state.sessions.attach_data_file(&session_id, &path).await
 }
 
+/// Attache une connexion enregistrée à une session DuckDB, en lecture seule (`attach.rs`) :
+/// mot de passe lu du trousseau par le moteur (jamais par l'interface), tunnel SSH au besoin.
+/// Extension de la base à télécharger : `ExtensionMissing`, sauf avec `install` (accord de
+/// l'utilisateur).
+#[tauri::command]
+pub async fn attach_connection(
+    state: State<'_, AppState>,
+    session_id: String,
+    connection_id: String,
+    install: bool,
+) -> CmdResult<datanuki_core::attach::AttachedDatabase> {
+    let saved = state.connections.get(&connection_id)?;
+    let kind = datanuki_core::attach::check(&saved.config, datanuki_core::masking::forced())?;
+    // Trousseau illisible : comme sans mot de passe (le serveur le dira).
+    let password = state.connections.password(&connection_id).ok().flatten();
+    let config = datanuki_core::ssh::tunneled(&saved.config)
+        .await?
+        .unwrap_or_else(|| saved.config.clone());
+    let target = datanuki_core::attach::target(&config, password.as_deref())?;
+    let alias = state
+        .sessions
+        .attach_database(&session_id, &saved.config.name, &target, install)
+        .await?;
+    Ok(datanuki_core::attach::AttachedDatabase { alias, kind })
+}
+
+/// Détache une base attachée par `attach_connection`.
+#[tauri::command]
+pub async fn detach_database(
+    state: State<'_, AppState>,
+    session_id: String,
+    alias: String,
+) -> CmdResult<()> {
+    state.sessions.detach_database(&session_id, &alias).await
+}
+
 #[tauri::command]
 pub async fn invalid_objects(
     state: State<'_, AppState>,

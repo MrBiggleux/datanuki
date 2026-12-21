@@ -91,6 +91,8 @@ export const errors: Messages['errors'] = {
   terminalReadOnly: '„{subject}” je samo za čitanje: nema povezanog terminala',
   terminalMasked: 'Podaci baze „{subject}” su maskirani: nema povezanog terminala',
   terminalConfirm: '„{subject}” je produkciona baza: otvaranje terminala mora da se potvrdi',
+  extensionMissing: 'DuckDB proširenje „{subject}” treba preuzeti',
+  attachMasked: 'Podaci baze „{subject}” su maskirani: baza nije priključena',
   updatesDisabled: 'Automatska ažuriranja su isključena na ovom računaru (DATANUKI_UPDATES)',
   updateCheck: 'Provera ažuriranja nije uspela ({subject} nedostupan?)',
   updateUnavailable:

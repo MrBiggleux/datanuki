@@ -11,7 +11,9 @@ import { PANEL_INFO } from '../components/workspace/dockMenu';
 import { connectionTarget } from './format';
 import { TOOL_PANELS } from './docking';
 import { editorOf, formatInEditor } from './editors';
-import { chooseDataFiles } from './dataFileActions';
+import { chooseDataFiles, openWorkbench } from './dataFileActions';
+import { realEngine } from './backend';
+import { isDataConnection } from './dataFiles';
 import { openSqlFiles } from './fileActions';
 import type { PaletteItem } from './palette';
 import { allowChanges, restoreReadOnly } from './safeguards';
@@ -69,6 +71,9 @@ function commands(): PaletteItem[] {
     command('open-data-file', t('dataFiles.open'), () => void chooseDataFiles(), {
       keywords: 'csv json parquet excel xlsx duckdb data',
     }),
+    command('open-workbench', t('dataFiles.workbenchOpen'), () => void openWorkbench(), {
+      keywords: 'duckdb workbench local data atelier',
+    }),
     command('settings', t('palette.commands.settings'), () => ui.open({ kind: 'settings' }), {
       shortcut: 'settings',
       keywords: 'settings preferences options',
@@ -78,6 +83,15 @@ function commands(): PaletteItem[] {
     }),
     command('releases', t('palette.commands.releases'), () => useHelp.getState().show('releases')),
   ];
+  if (active && realEngine && connection && isDataConnection(connection))
+    list.push(
+      command(
+        'attach-database',
+        t('attach.button'),
+        () => ui.open({ kind: 'attach-database', tabId: active.id }),
+        { keywords: 'attach postgres mysql sqlite duckdb join' },
+      ),
+    );
 
   // Panneaux ancrables : affichés, ou leur zone repliée (comme leurs raccourcis).
   const ai = useSettings.getState().aiEnabled && !useAssist.getState().policy.disabled;

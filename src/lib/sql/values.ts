@@ -8,7 +8,7 @@
 import type { Provider, TableColumns } from '../types';
 import type { OtherSchema } from './complete';
 import { columnTables } from '../paramChoices';
-import { quoteIdent } from './ident';
+import { quoteIdent, schemaIdent } from './ident';
 
 /** Identifiant : entre guillemets, crochets ou accents graves, ou nom simple. */
 const IDENT =
@@ -210,7 +210,7 @@ export function valuesStatement(
   if (provider === 'salesforce') return null;
   const column = quoteIdent(provider, target.column);
   const table = target.schema
-    ? `${quoteIdent(provider, target.schema)}.${quoteIdent(provider, target.table)}`
+    ? `${schemaIdent(provider, target.schema)}.${quoteIdent(provider, target.table)}`
     : quoteIdent(provider, target.table);
   const tests = [`${column} IS NOT NULL`];
   if (target.prefix)

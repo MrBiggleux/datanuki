@@ -18,7 +18,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `Catalog` / `reader()`: every new catalog-reading method goes through it), normalized and
   analyzed execution plans (`plan.rs`; reads `PlanBuffers`, SQL Server `MissingIndex`, Oracle real plan
   `real_plan` through V$SQL_PLAN_STATISTICS_ALL; UI `lib/planCompare.ts`, `lib/indexAdvice.ts` tested,
-  `PlanCompare`, plan history `plans` of `store/results.ts`), CSV / Excel export (`export.rs`). Tauri commands, saved
+  `PlanCompare`, plan history `plans` of `store/results.ts`), CSV / Excel / Parquet export (`export.rs`, `parquet.rs`). Tauri commands, saved
   connections and keyring: `src-tauri/src/`.
 - iPad version (experimental, docs/IOS.md): Tauri iOS target, Xcode project in
   `src-tauri/gen/apple` (team in `bundle.iOS` of `tauri.conf.json`), `npm run ios:build`;
@@ -260,20 +260,37 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `lib/paramChoices.ts` (tested: compared column, key, readable column, query per database),
   `lib/paramChoiceActions.ts`, `hooks/useParamChoices.ts`, `ParamChoices.tsx`,
   `store/paramLabels.ts` (readable column chosen per table).
-- Data files as a database (issue #15 phase 1): engine `datafile.rs` (tested: kind by extension,
+- Data files as a database (issue #15): engine `datafile.rs` (tested: kind by extension,
   object names, views, workbook sheets typed from their cells through calamine),
   `Driver::attach_data_file` (DuckDB only: CSV / JSON / Parquet as views, workbooks as tables;
   readers built in by the `json` and `parquet` features of the `duckdb` crate: no extension
   download; `icu` still installed by DuckDB on first use, as before),
   `Sessions::attach_data_file`, command `attach_data_file` (`file_access.check` first); UI
   `lib/dataFiles.ts` (tested, mirror of the engine's names; `isDataConnection`: DuckDB
-  `:memory:`), `lib/dataFileActions.ts` (`openDataFiles`: active "Data files" tab or the data
-  connection's tab, connection created on first use; `chooseDataFiles`; files re-attached by
-  `onSessionOpened` of `store/sessions.ts`, kept in `SessionTab.dataFiles`; data tabs in
+  `:memory:` (`isMemoryData`) or the workbench (`isWorkbench`)), `lib/dataFileActions.ts`
+  (`openDataFiles`: active data tab or the "Data files" connection's tab, connection created on
+  first use; `chooseDataFiles`; files re-attached by `onSessionOpened` of `store/sessions.ts`,
+  kept in `SessionTab.dataFiles`, never for the workbench whose views persist; data tabs in
   auto-commit), drop routed by `onFilesDropped` (`DroppedFiles`: scripts and data paths), menu
   entries in Home, the app menu and the palette; demo `demoDataFiles.ts` (CSV / JSON as sql.js
-  tables, small files kept in local storage). Phase 2 (ATTACH of other databases, Parquet export)
-  in issue #15.
+  tables, small files kept in local storage). Phase 2: "Local data" workbench (file
+  `:workbench:` = `attach::WORKBENCH_FILE`, resolved by the DuckDB driver to
+  `workbench.duckdb` of the app data folder, `set_workbench_file` at startup, created on first
+  use; `openWorkbench`); one DuckDB instance per file in the process (`open_shared`: other
+  connections are `try_clone`s, two instances would corrupt the file); attached databases
+  (`attach.rs`, tested: `check` (no extension, masked, integrated), `target` per provider
+  (secret parameters, libpq / MySQL options; never a password in the path), `attach_sql`;
+  `Driver::attach_database` / `detach_database`, DuckDB: extension `INSTALL`ed only with
+  `install` = the user's consent, else `ExtensionMissing`; temporary secret dropped right after
+  the ATTACH, always `READ_ONLY`), command `attach_connection` (keyring password, SSH tunnel) /
+  `detach_database`; DuckDB catalog: attached schemas named `base.schema`, a bare base name =
+  its default schema (`scope` of `drivers/duckdb.rs`), written by `schemaIdent` /
+  `qualifiedName` of `lib/sql/ident.ts` (tested); UI `lib/attachActions.ts` (consent through
+  `confirm`, `SessionTab.attached` re-attached by `reattach`), `AttachDatabaseDialog` (tree
+  button of data tabs, palette; hidden in the demo: `realEngine`); tests against a real
+  PostgreSQL with `DATANUKI_TEST_PG`. Parquet export: `parquet.rs` (tested: rows staged in an
+  in-memory DuckDB table, column types inferred at the end, `COPY … (FORMAT parquet)`),
+  `ExportFormat::Parquet`, hidden in the demo.
 - Importing data into a table: engine `import.rs` (tested: CSV, workbooks through calamine,
   literals, batched INSERT; all or nothing), commands `preview_data_file`, `import_data`,
   `import_cancel`; `lib/dataImport.ts` (tested), `ImportDataDialog`.

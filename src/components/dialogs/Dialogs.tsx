@@ -39,6 +39,7 @@ import { ImportDataDialog } from './ImportDataDialog';
 import { ExportDialog } from './ExportDialog';
 import { SchemaFilterDialog } from './SchemaFilterDialog';
 import { SchemaExportDialog } from './SchemaExportDialog';
+import { AttachDatabaseDialog } from './AttachDatabaseDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { UpdateDialog } from './UpdateDialog';
 
@@ -147,6 +148,9 @@ export function Dialogs() {
           view={dialog.view}
           onClose={close}
         />
+      )}
+      {dialog?.kind === 'attach-database' && (
+        <AttachDatabaseDialog tabId={dialog.tabId} onClose={close} />
       )}
       {dialog?.kind === 'schema-export' && (
         <SchemaExportDialog tabId={dialog.tabId} schema={dialog.schema} onClose={close} />

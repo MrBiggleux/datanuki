@@ -1181,6 +1181,26 @@ impl Sessions {
         driver.attach_data_file(path).await
     }
 
+    /// Attache une base (`Driver::attach_database`) ; rend son nom dans la session.
+    pub async fn attach_database(
+        &self,
+        session_id: &str,
+        base: &str,
+        target: &crate::attach::AttachTarget,
+        install: bool,
+    ) -> Result<String> {
+        let session = self.session(session_id)?;
+        let mut driver = session.driver.lock().await;
+        driver.attach_database(base, target, install).await
+    }
+
+    /// Détache une base attachée par `attach_database`.
+    pub async fn detach_database(&self, session_id: &str, alias: &str) -> Result<()> {
+        let session = self.session(session_id)?;
+        let mut driver = session.driver.lock().await;
+        driver.detach_database(alias).await
+    }
+
     /// Objets invalides d'un schéma et leurs erreurs (Oracle).
     pub async fn invalid_objects(
         &self,

@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attachedQuery,
+  attachRefusal,
   dataConnectionDraft,
   dataFileKind,
   fileName,
   fileStem,
   isDataConnection,
+  isMemoryData,
+  isWorkbench,
   objectName,
   starterQuery,
+  withAttachment,
   withDataFiles,
+  workbenchDraft,
 } from './dataFiles';
 
 describe('fichiers de données', () => {
@@ -50,5 +56,45 @@ describe('fichiers de données', () => {
       'SELECT *\nFROM ventes\nLIMIT 100;\n\nSELECT *\nFROM Budget_Charges\nLIMIT 100;',
     );
     expect(starterQuery(['ventes 2'])).toContain('FROM "ventes 2"');
+  });
+
+  it('reconnaît l’atelier « Données locales »', () => {
+    const workbench = workbenchDraft('Données locales');
+    expect(workbench.file).toBe(':workbench:');
+    expect(isWorkbench(workbench)).toBe(true);
+    expect(isDataConnection(workbench)).toBe(true);
+    // L'atelier n'est pas la connexion « Fichiers de données » (en mémoire).
+    expect(isMemoryData(workbench)).toBe(false);
+    expect(isMemoryData(dataConnectionDraft('Fichiers'))).toBe(true);
+  });
+
+  it('dit pourquoi une connexion ne s’attache pas (miroir de attach::check)', () => {
+    const base = { file: '', integrated: false, masking: null };
+    expect(attachRefusal({ ...base, provider: 'postgres' })).toBeNull();
+    expect(attachRefusal({ ...base, provider: 'mariadb' })).toBeNull();
+    expect(attachRefusal({ ...base, provider: 'sqlite', file: '/d/a.db' })).toBeNull();
+    expect(attachRefusal({ ...base, provider: 'oracle' })).toBe('provider');
+    expect(attachRefusal({ ...base, provider: 'sql-server' })).toBe('provider');
+    expect(
+      attachRefusal({ ...base, provider: 'postgres', masking: { enabled: true, auto: true } }),
+    ).toBe('masked');
+    expect(attachRefusal({ ...base, provider: 'postgres' }, true)).toBe('masked');
+    expect(attachRefusal({ ...base, provider: 'mysql', integrated: true })).toBe('integrated');
+    expect(attachRefusal(dataConnectionDraft('Fichiers'))).toBe('memory');
+    expect(attachRefusal(workbenchDraft('Atelier'))).toBe('memory');
+  });
+
+  it('garde une base attachée par connexion et liste ses tables', () => {
+    const list = withAttachment([{ connectionId: 'a', alias: 'ventes' }], {
+      connectionId: 'b',
+      alias: 'stock',
+    });
+    expect(withAttachment(list, { connectionId: 'a', alias: 'ventes_2' })).toEqual([
+      { connectionId: 'b', alias: 'stock' },
+      { connectionId: 'a', alias: 'ventes_2' },
+    ]);
+    expect(attachedQuery("o'neil")).toBe(
+      "SELECT table_schema, table_name, table_type\nFROM information_schema.tables\nWHERE table_catalog = 'o''neil'\nORDER BY 1, 2;",
+    );
   });
 });

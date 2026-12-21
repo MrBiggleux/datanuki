@@ -38,6 +38,7 @@ import {
   Check,
   Pi,
   Hammer,
+  Link2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
@@ -81,7 +82,8 @@ import { useAiEnabled } from '../../store/assist';
 import { setSchemaFilter, useConnections } from '../../store/connections';
 import { startObjectDrag } from '../../store/objectDrag';
 import { ROW_HEIGHTS, useSettings } from '../../store/settings';
-import { backend } from '../../lib/backend';
+import { backend, realEngine } from '../../lib/backend';
+import { isDataConnection } from '../../lib/dataFiles';
 import { useSessions } from '../../store/sessions';
 import { tabById, useTabs } from '../../store/tabs';
 import { openCompare } from '../../lib/compareActions';
@@ -442,6 +444,16 @@ export function ObjectTree({
             onChange={(e) => useTree.getState().setFilter(tabId, e.target.value)}
           />
         </label>
+        {realEngine && connection && isDataConnection(connection) && (
+          <button
+            type="button"
+            className="icon-btn small"
+            title={t('attach.button')}
+            onClick={() => useUi.getState().open({ kind: 'attach-database', tabId })}
+          >
+            <Link2 size={14} />
+          </button>
+        )}
         <button
           type="button"
           className={`icon-btn small${isActive(schemaFilter) ? ' active' : ''}`}

@@ -207,6 +207,21 @@ pub trait Driver: Send {
     async fn attach_data_file(&mut self, _path: &str) -> Result<crate::datafile::AttachedFile> {
         Err(err!(Unsupported).subject("data-files"))
     }
+    /// Attache une autre base en lecture seule (DuckDB : `ATTACH`, `attach.rs`) sous un nom
+    /// tiré de `base` ; rend ce nom. Extension absente du poste : `ExtensionMissing`, sauf avec
+    /// `install` (l'utilisateur a accepté son téléchargement).
+    async fn attach_database(
+        &mut self,
+        _base: &str,
+        _target: &crate::attach::AttachTarget,
+        _install: bool,
+    ) -> Result<String> {
+        Err(err!(Unsupported).subject("attach"))
+    }
+    /// Détache une base attachée par `attach_database`.
+    async fn detach_database(&mut self, _alias: &str) -> Result<()> {
+        Err(err!(Unsupported).subject("attach"))
+    }
     /// Recompile un objet (`object_type` : celui d'`InvalidObject`).
     async fn recompile(
         &mut self,

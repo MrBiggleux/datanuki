@@ -24,11 +24,12 @@ import {
   Unplug,
   X,
   FileSpreadsheet,
+  DatabaseZap,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t as translate, useT } from '../i18n';
 import { backend } from '../lib/backend';
-import { chooseDataFiles } from '../lib/dataFileActions';
+import { chooseDataFiles, openWorkbench } from '../lib/dataFileActions';
 import { newScript, openRecentFile, openSqlFiles } from '../lib/fileActions';
 import { shortcutText, withShortcut } from '../lib/shortcuts';
 import { openWorksheet } from '../lib/worksheetActions';
@@ -275,6 +276,12 @@ function newTabMenu(): MenuItem[] {
       title: t('dataFiles.openHint'),
       icon: <FileSpreadsheet size={15} />,
       onClick: () => void chooseDataFiles(),
+    },
+    {
+      label: t('dataFiles.workbenchOpen'),
+      title: t('dataFiles.workbenchHint'),
+      icon: <DatabaseZap size={15} />,
+      onClick: () => void openWorkbench(),
     },
     {
       label: t('files.newFile'),

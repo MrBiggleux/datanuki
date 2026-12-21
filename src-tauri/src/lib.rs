@@ -130,6 +130,11 @@ pub fn run() {
             app.manage(terminal::TerminalState::new());
             app.manage(updates::UpdateState::new());
             let config = app.path().app_config_dir()?;
+            // Atelier « Données locales » : base DuckDB du dossier des données, créée au
+            // premier usage.
+            datanuki_core::drivers::duckdb::set_workbench_file(
+                app.path().app_data_dir()?.join("workbench.duckdb"),
+            );
             // Clés des serveurs SSH approuvées dans Datanuki (tunnels).
             datanuki_core::ssh::set_known_hosts(config.join("known_hosts"));
             let connections = ConnectionStore::load(
@@ -291,6 +296,8 @@ pub fn run() {
             commands::compare_cancel,
             commands::preview_data_file,
             commands::attach_data_file,
+            commands::attach_connection,
+            commands::detach_database,
             commands::activity,
             commands::end_session,
             commands::import_data,

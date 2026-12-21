@@ -1,8 +1,9 @@
 // Fichiers de données ouverts comme une base (issue #15) : déposés sur la fenêtre ou choisis
-// (« Ouvrir un fichier de données… »), ils entrent dans l'onglet « Fichiers de données » actif,
-// sinon dans celui de la connexion DuckDB en mémoire, créée au premier usage. Chaque fichier y
-// devient une vue (une table par feuille d'un classeur) ; la liste est gardée par l'onglet et
-// rattachée de nouveau à chaque ouverture de sa session (la base vit en mémoire).
+// (« Ouvrir un fichier de données… »), ils entrent dans l'onglet de données actif (« Fichiers
+// de données » ou atelier « Données locales »), sinon dans celui de la connexion DuckDB en
+// mémoire, créée au premier usage. Chaque fichier y devient une vue (une table par feuille d'un
+// classeur). En mémoire, la liste est gardée par l'onglet et rattachée de nouveau à chaque
+// ouverture de sa session ; dans l'atelier, les vues sont gardées par son fichier.
 
 import { t } from '../i18n';
 import { connectionById, useConnections } from '../store/connections';
@@ -10,12 +11,16 @@ import { onSessionOpened, useSessions } from '../store/sessions';
 import { tabById, useTabs } from '../store/tabs';
 import { notify } from '../store/toasts';
 import { backend } from './backend';
+import { reattach } from './attachActions';
 import {
   dataConnectionDraft,
   fileName,
   isDataConnection,
+  isMemoryData,
+  isWorkbench,
   starterQuery,
   withDataFiles,
+  workbenchDraft,
 } from './dataFiles';
 import { refreshSchema } from './ddlActions';
 import type { AttachedFile, SavedConnection } from './types';
@@ -23,17 +28,37 @@ import { showInSheet } from './worksheetActions';
 
 /** Connexion « Fichiers de données » : la première DuckDB en mémoire, sinon créée. */
 async function dataConnection(): Promise<SavedConnection> {
-  const existing = useConnections.getState().list.find(isDataConnection);
+  const existing = useConnections.getState().list.find(isMemoryData);
   if (existing) return existing;
   return useConnections.getState().save(dataConnectionDraft(t('dataFiles.connectionName')));
 }
 
-/** Onglet d'une connexion « Fichiers de données ». */
-export const isDataTab = (tabId: string | null) => {
+/** Connexion de l'atelier « Données locales », créée à sa première ouverture. */
+async function workbenchConnection(): Promise<SavedConnection> {
+  const existing = useConnections.getState().list.find(isWorkbench);
+  if (existing) return existing;
+  return useConnections.getState().save(workbenchDraft(t('dataFiles.workbenchName')));
+}
+
+const tabConnection = (tabId: string | null) => {
   const connectionId = tabId ? tabById(tabId)?.connectionId : null;
-  const connection = connectionId ? connectionById(connectionId) : undefined;
+  return connectionId ? connectionById(connectionId) : undefined;
+};
+
+/** Onglet d'une connexion de données (« Fichiers de données » ou atelier). */
+export const isDataTab = (tabId: string | null) => {
+  const connection = tabConnection(tabId);
   return !!connection && isDataConnection(connection);
 };
+
+/** Ouvre l'atelier « Données locales » (base DuckDB gardée sur le poste). */
+export async function openWorkbench() {
+  try {
+    useTabs.getState().open((await workbenchConnection()).id);
+  } catch (error) {
+    notify.error(t('dataFiles.connectionFailed'), error);
+  }
+}
 
 /**
  * Ouvre des fichiers de données : dans l'onglet actif s'il est un onglet « Fichiers de
@@ -71,6 +96,15 @@ const key = (tabId: string, path: string) => `${tabId}\n${path}`;
 async function addDataFiles(tabId: string, paths: string[]) {
   const tab = tabById(tabId);
   if (!tab) return;
+  // Atelier : les vues restent dans son fichier, rien à rattacher à la prochaine session.
+  const connection = tabConnection(tabId);
+  if (connection && isWorkbench(connection)) {
+    const info = await useSessions.getState().ensure(tabId);
+    if (!info) return;
+    for (const path of paths) announce.add(key(tabId, path));
+    await attach(tabId, info.sessionId, info.server.defaultSchema, paths, false);
+    return;
+  }
   const fresh = paths.filter((p) => !tab.dataFiles?.includes(p));
   if (!fresh.length) {
     notify.flash(t('dataFiles.alreadyOpen'));
@@ -93,7 +127,13 @@ async function addDataFiles(tabId: string, paths: string[]) {
  * Rattache des fichiers à la session : les objets créés sont annoncés pour les fichiers qui
  * viennent d'être ouverts ; un fichier en échec (déplacé, illisible) quitte la liste.
  */
-async function attach(tabId: string, sessionId: string, fallbackSchema: string, paths: string[]) {
+async function attach(
+  tabId: string,
+  sessionId: string,
+  fallbackSchema: string,
+  paths: string[],
+  kept = true,
+) {
   const attached: AttachedFile[] = [];
   const failed: string[] = [];
   for (const path of paths) {
@@ -106,7 +146,7 @@ async function attach(tabId: string, sessionId: string, fallbackSchema: string, 
       notify.error(t('dataFiles.attachFailed', { name: fileName(path) }), error);
     }
   }
-  if (failed.length) {
+  if (failed.length && kept) {
     const list = tabById(tabId)?.dataFiles ?? [];
     useTabs.getState().setDataFiles(
       tabId,
@@ -128,8 +168,10 @@ async function attach(tabId: string, sessionId: string, fallbackSchema: string, 
 }
 
 // Session ouverte (nouvel onglet, reconnexion, redémarrage) : la base en mémoire est vide,
-// les fichiers de l'onglet y sont rattachés de nouveau.
+// les fichiers de l'onglet y sont rattachés de nouveau ; les bases attachées (en mémoire comme
+// dans l'atelier : un ATTACH ne dure que le temps de la session) aussi.
 onSessionOpened(async (tabId, info) => {
   const files = tabById(tabId)?.dataFiles;
   if (files?.length) await attach(tabId, info.sessionId, info.server.defaultSchema, files);
+  await reattach(tabId, info.sessionId);
 });

@@ -1,8 +1,28 @@
 import type { Provider } from '../types';
 
+import { qualifiedName as kitQualifiedName, quoteIdent } from '@bestiaire/ef';
+
 // Noms délimités seulement si nécessaire (mots réservés, casse, caractères spéciaux) : écrits
 // une fois dans le kit du Bestiaire, avec le code EF Core qui les utilise.
-export { isReserved, qualifiedName, quoteIdent } from '@bestiaire/ef';
+export { isReserved, quoteIdent } from '@bestiaire/ef';
+
+/**
+ * Schéma écrit dans une requête. DuckDB : le moteur nomme `base.schéma` un schéma d'une base
+ * attachée (issue #15) ; il s'écrit en deux noms, chacun délimité au besoin.
+ */
+export function schemaIdent(provider: Provider, schema: string): string {
+  const dot = provider === 'duckdb' ? schema.indexOf('.') : -1;
+  if (dot > 0)
+    return `${quoteIdent(provider, schema.slice(0, dot))}.${quoteIdent(provider, schema.slice(dot + 1))}`;
+  return quoteIdent(provider, schema);
+}
+
+/** Nom complet d'un objet (`schéma.nom`, schéma omis quand il va de soi). */
+export function qualifiedName(provider: Provider, object: { schema: string; name: string }) {
+  if (provider === 'duckdb' && object.schema.indexOf('.') > 0)
+    return `${schemaIdent(provider, object.schema)}.${quoteIdent(provider, object.name)}`;
+  return kitQualifiedName(provider, object);
+}
 
 /** SELECT des premières lignes d'une table, dans la syntaxe de la base. */
 export function selectTop(provider: Provider, table: string, rows: number, columns = '*') {

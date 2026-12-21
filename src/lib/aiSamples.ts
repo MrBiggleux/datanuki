@@ -5,7 +5,7 @@
 // omis, colonnes sensibles (mots de passe, jetons, IBAN…) masquées. Lecture dans la session
 // de l'onglet : `readSamples` de `lib/aiActions.ts`.
 
-import { quoteIdent } from './sql/ident';
+import { quoteIdent, schemaIdent } from './sql/ident';
 import type { ColumnMeta, Provider, Row } from './types';
 
 /** Réglage : jamais d'échantillon, au choix à chaque demande, ou joint d'office. */
@@ -31,7 +31,7 @@ export function sampleStatement(
   // Salesforce : SOQL, objets nommés seuls ; FIELDS(ALL) demande LIMIT 200 au plus.
   if (provider === 'salesforce') return `SELECT FIELDS(ALL) FROM ${table} LIMIT ${n}`;
   const name = schema
-    ? `${quoteIdent(provider, schema)}.${quoteIdent(provider, table)}`
+    ? `${schemaIdent(provider, schema)}.${quoteIdent(provider, table)}`
     : quoteIdent(provider, table);
   switch (provider) {
     case 'sql-server':
