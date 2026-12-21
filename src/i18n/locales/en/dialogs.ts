@@ -186,7 +186,7 @@ export const dialogs: Messages['dialogs'] = {
     startPages: { home: 'Home', last: 'Last tab' },
     reconnectOnStart: 'Reconnect restored tabs automatically',
     reconnectOnStartDesc:
-      'A tab reopened at startup connects as soon as it is shown. Off: it stays disconnected until “Connect” or running a query.',
+      'A tab reopened at startup connects as soon as it is shown. Off: you move between tabs without reopening any connection; a tab connects when asked to (“Connect”, running a query, clicking the connection on the home page).',
     about: 'A fast, elegant desktop database client.',
     version: 'Version {version}',
     engine: 'Engine: {engine}',

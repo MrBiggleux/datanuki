@@ -14,7 +14,7 @@ import {
 import { connectionById, useConnections } from './connections';
 import { stopTabListener } from './listeners';
 import { autoCommitFor, useSettings } from './settings';
-import { tabById, useTabs } from './tabs';
+import { onTabReopened, tabById, useTabs } from './tabs';
 import { errorText, record } from './toasts';
 import { askPassword } from './ui';
 
@@ -275,6 +275,11 @@ useSettings.subscribe((state, previous) => {
 });
 useSessions.subscribe((state) => {
   for (const id of untouched) if (touched(state.byTab[id])) untouched.delete(id);
+});
+// Connexion ouverte à la demande (clic sur la connexion à l'accueil, palette, Jump List…) :
+// un onglet restauré laissé déconnecté par le réglage se connecte, comme un nouvel onglet.
+onTabReopened((tabId) => {
+  if (untouched.has(tabId)) void useSessions.getState().ensure(tabId);
 });
 
 // Fermer un onglet ferme sa session.

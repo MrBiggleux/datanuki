@@ -184,7 +184,7 @@ export const dialogs = {
     startPages: { home: 'Accueil', last: 'Dernier onglet' },
     reconnectOnStart: 'Reconnecter automatiquement les onglets restaurés',
     reconnectOnStartDesc:
-      'Un onglet rouvert au lancement se connecte dès qu’on l’affiche. Désactivé : il reste déconnecté jusqu’à « Se connecter » ou l’exécution d’une requête.',
+      'Un onglet rouvert au lancement se connecte dès qu’on l’affiche. Désactivé : on passe d’un onglet à l’autre sans rouvrir de connexion ; il se connecte à la demande (« Se connecter », exécution d’une requête, clic sur la connexion à l’accueil).',
     about: 'Client de bases de données de bureau, rapide et élégant.',
     version: 'Version {version}',
     engine: 'Moteur : {engine}',
