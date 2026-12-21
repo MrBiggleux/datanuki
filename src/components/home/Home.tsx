@@ -62,7 +62,7 @@ import { HomeStats } from './HomeStats';
 import { SelectionBar } from './SelectionBar';
 import { TagEditor } from './TagEditor';
 import { TagChip } from './Tags';
-import { FestiveLogo } from '../FestiveLogo';
+import { SeasonalLogo } from '../seasons/SeasonalLogo';
 
 /** Menu « Fichier » de l'accueil : ouvrir un script, importer des connexions ou un partage. */
 const fileMenu = (t: Translate): MenuItem[] => [
@@ -223,7 +223,7 @@ export function Home() {
     <div className={`home${selecting ? ' selecting' : ''}`}>
       <div className={`home-inner${wide ? ' wide' : ''}`}>
         <header className="home-header">
-          <FestiveLogo className="home-logo" />
+          <SeasonalLogo className="home-logo" />
           <div className="grow">
             <h1>{t('home.title')}</h1>
             <p className="muted">{t('home.subtitle')}</p>

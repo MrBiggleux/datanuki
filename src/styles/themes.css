@@ -92,16 +92,11 @@
   --terminal-bright-magenta: #d99ae9;
   --terminal-bright-cyan: #6fd8e6;
   --terminal-bright-white: #ffffff;
-  /* Bonnet de saison (logo, icône de la fenêtre), quel que soit le thème. */
-  --festive-red: #d23a4b;
-  --festive-fur: #f8faf8;
   color-scheme: dark;
 }
 
 [data-kind='light'] {
   --row-alt: rgba(15, 23, 42, 0.025);
-  --festive-red: #c22f42;
-  --festive-fur: #ffffff;
   --logo-surface: var(--bg-elev-2);
   --logo-border: var(--border);
   --shadow: 0 12px 40px rgba(15, 23, 42, 0.14);
@@ -347,42 +342,6 @@
   --syn-path: #a5d6ff;
 }
 
-/* Nuit de fête : sapin de nuit, accent rouge houx, surlignage doré ; la neige tombe
-   (components/Snowfall.tsx, réglage « Neige »). */
-[data-palette='festive-dark'] {
-  --bg: #0c1613;
-  --bg-elev: #12201b;
-  --bg-elev-2: #182a23;
-  --bg-hover: #20352d;
-  --border: #22372f;
-  --border-strong: #31493f;
-  --text: #eef3ee;
-  --text-muted: #a5b6ad;
-  --text-faint: #71877c;
-  --highlight: #f2c14e;
-  --highlight-text: #1a1408;
-  --accent: #d23a4b;
-  --error: #ff6b5e;
-  --warn: #f2b84e;
-  --info: #7cc3f0;
-  --ok: #4cc38a;
-  --syn-keyword: #ff8592;
-  --syn-string: #7fd49b;
-  --syn-number: #f2c14e;
-  --syn-comment: #7f958a;
-  --syn-type: #f5d48a;
-  --syn-method: #8fd3ff;
-  --syn-key: #e6a3ff;
-  --syn-constant: #ffab70;
-  --syn-path: #9cc8b5;
-  --snow: rgba(255, 255, 255, 0.92);
-  --snow-ridge: rgba(240, 246, 255, 0.85);
-  --festive-gold: #f2c14e;
-  --festive-red: #d23a4b;
-  --festive-fur: #f8faf8;
-  --festive-sleigh: rgba(238, 243, 238, 0.55);
-}
-
 /* Contraste élevé sombre : blanc sur noir, accent jaune (repris de Makeneko). */
 [data-palette='high-contrast-dark'] {
   --bg: #000000;
@@ -530,42 +489,6 @@
   --syn-path: #4f6a70;
 }
 
-/* Matin enneigé : blanc de neige, accent rouge canneberge, verts de sapin ; flocons bleutés
-   pour se voir sur le fond clair. */
-[data-palette='festive-light'] {
-  --bg: #f5f8fa;
-  --bg-elev: #ffffff;
-  --bg-elev-2: #edf2f5;
-  --bg-hover: #e4ecf0;
-  --border: #dae3e9;
-  --border-strong: #c3d0d8;
-  --text: #17252a;
-  --text-muted: #55686e;
-  --text-faint: #7a8b90;
-  --highlight: #fde68a;
-  --highlight-text: #1a1a1a;
-  --accent: #b5283a;
-  --error: #dc2626;
-  --warn: #c76a00;
-  --info: #2563eb;
-  --ok: #15803d;
-  --syn-keyword: #b5283a;
-  --syn-string: #17794a;
-  --syn-number: #9a6200;
-  --syn-comment: #6b7d82;
-  --syn-type: #855400;
-  --syn-method: #1d5fa8;
-  --syn-key: #8b3fa8;
-  --syn-constant: #c2410c;
-  --syn-path: #2b6f7a;
-  --snow: rgba(120, 158, 184, 0.75);
-  --snow-ridge: rgba(206, 222, 233, 0.95);
-  --festive-gold: #c99a1e;
-  --festive-red: #b5283a;
-  --festive-fur: #ffffff;
-  --festive-sleigh: rgba(23, 37, 42, 0.35);
-}
-
 /* Contraste élevé clair : noir sur blanc, accent bleu profond (repris de Makeneko). */
 [data-palette='high-contrast-light'] {
   --bg: #ffffff;
@@ -594,6 +517,531 @@
   --syn-key: #850058;
   --syn-constant: #9c3000;
   --syn-path: #004a62;
+}
+
+/* ── Saisons ──────────────────────────────────────────────────────────────────
+ * Thèmes « Saisons » (lib/themes.ts, `seasonalPalette`) : la palette appliquée est la variante
+ * de l'occasion du jour (`seasonal-<famille>-<occasion>`, kit `@bestiaire/seasons` : Noël, Nouvel
+ * An, Pâques, sinon la saison). La base de chaque famille est complétée par chaque variante :
+ * surfaces, texte, accent, coloration, et les couleurs du ciel dessiné par `<SeasonalSky>` du kit
+ * (`--season-particle-1` à `-3`, `--season-ridge`, `--season-passer`, `--season-glow`).
+ * Contrastes vérifiés par lib/themes.test.ts (WCAG AA). Remplacent les thèmes des fêtes.
+ */
+[data-palette^='seasonal-dark-'],
+[data-palette='seasonal-dark'] {
+  --bg: #0e1220;
+  --bg-elev: #151a2b;
+  --bg-elev-2: #1c2236;
+  --bg-hover: #242b42;
+  --border: #252c43;
+  --border-strong: #343c58;
+  --text: #e8ebf3;
+  --text-muted: #a3aac0;
+  --text-faint: #737b96;
+  --highlight: #f5d76e;
+  --highlight-text: #1a1a1a;
+  --accent: #7fb0f5;
+  --error: #ff8080;
+  --warn: #f2b84e;
+  --info: #7cb8ff;
+  --ok: #4cc38a;
+  --syn-keyword: #b4a5ff;
+  --syn-string: #5fd0a0;
+  --syn-number: #7cb4f5;
+  --syn-comment: #8a91a8;
+  --syn-type: #e6c070;
+  --syn-method: #8fb5ff;
+  --syn-key: #d99ae9;
+  --syn-constant: #f79a7c;
+  --syn-path: #8cc2e0;
+}
+
+[data-palette^='seasonal-light-'],
+[data-palette='seasonal-light'] {
+  --bg: #f7f8fb;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f0f2f7;
+  --bg-hover: #e9ecf4;
+  --border: #e1e5ee;
+  --border-strong: #cdd3e0;
+  --text: #1c2030;
+  --text-muted: #555c70;
+  --text-faint: #7d8498;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #2a5fc0;
+  --error: #c42b2b;
+  --warn: #8f5500;
+  --info: #1d5fc4;
+  --ok: #137a3e;
+  --syn-keyword: #5b3fd6;
+  --syn-string: #137a52;
+  --syn-number: #1f63c4;
+  --syn-comment: #626a80;
+  --syn-type: #8a5300;
+  --syn-method: #2f55c9;
+  --syn-key: #8a32ad;
+  --syn-constant: #b23c0a;
+  --syn-path: #2b6f99;
+}
+
+/* Nuit de Noël : sapin de nuit, accent rouge houx, surlignage doré ; neige, neige tassée et traîneau. */
+[data-palette='seasonal-dark-christmas'] {
+  --bg: #0c1613;
+  --bg-elev: #12201b;
+  --bg-elev-2: #182a23;
+  --bg-hover: #20352d;
+  --border: #22372f;
+  --border-strong: #31493f;
+  --text: #eef3ee;
+  --text-muted: #a8b9b0;
+  --text-faint: #7a9085;
+  --highlight: #f2c14e;
+  --highlight-text: #1a1408;
+  --accent: #f0717f;
+  --syn-keyword: #ff8f9b;
+  --syn-string: #7fd49b;
+  --syn-number: #f2c14e;
+  --syn-comment: #869b90;
+  --syn-type: #f5d48a;
+  --syn-method: #8fd3ff;
+  --syn-key: #e6a3ff;
+  --syn-constant: #ffab70;
+  --syn-path: #9cc8b5;
+  --season-particle-1: #ffffff;
+  --season-particle-2: #eaf2ff;
+  --season-particle-3: #dfe9f5;
+  --season-ridge: rgba(240, 246, 255, 0.85);
+  --season-passer: rgba(238, 243, 238, 0.55);
+  --season-glow: #f2c14e;
+}
+
+/* Nouvel An : bleu minuit, accent or champagne ; confettis et feux d’artifice. */
+[data-palette='seasonal-dark-newYear'] {
+  --bg: #0d0f1a;
+  --bg-elev: #13162a;
+  --bg-elev-2: #1a1e36;
+  --bg-hover: #222744;
+  --border: #242a46;
+  --border-strong: #363d62;
+  --text: #eeedf7;
+  --text-muted: #aaadc8;
+  --text-faint: #7a7ea0;
+  --highlight: #f5d76e;
+  --highlight-text: #1a1408;
+  --accent: #e9c46a;
+  --syn-keyword: #c7a6ff;
+  --syn-string: #8fd6c0;
+  --syn-number: #f5d76e;
+  --syn-comment: #8a8eac;
+  --syn-type: #f0b8d8;
+  --syn-method: #8fb5ff;
+  --syn-key: #ff9fc6;
+  --syn-constant: #ffb38a;
+  --syn-path: #9ec8ea;
+  --season-particle-1: #f2c14e;
+  --season-particle-2: #f08bb4;
+  --season-particle-3: #7fd3ff;
+  --season-ridge: rgba(240, 240, 255, 0.6);
+  --season-passer: rgba(240, 240, 255, 0.5);
+  --season-glow: #f5d76e;
+}
+
+/* Pâques : nuit lilas, accent lavande ; pétales et, parfois, un lapin. */
+[data-palette='seasonal-dark-easter'] {
+  --bg: #13111b;
+  --bg-elev: #1a1725;
+  --bg-elev-2: #221e30;
+  --bg-hover: #2a253b;
+  --border: #2c273d;
+  --border-strong: #3e3756;
+  --text: #efeaf6;
+  --text-muted: #b0a8c4;
+  --text-faint: #837b9c;
+  --highlight: #f5d76e;
+  --highlight-text: #1a1408;
+  --accent: #bba4f7;
+  --syn-keyword: #c9adff;
+  --syn-string: #9fe0a8;
+  --syn-number: #f7b8cf;
+  --syn-comment: #8f88a6;
+  --syn-type: #f5d48a;
+  --syn-method: #8fc8ff;
+  --syn-key: #f2a6d8;
+  --syn-constant: #ffb38a;
+  --syn-path: #a6cde8;
+  --season-particle-1: #f7b8cf;
+  --season-particle-2: #fbd3e0;
+  --season-particle-3: #f4e3a1;
+  --season-ridge: rgba(250, 240, 245, 0.7);
+  --season-passer: rgba(245, 240, 250, 0.55);
+  --season-glow: #f5c84c;
+}
+
+/* Hiver : nuit de givre, accent bleu glacier ; neige et neige tassée. */
+[data-palette='seasonal-dark-winter'] {
+  --bg: #0d141c;
+  --bg-elev: #131c27;
+  --bg-elev-2: #192432;
+  --bg-hover: #212d3d;
+  --border: #22303f;
+  --border-strong: #344557;
+  --text: #e9f1f7;
+  --text-muted: #a6b6c5;
+  --text-faint: #768a9c;
+  --highlight: #f2d58c;
+  --highlight-text: #1a1408;
+  --accent: #7cc3f0;
+  --syn-keyword: #a9b8ff;
+  --syn-string: #8fd6c8;
+  --syn-number: #9fd0f5;
+  --syn-comment: #8394a5;
+  --syn-type: #e8c98a;
+  --syn-method: #86c0ff;
+  --syn-key: #d4a8f0;
+  --syn-constant: #f2a98a;
+  --syn-path: #9cc8e0;
+  --season-particle-1: #ffffff;
+  --season-particle-2: #dbe9f7;
+  --season-particle-3: #c3d9ee;
+  --season-ridge: rgba(225, 238, 250, 0.85);
+  --season-passer: rgba(230, 240, 250, 0.5);
+  --season-glow: #b8dcff;
+}
+
+/* Printemps : jardin de nuit, accent fleur de cerisier ; pétales et papillon. */
+[data-palette='seasonal-dark-spring'] {
+  --bg: #0f1715;
+  --bg-elev: #15211d;
+  --bg-elev-2: #1b2a25;
+  --bg-hover: #22342e;
+  --border: #243630;
+  --border-strong: #354b43;
+  --text: #edf4ef;
+  --text-muted: #a9bdb2;
+  --text-faint: #7a9286;
+  --highlight: #f5d76e;
+  --highlight-text: #1a1408;
+  --accent: #f49ac1;
+  --syn-keyword: #f49ac1;
+  --syn-string: #a6e08f;
+  --syn-number: #ffd27a;
+  --syn-comment: #869b90;
+  --syn-type: #9fd8f5;
+  --syn-method: #8fc0ff;
+  --syn-key: #d6a8f5;
+  --syn-constant: #ffb38a;
+  --syn-path: #9cc8b5;
+  --season-particle-1: #f7b8cf;
+  --season-particle-2: #fbd3e0;
+  --season-particle-3: #ffffff;
+  --season-ridge: rgba(250, 235, 242, 0.7);
+  --season-passer: rgba(240, 248, 244, 0.55);
+  --season-glow: #f5c84c;
+}
+
+/* Été : nuit d’été au bord de la mer, accent soleil ; lucioles et étoile filante. */
+[data-palette='seasonal-dark-summer'] {
+  --bg: #0c1418;
+  --bg-elev: #121d23;
+  --bg-elev-2: #18262d;
+  --bg-hover: #1f3039;
+  --border: #213139;
+  --border-strong: #32474f;
+  --text: #eef4f2;
+  --text-muted: #a7bcbc;
+  --text-faint: #78908f;
+  --highlight: #ffd36e;
+  --highlight-text: #1a1408;
+  --accent: #f2b84e;
+  --syn-keyword: #7fd8d0;
+  --syn-string: #c5e58a;
+  --syn-number: #ffd36e;
+  --syn-comment: #83999a;
+  --syn-type: #f5a97f;
+  --syn-method: #8fc4ff;
+  --syn-key: #e0a8f0;
+  --syn-constant: #ff9f8a;
+  --syn-path: #9cc8d8;
+  --season-particle-1: #e9f59a;
+  --season-particle-2: #ffe27a;
+  --season-particle-3: #c8f0a0;
+  --season-ridge: rgba(240, 250, 230, 0.6);
+  --season-passer: rgba(255, 250, 230, 0.7);
+  --season-glow: #ffd36e;
+}
+
+/* Automne : nuit châtaigne, accent citrouille ; feuilles mortes et oiseaux migrateurs. */
+[data-palette='seasonal-dark-autumn'] {
+  --bg: #17110e;
+  --bg-elev: #201814;
+  --bg-elev-2: #2a1f1a;
+  --bg-hover: #342720;
+  --border: #352820;
+  --border-strong: #4b3a30;
+  --text: #f4ece6;
+  --text-muted: #c2ad9f;
+  --text-faint: #94806f;
+  --highlight: #f2c14e;
+  --highlight-text: #1a1408;
+  --accent: #f0954e;
+  --syn-keyword: #f5a576;
+  --syn-string: #c9d67f;
+  --syn-number: #f2c14e;
+  --syn-comment: #9d8d80;
+  --syn-type: #e8b98a;
+  --syn-method: #8fc0ff;
+  --syn-key: #e0a3c8;
+  --syn-constant: #ff9a85;
+  --syn-path: #b5c8d0;
+  --season-particle-1: #d4572a;
+  --season-particle-2: #e5a228;
+  --season-particle-3: #b5452f;
+  --season-ridge: rgba(240, 225, 210, 0.6);
+  --season-passer: rgba(240, 230, 220, 0.5);
+  --season-glow: #f2a03c;
+}
+
+/* Matin de Noël : blanc de neige, accent rouge canneberge, verts de sapin ; flocons bleutés pour se voir sur le fond clair. */
+[data-palette='seasonal-light-christmas'] {
+  --bg: #f5f8fa;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #edf2f5;
+  --bg-hover: #e4ecf0;
+  --border: #dae3e9;
+  --border-strong: #c3d0d8;
+  --text: #17252a;
+  --text-muted: #4f6268;
+  --text-faint: #73858a;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #b5283a;
+  --syn-keyword: #b5283a;
+  --syn-string: #17794a;
+  --syn-number: #8a5800;
+  --syn-comment: #5f7177;
+  --syn-type: #7d5000;
+  --syn-method: #1d5fa8;
+  --syn-key: #8b3fa8;
+  --syn-constant: #b23c0a;
+  --syn-path: #26666f;
+  --season-particle-1: #7a9eb8;
+  --season-particle-2: #94b3c9;
+  --season-particle-3: #6c93ae;
+  --season-ridge: rgba(206, 222, 233, 0.95);
+  --season-passer: rgba(23, 37, 42, 0.35);
+  --season-glow: #c99a1e;
+}
+
+/* Nouvel An : crème champagne, accent or profond ; confettis et feux d’artifice. */
+[data-palette='seasonal-light-newYear'] {
+  --bg: #fbfaf6;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f6f2e8;
+  --bg-hover: #efe9da;
+  --border: #e9e1cd;
+  --border-strong: #d6c9a8;
+  --text: #231e12;
+  --text-muted: #5e5644;
+  --text-faint: #857c66;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #7e5500;
+  --syn-keyword: #6a3fd1;
+  --syn-string: #1b7a4c;
+  --syn-number: #8a5800;
+  --syn-comment: #6b6450;
+  --syn-type: #9b3d6e;
+  --syn-method: #2457c5;
+  --syn-key: #8a32ad;
+  --syn-constant: #b23c0a;
+  --syn-path: #2b6f99;
+  --season-particle-1: #d99520;
+  --season-particle-2: #c2477a;
+  --season-particle-3: #2f7fc4;
+  --season-ridge: rgba(230, 220, 200, 0.9);
+  --season-passer: rgba(60, 40, 30, 0.4);
+  --season-glow: #d99520;
+}
+
+/* Pâques : lilas pastel, accent violet ; pétales roses et, parfois, un lapin. */
+[data-palette='seasonal-light-easter'] {
+  --bg: #faf8fc;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f3eff8;
+  --bg-hover: #ebe5f3;
+  --border: #e4dcef;
+  --border-strong: #cfc3e0;
+  --text: #221a2e;
+  --text-muted: #5c5170;
+  --text-faint: #83789a;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #7a3fb8;
+  --syn-keyword: #7a3fb8;
+  --syn-string: #2a7535;
+  --syn-number: #ad2f68;
+  --syn-comment: #6a6080;
+  --syn-type: #875700;
+  --syn-method: #2457c5;
+  --syn-key: #9a2f8c;
+  --syn-constant: #b23c0a;
+  --syn-path: #2b6f99;
+  --season-particle-1: #e58aa8;
+  --season-particle-2: #f0a8c0;
+  --season-particle-3: #e8c05a;
+  --season-ridge: rgba(240, 225, 235, 0.9);
+  --season-passer: rgba(60, 40, 70, 0.35);
+  --season-glow: #e0a800;
+}
+
+/* Hiver : givre clair, accent bleu ardoise ; flocons bleutés et neige tassée. */
+[data-palette='seasonal-light-winter'] {
+  --bg: #f4f8fb;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #ebf1f6;
+  --bg-hover: #e1eaf1;
+  --border: #d8e3ec;
+  --border-strong: #bccbd8;
+  --text: #14212c;
+  --text-muted: #4b5c6c;
+  --text-faint: #728393;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #1f5f99;
+  --syn-keyword: #2f55c9;
+  --syn-string: #11705f;
+  --syn-number: #1d5fb8;
+  --syn-comment: #5e6f7f;
+  --syn-type: #7a5600;
+  --syn-method: #3a4fb0;
+  --syn-key: #8a32ad;
+  --syn-constant: #b23c0a;
+  --syn-path: #2b6f99;
+  --season-particle-1: #8fb3cc;
+  --season-particle-2: #a9c6da;
+  --season-particle-3: #7aa3c0;
+  --season-ridge: rgba(214, 228, 238, 0.95);
+  --season-passer: rgba(20, 33, 44, 0.3);
+  --season-glow: #6aa8d8;
+}
+
+/* Printemps : vert tendre, accent cerise ; pétales et papillon. */
+[data-palette='seasonal-light-spring'] {
+  --bg: #f7faf6;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #eef5ec;
+  --bg-hover: #e5eee2;
+  --border: #dce8d8;
+  --border-strong: #c2d4bc;
+  --text: #18241a;
+  --text-muted: #4f604f;
+  --text-faint: #778777;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #b02f64;
+  --syn-keyword: #b02f64;
+  --syn-string: #2a7528;
+  --syn-number: #8f5500;
+  --syn-comment: #5f6f5f;
+  --syn-type: #6a3fd1;
+  --syn-method: #2457c5;
+  --syn-key: #8a32ad;
+  --syn-constant: #b23c0a;
+  --syn-path: #26666f;
+  --season-particle-1: #f09ab8;
+  --season-particle-2: #f6bcd0;
+  --season-particle-3: #e98aa9;
+  --season-ridge: rgba(240, 225, 232, 0.9);
+  --season-passer: rgba(30, 45, 30, 0.35);
+  --season-glow: #e0a800;
+}
+
+/* Été : sable au soleil, accent bleu lagon ; lucioles dorées et étoile filante. */
+[data-palette='seasonal-light-summer'] {
+  --bg: #fcfaf3;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f6f1e2;
+  --bg-hover: #efe8d3;
+  --border: #e9e0c6;
+  --border-strong: #d6c89f;
+  --text: #22200f;
+  --text-muted: #5a553c;
+  --text-faint: #827b5c;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #0f6f7a;
+  --syn-keyword: #0f6a75;
+  --syn-string: #4a7210;
+  --syn-number: #ad4f0a;
+  --syn-comment: #69654d;
+  --syn-type: #875700;
+  --syn-method: #2457c5;
+  --syn-key: #8a32ad;
+  --syn-constant: #b23c0a;
+  --syn-path: #2b6f99;
+  --season-particle-1: #c9a227;
+  --season-particle-2: #d9b440;
+  --season-particle-3: #a8b83a;
+  --season-ridge: rgba(240, 230, 200, 0.9);
+  --season-passer: rgba(40, 35, 10, 0.35);
+  --season-glow: #e0a800;
+}
+
+/* Automne : papier chaud, accent rouille ; feuilles mortes et oiseaux migrateurs. */
+[data-palette='seasonal-light-autumn'] {
+  --bg: #fbf7f2;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f5ede3;
+  --bg-hover: #eee2d4;
+  --border: #e8dccd;
+  --border-strong: #d4c1ab;
+  --text: #261a12;
+  --text-muted: #62503c;
+  --text-faint: #8a7662;
+  --highlight: #fde68a;
+  --highlight-text: #1a1a1a;
+  --accent: #a3441a;
+  --syn-keyword: #a3441a;
+  --syn-string: #55730f;
+  --syn-number: #875700;
+  --syn-comment: #6e6050;
+  --syn-type: #8a3a4e;
+  --syn-method: #2457c5;
+  --syn-key: #8a32ad;
+  --syn-constant: #b0360a;
+  --syn-path: #2b6f99;
+  --season-particle-1: #d4572a;
+  --season-particle-2: #e5a228;
+  --season-particle-3: #9b3a2a;
+  --season-ridge: rgba(235, 220, 200, 0.9);
+  --season-passer: rgba(50, 30, 20, 0.4);
+  --season-glow: #d98a20;
+}
+/*
+ * Accessoires du logo et de l'icône de la fenêtre (`<SeasonalAccessory>` du kit,
+ * components/seasons/SeasonalLogo.tsx, lib/seasonIcon.ts) : couleurs d'objets, les mêmes dans
+ * tous les thèmes (un bonnet de Noël reste rouge).
+ */
+:root {
+  --season-red: #d23a4b;
+  --season-fur: #f8faf8;
+  --season-gold: #e8b931;
+  --season-party: #7b5cd6;
+  --season-pink: #f4a7c0;
+  --season-wool: #3f7cc4;
+  --season-wool-band: #e9eef6;
+  --season-petal: #f7b8cf;
+  --season-petal-heart: #f5c84c;
+  --season-leaf: #5fae5a;
+  --season-straw: #e9c77b;
+  --season-straw-shade: #c9a253;
+  --season-ribbon: #d9534f;
+  --season-beret: #8c2f39;
+  --season-beret-band: #5a1f27;
+  --season-leaf-warm: #d4572a;
+  --season-leaf-gold: #e5a228;
+  --season-shadow: rgba(0, 0, 0, 0.25);
 }
 
 /*
@@ -627,6 +1075,12 @@
   --accent-strong: color-mix(in srgb, var(--accent) 85%, black);
   --selection: color-mix(in srgb, var(--accent) 30%, transparent);
   --selection-inactive: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* Saisons sombres : accents clairs (lisibles sur le fond de nuit), texte foncé dessus. */
+[data-palette^='seasonal-dark-'],
+[data-palette='seasonal-dark'] {
+  --on-accent: #0b0d12;
 }
 
 /*

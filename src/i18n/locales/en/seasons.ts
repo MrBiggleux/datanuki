@@ -1,0 +1,75 @@
+import type { Messages } from '../../index';
+
+export const seasons: Messages['seasons'] = {
+  occasions: {
+    christmas: 'Christmas',
+    newYear: 'New Year',
+    easter: 'Easter',
+    winter: 'Winter',
+    spring: 'Spring',
+    summer: 'Summer',
+    autumn: 'Autumn',
+  },
+  settings: {
+    title: 'Seasons and holidays',
+    shown: 'Occasion',
+    shownDesc:
+      'What the “Seasons” themes, the logo and the window icon show: Christmas, New Year, Easter, otherwise the season',
+    auto: 'Automatic ({occasion})',
+    hemisphere: 'Hemisphere',
+    hemisphereDesc: 'In the south, the seasons are inverted; the holidays keep their dates',
+    north: 'North',
+    south: 'South',
+    calendar: 'Holiday calendar',
+    calendarDesc: 'Orthodox: Easter of the Julian calendar, Christmas on January 7',
+    western: 'Western',
+    orthodox: 'Orthodox',
+    sky: 'Animated sky',
+    skyDesc:
+      'With the “Seasons” themes: snow, confetti, petals, fireflies or leaves, discreet, and now and then a passer-by (never without animations nor in light display)',
+    skyOn: 'It is moving right now.',
+    skyTheme:
+      'It is not moving: choose Seasons dark as the dark theme or Seasons light as the light theme.',
+    skyAnimations: 'It is not moving: animations are turned off.',
+    skyLite: 'It is not moving: light display is on.',
+    skySystem:
+      'It is not moving: the system asks for fewer animations (Windows: Settings › Accessibility › Visual effects › Animation effects; macOS: Accessibility › Display › Reduce motion).',
+    logo: 'Seasonal logo',
+    logoDesc:
+      'The Datanuki logo and its window icon wear the accessory of the occasion (hat, party hat, bunny ears…), whatever the theme',
+  },
+  greeting: {
+    christmas: 'Merry Christmas! 🎄',
+    christmasDetail: 'May your queries be fast and your locks light.',
+    newYear: 'Happy New Year! ✨',
+    newYearDetail: 'A deadlock-free year awaits you (almost).',
+    easter: 'Happy Easter! 🐣',
+    easterDetail: 'Some eggs may be hiding in your tables: a SELECT will find them.',
+    winter: 'First day of winter ❄️',
+    winterDetail: 'The days get longer from today; hopefully your queries do not.',
+    spring: 'First day of spring 🌸',
+    springDetail: 'The perfect time for a spring clean of your indexes.',
+    summer: 'First day of summer ☀️',
+    summerDetail: 'The longest day of the year, and the shortest night for the batch jobs.',
+    autumn: 'First day of autumn 🍂',
+    autumnDetail: 'The leaves are falling; hopefully the locks too.',
+  },
+  burst: {
+    christmas: 'Snowstorm! And someone is passing up there…',
+    newYear: 'Grand finale!',
+    easter: 'Gust of wind! And someone is hopping by…',
+    winter: 'Snowstorm!',
+    spring: 'Gust of wind in the cherry trees! A butterfly is passing…',
+    summer: 'Swarm of fireflies! And a shooting star: make a wish…',
+    autumn: 'Gust of wind! The birds are leaving…',
+  },
+  logo: {
+    christmas: 'Ho ho ho! Datanuki put its hat on.',
+    newYear: 'Datanuki put its party hat on!',
+    easter: 'Datanuki put its bunny ears on!',
+    winter: 'Datanuki put its woolly hat on.',
+    spring: 'Datanuki put its flower crown on.',
+    summer: 'Datanuki put its straw hat on.',
+    autumn: 'Datanuki put its beret on.',
+  },
+};

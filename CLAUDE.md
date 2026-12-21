@@ -25,8 +25,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   desktop-only code behind `cfg(desktop)` (single instance, window state, menu, folder picker);
   no Oracle (no Instant Client for iOS). Built locally only, never in CI.
 - Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
-  `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef`, `@bestiaire/diagram` and `@bestiaire/terminal`
-  (TypeScript
+  `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef`, `@bestiaire/diagram`, `@bestiaire/terminal`
+  and `@bestiaire/seasons` (TypeScript
   alias `@bestiaire/*` in `vite.config.ts` and `tsconfig.app.json`; their dependencies
   `@xmldom/xmldom` and `@xterm/*` are installed by Datanuki), crate `bestiaire-terminal`
   (Cargo `path` dependency of `src-tauri`). Shared code is fixed in the `bestiaire`
@@ -627,18 +627,26 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (editor: `workspace/editorSearch.ts`, grid: `lib/gridSearch.ts`).
 - Themes: palettes as CSS variables (`src/styles/themes.css`, list in `src/lib/themes.ts`);
   never a hard-coded color in components. Object icons: `src/components/objectIcons.tsx`.
-- Festive themes (`festive-dark`, `festive-light`): logic in `lib/festive.ts` (tested: flakes, snow
-  ridge, pointer push, Konami code, logo clicks, greetings, sleigh), canvas `components/Snowfall.tsx`
-  (`Festive` mounted by `App`: only when `useSnowState` is `falling`;
-  30 fps, paused when hidden, colors `--snow*` / `--festive-*`), session store `store/festive.ts`
-  (tested: hat, storm), `FestiveLogo` (home and tab logo), `styles/festive.css`; palette read by
-  `useThemePalette` / `useFestiveTheme`. Easter eggs stay out of the help texts. Seasonal hat
-  (December 1 to January 6, any theme, setting `seasonalHat`): `hatSeason` and `SANTA_HAT` in
-  `lib/festive.ts`, `useSantaHat` (clicks override the season), window icon drawn by
-  `lib/seasonIcon.ts` and set through `backend.setAppIcon`: command `set_app_icon`
+- Seasons and holidays (kit `@bestiaire/seasons`, taken from Datanuki's former festive themes:
+  calendar, sky, accessories and surprises are fixed in the kit): "Seasons" themes
+  (`seasonal-dark`, `seasonal-light`; the palette applied is the variant of the occasion of the
+  day, `seasonalPalette` / `SEASONAL_VARIANTS` in `lib/themes.ts`, one
+  `[data-palette='seasonal-<kind>-<occasion>']` block per occasion in `themes.css` with the sky's
+  `--season-*` colors, WCAG AA contrasts tested in `lib/themes.test.ts`; accessory colors
+  `--season-<tone>` in `:root`). Rules in `lib/seasons.ts` (tested: `occasionFor`, `skyState`),
+  day and occasion in `hooks/useSeason.ts` (`useToday` changes at midnight, `useOccasion`,
+  `useLogoAccessory`), sky state `useSkyState` (`useTheme.ts`, shown by the "Animated sky"
+  setting); `SeasonalLayer` mounted by `App` (kit's `<SeasonalSky>` only when the sky is `on`,
+  greetings once a day, window icon), `SeasonalLogo` (home and tab logo, five clicks:
+  `store/seasons.ts`, tested), `SeasonsSettings` (Settings › Appearance). Settings
+  `seasonShown`, `seasonHemisphere`, `seasonCalendar`, `seasonalSky`, `seasonalLogo` (version 3
+  of the settings: `festive-*` themes, `snowfall` and `seasonalHat` migrated by
+  `migrateSettings`, values checked by `mergeSettings`). Easter eggs stay out of the help texts.
+  Window icon drawn by `lib/seasonIcon.ts` (logo + accessory of the occasion, same place as the
+  logo's: `ACCESSORY_PLACE`) and set through `backend.setAppIcon`: command `set_app_icon`
   (`src-tauri/src/app_icon.rs`, tested: on Windows `WM_SETICON` big and small, since Tauri's
   `set_icon` only sets the small one, invisible in the taskbar; elsewhere Tauri's icon); demo: the
-  tab's favicon. Whether snow falls, and why not: `useSnowState` (shown by the setting).
+  tab's favicon. Screenshots: `DATANUKI_SHOTS=saisons npm run screenshots` (fixed occasions).
 - Languages:
   - Documentation and instructions in English: this file, READMEs, `docs/`, issue and PR
     templates, label descriptions, workflow comments; commit messages and PR descriptions too.

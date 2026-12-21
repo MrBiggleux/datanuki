@@ -80,14 +80,6 @@ export const app: Messages['app'] = {
       close: 'Close this group',
     },
   },
-  festive: {
-    hat: 'Ho ho ho! Datanuki put its hat on.',
-    blizzard: 'Snowstorm! And someone is passing up there…',
-    christmas: 'Merry Christmas! 🎄',
-    christmasDetail: 'May your queries be fast and your locks light.',
-    newYear: 'Happy New Year! ✨',
-    newYearDetail: 'A deadlock-free year awaits you (almost).',
-  },
   resize: 'Drag to resize, double-click to restore the default size',
   demo: 'Demo: databases simulated in the browser (SQLite in WebAssembly).',
 };

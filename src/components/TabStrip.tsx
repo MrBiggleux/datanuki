@@ -54,7 +54,7 @@ import { untilText } from '../lib/safeguards';
 import { neighbour, nextColor, stripItems, type TabGroup } from '../lib/tabGroups';
 import { askText } from '../store/ui';
 import { Spinner } from './ui';
-import { FestiveLogo } from './FestiveLogo';
+import { SeasonalLogo } from './seasons/SeasonalLogo';
 
 /**
  * Barre d'onglets : l'accueil (connexions), puis une session par onglet, réordonnables par
@@ -127,7 +127,7 @@ export function TabStrip() {
         onClick={() => activate(null)}
         title={t('app.tabs.home')}
       >
-        <FestiveLogo className="tab-logo" />
+        <SeasonalLogo className="tab-logo" />
         <House size={15} className="tab-home-icon" />
       </button>
 

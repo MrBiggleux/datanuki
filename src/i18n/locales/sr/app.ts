@@ -80,14 +80,6 @@ export const app: Messages['app'] = {
       close: 'Zatvori ovu grupu',
     },
   },
-  festive: {
-    hat: 'Ho ho ho! Datanuki je stavio kapu.',
-    blizzard: 'Snežna oluja! A neko prolazi tamo gore…',
-    christmas: 'Srećan Božić! 🎄',
-    christmasDetail: 'Neka vaši upiti budu brzi, a zaključavanja laka.',
-    newYear: 'Srećna Nova godina! ✨',
-    newYearDetail: 'Čeka vas godina bez deadlocka (skoro).',
-  },
   resize: 'Prevucite za promenu veličine, dvoklik za vraćanje podrazumevane veličine',
   demo: 'Demo: baze simulirane u pregledaču (SQLite u WebAssembly-ju).',
 };

@@ -29,14 +29,9 @@ import { backend } from '../../lib/backend';
 import { invalidPatterns } from '../../lib/constantPatterns';
 import { shortcutText } from '../../lib/shortcuts';
 import { themeName } from '../../lib/themeName';
-import { THEMES, type ThemeInfo } from '../../lib/themes';
-import {
-  useHighContrast,
-  useLiteMode,
-  useSnowState,
-  useThemeKind,
-  type SnowState,
-} from '../../hooks/useTheme';
+import { seasonalPalette, THEMES, type ThemeInfo } from '../../lib/themes';
+import { useOccasion } from '../../hooks/useSeason';
+import { useHighContrast, useLiteMode, useThemeKind } from '../../hooks/useTheme';
 import {
   CODE_FONTS,
   MAX_ROWS_CHOICES,
@@ -55,6 +50,7 @@ import { KeyboardSettings } from './KeyboardSettings';
 import { TransferSettings } from './TransferSettings';
 import { UpdateSettings } from './UpdateSettings';
 import { LanguageSelect } from './LanguageSelect';
+import { SeasonsSettings } from './SeasonsSettings';
 import { useUi, type SettingsSection } from '../../store/ui';
 import { connectionItems } from '../connectionItems';
 import { Select, type SelectItem } from '../Select';
@@ -294,6 +290,8 @@ function Appearance() {
         </div>
       </Setting>
 
+      <SeasonsSettings />
+
       <h3>{t('dialogs.settings.display')}</h3>
       <Setting title={t('dialogs.settings.density')} desc={t('dialogs.settings.densityDesc')}>
         <Segmented<Density>
@@ -364,41 +362,8 @@ function Appearance() {
       <Setting title={t('dialogs.settings.animations')} desc={t('dialogs.settings.animationsDesc')}>
         <Switch on={s.animations} onChange={(animations) => s.set({ animations })} />
       </Setting>
-      <SnowfallSetting />
-      <Setting
-        title={t('dialogs.settings.seasonalHat')}
-        desc={t('dialogs.settings.seasonalHatDesc')}
-      >
-        <Switch on={s.seasonalHat} onChange={(seasonalHat) => s.set({ seasonalHat })} />
-      </Setting>
       <LiteModeSetting />
     </div>
-  );
-}
-
-/** Textes de l'état de la neige (`useSnowState`) ; `off` : le réglage suffit à le dire. */
-const SNOW_STATES: Record<Exclude<SnowState, 'off'>, MessageKey> = {
-  falling: 'dialogs.settings.snowFalling',
-  theme: 'dialogs.settings.snowTheme',
-  animations: 'dialogs.settings.snowAnimations',
-  lite: 'dialogs.settings.snowLite',
-  system: 'dialogs.settings.snowSystem',
-};
-
-/** Neige des fêtes : la description dit si elle tombe en ce moment, ou pourquoi elle ne tombe pas. */
-function SnowfallSetting() {
-  const t = useT();
-  const snowfall = useSettings((s) => s.snowfall);
-  const set = useSettings((s) => s.set);
-  const state = useSnowState();
-  const desc = t('dialogs.settings.snowfallDesc');
-  return (
-    <Setting
-      title={t('dialogs.settings.snowfall')}
-      desc={state === 'off' ? desc : `${desc}. ${t(SNOW_STATES[state])}`}
-    >
-      <Switch on={snowfall} onChange={(value) => set({ snowfall: value })} />
-    </Setting>
   );
 }
 
@@ -457,6 +422,7 @@ function ThemeCard({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const occasion = useOccasion();
   return (
     <button
       type="button"
@@ -464,7 +430,12 @@ function ThemeCard({
       onClick={onSelect}
       aria-pressed={selected}
     >
-      <div className="theme-preview" data-palette={theme.id} data-kind={theme.kind}>
+      {/* Un thème « Saisons » montre la variante de l'occasion du jour. */}
+      <div
+        className="theme-preview"
+        data-palette={seasonalPalette(theme.id, occasion)}
+        data-kind={theme.kind}
+      >
         <div className="tp-tabs">
           <span className="tp-tab active" />
           <span className="tp-tab" />

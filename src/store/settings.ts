@@ -1,7 +1,9 @@
+import { isOccasion, type FeastCalendar, type Hemisphere } from '@bestiaire/seasons';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { systemLanguage, type Language } from '../i18n/languages';
-import { DEFAULT_THEMES } from '../lib/themes';
+import { DEFAULT_THEMES, LEGACY_THEMES } from '../lib/themes';
+import type { SeasonShown } from '../lib/seasons';
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, type AiProvider } from '../lib/assist';
 import type { AiService, ExportFormat, Provider } from '../lib/types';
 import { DEFAULT_KEYMAP, setKeymap, type Keymap } from '../lib/shortcuts';
@@ -29,6 +31,10 @@ export const ROW_HEIGHTS: Record<Density, number> = { compact: 22, normal: 26, c
 
 export const MAX_ROWS_CHOICES = [100, 500, 1000, 5000, 10_000, 50_000, 100_000];
 
+/** Hémisphères et calendriers des fêtes proposés (réglages des saisons). */
+export const HEMISPHERES: readonly Hemisphere[] = ['north', 'south'];
+export const FEAST_CALENDARS: readonly FeastCalendar[] = ['western', 'orthodox'];
+
 export interface SettingsState {
   /** Langue de l'interface (par défaut : celle du système si disponible, sinon l'anglais). */
   language: Language;
@@ -48,15 +54,24 @@ export interface SettingsState {
    */
   liteMode: LiteMode;
   /**
-   * Neige qui tombe avec les thèmes des fêtes (`lib/festive.ts`) ; jamais sans animations ni en
-   * affichage allégé.
+   * Saisons et fêtes (kit `@bestiaire/seasons`, lib/seasons.ts) : occasion des thèmes « Saisons »
+   * et du logo, `auto` selon la date (Noël, Nouvel An, Pâques, sinon la saison).
    */
-  snowfall: boolean;
+  seasonShown: SeasonShown;
+  /** Hémisphère des saisons (au sud, elles sont inversées ; les fêtes gardent leurs dates). */
+  seasonHemisphere: Hemisphere;
+  /** Calendrier des fêtes : occidental, ou orthodoxe (Pâques julienne, Noël le 7 janvier). */
+  seasonCalendar: FeastCalendar;
   /**
-   * Bonnet de Père Noël sur le logo et l'icône de la fenêtre du 1er décembre au 6 janvier
-   * (`hatSeason`), quel que soit le thème.
+   * Ciel animé des thèmes « Saisons » (neige, pétales, feuilles…) ; jamais sans animations ni
+   * en affichage allégé. Remplace `snowfall` (neige des thèmes des fêtes).
    */
-  seasonalHat: boolean;
+  seasonalSky: boolean;
+  /**
+   * Accessoire de l'occasion sur le logo et l'icône de la fenêtre (bonnet, chapeau de fête,
+   * oreilles de lapin…), quel que soit le thème. Remplace `seasonalHat` (bonnet de Noël).
+   */
+  seasonalLogo: boolean;
   /**
    * Recherche automatique des mises à jour (releases GitHub, au lancement puis toutes les six
    * heures : `lib/updateActions.ts`) ; la recherche à la demande reste possible.
@@ -189,14 +204,54 @@ export interface SettingsState {
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
+/** Réglages des thèmes des fêtes, avant les saisons (version 2 et précédentes). */
+interface FestiveSettings {
+  snowfall?: boolean;
+  seasonalHat?: boolean;
+}
+
 /**
- * Réglages gardés par une version précédente. Version 2 : validation manuelle par défaut (la
- * valeur gardée était celle d'origine, automatique, sauf choix contraire : elle passe en
- * manuelle une fois).
+ * Réglages gardés par une version précédente.
+ * - Version 2 : validation manuelle par défaut (la valeur gardée était celle d'origine,
+ *   automatique, sauf choix contraire : elle passe en manuelle une fois).
+ * - Version 3 : saisons (kit `@bestiaire/seasons`) ; les thèmes des fêtes deviennent les thèmes
+ *   « Saisons », la neige le ciel animé, le bonnet de saison le logo de saison (choix gardés).
  */
 export function migrateSettings(stored: unknown, version: number): SettingsState {
-  const state = (stored ?? {}) as Partial<SettingsState>;
-  return (version < 2 ? { ...state, autoCommit: false } : state) as SettingsState;
+  let state = (stored ?? {}) as Partial<SettingsState> & FestiveSettings;
+  if (version < 2) state = { ...state, autoCommit: false };
+  if (version < 3) {
+    const { snowfall, seasonalHat, ...rest } = state;
+    state = {
+      ...rest,
+      ...(snowfall !== undefined && { seasonalSky: snowfall }),
+      ...(seasonalHat !== undefined && { seasonalLogo: seasonalHat }),
+      ...(state.darkTheme && { darkTheme: LEGACY_THEMES[state.darkTheme] ?? state.darkTheme }),
+      ...(state.lightTheme && {
+        lightTheme: LEGACY_THEMES[state.lightTheme] ?? state.lightTheme,
+      }),
+    };
+  }
+  return state as SettingsState;
+}
+
+/**
+ * Valeurs gardées relues avec les réglages par défaut (option `merge` de `persist`) : une
+ * valeur inconnue des saisons (version suivante, fichier modifié) reprend celle par défaut.
+ */
+export function mergeSettings(stored: unknown, current: SettingsState): SettingsState {
+  const state = { ...current, ...(stored as Partial<SettingsState>) };
+  return {
+    ...state,
+    seasonShown:
+      state.seasonShown === 'auto' || isOccasion(state.seasonShown) ? state.seasonShown : 'auto',
+    seasonHemisphere: HEMISPHERES.includes(state.seasonHemisphere)
+      ? state.seasonHemisphere
+      : 'north',
+    seasonCalendar: FEAST_CALENDARS.includes(state.seasonCalendar)
+      ? state.seasonCalendar
+      : 'western',
+  };
 }
 
 export const useSettings = create<SettingsState>()(
@@ -212,8 +267,11 @@ export const useSettings = create<SettingsState>()(
       codeSize: 13,
       animations: true,
       liteMode: 'auto',
-      snowfall: true,
-      seasonalHat: true,
+      seasonShown: 'auto',
+      seasonHemisphere: 'north',
+      seasonCalendar: 'western',
+      seasonalSky: true,
+      seasonalLogo: true,
       updateCheck: true,
       contrast: 'system',
       strongFocus: false,
@@ -256,8 +314,9 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'datanuki.settings',
-      version: 2,
+      version: 3,
       migrate: migrateSettings,
+      merge: mergeSettings,
     },
   ),
 );

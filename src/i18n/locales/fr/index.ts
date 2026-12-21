@@ -57,6 +57,7 @@ import { diagnosis } from './diagnosis';
 import { terminal } from './terminal';
 import { updates } from './updates';
 import { dataFiles } from './dataFiles';
+import { seasons } from './seasons';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const fr = {
@@ -119,4 +120,5 @@ export const fr = {
   terminal,
   updates,
   dataFiles,
+  seasons,
 };
