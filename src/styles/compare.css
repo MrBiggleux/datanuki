@@ -91,6 +91,15 @@
 .compare-select {
   min-width: 0;
 }
+/* Côté « dossier de schéma » : chemin à la place de la liste des schémas. */
+.compare-folder-path {
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
 .compare-side-error {
   align-self: flex-start;
   border: none;

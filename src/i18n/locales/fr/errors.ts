@@ -69,6 +69,8 @@ export const errors = {
   wrongPassword: 'Mot de passe incorrect, ou fichier abîmé',
   fileNotAllowed:
     'Fichier non choisi dans Datanuki : choisissez-le avec « Ouvrir… » ou « Enregistrer sous… », ou glissez-le sur la fenêtre ({subject})',
+  schemaFolder:
+    'Pas un dossier de schéma Datanuki (datanuki-schema.json absent ou illisible) : {subject}',
   shareExpired: 'Ce partage a expiré : demandez-en un nouveau',
   utplsqlNotFound: 'Pas de sources d’utPLSQL (install_headless.sql) dans {subject}',
   utplsqlDownload: 'Téléchargement d’utPLSQL impossible depuis {subject}',

@@ -3,6 +3,8 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
+  SchemaFolderContent,
+  SchemaFolderSummary,
   AiChunk,
   ConnectionCheck,
   CopilotDeviceCode,
@@ -80,6 +82,9 @@ export const tauriBackend: Backend = {
   },
   writeSqlFile: (path, text, encoding) =>
     call<FileInfo>('write_sql_file')({ path, text, encoding }),
+  writeSchemaFolder: (folder, files) =>
+    call<SchemaFolderSummary>('write_schema_folder')({ folder, files }),
+  readSchemaFolder: (folder) => call<SchemaFolderContent>('read_schema_folder')({ folder }),
   // Contenu brut dans le corps de l'appel (pas de JSON), chemin dans un en-tête.
   writeBinaryFile: (path, data) =>
     invoke<FileInfo>('write_binary_file', data, {

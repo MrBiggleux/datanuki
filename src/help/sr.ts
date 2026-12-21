@@ -796,7 +796,7 @@ export const sr: HelpContent = {
       title: 'Poređenje šema',
       summary: 'Razlike u strukturi i podacima između dve baze, i skripta za usklađivanje.',
       keywords:
-        'poređenje šema podaci razlike usklađivanje sinhronizacija diff skripta compare sync',
+        'poređenje šema podaci razlike usklađivanje sinhronizacija diff skripta compare sync datoteke fascikla git izvoz verzije izveštaj markdown',
       blocks: [
         {
           type: 'steps',
@@ -805,6 +805,15 @@ export const sr: HelpContent = {
             'Izaberite dve veze i dve šeme (A i B), čak i iz različitih baza.',
             'Pregledajte razlike: strukturu (kolone, tipovi, indeksi, ključevi…), definicije pogleda i rutina jednu pored druge, i **podatke** uparene po ključu.',
             'Generišite **skriptu za usklađivanje** koja B dovodi u stanje A, i pregledajte je u radnom listu baze B pre izvršavanja.',
+          ],
+        },
+        { type: 'h', text: 'Šema u obliku datoteka' },
+        {
+          type: 'list',
+          items: [
+            '**Izvezi u datoteke…** (meni šeme): fascikla, na primer u Git repozitorijumu, sa `datanuki-schema.json` (tabele, kolone, indeksi, ključevi, komentari) i po jednom `.sql` datotekom za svaki objekat, razvrstanom po vrsti (`tables/`, `views/`, `packages/`…). Objekti su sortirani i ništa ne zavisi od datuma: dva izvoza iste šeme daju iste datoteke, a `git diff` pokazuje samo ono što se promenilo. Novi izvoz u istu fasciklu ponovo upisuje samo izmenjene datoteke i uklanja datoteke objekata kojih više nema.',
+            'U poređenju, **Fascikla šeme…** (lista veza za A ili B) uzima izvezenu fasciklu umesto baze: baza upoređena sa verzijom čuvanom u Git-u, sa skriptom koja je usklađuje, ili dve verzije (dve Git oznake) upoređene bez ijedne otvorene baze. Definicije pogleda, rutina i okidača ponovo se čitaju iz njihovih `.sql` datoteka, pa se izmena napravljena u repozitorijumu računa; `.sql` datoteke tabela prave se iz `datanuki-schema.json`, za čitanje.',
+            '**Izveštaj…** čuva razlike u Markdown-u (rezime, dodati i uklonjeni objekti, promene kolonu po kolonu, indeksi, ključevi, definicije, i podaci ako su upoređeni), da bi se dokumentovalo šta se menja od jedne verzije do druge.',
           ],
         },
       ],

@@ -2,13 +2,12 @@ import { EditorView } from '@codemirror/view';
 import { Copy, FileDown, FileCode2, SquarePen, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
-import { compareOptions, saveScript, scriptToSheet } from '../../lib/compareActions';
+import { compareOptions, saveScript, scriptToSheet, sideLabel } from '../../lib/compareActions';
 import { dataStatements } from '../../lib/compare/data';
 import { scriptText, syncScript, type SyncWarning } from '../../lib/compare/script';
 import { PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import type { SnapshotTable } from '../../lib/types';
 import type { CompareState } from '../../store/compare';
-import { connectionById } from '../../store/connections';
 import type { TabShape } from '../../store/tabs';
 import { notify } from '../../store/toasts';
 import { Modal, Segmented, Switch } from '../ui';
@@ -55,8 +54,7 @@ export function ScriptDialog({
   const provider = b?.provider ?? 'postgres';
   const dialect = PROVIDER_DIALECTS[provider];
   const sameProvider = !!a && !!b && a.provider === b.provider;
-  const name = (side: 'a' | 'b') =>
-    `${connectionById(setup[side].connectionId ?? '')?.name ?? '?'} · ${(side === 'a' ? a : b)?.schema ?? ''}`;
+  const name = (side: 'a' | 'b') => sideLabel(setup[side], state[side]);
 
   const dataTables = Object.entries(state.data).filter(
     ([key, d]) => d.status === 'done' && !state.excluded.includes(key),
@@ -151,7 +149,8 @@ export function ScriptDialog({
               onClose();
             }}
           >
-            <SquarePen size={14} /> {t('compare.script.toSheet')}
+            <SquarePen size={14} />{' '}
+            {t(setup.b.folder ? 'compare.script.toFilesSheet' : 'compare.script.toSheet')}
           </button>
         </>
       }

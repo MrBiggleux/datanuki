@@ -18,6 +18,7 @@ import {
   Folder,
   FolderOpen,
   EyeOff,
+  FolderGit2,
   GitCompareArrows,
   ListFilter,
   MessageSquareText,
@@ -84,6 +85,7 @@ import { backend } from '../../lib/backend';
 import { useSessions } from '../../store/sessions';
 import { tabById, useTabs } from '../../store/tabs';
 import { openCompare } from '../../lib/compareActions';
+import { exportSchemaFiles } from '../../lib/schemaFileActions';
 import { notify } from '../../store/toasts';
 import {
   EMPTY_TREE,
@@ -625,6 +627,11 @@ function TreeRowView({
                 label: t('compare.withSchema'),
                 icon: <GitCompareArrows size={15} />,
                 onClick: () => openCompare(tabById(tabId)?.connectionId, row.schema.name),
+              },
+              provider !== 'salesforce' && {
+                label: t('compare.export.menu'),
+                icon: <FolderGit2 size={15} />,
+                onClick: () => void exportSchemaFiles(tabId, row.schema.name),
               },
               ...(documentable
                 ? [

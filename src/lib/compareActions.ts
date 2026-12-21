@@ -2,7 +2,7 @@
 // touchés), instantanés lus en parallèle par le moteur, différences calculées ici, puis
 // données des tables communes, une table à la fois. Tout est annulable.
 
-import { t } from '../i18n';
+import { currentLocale, t } from '../i18n';
 import { connectionById, useConnections } from '../store/connections';
 import { compareState, useCompare, EMPTY_COMPARE, type SideState } from '../store/compare';
 import { tabById, useTabs, type CompareSettings, type CompareSetup } from '../store/tabs';
@@ -11,6 +11,9 @@ import { askPassword } from '../store/ui';
 import { backend } from './backend';
 import { dataPlan } from './compare/data';
 import { diffSchemas, type CompareOptions, type ObjectDiff } from './compare/diff';
+import { compareReport } from './compare/report';
+import { folderName, limitSnapshot, readSchemaFolder } from './schemaFiles';
+import { PROVIDER_DIALECTS } from './sql/dialect';
 import { isFileProvider, type SnapshotTable } from './types';
 
 type Side = 'a' | 'b';
@@ -98,7 +101,7 @@ export function chooseSide(
 ) {
   const setup = setupOf(tabId);
   if (!setup) return;
-  const changed = setup[side].connectionId !== connectionId;
+  const changed = setup[side].connectionId !== connectionId || !!setup[side].folder;
   useTabs.getState().updateCompare(tabId, {
     [side]: { connectionId, schema: changed ? undefined : schema },
   });
@@ -106,6 +109,31 @@ export function chooseSide(
   useCompare.getState().patch(tabId, { diff: undefined, data: {}, phase: 'idle' });
   if (changed && connectionId) void connectSide(tabId, side);
 }
+
+/**
+ * Un côté devient un dossier de schéma exporté (choisi dans le sélecteur du système) : sa
+ * session éventuelle est fermée, le dossier est relu à chaque comparaison.
+ */
+export async function chooseFolder(tabId: string, side: Side) {
+  const folder = await backend.pickDirectory(t('compare.folder.pick'));
+  if (!folder || !setupOf(tabId)) return;
+  const state = compareState(tabId)[side];
+  useTabs.getState().updateCompare(tabId, { [side]: { connectionId: null, folder } });
+  useCompare.getState().patchSide(tabId, side, {
+    connectionId: undefined,
+    session: undefined,
+    schemas: undefined,
+    snapshot: undefined,
+    error: undefined,
+    connecting: false,
+  });
+  useCompare.getState().patch(tabId, { diff: undefined, data: {}, phase: 'idle' });
+  await closeSide(state);
+}
+
+/** Côté choisi : une connexion ou un dossier. */
+export const sideChosen = (side: { connectionId: string | null; folder?: string }) =>
+  !!side.connectionId || !!side.folder;
 
 /** Recalcule les différences à partir des instantanés déjà lus (réglages, inversion). */
 export function recompute(tabId: string) {
@@ -148,7 +176,7 @@ export const dataTables = (objects: ObjectDiff[]) =>
 /** Lit les deux schémas (en parallèle), compare, puis les données si elles sont demandées. */
 export async function runCompare(tabId: string) {
   const setup = setupOf(tabId);
-  if (!setup?.a.connectionId || !setup.b.connectionId) return;
+  if (!setup || !sideChosen(setup.a) || !sideChosen(setup.b)) return;
   const store = useCompare.getState();
   store.patch(tabId, {
     phase: 'reading',
@@ -160,12 +188,25 @@ export async function runCompare(tabId: string) {
   });
   const started = performance.now();
   // L'un après l'autre : deux demandes de mot de passe ne s'affichent pas en même temps.
-  if (!(await connectSide(tabId, 'a')) || !(await connectSide(tabId, 'b'))) {
+  const connect = (side: Side) => !!setup[side].folder || connectSide(tabId, side);
+  if (!(await connect('a')) || !(await connect('b'))) {
     store.patch(tabId, { phase: 'idle' });
     return;
   }
   const options = { design: setup.settings.design, programmable: setup.settings.programmable };
   const read = async (side: Side) => {
+    const folder = setupOf(tabId)?.[side].folder;
+    if (folder) {
+      // Dossier : relu par le moteur, réduit à ce que la base d'en face lit.
+      useCompare.getState().patchSide(tabId, side, { step: 'tables' });
+      const content = await backend.readSchemaFolder(folder);
+      const snapshot = limitSnapshot(
+        readSchemaFolder(content.manifest, content.files, folder),
+        options,
+      );
+      useCompare.getState().patchSide(tabId, side, { snapshot, step: undefined });
+      return;
+    }
     const state = compareState(tabId)[side];
     const schema = setupOf(tabId)?.[side].schema ?? state.session!.server.defaultSchema;
     const op = uid();
@@ -187,7 +228,9 @@ export async function runCompare(tabId: string) {
     await Promise.all([read('a'), read('b')]);
     recompute(tabId);
     store.patch(tabId, { elapsed: Math.round(performance.now() - started) });
-    if (setup.settings.data) await runData(tabId);
+    // Données : seulement entre deux bases (un dossier n'en a pas).
+    const sessions = compareState(tabId);
+    if (setup.settings.data && sessions.a.session && sessions.b.session) await runData(tabId);
     else store.patch(tabId, { phase: 'done' });
   } catch (error) {
     store.patchSide(tabId, 'a', { step: undefined });
@@ -288,9 +331,17 @@ export async function closeCompare(tabId: string) {
 /** Script à relire dans une nouvelle feuille de la connexion B (jamais exécuté d'office). */
 export function scriptToSheet(tabId: string, sql: string, title: string) {
   const connectionId = setupOf(tabId)?.b.connectionId;
-  if (!connectionId) return;
-  const target = useTabs.getState().open(connectionId);
-  useTabs.getState().addSheet(target, { title, sql });
+  if (connectionId) {
+    useTabs.getState().addSheet(useTabs.getState().open(connectionId), { title, sql });
+    return;
+  }
+  // B est un dossier : le script s'ouvre dans l'onglet « Fichiers », dans le dialecte de A.
+  const provider = (compareState(tabId).b.snapshot ?? compareState(tabId).a.snapshot)?.provider;
+  useTabs.getState().addSheet(useTabs.getState().openFilesTab(), {
+    title,
+    sql,
+    ...(provider ? { dialect: PROVIDER_DIALECTS[provider] } : {}),
+  });
 }
 
 /** Script enregistré dans un fichier .sql. */
@@ -304,6 +355,37 @@ export async function saveScript(sql: string, name: string) {
   } catch (error) {
     notify.error(t('compare.script.save'), error);
   }
+}
+
+/** Rapport des différences (Markdown), enregistré dans un fichier .md choisi. */
+export async function saveReport(tabId: string) {
+  const setup = setupOf(tabId);
+  const state = compareState(tabId);
+  if (!setup || !state.diff) return;
+  const labels = { a: sideLabel(setup.a, state.a), b: sideLabel(setup.b, state.b) };
+  const text = compareReport(state.diff, labels, t, {
+    date: new Date().toLocaleString(currentLocale()),
+    data: state.data,
+  });
+  const path = await backend.pickSavePath(
+    t('compare.report.save'),
+    `${t('compare.report.fileName')}.md`,
+    'md',
+  );
+  if (!path) return;
+  try {
+    const info = await backend.writeSqlFile(path, text, 'utf-8');
+    notify.success(t('compare.report.saved'), info.path);
+  } catch (error) {
+    notify.error(t('compare.report.save'), error);
+  }
+}
+
+/** Nom d'un côté dans le rapport : connexion et schéma, ou dossier. */
+export function sideLabel(side: CompareSetup['a'], state: SideState) {
+  if (side.folder) return `${folderName(side.folder)} · ${state.snapshot?.schema ?? ''}`;
+  const name = (side.connectionId && connectionById(side.connectionId)?.name) || '?';
+  return `${name} · ${state.snapshot?.schema ?? side.schema ?? ''}`;
 }
 
 /** Nouvel onglet de comparaison ; A : la connexion (et le schéma) donnés, s'il y en a. */

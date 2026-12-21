@@ -71,6 +71,8 @@ export const errors: Messages['errors'] = {
   wrongPassword: 'Pogrešna lozinka ili oštećena datoteka',
   fileNotAllowed:
     'Fajl nije izabran u Datanuki-ju: izaberite ga sa „Otvori…” ili „Sačuvaj kao…”, ili ga prevucite na prozor ({subject})',
+  schemaFolder:
+    'Nije Datanuki fascikla šeme (datanuki-schema.json nedostaje ili se ne može pročitati): {subject}',
   shareExpired: 'Ovo deljenje je isteklo: zatražite novo',
   utplsqlNotFound: 'Nema izvornih fajlova utPLSQL-a (install_headless.sql) u {subject}',
   utplsqlDownload: 'Preuzimanje utPLSQL-a sa {subject} nije uspelo',
