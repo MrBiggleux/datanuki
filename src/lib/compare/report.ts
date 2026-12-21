@@ -22,8 +22,12 @@ export interface ReportOptions {
 
 /** Nom dans le texte : entre accents graves (un accent grave du nom devient une apostrophe). */
 const code = (text: string) => `\`${text.replace(/`/g, "'")}\``;
-/** Cellule de tableau : barres verticales et retours à la ligne neutralisés. */
-const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+/**
+ * Cellule de tableau : barres obliques inverses et barres verticales échappées (une barre
+ * oblique laissée seule devant une barre verticale l'échapperait à la place de la nôtre, et
+ * la cellule se fermerait), retours à la ligne remplacés par un espace.
+ */
+const cell = (text: string) => text.replace(/[\\|]/g, '\\$&').replace(/\r?\n/g, ' ');
 
 function columnText(c: ColumnInfo | undefined) {
   if (!c) return '';

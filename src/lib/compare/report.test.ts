@@ -98,4 +98,12 @@ describe('rapport des différences', () => {
     const text = compareReport(diffSchemas(a, base()), { a: 'A', b: 'B' }, fr);
     expect(text).toContain('`enum(a\\|b) NULL`');
   });
+
+  it('barre oblique inverse avant une barre verticale : la cellule reste entière', () => {
+    const a = base();
+    a.tables[0].columns[1].dataType = 'domain(a\\|b)';
+    const text = compareReport(diffSchemas(a, base()), { a: 'A', b: 'B' }, fr);
+    const row = text.split('\n').find((line) => line.startsWith('| `note`'))!;
+    expect(row).toContain('`domain(a\\\\\\|b) NULL`');
+  });
 });
