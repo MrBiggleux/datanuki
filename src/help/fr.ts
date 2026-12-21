@@ -795,7 +795,7 @@ export const fr: HelpContent = {
       summary:
         'Différences de structure et de données entre deux bases, et script de synchronisation.',
       keywords:
-        'comparer schéma données différences synchronisation diff script fichiers dossier git export versions rapport markdown',
+        'comparer schéma données différences synchronisation diff script fichiers dossier git export versions rapport markdown html données référence paramètres nomenclature',
       blocks: [
         {
           type: 'steps',
@@ -812,7 +812,8 @@ export const fr: HelpContent = {
           items: [
             '**Exporter en fichiers…** (menu d’un schéma) : un dossier, par exemple dans un dépôt Git, avec `datanuki-schema.json` (tables, colonnes, index, clés, commentaires) et un fichier `.sql` par objet, rangé par sorte (`tables/`, `views/`, `packages/`…). Les objets sont triés et rien ne dépend de la date : deux exports d’un même schéma donnent les mêmes fichiers, et un `git diff` ne montre que ce qui a changé. Un nouvel export du même dossier ne réécrit que les fichiers modifiés et retire ceux des objets disparus.',
             'Dans la comparaison, **Dossier de schéma…** (liste des connexions de A ou de B) prend un dossier exporté à la place d’une base : une base comparée à la version gardée dans Git, avec le script qui la réaligne, ou deux versions (deux étiquettes Git) comparées sans aucune base ouverte. Les définitions des vues, routines et déclencheurs sont relues dans leurs `.sql` : une modification faite dans le dépôt compte ; les `.sql` des tables sont produits depuis `datanuki-schema.json`, pour la lecture.',
-            '**Rapport…** enregistre les différences en Markdown (résumé, objets ajoutés et retirés, changements colonne par colonne, index, clés, définitions, et données si elles ont été comparées), pour documenter ce qui change d’une version à l’autre.',
+            '**Données de référence** : la fenêtre d’export coche les tables de paramètres ou de nomenclature dont les lignes partent avec le schéma, dans `data/<table>.json` (une ligne de la table par ligne de texte, triées par clé : un `git diff` montre chaque ligne ajoutée, retirée ou modifiée). Au plus 10 000 lignes par table ; les colonnes binaires sont laissées de côté et une table dont la connexion masque des valeurs est refusée. Un dossier déjà exporté recoche ses tables. Dans la comparaison, les tables qui ont un fichier de données sont comparées à la base (lignes rapprochées par leur clé, script INSERT / UPDATE / DELETE) ou à l’autre dossier.',
+            '**Rapport…** enregistre les différences en Markdown ou en page HTML autonome (sans script ni ressource externe, en clair ou en sombre selon le système) : résumé, objets ajoutés et retirés, changements colonne par colonne, index, clés, définitions, et données comparées avec leurs lignes différentes (clé, valeurs de A et de B), pour documenter ce qui change d’une version à l’autre.',
           ],
         },
       ],

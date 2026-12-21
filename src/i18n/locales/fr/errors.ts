@@ -69,6 +69,9 @@ export const errors = {
   wrongPassword: 'Mot de passe incorrect, ou fichier abîmé',
   fileNotAllowed:
     'Fichier non choisi dans Datanuki : choisissez-le avec « Ouvrir… » ou « Enregistrer sous… », ou glissez-le sur la fenêtre ({subject})',
+  referenceTooMany:
+    'Trop de lignes dans {subject} pour une table de référence : comparez-la entre deux bases',
+  referenceMasked: 'Valeurs masquées dans {subject} : ses données ne se comparent pas à un fichier',
   schemaFolder:
     'Pas un dossier de schéma Datanuki (datanuki-schema.json absent ou illisible) : {subject}',
   shareExpired: 'Ce partage a expiré : demandez-en un nouveau',

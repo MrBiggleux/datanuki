@@ -796,7 +796,7 @@ export const sr: HelpContent = {
       title: 'Poređenje šema',
       summary: 'Razlike u strukturi i podacima između dve baze, i skripta za usklađivanje.',
       keywords:
-        'poređenje šema podaci razlike usklađivanje sinhronizacija diff skripta compare sync datoteke fascikla git izvoz verzije izveštaj markdown',
+        'poređenje šema podaci razlike usklađivanje sinhronizacija diff skripta compare sync datoteke fascikla git izvoz verzije izveštaj markdown html referentni podaci parametri šifarnik',
       blocks: [
         {
           type: 'steps',
@@ -813,7 +813,8 @@ export const sr: HelpContent = {
           items: [
             '**Izvezi u datoteke…** (meni šeme): fascikla, na primer u Git repozitorijumu, sa `datanuki-schema.json` (tabele, kolone, indeksi, ključevi, komentari) i po jednom `.sql` datotekom za svaki objekat, razvrstanom po vrsti (`tables/`, `views/`, `packages/`…). Objekti su sortirani i ništa ne zavisi od datuma: dva izvoza iste šeme daju iste datoteke, a `git diff` pokazuje samo ono što se promenilo. Novi izvoz u istu fasciklu ponovo upisuje samo izmenjene datoteke i uklanja datoteke objekata kojih više nema.',
             'U poređenju, **Fascikla šeme…** (lista veza za A ili B) uzima izvezenu fasciklu umesto baze: baza upoređena sa verzijom čuvanom u Git-u, sa skriptom koja je usklađuje, ili dve verzije (dve Git oznake) upoređene bez ijedne otvorene baze. Definicije pogleda, rutina i okidača ponovo se čitaju iz njihovih `.sql` datoteka, pa se izmena napravljena u repozitorijumu računa; `.sql` datoteke tabela prave se iz `datanuki-schema.json`, za čitanje.',
-            '**Izveštaj…** čuva razlike u Markdown-u (rezime, dodati i uklonjeni objekti, promene kolonu po kolonu, indeksi, ključevi, definicije, i podaci ako su upoređeni), da bi se dokumentovalo šta se menja od jedne verzije do druge.',
+            '**Referentni podaci**: prozor za izvoz označava tabele parametara ili šifarnika čiji redovi idu uz šemu, u `data/<table>.json` (jedan red tabele po redu teksta, sortirano po ključu: `git diff` pokazuje svaki dodat, uklonjen ili izmenjen red). Najviše 10.000 redova po tabeli; binarne kolone se izostavljaju, a tabela čija veza maskira vrednosti se odbija. Ranije izvezena fascikla ponovo označava svoje tabele. U poređenju, tabele koje imaju datoteku podataka upoređuju se sa bazom (redovi upareni po ključu, skripta INSERT / UPDATE / DELETE) ili sa drugom fasciklom.',
+            '**Izveštaj…** čuva razlike u Markdown-u ili kao samostalnu HTML stranicu (bez skripte i spoljnih resursa, svetlu ili tamnu prema sistemu): rezime, dodati i uklonjeni objekti, promene kolonu po kolonu, indeksi, ključevi, definicije, i upoređeni podaci sa redovima koji se razlikuju (ključ, vrednosti A i B), da bi se dokumentovalo šta se menja od jedne verzije do druge.',
           ],
         },
       ],

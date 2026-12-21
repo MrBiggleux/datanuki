@@ -4,17 +4,32 @@
 
 import { currentLocale, t } from '../i18n';
 import { connectionById, useConnections } from '../store/connections';
-import { compareState, useCompare, EMPTY_COMPARE, type SideState } from '../store/compare';
+import {
+  compareState,
+  dataAvailable,
+  useCompare,
+  EMPTY_COMPARE,
+  type SideState,
+} from '../store/compare';
 import { tabById, useTabs, type CompareSettings, type CompareSetup } from '../store/tabs';
 import { errorText, notify, record } from '../store/toasts';
 import { askPassword } from '../store/ui';
 import { backend } from './backend';
-import { dataPlan } from './compare/data';
+import { dataPlan, type DataPlan } from './compare/data';
 import { diffSchemas, type CompareOptions, type ObjectDiff } from './compare/diff';
-import { compareReport } from './compare/report';
-import { folderName, limitSnapshot, readSchemaFolder } from './schemaFiles';
+import { compareReport, compareReportHtml } from './compare/report';
+import { matchRows } from './compare/rows';
+import { referencePlan, referenceRows } from './referenceData';
+import { readAllRows } from './schemaFileActions';
+import { folderData, folderName, limitSnapshot, readSchemaFolder } from './schemaFiles';
 import { PROVIDER_DIALECTS } from './sql/dialect';
-import { isFileProvider, type SnapshotTable } from './types';
+import {
+  isFileProvider,
+  type ColumnMeta,
+  type DataDiff,
+  type Row,
+  type SnapshotTable,
+} from './types';
 
 type Side = 'a' | 'b';
 
@@ -204,9 +219,11 @@ export async function runCompare(tabId: string) {
         readSchemaFolder(content.manifest, content.files, folder),
         options,
       );
-      useCompare.getState().patchSide(tabId, side, { snapshot, step: undefined });
+      const reference = folderData(content.manifest, content.files);
+      useCompare.getState().patchSide(tabId, side, { snapshot, reference, step: undefined });
       return;
     }
+    useCompare.getState().patchSide(tabId, side, { reference: undefined });
     const state = compareState(tabId)[side];
     const schema = setupOf(tabId)?.[side].schema ?? state.session!.server.defaultSchema;
     const op = uid();
@@ -228,9 +245,8 @@ export async function runCompare(tabId: string) {
     await Promise.all([read('a'), read('b')]);
     recompute(tabId);
     store.patch(tabId, { elapsed: Math.round(performance.now() - started) });
-    // Données : seulement entre deux bases (un dossier n'en a pas).
-    const sessions = compareState(tabId);
-    if (setup.settings.data && sessions.a.session && sessions.b.session) await runData(tabId);
+    // Données : entre deux bases, ou avec les données de référence d'un dossier.
+    if (setup.settings.data && dataAvailable(compareState(tabId))) await runData(tabId);
     else store.patch(tabId, { phase: 'done' });
   } catch (error) {
     store.patchSide(tabId, 'a', { step: undefined });
@@ -244,13 +260,54 @@ export async function runCompare(tabId: string) {
 }
 
 /**
+ * Différences des données d'une table quand un côté au moins est un dossier : lignes du
+ * fichier, lignes de la base lues dans la session du côté (au plus `MAX_REFERENCE_ROWS`,
+ * jamais masquées : un fichier n'en contient pas), rapprochées comme par le moteur.
+ */
+async function folderDiff(
+  tabId: string,
+  sides: [{ table: SnapshotTable }, { table: SnapshotTable }],
+  plan: DataPlan,
+  ignoreCase: boolean,
+): Promise<DataDiff> {
+  const started = performance.now();
+  const read = async (
+    s: Side,
+    table: SnapshotTable,
+    names: string[],
+    sql: string,
+  ): Promise<{ columns: Pick<ColumnMeta, 'kind'>[]; rows: Row[] }> => {
+    const state = compareState(tabId)[s];
+    const data = state.reference?.[table.name];
+    if (state.reference) {
+      const read = data && referenceRows(data, names, ignoreCase);
+      if (!read) throw { code: 'schemaFolder', subject: data?.path ?? table.name };
+      return { columns: read.kinds.map((kind) => ({ kind })), rows: read.rows };
+    }
+    if (!state.session) throw { code: 'cancelled' };
+    const rows = await readAllRows(state.session.sessionId, sql);
+    if (rows.truncated) throw { code: 'referenceTooMany', subject: table.name };
+    if (rows.columns.some((c) => c.masked)) throw { code: 'referenceMasked', subject: table.name };
+    return rows;
+  };
+  const [a, b] = await Promise.all([
+    read('a', sides[0].table, plan.columns, plan.sqlA),
+    read('b', sides[1].table, plan.columnsB, plan.sqlB),
+  ]);
+  return {
+    ...matchRows(a.columns, a.rows, b.columns, b.rows, plan.keyColumns, MAX_DIFFERENCES),
+    elapsed: Math.round(performance.now() - started),
+  };
+}
+
+/**
  * Données des tables communes (toutes, ou `keys`), une table à la fois : lignes lues en flux
  * des deux côtés par le moteur et rapprochées par leur clé.
  */
 export async function runData(tabId: string, keys?: string[]) {
   const setup = setupOf(tabId);
   const state = compareState(tabId);
-  if (!setup || !state.diff || !state.a.session || !state.b.session) return;
+  if (!setup || !state.diff || !dataAvailable(state)) return;
   const store = useCompare.getState();
   const tables = dataTables(state.diff.objects).filter((o) => !keys || keys.includes(o.key));
   store.patch(tabId, { phase: 'data' });
@@ -258,21 +315,24 @@ export async function runData(tabId: string, keys?: string[]) {
   for (const o of tables) {
     const current = compareState(tabId);
     if (current.phase !== 'data') return;
-    const plan = dataPlan(
-      [
-        {
-          provider: current.a.snapshot!.provider,
-          schema: current.a.snapshot!.schema,
-          table: o.a as SnapshotTable,
-        },
-        {
-          provider: current.b.snapshot!.provider,
-          schema: current.b.snapshot!.schema,
-          table: o.b as SnapshotTable,
-        },
-      ],
-      setup.settings.ignoreCase,
-    );
+    // Un dossier d'un côté au moins : lignes du fichier de données, rapprochées ici.
+    const folders = !!current.a.reference || !!current.b.reference;
+    const side = (s: Side, table: SnapshotTable) => {
+      const reference = current[s].reference;
+      return {
+        provider: current[s].snapshot!.provider,
+        schema: current[s].snapshot!.schema,
+        table,
+        ...(reference ? { folder: { data: reference[table.name] } } : {}),
+      };
+    };
+    const sides: [ReturnType<typeof side>, ReturnType<typeof side>] = [
+      side('a', o.a as SnapshotTable),
+      side('b', o.b as SnapshotTable),
+    ];
+    const plan = folders
+      ? referencePlan(sides, setup.settings.ignoreCase)
+      : dataPlan(sides, setup.settings.ignoreCase);
     if (!plan) {
       store.patchData(tabId, o.key, { status: 'skipped' });
       continue;
@@ -281,6 +341,11 @@ export async function runData(tabId: string, keys?: string[]) {
     store.patch(tabId, { ops: [...compareState(tabId).ops, op] });
     store.patchData(tabId, o.key, { status: 'running', plan, error: undefined });
     try {
+      if (folders) {
+        const diff = await folderDiff(tabId, sides, plan, setup.settings.ignoreCase);
+        store.patchData(tabId, o.key, { status: 'done', diff });
+        continue;
+      }
       const diff = await backend.compareData(
         {
           sessionA: current.a.session!.sessionId,
@@ -357,20 +422,25 @@ export async function saveScript(sql: string, name: string) {
   }
 }
 
-/** Rapport des différences (Markdown), enregistré dans un fichier .md choisi. */
-export async function saveReport(tabId: string) {
+/** Rapport des différences (Markdown ou HTML), enregistré dans un fichier choisi. */
+export async function saveReport(tabId: string, format: 'md' | 'html' = 'md') {
   const setup = setupOf(tabId);
   const state = compareState(tabId);
   if (!setup || !state.diff) return;
   const labels = { a: sideLabel(setup.a, state.a), b: sideLabel(setup.b, state.b) };
-  const text = compareReport(state.diff, labels, t, {
+  const options = {
     date: new Date().toLocaleString(currentLocale()),
     data: state.data,
-  });
+    lang: currentLocale(),
+  };
+  const text =
+    format === 'html'
+      ? compareReportHtml(state.diff, labels, t, options)
+      : compareReport(state.diff, labels, t, options);
   const path = await backend.pickSavePath(
     t('compare.report.save'),
-    `${t('compare.report.fileName')}.md`,
-    'md',
+    `${t('compare.report.fileName')}.${format}`,
+    format,
   );
   if (!path) return;
   try {

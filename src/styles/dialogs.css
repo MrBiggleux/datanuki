@@ -5535,3 +5535,13 @@ p.admin-file-path {
 .update-settings-note {
   margin: 14px 0 0;
 }
+
+/* Export d'un schéma en fichiers : tables de données de référence. */
+.schema-export-dialog .edmx-tables {
+  max-height: none;
+  min-height: 160px;
+  align-content: start;
+}
+.schema-export-filter {
+  width: 200px;
+}

@@ -1,7 +1,8 @@
 //! Schéma sous forme de fichiers : un dossier (en pratique dans un dépôt Git) avec
 //! `datanuki-schema.json`, la structure lisible par la machine (tables, colonnes, index,
 //! clés…), et un fichier `.sql` par objet, rangé dans le sous-dossier de sa sorte
-//! (`tables/`, `views/`, `packages/`…). L'interface prépare les fichiers
+//! (`tables/`, `views/`, `packages/`…), plus les données de référence choisies (`data/`, un
+//! `.json` par table : `src/lib/referenceData.ts`). L'interface prépare les fichiers
 //! (`src/lib/schemaFiles.ts`) ; le moteur les écrit, sans toucher aux fichiers qui n'ont pas
 //! changé, retire ceux des objets disparus d'un export précédent, et relit le tout pour une
 //! comparaison.
@@ -19,7 +20,7 @@ pub const MANIFEST: &str = "datanuki-schema.json";
 
 /// Sous-dossiers gérés, un par sorte d'objet (miroir de `KIND_FOLDERS`,
 /// `src/lib/schemaFiles.ts`) : les seuls où un fichier est écrit, lu ou retiré.
-pub const FOLDERS: [&str; 11] = [
+pub const FOLDERS: [&str; 12] = [
     "tables",
     "views",
     "materialized-views",
@@ -31,7 +32,20 @@ pub const FOLDERS: [&str; 11] = [
     "types",
     "synonyms",
     "events",
+    DATA_FOLDER,
 ];
+
+/// Données de référence (miroir de `DATA_FOLDER`, `src/lib/schemaFiles.ts`) : des `.json`.
+pub const DATA_FOLDER: &str = "data";
+
+/// Extension des fichiers d'un sous-dossier géré.
+fn extension(folder: &str) -> &'static str {
+    if folder == DATA_FOLDER {
+        ".json"
+    } else {
+        ".sql"
+    }
+}
 
 /// Fichiers lus au plus, et taille au plus d'un fichier (un dossier mal choisi ne fige rien).
 const MAX_FILES: usize = 50_000;
@@ -57,7 +71,8 @@ pub struct WriteSummary {
     pub removed: usize,
 }
 
-/// Dossier relu : `datanuki-schema.json` et les `.sql` des sous-dossiers gérés (chemin
+/// Dossier relu : `datanuki-schema.json`, les `.sql` des sous-dossiers gérés et les `.json`
+/// de `data/` (chemin
 /// relatif → texte, fins de ligne `\n` : Git peut les avoir changées sous Windows).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,7 +85,8 @@ fn refused(path: &str) -> Error {
     err!(SchemaFolder).subject(path.to_string())
 }
 
-/// Chemin relatif accepté : le manifeste, ou `<sous-dossier géré>/<nom>.sql`, sans `..`,
+/// Chemin relatif accepté : le manifeste, ou `<sous-dossier géré>/<nom>.sql` (`.json` pour
+/// `data/`), sans `..`,
 /// sans racine ni lecteur, sans `\`.
 fn relative_path(path: &str) -> Result<PathBuf, Error> {
     if path == MANIFEST {
@@ -83,7 +99,7 @@ fn relative_path(path: &str) -> Result<PathBuf, Error> {
     let name_ok = !name.is_empty()
         && !name.starts_with('.')
         && !name.contains(['\\', ':', '\0'])
-        && name.to_ascii_lowercase().ends_with(".sql")
+        && name.to_ascii_lowercase().ends_with(extension(folder))
         && Path::new(name)
             .components()
             .all(|c| matches!(c, Component::Normal(_)));
@@ -149,7 +165,7 @@ pub fn write(dir: &Path, files: &[SchemaFile]) -> Result<WriteSummary, Error> {
             if !meta.is_dir() {
                 continue;
             }
-            for (name, entry) in sql_entries(&path) {
+            for (name, entry) in entries(&path, extension(folder)) {
                 if !kept.contains(&format!("{folder}/{name}").to_lowercase()) {
                     std::fs::remove_file(entry)?;
                     summary.removed += 1;
@@ -162,8 +178,8 @@ pub fn write(dir: &Path, files: &[SchemaFile]) -> Result<WriteSummary, Error> {
     Ok(summary)
 }
 
-/// `.sql` d'un sous-dossier (fichiers ordinaires, ni cachés ni liens).
-fn sql_entries(dir: &Path) -> Vec<(String, PathBuf)> {
+/// Fichiers d'un sous-dossier portant l'extension (fichiers ordinaires, ni cachés ni liens).
+fn entries(dir: &Path, extension: &str) -> Vec<(String, PathBuf)> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -172,7 +188,7 @@ fn sql_entries(dir: &Path) -> Vec<(String, PathBuf)> {
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .filter_map(|e| {
             let name = e.file_name().to_str()?.to_string();
-            (!name.starts_with('.') && name.to_ascii_lowercase().ends_with(".sql"))
+            (!name.starts_with('.') && name.to_ascii_lowercase().ends_with(extension))
                 .then(|| (name, e.path()))
         })
         .collect()
@@ -194,7 +210,7 @@ pub fn read(dir: &Path) -> Result<SchemaFolder, Error> {
         if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
             continue;
         }
-        for (name, entry) in sql_entries(&path) {
+        for (name, entry) in entries(&path, extension(folder)) {
             if out.len() >= MAX_FILES {
                 break 'folders;
             }
@@ -240,6 +256,7 @@ mod tests {
     fn paths_are_checked() {
         assert!(relative_path(MANIFEST).is_ok());
         assert!(relative_path("tables/CLIENTS.sql").is_ok());
+        assert!(relative_path("data/PAYS.json").is_ok());
         assert!(relative_path("packages/PKG_PAIE.SQL").is_ok());
         for bad in [
             "../x.sql",
@@ -253,6 +270,8 @@ mod tests {
             "C:/x.sql",
             "tables/",
             "x.sql",
+            "data/PAYS.sql",
+            "tables/PAYS.json",
         ] {
             let e = relative_path(bad).unwrap_err();
             assert_eq!(e.code, datanuki_core::ErrorCode::SchemaFolder, "{bad}");
@@ -266,11 +285,12 @@ mod tests {
             file(MANIFEST, "{}\n"),
             file("tables/A.sql", "CREATE TABLE A (id int);\n"),
             file("views/V.sql", "CREATE VIEW V AS SELECT 1;\n"),
+            file("data/A.json", "{}\n"),
         ];
         assert_eq!(
             write(&dir, &first).unwrap(),
             WriteSummary {
-                written: 3,
+                written: 4,
                 unchanged: 0,
                 removed: 0
             }
@@ -280,11 +300,12 @@ mod tests {
         let second = vec![
             file(MANIFEST, "{}\n"),
             file("tables/A.sql", "CREATE TABLE A (id bigint);\n"),
+            file("data/A.json", "{\"rows\": []}\n"),
         ];
         assert_eq!(
             write(&dir, &second).unwrap(),
             WriteSummary {
-                written: 1,
+                written: 2,
                 unchanged: 1,
                 removed: 1
             }
@@ -302,7 +323,11 @@ mod tests {
             read.files.get("tables/A.sql").map(String::as_str),
             Some("CREATE TABLE A\n(id bigint);\n")
         );
-        assert_eq!(read.files.len(), 1);
+        assert_eq!(
+            read.files.get("data/A.json").map(String::as_str),
+            Some("{\"rows\": []}\n")
+        );
+        assert_eq!(read.files.len(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

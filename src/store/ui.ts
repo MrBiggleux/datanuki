@@ -112,6 +112,8 @@ export type Dialog =
   | { kind: 'dependencies'; tabId: string; object: DbObject; drop?: boolean }
   /** Assistant « Préparer les tests » (Oracle) : utPLSQL et schéma de tests de l'onglet. */
   | { kind: 'utplsql-setup'; tabId: string }
+  /** Export d'un schéma en fichiers (dossier, tables de données de référence). */
+  | { kind: 'schema-export'; tabId: string; schema: string }
   /** Objets invalides d'un schéma (Oracle), à recompiler. */
   | {
       kind: 'invalid-objects';

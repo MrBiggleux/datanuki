@@ -69,6 +69,9 @@ export const errors: Messages['errors'] = {
   wrongPassword: 'Wrong password, or damaged file',
   fileNotAllowed:
     'File not chosen in Datanuki: choose it with “Open…” or “Save as…”, or drop it on the window ({subject})',
+  referenceTooMany:
+    'Too many rows in {subject} for a reference table: compare it between two databases',
+  referenceMasked: 'Masked values in {subject}: its data cannot be compared with a file',
   schemaFolder:
     'Not a Datanuki schema folder (datanuki-schema.json missing or unreadable): {subject}',
   shareExpired: 'This share has expired: ask for a new one',

@@ -65,7 +65,8 @@ import { demoAdmin } from './demoAdmin';
 import { demoCheckup, demoCheckupFix } from './demoCheckup';
 import { demoUtplsql } from './demoUtplsql';
 import { demoDataChanged, demoListen, demoListenStop, demoNotify } from './demoListen';
-import { compareResultRows, demoSnapshot, matchRows } from './demoCompare';
+import { compareResultRows, demoSnapshot } from './demoCompare';
+import { matchRows } from '../compare/rows';
 import {
   demoForgetSecrets,
   demoImportFile,
@@ -1283,7 +1284,11 @@ export const demoBackend: Backend = {
     if (!files || manifest === undefined) throw engineError('schemaFolder', undefined, folder);
     return {
       manifest,
-      files: Object.fromEntries([...files].filter(([path]) => path.endsWith('.sql'))),
+      files: Object.fromEntries(
+        [...files].filter(
+          ([path]) => path.endsWith('.sql') || (path.startsWith('data/') && path.endsWith('.json')),
+        ),
+      ),
     };
   },
   async writeBinaryFile(path, data) {

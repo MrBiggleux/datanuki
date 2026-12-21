@@ -18,7 +18,7 @@ import type {
 } from '../../lib/types';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
 import { useAnimations } from '../../hooks/useTheme';
-import type { CompareState } from '../../store/compare';
+import { dataAvailable, type CompareState } from '../../store/compare';
 import { ObjectIcon } from '../objectIcons';
 import { Segmented } from '../ui';
 import { StatusMark } from './CompareResults';
@@ -44,8 +44,7 @@ export function ObjectDetail({
   const animations = useAnimations();
   const table = hasColumns(object.a ?? object.b);
   const source = object.a?.source !== undefined || object.b?.source !== undefined;
-  const data =
-    object.kind === 'table' && !!object.a && !!object.b && !!state.a.session && !!state.b.session;
+  const data = object.kind === 'table' && !!object.a && !!object.b && dataAvailable(state);
   const views: View[] = [
     ...(table ? (['structure'] as const) : []),
     ...(source ? (['source'] as const) : []),

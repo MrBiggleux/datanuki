@@ -10,6 +10,7 @@
 
 import { alterTable, createStatements, draftColumns, draftDesign } from './ddl/table';
 import type { TableDraft } from './ddl/table';
+import { readReference, referenceText, type ReferenceData } from './referenceData';
 import type {
   CheckInfo,
   ColumnInfo,
@@ -25,6 +26,8 @@ import type {
 } from './types';
 
 export const MANIFEST = 'datanuki-schema.json';
+/** Sous-dossier des données de référence (miroir de `DATA_FOLDER`, `schema_folder.rs`). */
+export const DATA_FOLDER = 'data';
 const FORMAT = 'datanuki-schema';
 const VERSION = 1;
 
@@ -56,6 +59,8 @@ interface ManifestTable {
   file?: string;
   /** Définition gardée dans le manifeste (sorte sans sous-dossier). */
   source?: string;
+  /** Données de référence de la table (`data/<table>.json`, `lib/referenceData.ts`). */
+  data?: string;
 }
 
 interface ManifestObject {
@@ -99,13 +104,13 @@ export function fileName(name: string) {
 /** Attribue un fichier par objet, unique sans tenir compte de la casse (macOS, Windows). */
 function namer() {
   const used = new Set<string>();
-  return (folder: string, name: string, detail?: string) => {
+  return (folder: string, name: string, detail?: string, extension = 'sql') => {
     const base = fileName(detail ? `${name}(${detail})` : name);
     let candidate = base;
     for (let n = 2; used.has(`${folder}/${candidate}`.toLowerCase()); n++)
       candidate = `${base}~${n}`;
     used.add(`${folder}/${candidate}`.toLowerCase());
-    return `${folder}/${candidate}.sql`;
+    return `${folder}/${candidate}.${extension}`;
   };
 }
 
@@ -198,11 +203,14 @@ export function tableScript(provider: Provider, schema: string, table: SnapshotT
 
 /**
  * Fichiers d'un instantané : le manifeste et un `.sql` par objet (une vue, une routine
- * sans définition lisible n'a pas de fichier).
+ * sans définition lisible n'a pas de fichier), plus les données de référence lues (`data`,
+ * un `.json` par table).
  */
-export function schemaFiles(snapshot: SchemaSnapshot): SchemaFile[] {
+export function schemaFiles(snapshot: SchemaSnapshot, data: ReferenceData[] = []): SchemaFile[] {
   const name = namer();
   const files: SchemaFile[] = [];
+  const dataFiles: SchemaFile[] = [];
+  const dataOf = new Map(data.map((d) => [d.table, d]));
   const tables: ManifestTable[] = [...snapshot.tables].sort(byKindThenName).map((t) => {
     const entry: ManifestTable = {
       name: t.name,
@@ -218,6 +226,11 @@ export function schemaFiles(snapshot: SchemaSnapshot): SchemaFile[] {
         path: entry.file,
         text: tableScript(snapshot.provider, snapshot.schema, t).join('\n'),
       });
+      const rows = dataOf.get(t.name);
+      if (rows) {
+        entry.data = name(DATA_FOLDER, t.name, undefined, 'json');
+        dataFiles.push({ path: entry.data, text: referenceText(rows) });
+      }
     } else if (present(t.source)) {
       if (folder) {
         entry.file = name(folder, t.name);
@@ -250,7 +263,11 @@ export function schemaFiles(snapshot: SchemaSnapshot): SchemaFile[] {
     tables,
     objects,
   };
-  return [{ path: MANIFEST, text: `${JSON.stringify(manifest, null, 2)}\n` }, ...files];
+  return [
+    { path: MANIFEST, text: `${JSON.stringify(manifest, null, 2)}\n` },
+    ...files,
+    ...dataFiles,
+  ];
 }
 
 /* ── Lecture ──────────────────────────────────────────────────────────────── */
@@ -330,6 +347,37 @@ export function readSchemaFolder(
     objects,
     elapsed: 0,
   };
+}
+
+/** Tables dont le manifeste a des données de référence (pour les cocher de nouveau). */
+export function manifestDataTables(manifestText: string): string[] {
+  try {
+    const manifest = JSON.parse(manifestText) as Partial<SchemaManifest>;
+    return (manifest.tables ?? []).filter((t) => typeof t.data === 'string').map((t) => t.name);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Données de référence d'un dossier relu, par table ; un fichier cité mais absent est ignoré
+ * (retiré à la main), un fichier illisible donne une erreur codée.
+ */
+export function folderData(
+  manifestText: string,
+  files: Record<string, string>,
+): Record<string, ReferenceData> {
+  let manifest: Partial<SchemaManifest>;
+  try {
+    manifest = JSON.parse(manifestText) as Partial<SchemaManifest>;
+  } catch {
+    return {};
+  }
+  const out: Record<string, ReferenceData> = {};
+  for (const t of manifest.tables ?? [])
+    if (typeof t.data === 'string' && t.data in files)
+      out[t.name] = { ...readReference(files[t.data], t.data), table: t.name, path: t.data };
+  return out;
 }
 
 /**

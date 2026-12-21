@@ -1,5 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
+  ChevronDown,
   CircleMinus,
   CirclePlus,
   Equal,
@@ -17,12 +18,14 @@ import { formatDuration } from '../../lib/format';
 import type { ObjectKind } from '../../lib/types';
 import {
   compareState,
+  dataAvailable,
   dataSummary,
   useCompare,
   type CompareState,
   type TableDataState,
 } from '../../store/compare';
 import type { TabShape } from '../../store/tabs';
+import { openMenuBelow } from '../Menu';
 import { ObjectIcon } from '../objectIcons';
 import { Spinner } from '../ui';
 import { ObjectDetail } from './ObjectDetail';
@@ -97,7 +100,7 @@ export function CompareResults({ tab, state }: { tab: TabShape; state: CompareSt
   const tables = dataTables(diff.objects);
   const dataDone = tables.filter((o) => state.data[o.key]?.status === 'done');
   // Données : seulement entre deux bases (un dossier de schéma n'en a pas).
-  const withData = !!state.a.session && !!state.b.session;
+  const withData = dataAvailable(state);
   const dataDiffering = dataDone.filter((o) => dataSummary(state.data[o.key]) > 0).length;
   const running = state.phase === 'reading' || state.phase === 'data';
   const current = tables.find((o) => state.data[o.key]?.status === 'running');
@@ -168,9 +171,22 @@ export function CompareResults({ tab, state }: { tab: TabShape; state: CompareSt
           className="btn small ghost"
           disabled={running}
           title={t('compare.report.openHint')}
-          onClick={() => void saveReport(tab.id)}
+          onClick={(e) =>
+            openMenuBelow(e.currentTarget, [
+              {
+                label: t('compare.report.markdown'),
+                icon: <FileText size={14} />,
+                onClick: () => void saveReport(tab.id, 'md'),
+              },
+              {
+                label: t('compare.report.html'),
+                icon: <FileCode2 size={14} />,
+                onClick: () => void saveReport(tab.id, 'html'),
+              },
+            ])
+          }
         >
-          <FileText size={14} /> {t('compare.report.open')}
+          <FileText size={14} /> {t('compare.report.open')} <ChevronDown size={12} />
         </button>
       </div>
       <div className="compare-split">

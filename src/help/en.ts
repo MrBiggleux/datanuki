@@ -792,7 +792,7 @@ export const en: HelpContent = {
       summary:
         'Structure and data differences between two databases, and a synchronisation script.',
       keywords:
-        'compare schema data differences synchronise synchronize diff script files folder git export versions report markdown',
+        'compare schema data differences synchronise synchronize diff script files folder git export versions report markdown html reference data parameters lookup code list',
       blocks: [
         {
           type: 'steps',
@@ -809,7 +809,8 @@ export const en: HelpContent = {
           items: [
             '**Export as files…** (schema menu): a folder, for example in a Git repository, with `datanuki-schema.json` (tables, columns, indexes, keys, comments) and one `.sql` file per object, filed by kind (`tables/`, `views/`, `packages/`…). Objects are sorted and nothing depends on the date: two exports of the same schema give the same files, and a `git diff` only shows what changed. Exporting again to the same folder only rewrites the changed files and removes those of objects that are gone.',
             'In the comparison, **Schema folder…** (connection list of A or B) takes an exported folder instead of a database: a database compared with the version kept in Git, with the script that realigns it, or two versions (two Git tags) compared without any open database. Definitions of views, routines and triggers are read back from their `.sql` files, so a change made in the repository counts; the `.sql` files of tables are generated from `datanuki-schema.json`, for reading.',
-            '**Report…** saves the differences as Markdown (summary, added and removed objects, column-by-column changes, indexes, keys, definitions, and data when it was compared), to document what changes from one version to the next.',
+            '**Reference data**: the export window ticks the parameter or code-list tables whose rows go with the schema, in `data/<table>.json` (one table row per line of text, sorted by key: a `git diff` shows each added, removed or changed row). At most 10,000 rows per table; binary columns are left out and a table whose connection masks values is refused. A folder exported before ticks its tables again. In the comparison, tables that have a data file are compared with the database (rows matched by their key, INSERT / UPDATE / DELETE script) or with the other folder.',
+            '**Report…** saves the differences as Markdown or as a self-contained HTML page (no script nor external resource, light or dark following the system): summary, added and removed objects, column-by-column changes, indexes, keys, definitions, and compared data with its differing rows (key, values of A and B), to document what changes from one version to the next.',
           ],
         },
       ],

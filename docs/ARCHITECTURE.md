@@ -156,9 +156,19 @@
   removed only when the folder already has a manifest, symlinked kind folders refused) and
   `read_schema_folder` (error code `schemaFolder`); schema menu "Export as files…"
   (`lib/schemaFileActions.ts`), a comparison side can be a folder (`CompareSide.folder`,
-  `chooseFolder`, snapshot reduced to what the other side reads by `limitSnapshot`; no data
-  comparison with a folder). Markdown difference report: `lib/compare/report.ts` (tested),
-  `saveReport`. Demo: folders kept in memory.
+  `chooseFolder`, snapshot reduced to what the other side reads by `limitSnapshot`).
+  Reference data: the export window (`SchemaExportDialog`) ticks tables whose rows are written
+  to `data/<table>.json` (`lib/referenceData.ts`, tested: one row per line, sorted by key, at
+  most 10,000 rows, binary columns dropped, tables with masked values refused), read on a
+  separate session so a refused read never aborts a worksheet's transaction; the manifest's
+  `data` field names the file. A folder side brings its files (`folderData`,
+  `SideState.reference`): the data comparison reads the database side with the same columns and
+  matches the rows in the UI (`matchRows` in `lib/compare/rows.ts`, mirror of the engine's
+  `Matcher`), so the INSERT / UPDATE / DELETE script and folder ↔ folder work as between two
+  databases. Difference report: `lib/compare/report.ts` (tested) describes the report once as
+  blocks, rendered as Markdown or as a self-contained HTML page (system colors, no script nor
+  external resource), with the differing rows of compared data; `saveReport`. Demo: folders
+  kept in memory.
 - **Connection strings**: `lib/connectionString.ts` (tested) recognizes the database and the
   format (URL, JDBC, ADO.NET, libpq, Oracle, file), extracts the fields and strips the password
   (keyring); `ConnectionConfig.connectionString` keeps the string when the engine can read it:

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { DataPlan } from '../lib/compare/data';
+import type { ReferenceData } from '../lib/referenceData';
 import type { SchemaDiff } from '../lib/compare/diff';
 import type {
   DataDiff,
@@ -21,7 +22,16 @@ export interface SideState {
   /** Étape de la lecture du schéma en cours. */
   step?: SnapshotStep;
   snapshot?: SchemaSnapshot;
+  /** Côté dossier : données de référence relues, par table (`data/<table>.json`). */
+  reference?: Record<string, ReferenceData>;
 }
+
+/**
+ * Données comparables : chaque côté est une base ouverte ou un dossier (ses données de
+ * référence ; une table sans fichier est sautée).
+ */
+export const dataAvailable = (state: { a: SideState; b: SideState }) =>
+  [state.a, state.b].every((side) => !!side.session || !!side.reference);
 
 /** Données d'une table : requêtes, lecture en cours, différences. */
 export interface TableDataState {

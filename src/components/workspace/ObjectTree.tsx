@@ -85,7 +85,7 @@ import { backend } from '../../lib/backend';
 import { useSessions } from '../../store/sessions';
 import { tabById, useTabs } from '../../store/tabs';
 import { openCompare } from '../../lib/compareActions';
-import { exportSchemaFiles } from '../../lib/schemaFileActions';
+import { openSchemaExport } from '../../lib/schemaFileActions';
 import { notify } from '../../store/toasts';
 import {
   EMPTY_TREE,
@@ -631,7 +631,7 @@ function TreeRowView({
               provider !== 'salesforce' && {
                 label: t('compare.export.menu'),
                 icon: <FolderGit2 size={15} />,
-                onClick: () => void exportSchemaFiles(tabId, row.schema.name),
+                onClick: () => openSchemaExport(tabId, row.schema.name),
               },
               ...(documentable
                 ? [
