@@ -264,7 +264,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   modal; "Drop…" stays a confirmation window (`DependenciesDialog`),
   warnings of `dropTablesFromDiagram`. `dropObject` in `lib/ddl/drop.ts` (DROP of non-table
   objects) is also used by the comparison.
-- Health check (#110, schema menu "Health check…", read-only): checks as data in `lib/checkup/`
+- Health check (datanuki-archive#110, schema menu "Health check…", read-only): checks as data in `lib/checkup/`
   (tested). `model.ts`: findings, summary, ignored, `runQueryCheck`, value readers (`num`, `bool`,
   `formatBytes`), `majorVersion`. Structure checks (`structure.ts`, `StructureCheck`) read the batched
   snapshot of `compareSnapshot`: foreign keys without an index, redundant indexes, tables without a
@@ -303,7 +303,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   worse findings from a severity, tested in `watches.test.ts`), run by `runCheckupWatch` in
   `lib/watchActions.ts` through `collectCheckup` (own session, every check in turn, timeout) and
   `storeSnapshot` of `lib/checkupActions.ts`; "Watch" button of `CheckupSheet` (`checkupWatchOf`).
-  Remediation runbook (phase 3, #38): `lib/checkup/runbook.ts` (tested: steps by severity then
+  Remediation runbook (phase 3, datanuki-archive#38): `lib/checkup/runbook.ts` (tested: steps by severity then
   category, ignored findings left out, verify query `inlineCheckSql` marked after its first word since
   leading comments are dropped before running, fixes, control), `openRemediationRunbook` (runbook sheet).
   `store/checkup.ts` (runs per sheet with `pending`; ignored findings per connection, persisted
@@ -378,11 +378,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `lib/treeCommands.ts` (tested), run after a confirmation showing the script by `runTreeCommand`
   (`lib/treeCommandActions.ts`, tab session through `runScript`), menu entries in
   `components/workspace/treeCommandMenus.tsx`; demo: accepted by `MAINTENANCE` in `demo.ts`.
-- Runbooks (#38): `Sheet.runbook` (Markdown text in `sql`, `RUNBOOK_MARK`), `lib/runbook.ts` (tested: cells,
+- Runbooks (datanuki-archive#38): `Sheet.runbook` (Markdown text in `sql`, `RUNBOOK_MARK`), `lib/runbook.ts` (tested: cells,
   file detection, template), `RunbookSheet` (cells run by `runStatements` in the tab's session, preview from
   the last run of `store/results`), `newRunbookSheet` in `lib/worksheetActions.ts`, `.md` save in
   `lib/fileActions.ts`; written by the health check: `lib/checkup/runbook.ts`.
-- Watched queries (dockable panel `watches`, #36): `lib/watches.ts` (tested: conditions rows / first
+- Watched queries (dockable panel `watches`, datanuki-archive#36): `lib/watches.ts` (tested: conditions rows / first
   value / change, digest, due times, read-only check), `lib/watchActions.ts` (own session per run, opened
   then closed, timeout, `startWatches` in `main.tsx`, `requestUserAttention` capability),
   `store/watches.ts` (persisted `datanuki.watches`), `WatchesPanel`, `WatchDialog`; `notify.warning`;
@@ -396,7 +396,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   classic); commands `listen`, `listen_stop`, `notify_send`; `lib/listen.ts` (tested: mechanisms
   per database, sources, sending scripts), `lib/listenActions.ts`, `store/listeners.ts`,
   `ListenerPanel`; demo `demoListen.ts` (tests, CQN on changes, queues being filled).
-- PL/SQL debugger (Oracle, #35, experimental): engine `drivers/oracle_debug.rs` (DBMS_DEBUG: target
+- PL/SQL debugger (Oracle, datanuki-archive#35, experimental): engine `drivers/oracle_debug.rs` (DBMS_DEBUG: target
   session on its own thread, debug session attached; PL/SQL wrappers name the package constants, never
   their values; `parse_backtrace`, `unit_constants` tested; not yet tried on a real server),
   `Sessions::debug_*` and `unit_source`, commands `debug_start`, `debug_step`, `debug_values`,
@@ -416,8 +416,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `utplsql_open`; `lib/utplsqlSetup.ts` (tested: names, passwords, scripts),
   `lib/utplsqlSetupActions.ts` (`prepareTests`), `UtplsqlSetupDialog`; passwords only through
   `RunOptions.defines` + `secrets` of `runStatements` (masked everywhere). Next steps in issue
-  #37.
-- Oracle without a prior install (#14, docs/ORACLE_CLIENT.md): `src-tauri/src/oracle_client_kit.rs`
+  datanuki-archive#37.
+- Oracle without a prior install (datanuki-archive#14, docs/ORACLE_CLIENT.md): `src-tauri/src/oracle_client_kit.rs`
   (Instant Client Basic Light pinned in `PACKAGES`: URL, size, SHA-256 from Oracle's pages; streamed,
   hashed, unpacked with links and modes, `libaio.so.1` link for Ubuntu 24.04+; tested, real download
   in an ignored test), commands `oracle_client_package` / `oracle_client_install` (progress channel),
@@ -449,7 +449,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   files read once, `&` / DEFINE / ACCEPT asked once, same statements on every database), `store/multiRun.ts`
   (last target), `MultiRunDialog` (+ `MultiTargetPicker`, reused by `SqlAiPanel`); AI: `targets`
   of `AiSqlRequest` (count and kinds only, never names nor data), `targets_rules` in `ai.rs`.
-- Administration screens (#110 phase 3, read and changed through SQL, no engine command): sheet
+- Administration screens (datanuki-archive#110 phase 3, read and changed through SQL, no engine command): sheet
   `Sheet.admin` (`openAdministration` in `lib/adminActions.ts`, one per tab; schema menu, command
   palette, `ActivityCenter`), `AdminSheet` (sections Parameters, Users & roles, Jobs and
   Storage) and `AdminDialogs`. `lib/admin/` (tested on rows of real servers): `model.ts` (sections per database,
@@ -468,7 +468,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   both checked on real servers; sections `AdminJobs.tsx` and `AdminStorage.tsx` (`useLoad` in
   `hooks/useLoad.ts`, `SectionState` in `adminCommon.tsx`). Demo: `demoAdmin.ts` and
   `demoAdminJobs.ts` (tested: rows changed by the screens' statements).
-- Guided diagnosis (#110 phase 3, agent; schema menu, palette, `CheckupSheet` button; AI on): sheet
+- Guided diagnosis (datanuki-archive#110 phase 3, agent; schema menu, palette, `CheckupSheet` button; AI on): sheet
   `Sheet.diagnosis` (`openDiagnosis` in `lib/diagnosisActions.ts`), `DiagnosisSheet`, store
   `store/diagnosis.ts` (in memory). `lib/diagnosis/tools.ts` (tested): closed catalog of reads
   (`diagnosisTools`: health check query checks of the provider, `sessions`, `activityTrend`,
@@ -480,7 +480,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   loop `startDiagnosis` (at most `MAX_STEPS` reading steps, non-live reads never repeated, reads on
   their own session), production connections wait for `answerStep`. Demo: `demoDiagnosis` in
   `demoAi.ts`. A new read: `READ_TOOLS`, its brief (tested), `readStep`, texts `diagnosis.tools.*`.
-- Terminal panel (#112, dock `terminal`, bottom zone, closed by default; shortcut `toggleTerminal`):
+- Terminal panel (datanuki-archive#112, dock `terminal`, bottom zone, closed by default; shortcut `toggleTerminal`):
   system shells (PowerShell 7, Windows PowerShell, cmd, Git Bash; zsh, bash, fish, sh) through the kit's
   `bestiaire-terminal` crate (pty / ConPTY, Cargo `path` dependency on the submodule, desktop only) and
   `@bestiaire/terminal` (xterm.js kept outside React, `TerminalHost`; peers `@xterm/xterm`,
@@ -524,7 +524,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   driver, rows read by `activity_rows` in `drivers/mod.rs`, `kill_id` checked by
   `Session::end_session`), commands `activity` and `end_session`, `ActivityCenter` (next to the
   bell, `TabStrip`); demo: simulated sessions in `demo.ts` (+ passing ones, `demoPassingSessions`).
-  Live chart of active sessions (#110 phase 3): `lib/activityChart.ts` (tested: wait families per
+  Live chart of active sessions (datanuki-archive#110 phase 3): `lib/activityChart.ts` (tested: wait families per
   database, sample per reading, bounded history, stacked areas with gaps), `store/activityHistory.ts`
   (in memory, 15 min per connection), `ActivityChart`; no extra query on the server.
 - Dropped connections: Oracle and SQL Server reopen a dropped connection before the next call

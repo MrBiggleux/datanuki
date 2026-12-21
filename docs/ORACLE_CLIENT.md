@@ -1,4 +1,4 @@
-# Oracle without a prior Instant Client install (#14)
+# Oracle without a prior Instant Client install (datanuki-archive#14)
 
 The Oracle driver goes through the `oracle` crate (ODPI-C compiled into the application), which
 loads Oracle Instant Client at run time. Users had to download, unpack and point Datanuki to
@@ -39,7 +39,7 @@ ways out and records what was chosen.
 Checked on Linux x64: download, checksum, unpack, then ODPI-C loads the client
 (`cargo test -p datanuki --lib oracle_client_kit -- --ignored`, see the test's comment).
 
-### SQL*Plus (Terminal panel, #112)
+### SQL*Plus (Terminal panel, datanuki-archive#112)
 
 The Terminal panel offers SQL*Plus. When it is not found (Instant Client folder of the settings,
 the client installed by Datanuki, `ORACLE_HOME/bin`, `PATH`), “Install SQL*Plus” downloads the
