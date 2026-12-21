@@ -260,6 +260,20 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `lib/paramChoices.ts` (tested: compared column, key, readable column, query per database),
   `lib/paramChoiceActions.ts`, `hooks/useParamChoices.ts`, `ParamChoices.tsx`,
   `store/paramLabels.ts` (readable column chosen per table).
+- Data files as a database (issue #15 phase 1): engine `datafile.rs` (tested: kind by extension,
+  object names, views, workbook sheets typed from their cells through calamine),
+  `Driver::attach_data_file` (DuckDB only: CSV / JSON / Parquet as views, workbooks as tables;
+  readers built in by the `json` and `parquet` features of the `duckdb` crate: no extension
+  download; `icu` still installed by DuckDB on first use, as before),
+  `Sessions::attach_data_file`, command `attach_data_file` (`file_access.check` first); UI
+  `lib/dataFiles.ts` (tested, mirror of the engine's names; `isDataConnection`: DuckDB
+  `:memory:`), `lib/dataFileActions.ts` (`openDataFiles`: active "Data files" tab or the data
+  connection's tab, connection created on first use; `chooseDataFiles`; files re-attached by
+  `onSessionOpened` of `store/sessions.ts`, kept in `SessionTab.dataFiles`; data tabs in
+  auto-commit), drop routed by `onFilesDropped` (`DroppedFiles`: scripts and data paths), menu
+  entries in Home, the app menu and the palette; demo `demoDataFiles.ts` (CSV / JSON as sql.js
+  tables, small files kept in local storage). Phase 2 (ATTACH of other databases, Parquet export)
+  in issue #15.
 - Importing data into a table: engine `import.rs` (tested: CSV, workbooks through calamine,
   literals, batched INSERT; all or nothing), commands `preview_data_file`, `import_data`,
   `import_cancel`; `lib/dataImport.ts` (tested), `ImportDataDialog`.

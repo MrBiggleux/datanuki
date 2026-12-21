@@ -66,7 +66,13 @@
     `KILL QUERY` from another connection.
   - **DuckDB** (`duckdb.rs`): `duckdb` crate, DuckDB compiled into the application; local file
     or `:memory:`; nested values (lists, structs, maps) in DuckDB syntax; cancellation through
-    `interrupt`.
+    `interrupt`; the `json` and `parquet` extensions are compiled in (crate features), other
+    extensions (`icu`…) are installed by DuckDB on first use. Data files (issue #15,
+    `datafile.rs`): `Driver::attach_data_file` turns a CSV / JSON / Parquet file into a view (`read_csv_auto`, `read_json_auto`, `read_parquet`, built in)
+    and a workbook into one table per sheet (read by calamine, columns typed from the cells,
+    batched INSERT); names from the file name, without collision. UI: the "Data files"
+    connection (any in-memory DuckDB, created on first use), `SessionTab.dataFiles` attached
+    again whenever the tab's session opens (`onSessionOpened` in `store/sessions.ts`).
 - **Sessions** (`session.rs`): one session per tab, one statement at a time (lock), but
   cancellable while running. Rows stay in the engine: the UI receives the first page, fetches
   the rest page by page and exports without moving everything across. The catalog (schemas,

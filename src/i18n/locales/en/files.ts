@@ -42,7 +42,7 @@ export const files: Messages['files'] = {
   overwrite: 'Replace',
   missing: 'File not found',
   linked: 'File: {path} ({encoding})',
-  dropHint: 'Drop .sql files to open them',
+  dropHint: 'Drop .sql scripts or data files (CSV, JSON, Parquet, Excel)',
   encodings: {
     'utf-8': 'UTF-8',
     'utf-8-bom': 'UTF-8 with BOM',

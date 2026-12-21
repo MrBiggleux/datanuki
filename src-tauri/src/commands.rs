@@ -1624,6 +1624,19 @@ pub async fn dependencies_part(
         .await
 }
 
+/// Ouvre un fichier de données (CSV, JSON, Parquet, classeur) dans la base DuckDB de la
+/// session : vue ou tables nommées d'après le fichier (issue #15). Fichier choisi ou déposé
+/// par l'utilisateur seulement.
+#[tauri::command]
+pub async fn attach_data_file(
+    state: State<'_, AppState>,
+    session_id: String,
+    path: String,
+) -> CmdResult<datanuki_core::datafile::AttachedFile> {
+    state.file_access.check(Path::new(&path))?;
+    state.sessions.attach_data_file(&session_id, &path).await
+}
+
 #[tauri::command]
 pub async fn invalid_objects(
     state: State<'_, AppState>,

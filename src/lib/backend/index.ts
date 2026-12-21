@@ -60,6 +60,8 @@ import type {
   SavedWorksheet,
   Snippet,
   SqlFile,
+  AttachedFile,
+  DroppedFiles,
   FileEncoding,
   FileInfo,
   SchemaInfo,
@@ -176,11 +178,12 @@ export interface Backend {
   /** Dernière modification (ms), `null` si inconnue ou fichier absent. */
   fileModified(path: string): Promise<number | null>;
   /**
-   * Fichiers .sql déposés sur la fenêtre (`onHover` : des fichiers la survolent) ; renvoie la
-   * fonction de désabonnement.
+   * Fichiers déposés sur la fenêtre : scripts .sql (lus) et fichiers de données (chemins, à
+   * ouvrir dans un onglet DuckDB) ; `onHover` : des fichiers la survolent. Renvoie la fonction
+   * de désabonnement.
    */
-  onSqlFilesDropped(
-    callback: (files: SqlFile[]) => void,
+  onFilesDropped(
+    callback: (files: DroppedFiles) => void,
     onHover?: (hovering: boolean) => void,
   ): () => void;
   /**
@@ -530,6 +533,13 @@ export interface Backend {
   endSession(sessionId: string, killId: string, queryOnly: boolean): Promise<void>;
   /** Fichier de données à importer (CSV, classeur Excel ou OpenDocument). */
   pickDataFile(title: string): Promise<string | null>;
+  /** Fichiers de données à ouvrir comme une base (CSV, JSON, Parquet, classeurs). */
+  pickOpenDataFiles(title: string): Promise<string[]>;
+  /**
+   * Ouvre un fichier de données dans la base DuckDB de la session (onglet « Fichiers de
+   * données ») : une vue, ou une table par feuille d'un classeur.
+   */
+  attachDataFile(sessionId: string, path: string): Promise<AttachedFile>;
   /** Colonnes et premières lignes d'un fichier à importer. */
   previewDataFile(options: ReadOptions): Promise<DataPreview>;
   /**

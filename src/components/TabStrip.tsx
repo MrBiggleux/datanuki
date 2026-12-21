@@ -23,10 +23,12 @@ import {
   Ungroup,
   Unplug,
   X,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t as translate, useT } from '../i18n';
 import { backend } from '../lib/backend';
+import { chooseDataFiles } from '../lib/dataFileActions';
 import { newScript, openRecentFile, openSqlFiles } from '../lib/fileActions';
 import { shortcutText, withShortcut } from '../lib/shortcuts';
 import { openWorksheet } from '../lib/worksheetActions';
@@ -267,6 +269,12 @@ function newTabMenu(): MenuItem[] {
       icon: <FileInput size={15} />,
       shortcut: shortcutText('open', t),
       onClick: () => void openSqlFiles(),
+    },
+    {
+      label: t('dataFiles.open'),
+      title: t('dataFiles.openHint'),
+      icon: <FileSpreadsheet size={15} />,
+      onClick: () => void chooseDataFiles(),
     },
     {
       label: t('files.newFile'),

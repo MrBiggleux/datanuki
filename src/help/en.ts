@@ -285,6 +285,32 @@ export const en: HelpContent = {
         },
       ],
     },
+    dataFiles: {
+      title: 'Data files',
+      summary: 'Query CSV, JSON, Parquet or Excel files in SQL, without importing them.',
+      keywords:
+        'csv tsv json jsonl parquet excel xlsx ods workbook file data duckdb drag drop join',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Drop **CSV, TSV, JSON, Parquet or Excel / OpenDocument** files on the window, or choose “Open a data file…” (Home’s File menu, the application menu, the command palette): they open in the **Data files** tab, an in-memory DuckDB database.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Each file becomes a **view** named after it (`sales 2024.csv` → `sales_2024`) that reads the file again at each query; a workbook gives one **table** per non-empty sheet (`Budget_Costs`…), with columns typed from its cells.',
+            'A starter query opens in the worksheet; the object tree and autocompletion show the columns, as for a database.',
+            'Several files in the same tab can be **joined**: `SELECT … FROM sales s JOIN customers c ON c.id = s.customer`. A file dropped while this tab is shown is added to it.',
+            'The tab keeps the list of its files and opens them again at startup; a file that was moved or deleted is reported, then removed from the list.',
+            'The “Data files” connection is created with the first file opened and appears on Home; a click opens the tab again.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: "Nothing is downloaded: DuckDB’s CSV, JSON and Parquet readers are built into Datanuki (workbooks are read by Datanuki itself). `COPY (SELECT …) TO 'result.parquet' (FORMAT parquet)` writes a result as Parquet.",
+        },
+      ],
+    },
     params: {
       title: 'Parameterised queries',
       summary: 'Run a query taken from a log, without its values.',

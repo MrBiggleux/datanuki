@@ -46,7 +46,7 @@ export const files: Messages['files'] = {
   overwrite: 'Zameni',
   missing: 'Fajl nije pronađen',
   linked: 'Fajl: {path} ({encoding})',
-  dropHint: 'Prevucite .sql fajlove da biste ih otvorili',
+  dropHint: 'Prevucite .sql skripte ili datoteke sa podacima (CSV, JSON, Parquet, Excel)',
   encodings: {
     'utf-8': 'UTF-8',
     'utf-8-bom': 'UTF-8 sa BOM-om',

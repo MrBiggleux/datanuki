@@ -37,6 +37,7 @@ import {
   Variable,
   X,
   type LucideIcon,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useT } from '../../i18n';
@@ -62,6 +63,7 @@ const ICONS: Record<HelpTopicId, LucideIcon> = {
   connections: Plug,
   editor: PenLine,
   results: Table2,
+  dataFiles: FileSpreadsheet,
   params: Variable,
   snippets: Braces,
   panels: LayoutPanelLeft,

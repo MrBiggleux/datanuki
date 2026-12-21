@@ -11,6 +11,7 @@ import { PANEL_INFO } from '../components/workspace/dockMenu';
 import { connectionTarget } from './format';
 import { TOOL_PANELS } from './docking';
 import { editorOf, formatInEditor } from './editors';
+import { chooseDataFiles } from './dataFileActions';
 import { openSqlFiles } from './fileActions';
 import type { PaletteItem } from './palette';
 import { allowChanges, restoreReadOnly } from './safeguards';
@@ -64,6 +65,9 @@ function commands(): PaletteItem[] {
     command('home', t('palette.commands.home'), () => tabs.activate(null)),
     command('open-file', t('palette.commands.openFile'), () => void openSqlFiles(), {
       shortcut: 'open',
+    }),
+    command('open-data-file', t('dataFiles.open'), () => void chooseDataFiles(), {
+      keywords: 'csv json parquet excel xlsx duckdb data',
     }),
     command('settings', t('palette.commands.settings'), () => ui.open({ kind: 'settings' }), {
       shortcut: 'settings',
