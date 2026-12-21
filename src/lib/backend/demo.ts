@@ -48,6 +48,14 @@ import {
   saveDemoLibrary,
 } from './demoSnippets';
 import { DEMO_DATABASES, type DemoDatabase } from './demoData';
+import {
+  attachRecords,
+  dataFilesDatabase,
+  jsonRecords,
+  keepDataFile,
+  keptDataFile,
+} from './demoDataFiles';
+import { DATA_FILE_EXTENSIONS, dataFileKind, isDataPath } from '../dataFiles';
 import { exportText } from '../exportText';
 import { COMMENTS } from '../ddl/comment';
 import { triggerHeader } from '../ddl/trigger';
@@ -1315,7 +1323,7 @@ export const demoBackend: Backend = {
     link.type = 'image/png';
     link.href = icon.toDataURL('image/png');
   },
-  onSqlFilesDropped(callback, onHover) {
+  onFilesDropped(callback, onHover) {
     // Le survol cesse quand plus aucun `dragover` n'arrive (sortie de la fenêtre).
     let timer: ReturnType<typeof setTimeout> | undefined;
     const over = (e: DragEvent) => {
@@ -1328,10 +1336,20 @@ export const demoBackend: Backend = {
     const drop = (e: DragEvent) => {
       clearTimeout(timer);
       onHover?.(false);
-      const files = [...(e.dataTransfer?.files ?? [])].filter((f) => isSqlName(f.name));
-      if (!files.length) return;
+      const dropped = [...(e.dataTransfer?.files ?? [])];
+      const files = dropped.filter((f) => isSqlName(f.name));
+      // Fichiers de données : pas de chemin dans le navigateur, le fichier lui-même est gardé.
+      const data = dropped
+        .filter((f) => !isSqlName(f.name) && isDataPath(f.name))
+        .map((f) => {
+          const path = `demo/${f.name}`;
+          dataFiles.set(path, f);
+          void keepDataFile(path, f);
+          return path;
+        });
+      if (!files.length && !data.length) return;
       e.preventDefault();
-      void Promise.all(files.map(sqlFile)).then(callback);
+      void Promise.all(files.map(sqlFile)).then((sql) => callback({ sql, data }));
     };
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
@@ -1828,7 +1846,10 @@ export const demoBackend: Backend = {
   },
 
   async openSession(connectionId) {
-    const demo = DEMO_DATABASES.find((d) => d.connection.id === connectionId);
+    // « Fichiers de données » (DuckDB en mémoire) : base vide où les fichiers déposés entrent.
+    const demo =
+      DEMO_DATABASES.find((d) => d.connection.id === connectionId) ??
+      dataFilesDatabase(userConnections().find((c) => c.id === connectionId));
     if (!demo) {
       await latency(400);
       throw engineError(
@@ -2890,6 +2911,48 @@ export const demoBackend: Backend = {
       input.oncancel = () => resolve(null);
       input.click();
     }),
+  pickOpenDataFiles: (title) =>
+    new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.accept = DATA_FILE_EXTENSIONS.map((e) => `.${e}`).join(',');
+      input.title = title;
+      input.onchange = () =>
+        resolve(
+          [...(input.files ?? [])].map((file) => {
+            const path = `demo/${file.name}`;
+            dataFiles.set(path, file);
+            void keepDataFile(path, file);
+            return path;
+          }),
+        );
+      input.oncancel = () => resolve([]);
+      input.click();
+    }),
+  async attachDataFile(sessionId, path) {
+    const { db } = session(sessionId);
+    await latency(80);
+    const kind = dataFileKind(path);
+    if (!kind) throw engineError('unsupported', undefined, path);
+    // Démonstration : ni Parquet ni classeur (DuckDB et calamine du moteur seulement).
+    if (kind === 'parquet' || kind === 'workbook' || /\.gz$/i.test(path))
+      throw engineError('unsupported', undefined, path);
+    const file = dataFiles.get(path) ?? keptDataFile(path);
+    if (!file) throw engineError('fileNotFound', undefined, path);
+    dataFiles.set(path, file);
+    try {
+      if (kind === 'json') {
+        const { columns, rows } = jsonRecords(await file.text());
+        return attachRecords(db, path, columns, rows);
+      }
+      const { columns, rows } = await readDataFile({ path, header: true });
+      return attachRecords(db, path, columns, rows);
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error) throw error;
+      throw engineError('sql', error instanceof Error ? error.message : String(error));
+    }
+  },
   async previewDataFile(options) {
     const { columns, rows, delimiter } = await readDataFile(options);
     return {

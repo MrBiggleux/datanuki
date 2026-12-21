@@ -173,6 +173,11 @@ export interface SessionTab {
   compare?: CompareSetup;
   /** Groupe d'onglets (`groups`) ; ses onglets se suivent dans la barre. */
   group?: string;
+  /**
+   * Onglet « Fichiers de données » (DuckDB en mémoire) : fichiers ouverts, rattachés de nouveau
+   * à chaque ouverture de sa session (`lib/dataFileActions.ts`).
+   */
+  dataFiles?: string[];
 }
 
 interface TabsState {
@@ -211,6 +216,8 @@ interface TabsState {
   activateSheet: (tabId: string, sheetId: string) => void;
   updateSheet: (tabId: string, sheetId: string, patch: Partial<Sheet>) => void;
   setSchema: (tabId: string, schema: string) => void;
+  /** Fichiers de données de l'onglet (liste complète). */
+  setDataFiles: (tabId: string, files: string[]) => void;
 }
 
 /**
@@ -565,6 +572,13 @@ export const useTabs = create<TabsState>()(
 
       setSchema: (tabId, schema) =>
         set((s) => ({ tabs: mapTab(s.tabs, tabId, (t) => ({ ...t, schema })) })),
+      setDataFiles: (tabId, files) =>
+        set((s) => ({
+          tabs: mapTab(s.tabs, tabId, (t) => ({
+            ...t,
+            dataFiles: files.length ? files : undefined,
+          })),
+        })),
     }),
     {
       name: LEGACY_KEY,

@@ -290,6 +290,7 @@ pub fn run() {
             commands::compare_data,
             commands::compare_cancel,
             commands::preview_data_file,
+            commands::attach_data_file,
             commands::activity,
             commands::end_session,
             commands::import_data,

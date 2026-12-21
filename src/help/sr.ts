@@ -285,6 +285,32 @@ export const sr: HelpContent = {
         },
       ],
     },
+    dataFiles: {
+      title: 'Datoteke sa podacima',
+      summary: 'Upiti u SQL-u nad CSV, JSON, Parquet ili Excel datotekama, bez uvoza.',
+      keywords:
+        'csv tsv json jsonl parquet excel xlsx ods radna sveska datoteka podaci duckdb prevuci spajanje',
+      blocks: [
+        {
+          type: 'p',
+          text: 'Prevucite **CSV, TSV, JSON, Parquet ili Excel / OpenDocument** datoteke na prozor, ili izaberite „Otvori datoteku sa podacima…” (meni Fajl na početnoj strani, meni aplikacije, paleta komandi): otvaraju se u kartici **Datoteke sa podacima**, DuckDB bazi u memoriji.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Svaka datoteka postaje **pogled** sa njenim imenom (`prodaja 2024.csv` → `prodaja_2024`) koji ponovo čita datoteku pri svakom upitu; radna sveska daje po jednu **tabelu** za svaki neprazan list (`Budzet_Troskovi`…), sa kolonama tipiziranim prema ćelijama.',
+            'Početni upit se otvara u radnom listu; stablo objekata i automatsko dovršavanje prikazuju kolone, kao za bazu.',
+            'Više datoteka u istoj kartici se **spaja**: `SELECT … FROM prodaja p JOIN kupci k ON k.id = p.kupac`. Datoteka prevučena dok je ova kartica prikazana dodaje se u nju.',
+            'Kartica čuva spisak svojih datoteka i ponovo ih otvara pri pokretanju; premeštena ili obrisana datoteka se prijavljuje, pa uklanja sa spiska.',
+            'Konekcija „Datoteke sa podacima” pravi se sa prvom otvorenom datotekom i prikazuje se na početnoj strani; klik ponovo otvara karticu.',
+          ],
+        },
+        {
+          type: 'tip',
+          text: "Ništa se ne preuzima: DuckDB sam čita ove formate, a Datanuki ga sprečava da sam instalira ekstenziju sa Interneta. `COPY (SELECT …) TO 'rezultat.parquet' (FORMAT parquet)` upisuje rezultat u Parquet.",
+        },
+      ],
+    },
     params: {
       title: 'Parametrizovani upiti',
       summary: 'Izvršavanje upita preuzetog iz dnevnika, bez njegovih vrednosti.',

@@ -15,11 +15,13 @@
 * Réglages › Connexions : « Reconnecter automatiquement les onglets restaurés » active ou désactive la connexion automatique des onglets rouverts au lancement, et s’applique désormais tout de suite, sans relancer Datanuki
 * Schéma sous forme de fichiers : « Exporter en fichiers… » dans le menu d’un schéma écrit un fichier `.sql` par objet (tables, vues, routines, packages, déclencheurs…) et `datanuki-schema.json`, triés et sans date pour que les diffs Git ne montrent que les vrais changements ; la comparaison prend un tel dossier à la place d’une base (base ↔ dossier avec le script qui réaligne la base, ou dossier ↔ dossier entre deux versions sans aucune base ouverte), et « Rapport… » enregistre les différences en Markdown, colonne par colonne
 * Schéma sous forme de fichiers, données de référence : la fenêtre d’export coche les tables de paramètres et de nomenclature dont les lignes accompagnent le schéma (`data/<table>.json`, une ligne par ligne de texte, triées par clé, pour qu’un diff Git montre chaque ligne ajoutée, retirée ou modifiée) ; la comparaison les confronte à une base (avec le script INSERT / UPDATE / DELETE) ou à un autre dossier, et « Rapport… » enregistre du Markdown ou une page HTML autonome qui liste les lignes différentes
+* Fichiers de données comme une base : déposez des fichiers CSV, TSV, JSON, Parquet ou Excel / OpenDocument sur la fenêtre (ou Fichier › « Ouvrir un fichier de données… ») et ils s’ouvrent dans un onglet « Fichiers de données », une base DuckDB en mémoire où chaque fichier devient une vue à son nom (une table par feuille d’un classeur) ; plusieurs fichiers d’un même onglet se joignent en SQL, avec l’arborescence et l’auto-complétion habituelles, et l’onglet les rouvre après un redémarrage. Rien n’est téléchargé : DuckDB lit ces formats tout seul
 
 ### 🐛 Corrections
 
 * Résultats : seule la même requête exécutée de nouveau met à jour son onglet de résultat ; une autre requête, ou la même modifiée, ouvre de nouveau son propre onglet au lieu de remplacer celui affiché
 * Sécurité : une valeur binaire ou une instruction EXEC commençant par de nombreux commentaires répétés ne fige plus l’interface ; le mot de passe du compte utPLSQL créé par « Préparer les tests… » est tiré uniformément parmi tous ses caractères
+* DuckDB : une requête ne télécharge plus d’elle-même une extension DuckDB depuis Internet ; les extensions déjà installées se chargent toujours
 
 ## 0.8.2 (2026-12-18)
 

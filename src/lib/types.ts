@@ -1191,6 +1191,22 @@ export interface AiSqlRequest extends AiOptions {
 /* ── Import de données (moteur : `import.rs`) ───────────────────────────── */
 
 /** Lecture d'un fichier à importer ; séparateur et encodage absents : reconnus. */
+/** Nature d'un fichier de données ouvert comme une base (issue #15). */
+export type DataFileKind = 'csv' | 'json' | 'parquet' | 'workbook';
+
+/** Fichier rattaché à la base DuckDB d'un onglet : ses vues, ou les tables de ses feuilles. */
+export interface AttachedFile {
+  path: string;
+  kind: DataFileKind;
+  objects: string[];
+}
+
+/** Fichiers déposés sur la fenêtre : scripts (lus) et fichiers de données (chemins). */
+export interface DroppedFiles {
+  sql: SqlFile[];
+  data: string[];
+}
+
 export interface ReadOptions {
   path: string;
   sheet?: string | null;

@@ -15,11 +15,13 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Settings › Connections: “Reconnect restored tabs automatically” turns on or off the automatic connection of the tabs reopened at startup, and now applies right away, without restarting Datanuki
 * Schema as files: “Export as files…” in a schema’s menu writes one `.sql` file per object (tables, views, routines, packages, triggers…) plus `datanuki-schema.json`, sorted and without dates so that Git diffs only show real changes; the comparison takes such a folder instead of a database (database ↔ folder with the script that realigns the database, or folder ↔ folder between two versions without any open database), and “Report…” saves the differences as Markdown, column by column
 * Schema as files, reference data: the export window ticks the parameter and code-list tables whose rows go with the schema (`data/<table>.json`, one row per line, sorted by key, so a Git diff shows each added, removed or changed row); the comparison checks them against a database (with the INSERT / UPDATE / DELETE script) or another folder, and “Report…” saves Markdown or a self-contained HTML page that lists the differing rows
+* Data files as a database: drop CSV, TSV, JSON, Parquet or Excel / OpenDocument files on the window (or File › “Open a data file…”) and they open in a “Data files” tab, an in-memory DuckDB database where each file becomes a view named after it (one table per sheet of a workbook); several files in the same tab can be joined in SQL, with the object tree and autocompletion as usual, and the tab opens them again after a restart. Nothing is downloaded: DuckDB reads these formats on its own
 
 ### 🐛 Fixes
 
 * Results: only the same query run again updates its result tab; another query, or the same one edited, opens its own tab again instead of replacing the displayed one
 * Security: a binary value or an EXEC statement starting with many repeated comments no longer freezes the interface; the password of the utPLSQL account prepared by “Prepare tests…” is drawn evenly over all its characters
+* DuckDB: a query no longer downloads a DuckDB extension from the Internet on its own; extensions already installed still load
 
 ## 0.8.2 (2026-12-18)
 

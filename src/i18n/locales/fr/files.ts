@@ -40,7 +40,7 @@ export const files = {
   overwrite: 'Remplacer',
   missing: 'Fichier introuvable',
   linked: 'Fichier : {path} ({encoding})',
-  dropHint: 'Déposez des fichiers .sql pour les ouvrir',
+  dropHint: 'Déposez des scripts .sql ou des fichiers de données (CSV, JSON, Parquet, Excel)',
   encodings: {
     'utf-8': 'UTF-8',
     'utf-8-bom': 'UTF-8 avec BOM',

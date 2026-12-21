@@ -1169,6 +1169,18 @@ impl Sessions {
         reader.done(result)
     }
 
+    /// Rattache un fichier de données à une session DuckDB (connexion de la feuille : une base
+    /// locale n'en a pas d'autre, et les vues doivent y être visibles).
+    pub async fn attach_data_file(
+        &self,
+        session_id: &str,
+        path: &str,
+    ) -> Result<crate::datafile::AttachedFile> {
+        let session = self.session(session_id)?;
+        let mut driver = session.driver.lock().await;
+        driver.attach_data_file(path).await
+    }
+
     /// Objets invalides d'un schéma et leurs erreurs (Oracle).
     pub async fn invalid_objects(
         &self,

@@ -11,6 +11,7 @@ use duckdb::arrow::datatypes::DataType;
 use duckdb::types::{TimeUnit, Value as Duck};
 use duckdb::{Connection, InterruptHandle};
 
+use crate::datafile::{self, AttachedFile, DataFileKind};
 use crate::driver::{
     first_keyword, missing, opens_transaction, returns_rows, transaction_keyword, Canceller, Driver,
 };
@@ -46,6 +47,10 @@ impl DuckDbDriver {
             Connection::open(&path).map_err(sql_error)
         })
         .await?;
+        // Pas de téléchargement d'extension à l'insu de l'utilisateur (`read_xlsx`, une
+        // adresse https://…) : il en installe une par INSTALL s'il le veut.
+        conn.execute_batch("SET autoinstall_known_extensions = false")
+            .map_err(sql_error)?;
         let interrupt = conn.interrupt_handle();
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -879,6 +884,73 @@ impl Driver for DuckDbDriver {
             .join("\n\n"))
     }
 
+    async fn attach_data_file(&mut self, path: &str) -> Result<AttachedFile> {
+        let path = path.to_string();
+        let kind = datafile::kind_of(&path).ok_or_else(|| err!(Unsupported).subject(&path))?;
+        // Transaction de la feuille ouverte (validation manuelle) : les objets y entrent ;
+        // sinon tout ou rien.
+        let own = !self.open;
+        self.with(move |conn| {
+            if !Path::new(&path).is_file() {
+                return Err(err!(FileNotFound).subject(path));
+            }
+            let mut taken = Vec::new();
+            {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT table_name FROM information_schema.tables \
+                         WHERE table_schema = current_schema()",
+                    )
+                    .map_err(sql_error)?;
+                let mut rows = stmt.query([]).map_err(sql_error)?;
+                while let Some(row) = rows.next().map_err(sql_error)? {
+                    taken.push(row.get::<_, String>(0).map_err(sql_error)?);
+                }
+            }
+            let stem = datafile::file_stem(&path);
+            let mut statements = Vec::new();
+            let mut objects = Vec::new();
+            if kind == DataFileKind::Workbook {
+                let sheets = datafile::read_workbook(&path)?;
+                let single = sheets.len() == 1;
+                for sheet in &sheets {
+                    let base = if single {
+                        stem.clone()
+                    } else {
+                        format!("{stem}_{}", sheet.sheet)
+                    };
+                    let name = datafile::object_name(&base, &mut taken);
+                    statements.extend(datafile::sheet_statements(&name, sheet));
+                    objects.push(name);
+                }
+            } else {
+                let name = datafile::object_name(&stem, &mut taken);
+                statements.extend(datafile::view_sql(&name, &path, kind));
+                objects.push(name);
+            }
+            if own {
+                conn.execute_batch("BEGIN TRANSACTION").map_err(sql_error)?;
+            }
+            for sql in &statements {
+                if let Err(e) = conn.execute_batch(sql) {
+                    if own {
+                        let _ = conn.execute_batch("ROLLBACK");
+                    }
+                    return Err(sql_error(e).subject(path));
+                }
+            }
+            if own {
+                conn.execute_batch("COMMIT").map_err(sql_error)?;
+            }
+            Ok(AttachedFile {
+                path,
+                kind,
+                objects,
+            })
+        })
+        .await
+    }
+
     async fn set_auto_commit(&mut self, on: bool) -> Result<()> {
         self.manual = !on;
         Ok(())
@@ -1149,5 +1221,98 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(pop.rows[0][0], Value::Text("131000.00".into()));
+    }
+
+    #[tokio::test]
+    async fn data_files_become_views_and_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        std::fs::write(
+            path("ventes 2024.csv"),
+            "id,produit,qte\n1,Thé,3\n2,Café,5\n",
+        )
+        .unwrap();
+        std::fs::write(
+            path("clients.jsonl"),
+            "{\"id\": 1, \"nom\": \"Ada\"}\n{\"id\": 2, \"nom\": \"Linus\"}\n",
+        )
+        .unwrap();
+        let xlsx = path("Budget.xlsx");
+        let mut book = rust_xlsxwriter::Workbook::new();
+        let sheet = book.add_worksheet().set_name("Charges").unwrap();
+        sheet.write(0, 0, "Poste").unwrap();
+        sheet.write(0, 1, "Montant").unwrap();
+        sheet.write(1, 0, "Loyer").unwrap();
+        sheet.write(1, 1, 950.5).unwrap();
+        sheet.write(2, 0, "Eau").unwrap();
+        sheet.write(2, 1, 30).unwrap();
+        book.add_worksheet().set_name("Vide").unwrap();
+        let sheet = book.add_worksheet().set_name("Recettes").unwrap();
+        sheet.write(0, 0, "Mois").unwrap();
+        sheet.write(1, 0, "Janvier").unwrap();
+        book.save(&xlsx).unwrap();
+
+        let mut db = DuckDbDriver::open(&config(":memory:")).await.unwrap();
+        // Un Parquet produit par DuckDB lui-même, sans réseau.
+        let parquet = path("stock.parquet");
+        db.execute(
+            &format!(
+                "COPY (SELECT 1 AS id, 'Thé' AS produit) TO {} (FORMAT parquet)",
+                datafile::quote_text(&parquet)
+            ),
+            10,
+        )
+        .await
+        .unwrap();
+
+        let csv = db.attach_data_file(&path("ventes 2024.csv")).await.unwrap();
+        assert_eq!(csv.kind, DataFileKind::Csv);
+        assert_eq!(csv.objects, ["ventes_2024"]);
+        let again = db.attach_data_file(&path("ventes 2024.csv")).await.unwrap();
+        assert_eq!(again.objects, ["ventes_2024_2"]);
+        let json = db.attach_data_file(&path("clients.jsonl")).await.unwrap();
+        assert_eq!(json.objects, ["clients"]);
+        let pq = db.attach_data_file(&parquet).await.unwrap();
+        assert_eq!(pq.objects, ["stock"]);
+        let book = db.attach_data_file(&xlsx).await.unwrap();
+        assert_eq!(book.kind, DataFileKind::Workbook);
+        assert_eq!(book.objects, ["Budget_Charges", "Budget_Recettes"]);
+
+        let joined = db
+            .execute(
+                "SELECT v.produit, v.qte, c.nom FROM ventes_2024 v \
+                 JOIN clients c ON c.id = v.id JOIN stock s ON s.produit = v.produit",
+                10,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            joined.rows,
+            [vec![
+                Value::Text("Thé".into()),
+                Value::Int(3),
+                Value::Text("Ada".into())
+            ]]
+        );
+        let charges = db
+            .execute(
+                "SELECT Poste, Montant FROM Budget_Charges ORDER BY Montant",
+                10,
+            )
+            .await
+            .unwrap();
+        assert_eq!(charges.rows[0][0], Value::Text("Eau".into()));
+        assert_eq!(charges.rows[1][1], Value::Float(950.5));
+
+        let missing = db.attach_data_file(&path("absent.csv")).await.unwrap_err();
+        assert_eq!(missing.code, crate::ErrorCode::FileNotFound);
+        let other = db.attach_data_file(&path("notes.txt")).await.unwrap_err();
+        assert_eq!(other.code, crate::ErrorCode::Unsupported);
+        // Pas de téléchargement d'extension en douce.
+        let auto = db
+            .execute("SELECT current_setting('autoinstall_known_extensions')", 1)
+            .await
+            .unwrap();
+        assert_eq!(auto.rows[0][0], Value::Bool(false));
     }
 }

@@ -19,6 +19,7 @@ import type {
   TerminalEvent,
   UpdateProgress,
 } from '../types';
+import { DATA_FILE_EXTENSIONS, isDataPath } from '../dataFiles';
 import type { Backend } from './index';
 
 /** Extensions des scripts SQL (PL/SQL compris : packages, procédures, déclencheurs…). */
@@ -91,16 +92,20 @@ export const tauriBackend: Backend = {
       headers: { path: encodeURIComponent(path) },
     }),
   fileModified: (path) => call<number | null>('file_modified')({ path }),
-  onSqlFilesDropped(callback, onHover) {
-    // Glisser-déposer natif de Tauri : chemins des fichiers déposés sur la fenêtre.
+  onFilesDropped(callback, onHover) {
+    // Glisser-déposer natif de Tauri : chemins des fichiers déposés sur la fenêtre (le moteur
+    // les rend lisibles, `lib.rs`). Les fichiers de données restent des chemins : DuckDB les lit.
+    const wanted = (path: string) => isSqlPath(path) || isDataPath(path);
     const unlisten = getCurrentWebview().onDragDropEvent(async (event) => {
       const { payload } = event;
-      if (payload.type === 'enter') onHover?.(payload.paths.some(isSqlPath));
+      if (payload.type === 'enter') onHover?.(payload.paths.some(wanted));
       if (payload.type === 'leave') onHover?.(false);
       if (payload.type !== 'drop') return;
       onHover?.(false);
-      const paths = payload.paths.filter(isSqlPath);
-      if (paths.length) callback(await Promise.all(paths.map(readSqlFile)));
+      const sql = payload.paths.filter(isSqlPath);
+      const data = payload.paths.filter((p) => !isSqlPath(p) && isDataPath(p));
+      if (sql.length || data.length)
+        callback({ sql: await Promise.all(sql.map(readSqlFile)), data });
     });
     return () => void unlisten.then((stop) => stop());
   },
@@ -291,6 +296,16 @@ export const tauriBackend: Backend = {
       },
       { name: '*', extensions: ['*'] },
     ]),
+  pickOpenDataFiles: (title) =>
+    pickFiles(
+      title,
+      [
+        { name: 'CSV, JSON, Parquet, Excel, OpenDocument', extensions: DATA_FILE_EXTENSIONS },
+        { name: '*', extensions: ['*'] },
+      ],
+      true,
+    ),
+  attachDataFile: (sessionId, path) => call<never>('attach_data_file')({ sessionId, path }),
   dependencies: (sessionId, object) => call<never>('dependencies')({ sessionId, object }),
   dependenciesPart: (sessionId, object, direction) =>
     call<never>('dependencies_part')({ sessionId, object, direction }),
