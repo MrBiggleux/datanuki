@@ -272,8 +272,9 @@ export const workspace: Messages['workspace'] = {
     pin: 'Pin the result',
     unpin: 'Unpin the result',
     pinned: 'Pinned',
-    pinHint: 'Pin: the next run will open another tab instead of replacing this one',
-    unpinHint: 'Unpin: the next run will replace this result',
+    pinHint:
+      'Pin: running the same query again will open another tab instead of replacing this one',
+    unpinHint: 'Unpin: running the same query again will replace this result',
     cells: { one: '{count} cell', other: '{count} cells' },
     selectionValues: { one: '{count} with a value', other: '{count} with a value' },
     cellsCopied: { one: '{count} cell copied', other: '{count} cells copied' },

@@ -14,6 +14,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 
 ### 🐛 Fixes
 
+* Results: only the same query run again updates its result tab; another query, or the same one edited, opens its own tab again instead of replacing the displayed one
 * Security: a binary value or an EXEC statement starting with many repeated comments no longer freezes the interface; the password of the utPLSQL account prepared by “Prepare tests…” is drawn evenly over all its characters
 
 ## 0.8.2 (2026-12-18)

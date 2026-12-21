@@ -279,8 +279,8 @@ export const workspace: Messages['workspace'] = {
     pin: 'Zakači rezultat',
     unpin: 'Otkači rezultat',
     pinned: 'Zakačeno',
-    pinHint: 'Zakači: sledeće izvršavanje otvoriće drugu karticu umesto da zameni ovu',
-    unpinHint: 'Otkači: sledeće izvršavanje zameniće ovaj rezultat',
+    pinHint: 'Zakači: isti upit izvršen ponovo otvoriće drugu karticu umesto da zameni ovu',
+    unpinHint: 'Otkači: isti upit izvršen ponovo zameniće ovaj rezultat',
     cells: { one: '{count} ćelija', few: '{count} ćelije', other: '{count} ćelija' },
     selectionValues: {
       one: 'od toga {count} vrednost',
