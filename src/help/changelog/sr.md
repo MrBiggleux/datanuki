@@ -15,13 +15,12 @@
 * Podešavanja › Veze: „Automatski ponovo poveži vraćene kartice” uključuje ili isključuje automatsko povezivanje kartica ponovo otvorenih pri pokretanju, i sada se primenjuje odmah, bez ponovnog pokretanja Datanuki-ja
 * Šema u obliku datoteka: „Izvezi u datoteke…” u meniju šeme upisuje po jednu `.sql` datoteku za svaki objekat (tabele, pogledi, rutine, paketi, okidači…) i `datanuki-schema.json`, sortirano i bez datuma, da bi Git diff pokazivao samo stvarne promene; poređenje prihvata takvu fasciklu umesto baze (baza ↔ fascikla sa skriptom koja usklađuje bazu, ili fascikla ↔ fascikla između dve verzije bez ijedne otvorene baze), a „Izveštaj…” čuva razlike u Markdown-u, kolonu po kolonu
 * Šema u obliku datoteka, referentni podaci: prozor za izvoz označava tabele parametara i šifarnika čiji redovi idu uz šemu (`data/<table>.json`, jedan red po redu teksta, sortirano po ključu, da bi Git diff pokazao svaki dodat, uklonjen ili izmenjen red); poređenje ih upoređuje sa bazom (uz skriptu INSERT / UPDATE / DELETE) ili sa drugom fasciklom, a „Izveštaj…” čuva Markdown ili samostalnu HTML stranicu sa redovima koji se razlikuju
-* Datoteke sa podacima kao baza: prevucite CSV, TSV, JSON, Parquet ili Excel / OpenDocument datoteke na prozor (ili Fajl › „Otvori datoteku sa podacima…”) i one se otvaraju u kartici „Datoteke sa podacima”, DuckDB bazi u memoriji u kojoj svaka datoteka postaje pogled sa njenim imenom (po jedna tabela za svaki list radne sveske); više datoteka iz iste kartice spaja se u SQL-u, uz uobičajeno stablo objekata i automatsko dovršavanje, a kartica ih ponovo otvara posle ponovnog pokretanja. Ništa se ne preuzima: DuckDB sam čita ove formate
+* Datoteke sa podacima kao baza: prevucite CSV, TSV, JSON, Parquet ili Excel / OpenDocument datoteke na prozor (ili Fajl › „Otvori datoteku sa podacima…”) i one se otvaraju u kartici „Datoteke sa podacima”, DuckDB bazi u memoriji u kojoj svaka datoteka postaje pogled sa njenim imenom (po jedna tabela za svaki list radne sveske); više datoteka iz iste kartice spaja se u SQL-u, uz uobičajeno stablo objekata i automatsko dovršavanje, a kartica ih ponovo otvara posle ponovnog pokretanja. Ništa se ne preuzima: čitači CSV, JSON i Parquet formata sada su ugrađeni u Datanuki
 
 ### 🐛 Ispravke
 
 * Rezultati: samo isti upit izvršen ponovo ažurira svoju karticu rezultata; drugi upit, ili isti izmenjen, ponovo otvara svoju karticu umesto da zameni prikazanu
 * Bezbednost: binarna vrednost ili EXEC naredba koja počinje mnogim ponovljenim komentarima više ne zamrzava interfejs; lozinka utPLSQL naloga koji priprema „Pripremi testove…” bira se ravnomerno među svim njenim znakovima
-* DuckDB: upit više sam ne preuzima DuckDB ekstenziju sa Interneta; već instalirane ekstenzije se i dalje učitavaju
 
 ## 0.8.2 (2026-12-18)
 

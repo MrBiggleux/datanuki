@@ -307,7 +307,7 @@ export const sr: HelpContent = {
         },
         {
           type: 'tip',
-          text: "Ništa se ne preuzima: DuckDB sam čita ove formate, a Datanuki ga sprečava da sam instalira ekstenziju sa Interneta. `COPY (SELECT …) TO 'rezultat.parquet' (FORMAT parquet)` upisuje rezultat u Parquet.",
+          text: "Ništa se ne preuzima: DuckDB čitači za CSV, JSON i Parquet ugrađeni su u Datanuki (radne sveske čita sam Datanuki). `COPY (SELECT …) TO 'rezultat.parquet' (FORMAT parquet)` upisuje rezultat u Parquet.",
         },
       ],
     },

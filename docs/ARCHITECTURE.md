@@ -66,9 +66,9 @@
     `KILL QUERY` from another connection.
   - **DuckDB** (`duckdb.rs`): `duckdb` crate, DuckDB compiled into the application; local file
     or `:memory:`; nested values (lists, structs, maps) in DuckDB syntax; cancellation through
-    `interrupt`; `autoinstall_known_extensions` off on every connection (no download behind the
-    user's back). Data files (issue #15, `datafile.rs`): `Driver::attach_data_file` turns a CSV /
-    JSON / Parquet file into a view (`read_csv_auto`, `read_json_auto`, `read_parquet`, built in)
+    `interrupt`; the `json` and `parquet` extensions are compiled in (crate features), other
+    extensions (`icu`…) are installed by DuckDB on first use. Data files (issue #15,
+    `datafile.rs`): `Driver::attach_data_file` turns a CSV / JSON / Parquet file into a view (`read_csv_auto`, `read_json_auto`, `read_parquet`, built in)
     and a workbook into one table per sheet (read by calamine, columns typed from the cells,
     batched INSERT); names from the file name, without collision. UI: the "Data files"
     connection (any in-memory DuckDB, created on first use), `SessionTab.dataFiles` attached

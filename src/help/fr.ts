@@ -307,7 +307,7 @@ export const fr: HelpContent = {
         },
         {
           type: 'tip',
-          text: "Rien n’est téléchargé : DuckDB lit ces formats tout seul, et Datanuki l’empêche d’installer de lui-même une extension depuis Internet. `COPY (SELECT …) TO 'resultat.parquet' (FORMAT parquet)` écrit un résultat en Parquet.",
+          text: "Rien n’est téléchargé : les lecteurs CSV, JSON et Parquet de DuckDB sont intégrés à Datanuki (les classeurs sont lus par Datanuki lui-même). `COPY (SELECT …) TO 'resultat.parquet' (FORMAT parquet)` écrit un résultat en Parquet.",
         },
       ],
     },

@@ -47,10 +47,6 @@ impl DuckDbDriver {
             Connection::open(&path).map_err(sql_error)
         })
         .await?;
-        // Pas de téléchargement d'extension à l'insu de l'utilisateur (`read_xlsx`, une
-        // adresse https://…) : il en installe une par INSTALL s'il le veut.
-        conn.execute_batch("SET autoinstall_known_extensions = false")
-            .map_err(sql_error)?;
         let interrupt = conn.interrupt_handle();
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -1253,6 +1249,14 @@ mod tests {
         book.save(&xlsx).unwrap();
 
         let mut db = DuckDbDriver::open(&config(":memory:")).await.unwrap();
+        // Lecteurs CSV, JSON et Parquet compilés avec l'application (features `json` et
+        // `parquet` de la crate) : rien à télécharger ni à installer.
+        for sql in [
+            "SET autoinstall_known_extensions = false",
+            "SET autoload_known_extensions = false",
+        ] {
+            db.execute(sql, 1).await.unwrap();
+        }
         // Un Parquet produit par DuckDB lui-même, sans réseau.
         let parquet = path("stock.parquet");
         db.execute(
@@ -1308,11 +1312,5 @@ mod tests {
         assert_eq!(missing.code, crate::ErrorCode::FileNotFound);
         let other = db.attach_data_file(&path("notes.txt")).await.unwrap_err();
         assert_eq!(other.code, crate::ErrorCode::Unsupported);
-        // Pas de téléchargement d'extension en douce.
-        let auto = db
-            .execute("SELECT current_setting('autoinstall_known_extensions')", 1)
-            .await
-            .unwrap();
-        assert_eq!(auto.rows[0][0], Value::Bool(false));
     }
 }

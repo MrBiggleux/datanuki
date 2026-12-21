@@ -263,7 +263,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Data files as a database (issue #15 phase 1): engine `datafile.rs` (tested: kind by extension,
   object names, views, workbook sheets typed from their cells through calamine),
   `Driver::attach_data_file` (DuckDB only: CSV / JSON / Parquet as views, workbooks as tables;
-  `SET autoinstall_known_extensions = false` on every DuckDB connection: never a download),
+  readers built in by the `json` and `parquet` features of the `duckdb` crate: no extension
+  download; `icu` still installed by DuckDB on first use, as before),
   `Sessions::attach_data_file`, command `attach_data_file` (`file_access.check` first); UI
   `lib/dataFiles.ts` (tested, mirror of the engine's names; `isDataConnection`: DuckDB
   `:memory:`), `lib/dataFileActions.ts` (`openDataFiles`: active "Data files" tab or the data

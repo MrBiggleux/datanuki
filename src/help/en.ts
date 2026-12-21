@@ -307,7 +307,7 @@ export const en: HelpContent = {
         },
         {
           type: 'tip',
-          text: "Nothing is downloaded: DuckDB reads these formats on its own, and Datanuki prevents it from installing an extension from the Internet by itself. `COPY (SELECT …) TO 'result.parquet' (FORMAT parquet)` writes a result as Parquet.",
+          text: "Nothing is downloaded: DuckDB’s CSV, JSON and Parquet readers are built into Datanuki (workbooks are read by Datanuki itself). `COPY (SELECT …) TO 'result.parquet' (FORMAT parquet)` writes a result as Parquet.",
         },
       ],
     },
