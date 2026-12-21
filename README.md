@@ -86,7 +86,7 @@
   cursor), kept by the engine (`workspace.json`, free of the WebView's size limit):
   you pick up your work at the next launch. **Autosave** of saved worksheets
   and, optionally, of .sql files after a pause in typing (Settings ›
-  Editor and results). The "+" button opens the home page, a
+  Editor). The "+" button opens the home page, a
   new connection, a .sql file, or a recent connection, worksheet or file.
 - **Saved worksheets** (Ctrl+S, Ctrl+Shift+S) attached to their connection:
   "Worksheets" list in the sidebar, reopened in a tab on the right database, unsaved

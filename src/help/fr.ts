@@ -149,7 +149,7 @@ export const fr: HelpContent = {
         { type: 'h', text: 'Connexion coupée' },
         {
           type: 'p',
-          text: 'Un pare-feu, le délai d’inactivité d’un profil Oracle ou une coupure réseau peuvent fermer une connexion restée longtemps ouverte. Datanuki vérifie les sessions inactives toutes les 4 minutes et au retour sur la fenêtre, et les rouvre au besoin (ce qui les garde aussi ouvertes). Une instruction qui tombe sur une connexion coupée est relancée d’elle-même sur la connexion rouverte quand c’est sans risque : une lecture, ou une instruction qui n’avait pas atteint le serveur ; sinon, relancez-la. La pastille de l’onglet passe à l’**orange** tant que la connexion est coupée. Une transaction ouverte est perdue avec la connexion (annulée par le serveur) : c’est toujours dit. Réglage **Connecter un onglet restauré quand on l’affiche** : désactivé, les onglets restaurés restent déconnectés jusqu’à « Se connecter » ou l’exécution d’une requête.',
+          text: 'Un pare-feu, le délai d’inactivité d’un profil Oracle ou une coupure réseau peuvent fermer une connexion restée longtemps ouverte. Datanuki vérifie les sessions inactives toutes les 4 minutes et au retour sur la fenêtre, et les rouvre au besoin (ce qui les garde aussi ouvertes). Une instruction qui tombe sur une connexion coupée est relancée d’elle-même sur la connexion rouverte quand c’est sans risque : une lecture, ou une instruction qui n’avait pas atteint le serveur ; sinon, relancez-la. La pastille de l’onglet passe à l’**orange** tant que la connexion est coupée. Une transaction ouverte est perdue avec la connexion (annulée par le serveur) : c’est toujours dit. Réglage **Reconnecter automatiquement les onglets restaurés** (Réglages › Connexions) : désactivé, les onglets restaurés restent déconnectés quand on passe de l’un à l’autre, jusqu’à « Se connecter », l’exécution d’une requête ou un clic sur la connexion à l’accueil.',
         },
         { type: 'h', text: 'Pare-feu Azure SQL' },
         {
@@ -166,7 +166,7 @@ export const fr: HelpContent = {
           type: 'list',
           items: [
             'Mode **Alias TNS** de la fenêtre de connexion : l’alias est choisi parmi ceux du `tnsnames.ora` du poste (inclusions `IFILE` comprises), avec l’adresse qu’il désigne. La connexion garde l’alias : un `tnsnames.ora` modifié est relu à la connexion suivante.',
-            'Le `tnsnames.ora` est cherché dans le dossier choisi dans les réglages (« Éditeur et résultats »), puis `TNS_ADMIN`, `ORACLE_HOME` et le dossier `network/admin` de l’Instant Client.',
+            'Le `tnsnames.ora` est cherché dans le dossier choisi dans les réglages (« Oracle »), puis `TNS_ADMIN`, `ORACLE_HOME` et le dossier `network/admin` de l’Instant Client.',
             '**Convertir en connexion directe** : hôte, port et service repris dans les champs (nom de service ou SID ; le descripteur entier quand il a plusieurs adresses ou des options) ; la connexion ne dépend plus du fichier.',
             'Connexion importée (Toad, SQL Developer) dont l’alias n’était pas dans le `tnsnames.ora` trouvé à l’import : elle garde l’alias et se connecte dès que le fichier est trouvé — choisissez son dossier dans les réglages, sans réimporter.',
             '**Importer** un `tnsnames.ora` (menu « Fichier » › Importer des connexions, ou le fichier choisi à la main) : une connexion par alias, avec un compte commun au besoin ; « Garder les alias TNS », ou des connexions directes en le décochant.',
@@ -219,14 +219,14 @@ export const fr: HelpContent = {
         },
         {
           type: 'p',
-          text: 'Le `;` n’est pas obligatoire : une **ligne vide** sépare deux instructions, comme une ligne qui **commence une nouvelle instruction** (`SELECT`, `INSERT`, `UPDATE`…). Une instruction n’est jamais coupée au milieu : ligne vide après une virgule ou un `AND`, avant `FROM`, `WHERE` ou `UNION`, entre parenthèses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, blocs PL/SQL et procédures (qui gardent `/` ou `GO`). Habitué de Toad ? Réglages › Éditeur et résultats › **Une ligne vide termine l’instruction**, désactivé : une ligne vide n’est plus qu’un blanc, seuls `;`, `/`, `GO` ou une nouvelle instruction en début de ligne terminent l’instruction.',
+          text: 'Le `;` n’est pas obligatoire : une **ligne vide** sépare deux instructions, comme une ligne qui **commence une nouvelle instruction** (`SELECT`, `INSERT`, `UPDATE`…). Une instruction n’est jamais coupée au milieu : ligne vide après une virgule ou un `AND`, avant `FROM`, `WHERE` ou `UNION`, entre parenthèses, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, blocs PL/SQL et procédures (qui gardent `/` ou `GO`). Habitué de Toad ? Réglages › Éditeur › **Une ligne vide termine l’instruction**, désactivé : une ligne vide n’est plus qu’un blanc, seuls `;`, `/`, `GO` ou une nouvelle instruction en début de ligne terminent l’instruction.',
         },
         { type: 'h', text: 'Écrire plus vite' },
         {
           type: 'list',
           items: [
             '**Auto-complétion selon la clause** : colonnes après `SELECT`, `WHERE`, `SET`, tables après `FROM` ou `JOIN`, et conditions `ON` proposées d’après les clés étrangères ({key:complete} pour l’ouvrir).',
-            "**Valeurs des colonnes** : dans `WHERE Marque = '`, `<>`, `LIKE` ou `IN ('…', '`, les valeurs de la colonne lues dans la table (distinctes, triées, 100 au plus, filtrées par le début tapé sans tenir compte de la casse ni des accents : `elo` trouve « Élodie ») ; sans guillemet, {key:complete} insère la valeur entière. Réglages › Éditeur et résultats › **Proposer les valeurs des colonnes**.",
+            "**Valeurs des colonnes** : dans `WHERE Marque = '`, `<>`, `LIKE` ou `IN ('…', '`, les valeurs de la colonne lues dans la table (distinctes, triées, 100 au plus, filtrées par le début tapé sans tenir compte de la casse ni des accents : `elo` trouve « Élodie ») ; sans guillemet, {key:complete} insère la valeur entière. Réglages › Éditeur › **Proposer les valeurs des colonnes**.",
             '**Mots-clés composés** proposés d’un bloc : `ORD` propose `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (et ceux de chaque base : `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
             'Oracle : **vues du dictionnaire** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) et leurs colonnes, après les tables du schéma.',
             '**Fonctions, procédures et packages** du schéma courant, insérés avec leurs paramètres à remplir (Tab).',
@@ -359,7 +359,7 @@ export const fr: HelpContent = {
         {
           type: 'list',
           items: [
-            'Réglages › Éditeur et résultats › **Bibliothèque d’équipe** (ou clic droit dans le panneau) : un dossier de snippets partagés, en pratique le **clone d’un dépôt Git**. Ses snippets apparaissent dans la section « Équipe » du panneau, et dans l’auto-complétion.',
+            'Réglages › Éditeur › **Bibliothèque d’équipe** (ou clic droit dans le panneau) : un dossier de snippets partagés, en pratique le **clone d’un dépôt Git**. Ses snippets apparaissent dans la section « Équipe » du panneau, et dans l’auto-complétion.',
             'Un fichier `.sql` par snippet, ses sous-dossiers comme dossiers ; en-tête facultatif en commentaires : `-- name:`, `-- provider:` (oracle, sql-server…), `-- description:`, `-- icon:`, `-- color:`.',
             'Modifier, créer ou supprimer un snippet d’équipe écrit directement le fichier : **à vous de le committer et de le pousser** avec Git ou Gitsune (Datanuki n’embarque pas Git). Après un `git pull`, la bibliothèque est relue au retour sur la fenêtre (ou avec le bouton ⟳).',
             '« Publier dans la bibliothèque d’équipe » copie un snippet personnel dans le dossier ; « Copier dans mes snippets » fait l’inverse, pour le garder pour vous.',
@@ -409,7 +409,7 @@ export const fr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Chaque onglet est en validation **automatique** (chaque instruction est validée aussitôt) ou **manuelle** : bouton « Auto / Manuel » de la barre d’outils. Par défaut, la validation est **manuelle** ; les réglages (« Éditeur et résultats ») la changent pour toutes les bases ou **par type de base** (automatique pour SQLite, manuelle pour Oracle…).',
+          text: 'Chaque onglet est en validation **automatique** (chaque instruction est validée aussitôt) ou **manuelle** : bouton « Auto / Manuel » de la barre d’outils. Par défaut, la validation est **manuelle** ; les réglages (« Connexions ») la changent pour toutes les bases ou **par type de base** (automatique pour SQLite, manuelle pour Oracle…).',
         },
         {
           type: 'list',
@@ -444,7 +444,7 @@ export const fr: HelpContent = {
             '**Lecture seule** : toute modification est refusée (données, structure, droits, modifications de la grille, concepteurs, import, recompilation). SQLite, PostgreSQL, MySQL et MariaDB la font aussi appliquer par la session de la base ; ailleurs, c’est Datanuki qui l’applique.',
             '**Masquage des données** (onglet Sécurité de la connexion, pour une démonstration ou une base de client) : Datanuki masque les valeurs avant tout affichage, copie, export, comparaison ou envoi à l’IA — colonnes dont le nom désigne une donnée personnelle ou secrète (e-mail, téléphone, IBAN, mot de passe, naissance, adresse, nom…) ou dont les valeurs en ont la forme, et règles par colonne (`EMAIL`, `*_PHONE`) : masquer entièrement, garder la fin, ou jeton stable (le même pour une même valeur pendant la session). Les colonnes masquées ne se modifient pas ; une clé primaire masquée met la grille en lecture seule. Imposé sur un poste par la variable d’environnement `DATANUKI_MASK=force`.',
             'Pour modifier quand même, acceptez « Autoriser les modifications pendant 15 min », ou cliquez sur le cadenas de la barre de la feuille : l’heure de fin s’affiche, un nouveau clic rétablit la lecture seule. Se reconnecter la rétablit aussi.',
-            'Réglages › Éditeur et résultats : **Confirmer les instructions risquées sur toutes les connexions**, pas seulement en production.',
+            'Réglages › Exécution et résultats : **Confirmer les instructions risquées sur toutes les connexions**, pas seulement en production.',
           ],
         },
         {
@@ -667,7 +667,7 @@ export const fr: HelpContent = {
         { type: 'h', text: 'Reconnaître les packages par leur nom' },
         {
           type: 'p',
-          text: 'Si vos packages de constantes suivent une règle de nommage, inutile de les marquer un à un : dans **Réglages › Éditeur et résultats › Packages de constantes**, écrivez un motif par ligne. Il vaut pour toutes les connexions Oracle, et les packages reconnus portent la pastille π d’eux-mêmes.',
+          text: 'Si vos packages de constantes suivent une règle de nommage, inutile de les marquer un à un : dans **Réglages › Oracle › Packages de constantes**, écrivez un motif par ligne. Il vaut pour toutes les connexions Oracle, et les packages reconnus portent la pastille π d’eux-mêmes.',
         },
         {
           type: 'table',

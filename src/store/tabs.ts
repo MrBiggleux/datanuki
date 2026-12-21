@@ -211,6 +211,20 @@ interface TabsState {
   setSchema: (tabId: string, schema: string) => void;
 }
 
+/**
+ * Écoutes des onglets existants rouverts à la demande de l'utilisateur (`open` : clic sur une
+ * connexion de l'accueil, palette, Jump List, « Se connecter »…), pas par simple navigation
+ * entre onglets. Astuce React : un abonnement hors du store évite un import circulaire avec
+ * `store/sessions.ts`, qui s'y abonne.
+ */
+const reopenListeners = new Set<(tabId: string) => void>();
+
+/** S'abonne aux onglets existants rouverts par `open` ; rend la fonction qui désabonne. */
+export function onTabReopened(listener: (tabId: string) => void): () => void {
+  reopenListeners.add(listener);
+  return () => reopenListeners.delete(listener);
+}
+
 const uid = (prefix: string) =>
   `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -339,6 +353,7 @@ export const useTabs = create<TabsState>()(
         const existing = !fresh && get().tabs.find((t) => t.connectionId === connectionId);
         if (existing) {
           set({ activeId: existing.id });
+          for (const listener of reopenListeners) listener(existing.id);
           return existing.id;
         }
         const sheet = newSheet(1);

@@ -149,7 +149,7 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Prekinuta veza' },
         {
           type: 'p',
-          text: 'Zaštitni zid, vremensko ograničenje neaktivnosti Oracle profila ili prekid mreže mogu zatvoriti vezu koja je dugo otvorena. Datanuki proverava neaktivne sesije na svaka 4 minuta i pri povratku na prozor, i ponovo ih otvara po potrebi (što ih i održava otvorenim). Naredba koja naiđe na prekinutu vezu sama se ponovo pokreće na ponovo otvorenoj vezi kada je to bezbedno: čitanje, ili naredba koja nije stigla do servera; u suprotnom, pokrenite je ponovo. Tačka kartice postaje **narandžasta** dok je veza prekinuta. Otvorena transakcija se gubi sa vezom (server je poništava): to se uvek prijavljuje. Podešavanje **Poveži vraćenu karticu kada se prikaže**: isključeno, vraćene kartice ostaju bez veze do „Poveži se” ili pokretanja upita.',
+          text: 'Zaštitni zid, vremensko ograničenje neaktivnosti Oracle profila ili prekid mreže mogu zatvoriti vezu koja je dugo otvorena. Datanuki proverava neaktivne sesije na svaka 4 minuta i pri povratku na prozor, i ponovo ih otvara po potrebi (što ih i održava otvorenim). Naredba koja naiđe na prekinutu vezu sama se ponovo pokreće na ponovo otvorenoj vezi kada je to bezbedno: čitanje, ili naredba koja nije stigla do servera; u suprotnom, pokrenite je ponovo. Tačka kartice postaje **narandžasta** dok je veza prekinuta. Otvorena transakcija se gubi sa vezom (server je poništava): to se uvek prijavljuje. Podešavanje **Automatski ponovo poveži vraćene kartice** (Podešavanja › Veze): isključeno, vraćene kartice ostaju bez veze dok se prelazi s jedne na drugu, do „Poveži se”, pokretanja upita ili klika na vezu na početnoj strani.',
         },
         { type: 'h', text: 'Azure SQL zaštitni zid' },
         {
@@ -166,7 +166,7 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             'Režim **TNS alias** u prozoru veze: alias se bira među onima iz `tnsnames.ora` na računaru (uključujući `IFILE`), uz adresu na koju upućuje. Veza zadržava alias: izmenjen `tnsnames.ora` čita se ponovo pri sledećem povezivanju.',
-            '`tnsnames.ora` se traži u fascikli izabranoj u podešavanjima („Editor i rezultati”), zatim u `TNS_ADMIN`, `ORACLE_HOME` i fascikli `network/admin` Instant Client-a.',
+            '`tnsnames.ora` se traži u fascikli izabranoj u podešavanjima („Oracle”), zatim u `TNS_ADMIN`, `ORACLE_HOME` i fascikli `network/admin` Instant Client-a.',
             '**Pretvori u direktnu vezu**: host, port i servis prenose se u polja (ime servisa ili SID; ceo deskriptor kada ima više adresa ili opcije); veza više ne zavisi od datoteke.',
             'Veza uvezena (Toad, SQL Developer) čiji alias nije bio u `tnsnames.ora` pronađenom pri uvozu zadržava alias i povezuje se čim se datoteka pronađe — izaberite njenu fasciklu u podešavanjima, bez novog uvoza.',
             '**Uvoz** datoteke `tnsnames.ora` (meni „Fajl” › Uvezi veze, ili ručno izabrana datoteka): jedna veza po aliasu, uz zajednički nalog po potrebi; „Zadrži TNS aliase”, ili direktne veze kada se isključi.',
@@ -219,21 +219,21 @@ export const sr: HelpContent = {
         },
         {
           type: 'p',
-          text: '`;` nije obavezan: **prazan red** razdvaja dve naredbe, kao i red koji **počinje novu naredbu** (`SELECT`, `INSERT`, `UPDATE`…). Naredba se nikada ne seče na pola: prazan red posle zareza ili `AND`, pre `FROM`, `WHERE` ili `UNION`, unutar zagrada, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blokovi i procedure (koji zadržavaju `/` ili `GO`). Navikli ste na Toad? Podešavanja › Editor i rezultati › **Prazan red završava naredbu**, isključeno: prazan red je samo razmak, naredbu završavaju samo `;`, `/`, `GO` ili nova naredba na početku reda.',
+          text: '`;` nije obavezan: **prazan red** razdvaja dve naredbe, kao i red koji **počinje novu naredbu** (`SELECT`, `INSERT`, `UPDATE`…). Naredba se nikada ne seče na pola: prazan red posle zareza ili `AND`, pre `FROM`, `WHERE` ili `UNION`, unutar zagrada, `INSERT … SELECT`, `CREATE … AS SELECT`, `WITH … SELECT`, PL/SQL blokovi i procedure (koji zadržavaju `/` ili `GO`). Navikli ste na Toad? Podešavanja › Editor › **Prazan red završava naredbu**, isključeno: prazan red je samo razmak, naredbu završavaju samo `;`, `/`, `GO` ili nova naredba na početku reda.',
         },
         { type: 'h', text: 'Brže pisanje' },
         {
           type: 'list',
           items: [
             '**Automatsko dovršavanje prema klauzuli**: kolone posle `SELECT`, `WHERE`, `SET`, tabele posle `FROM` ili `JOIN`, i uslovi `ON` predloženi na osnovu stranih ključeva ({key:complete} da ga otvorite).',
-            "**Vrednosti kolona**: u `WHERE Marka = '`, `<>`, `LIKE` ili `IN ('…', '`, vrednosti kolone pročitane iz tabele (različite, sortirane, najviše 100, filtrirane po otkucanom početku bez obzira na velika slova i dijakritike: `dor` nalazi „Đorđević”); bez navodnika, {key:complete} umeće celu vrednost. Podešavanja › Editor i rezultati › **Predlaži vrednosti kolona**.",
+            "**Vrednosti kolona**: u `WHERE Marka = '`, `<>`, `LIKE` ili `IN ('…', '`, vrednosti kolone pročitane iz tabele (različite, sortirane, najviše 100, filtrirane po otkucanom početku bez obzira na velika slova i dijakritike: `dor` nalazi „Đorđević”); bez navodnika, {key:complete} umeće celu vrednost. Podešavanja › Editor › **Predlaži vrednosti kolona**.",
             '**Složene ključne reči** nude se u celini: `ORD` nudi `ORDER BY`, `INN` `INNER JOIN`, `LEFT OU` `LEFT OUTER JOIN`, `IS N` `IS NULL` / `IS NOT NULL`… (i one svake baze: `CONNECT BY`, `CROSS APPLY`, `ON CONFLICT`…).',
             'Oracle: **pogledi rečnika podataka** (`USER_TABLES`, `ALL_OBJECTS`, `DBA_USERS`, `V$SESSION`…) i njihove kolone, posle tabela šeme.',
             '**Funkcije, procedure i paketi** tekuće šeme, umetnuti sa parametrima koje treba popuniti (Tab).',
             '**Odlazak na definiciju**: {key:mod} + klik na podvučen naziv objekta, ili {key:definition}. Tabela se otvara u svom dizajneru, u radnom listu kartice (dugme „DDL skripta” za njen CREATE TABLE); pogled ili rutina, u svom kodu.',
             '**Struktura** (meni panela, desno): struktura radnog lista, kao Outline u DBeaver-u — za PL/SQL, jedinice, procedure i funkcije sa parametrima, deklaracije (promenljive, konstante, kursori, tipovi, izuzeci), blokovi, uslovi (IF / ELSIF / ELSE, petlje, CASE), rukovaoci izuzecima i upiti u kodu; za upit, njegove klauzule (WITH, kolone SELECT-a, FROM i spajanja sa ON, uslovi WHERE-a, GROUP BY, HAVING, ORDER BY). Klik postavlja kursor na element; element pod kursorom je istaknut; polje za pretragu, raširi ili skupi sve.',
             '**Formatiranje** izbora ili naredbe prema bazi: {key:format}.',
-            '**Ključne reči velikim slovima** tokom kucanja (Podešavanja › Editor i rezultati).',
+            '**Ključne reči velikim slovima** tokom kucanja (Podešavanja › Editor).',
             '**Pretraga** {key:find} i **zamena** {key:replace} (velika i mala slova, cela reč, regularni izraz).',
           ],
         },
@@ -360,7 +360,7 @@ export const sr: HelpContent = {
         {
           type: 'list',
           items: [
-            'Podešavanja › Editor i rezultati › **Timska biblioteka** (ili desni klik u panelu): fascikla deljenih isečaka, obično **klon Git repozitorijuma**. Njeni isečci pojavljuju se u odeljku „Tim” panela i u automatskom dovršavanju.',
+            'Podešavanja › Editor › **Timska biblioteka** (ili desni klik u panelu): fascikla deljenih isečaka, obično **klon Git repozitorijuma**. Njeni isečci pojavljuju se u odeljku „Tim” panela i u automatskom dovršavanju.',
             'Jedna `.sql` datoteka po isečku, njene podfascikle kao fascikle; opciono zaglavlje u komentarima: `-- name:`, `-- provider:` (oracle, sql-server…), `-- description:`, `-- icon:`, `-- color:`.',
             'Izmena, pravljenje ili brisanje timskog isečka direktno piše datoteku: **commit i push radite sami** preko Git-a ili Gitsune (Datanuki ne ugrađuje Git). Posle `git pull`, biblioteka se ponovo čita pri povratku na prozor (ili dugmetom ⟳).',
             '„Objavi u timskoj biblioteci” kopira lični isečak u fasciklu; „Kopiraj u moje isečke” radi obrnuto, da ga zadržite za sebe.',
@@ -411,7 +411,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Svaka kartica radi sa **automatskom** potvrdom (svaka naredba se odmah potvrđuje) ili **ručnom**: dugme „Auto / Ručno” na traci sa alatkama. Podrazumevano je **ručna** potvrda; podešavanja („Editor i rezultati”) je menjaju za sve baze ili **po vrsti baze** (automatska za SQLite, ručna za Oracle…).',
+          text: 'Svaka kartica radi sa **automatskom** potvrdom (svaka naredba se odmah potvrđuje) ili **ručnom**: dugme „Auto / Ručno” na traci sa alatkama. Podrazumevano je **ručna** potvrda; podešavanja („Veze”) je menjaju za sve baze ili **po vrsti baze** (automatska za SQLite, ručna za Oracle…).',
         },
         {
           type: 'list',
@@ -445,7 +445,7 @@ export const sr: HelpContent = {
             '**Samo za čitanje**: svaka izmena je odbijena (podaci, struktura, prava, izmene u mreži, dizajneri, uvoz, ponovno prevođenje). SQLite, PostgreSQL, MySQL i MariaDB to sprovode i u sesiji baze; drugde to sprovodi Datanuki.',
             '**Maskiranje podataka** (kartica Bezbednost veze, za demonstraciju ili bazu klijenta): Datanuki maskira vrednosti pre svakog prikaza, kopiranja, izvoza, poređenja ili slanja AI-ju — kolone čiji naziv označava lični ili tajni podatak (e-pošta, telefon, IBAN, lozinka, rođenje, adresa, ime…) ili čije vrednosti imaju taj oblik, i pravila po koloni (`EMAIL`, `*_PHONE`): sakrij potpuno, zadrži kraj, ili stabilan token (isti za istu vrednost tokom sesije). Maskirane kolone se ne menjaju; maskirani primarni ključ stavlja mrežu u samo čitanje. Nameće se na računaru promenljivom okruženja `DATANUKI_MASK=force`.',
             'Da biste ipak nešto izmenili, prihvatite „Dozvoli izmene na 15 min” ili kliknite na katanac u traci radnog lista: prikazuje se vreme isteka, a novi klik vraća režim samo za čitanje. I ponovno povezivanje ga vraća.',
-            'Podešavanja › Editor i rezultati: **Potvrđuj rizične naredbe na svim vezama**, ne samo na produkciji.',
+            'Podešavanja › Izvršavanje i rezultati: **Potvrđuj rizične naredbe na svim vezama**, ne samo na produkciji.',
           ],
         },
         {
@@ -669,7 +669,7 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Prepoznavanje paketa po nazivu' },
         {
           type: 'p',
-          text: 'Ako vaši paketi konstanti prate pravilo imenovanja, ne morate ih označavati jedan po jedan: u **Podešavanja › Editor i rezultati › Paketi konstanti** upišite jedan obrazac po redu. Važi za sve Oracle veze, a prepoznati paketi sami dobijaju značku π.',
+          text: 'Ako vaši paketi konstanti prate pravilo imenovanja, ne morate ih označavati jedan po jedan: u **Podešavanja › Oracle › Paketi konstanti** upišite jedan obrazac po redu. Važi za sve Oracle veze, a prepoznati paketi sami dobijaju značku π.',
         },
         {
           type: 'table',

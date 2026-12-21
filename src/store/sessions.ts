@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
 import { withHostTrust } from '../lib/ssh';
+import { restoredSessions, touched } from '../lib/restoredTabs';
 import { forgetSchemaIndex, scheduleIndex } from '../lib/schemaIndex';
 import {
   isFileProvider,
@@ -13,7 +14,7 @@ import {
 import { connectionById, useConnections } from './connections';
 import { stopTabListener } from './listeners';
 import { autoCommitFor, useSettings } from './settings';
-import { tabById, useTabs } from './tabs';
+import { onTabReopened, tabById, useTabs } from './tabs';
 import { errorText, record } from './toasts';
 import { askPassword } from './ui';
 
@@ -252,23 +253,41 @@ export function setLost(tabId: string, error: unknown | null) {
 export const sheetTitle = (title: string) =>
   title.startsWith('#') ? t('workspace.sheets.title', { n: title.slice(1) }) : title;
 
-// Réglage « Rouvrir les connexions au lancement » désactivé : les onglets restaurés restent
-// déconnectés (pas de connexion à l'affichage) jusqu'à une demande (bouton, exécution).
-function keepRestoredTabsClosed() {
-  const byTab: Record<string, TabSession> = {};
-  for (const tab of useTabs.getState().tabs)
-    if (tab.connectionId) byTab[tab.id] = { status: 'disconnected', completion: {} };
-  useSessions.setState((s) => ({ byTab: { ...byTab, ...s.byTab } }));
+// Réglage « Reconnecter automatiquement les onglets restaurés » : désactivé, les onglets
+// restaurés restent déconnectés (pas de connexion à l'affichage) jusqu'à une demande (bouton,
+// exécution). Suivi jusqu'à la première connexion de chacun, même changé en cours de route.
+const untouched = new Set<string>();
+function applyRestoredTabs() {
+  const { reconnectOnStart } = useSettings.getState();
+  useSessions.setState((s) => {
+    const byTab = restoredSessions(s.byTab, untouched, reconnectOnStart);
+    return byTab === s.byTab ? s : { byTab };
+  });
 }
-if (!useSettings.getState().reconnectOnStart) {
-  if (useTabs.persist.hasHydrated()) keepRestoredTabsClosed();
-  else useTabs.persist.onFinishHydration(keepRestoredTabsClosed);
+function trackRestoredTabs() {
+  for (const tab of useTabs.getState().tabs) if (tab.connectionId) untouched.add(tab.id);
+  applyRestoredTabs();
 }
+if (useTabs.persist.hasHydrated()) trackRestoredTabs();
+else useTabs.persist.onFinishHydration(trackRestoredTabs);
+useSettings.subscribe((state, previous) => {
+  if (untouched.size && state.reconnectOnStart !== previous.reconnectOnStart) applyRestoredTabs();
+});
+useSessions.subscribe((state) => {
+  for (const id of untouched) if (touched(state.byTab[id])) untouched.delete(id);
+});
+// Connexion ouverte à la demande (clic sur la connexion à l'accueil, palette, Jump List…) :
+// un onglet restauré laissé déconnecté par le réglage se connecte, comme un nouvel onglet.
+onTabReopened((tabId) => {
+  if (untouched.has(tabId)) void useSessions.getState().ensure(tabId);
+});
 
 // Fermer un onglet ferme sa session.
 useTabs.subscribe((state, previous) => {
   for (const tab of previous.tabs) {
-    if (!state.tabs.some((t) => t.id === tab.id))
+    if (!state.tabs.some((t) => t.id === tab.id)) {
+      untouched.delete(tab.id);
       void useSessions.getState().disconnect(tab.id, true);
+    }
   }
 });

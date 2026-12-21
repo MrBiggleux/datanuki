@@ -11,6 +11,8 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 ### ✨ New features
 
 * Release notes in your language: the help’s “Release notes” and the update window show them in English, French or Serbian, following the language of the interface; the window of an update also gathers the notes of every version it brings
+* Settings: the crowded “Editor and results” section is split into **Editor**, **Execution and results**, **Connections** and **Oracle**, each with group headings
+* Settings › Connections: “Reconnect restored tabs automatically” turns on or off the automatic connection of the tabs reopened at startup, and now applies right away, without restarting Datanuki
 
 ### 🐛 Fixes
 

@@ -172,7 +172,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: 190px;
+  width: 220px;
   padding: 12px 8px;
   border-right: 1px solid var(--border);
   flex: none;
@@ -185,6 +185,7 @@
   height: 34px;
   padding: 0 11px;
   border: none;
+  white-space: nowrap;
   border-radius: var(--radius);
   background: transparent;
   color: var(--text-muted);
@@ -223,6 +224,9 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-faint);
+}
+.settings-section > h3:first-child {
+  margin-top: 10px;
 }
 .settings-section .setting:last-child {
   border-bottom: none;

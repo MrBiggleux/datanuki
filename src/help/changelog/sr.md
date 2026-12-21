@@ -11,6 +11,8 @@
 ### ✨ Novosti
 
 * Beleške o izdanju na vašem jeziku: „Beleške o izdanju” u pomoći i prozor za ažuriranje prikazuju ih na engleskom, francuskom ili srpskom, prema jeziku interfejsa; prozor ažuriranja takođe okuplja beleške svih verzija koje ono donosi
+* Podešavanja: prenatrpani odeljak „Editor i rezultati” podeljen je na **Editor**, **Izvršavanje i rezultati**, **Veze** i **Oracle**, svaki sa svojim podnaslovima
+* Podešavanja › Veze: „Automatski ponovo poveži vraćene kartice” uključuje ili isključuje automatsko povezivanje kartica ponovo otvorenih pri pokretanju, i sada se primenjuje odmah, bez ponovnog pokretanja Datanuki-ja
 
 ### 🐛 Ispravke
 
