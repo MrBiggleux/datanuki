@@ -476,3 +476,13 @@ async fn sqlserver_lots() {
     );
     drop_test_database(&sessions, &id, "dnk_lots").await;
 }
+
+#[tokio::test]
+async fn sqlserver_extraction() {
+    let sessions = Sessions::new();
+    let Some((id, ..)) = fresh_database(&sessions, "dnk_extrait").await else {
+        return;
+    };
+    check_subset(&sessions, &id, ["int", "nvarchar(60)", "date"]).await;
+    drop_test_database(&sessions, &id, "dnk_extrait").await;
+}

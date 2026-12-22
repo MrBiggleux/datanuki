@@ -6,6 +6,12 @@
   prikazuje se na engleskom.
 -->
 
+## 0.9.0
+
+### ✨ Novosti
+
+* Izdvajanje povezanih redova: „Izdvoji povezane redove…” na tabeli, ili na izabranim redovima rezultata, uzima nekoliko redova i sve što ide uz njih prateći strane ključeve u oba smera, da bi se slučaj iz produkcije obnovio u test bazi; rezultat ide u SQL skriptu (INSERT redosledom zavisnosti) ili pravo u drugu konekciju, sve ili ništa. Imena, e-adrese, telefoni, adrese, IBAN… prepoznaju se i zamenjuju izmišljenim, ali verovatnim vrednostima, svuda istim za istu vrednost i bez povratka na prave; za svaku kolonu birate sami, a kolona maskirana na konekciji nikad ne izlazi otvoreno
+
 ## 0.8.4 (2026-12-22)
 
 ### 🐛 Ispravke

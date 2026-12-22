@@ -164,6 +164,23 @@ export function keyCondition(
     .join(' AND ');
 }
 
+/** Condition qui désigne plusieurs lignes : `IN (…)` quand la clé n'a qu'une colonne. */
+export function rowsCondition(
+  provider: Provider,
+  target: EditTarget,
+  result: ColumnMeta[],
+  rows: (CellValue | undefined)[][],
+): string {
+  const key = result.map((_, i) => i).filter((i) => target.mapping[i]?.primaryKey);
+  if (key.length !== 1 || rows.length < 2)
+    return rows
+      .map((row) => keyCondition(provider, target, result, row))
+      .map((c) => (rows.length > 1 ? `(${c})` : c))
+      .join(' OR ');
+  const values = rows.map((row) => literal(provider, row[key[0]] ?? null, result[key[0]]));
+  return `${quoteIdent(provider, target.mapping[key[0]]!.name)} IN (${values.join(', ')})`;
+}
+
 /** Instructions qui appliquent les changements, dans l'ordre : suppressions, modifications, ajouts. */
 export function changeStatements(
   provider: Provider,

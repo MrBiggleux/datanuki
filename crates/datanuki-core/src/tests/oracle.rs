@@ -437,3 +437,12 @@ async fn oracle_copie() {
     assert_eq!((row[4].as_str(), row[5].as_str()), ("00FF", "l'été 999"));
     drop_schema(&sessions, &id, "DNK_COPIE").await;
 }
+
+#[tokio::test]
+async fn oracle_extraction() {
+    let sessions = Sessions::new();
+    let Some(id) = fresh_schema(&sessions, "DNK_EXTRAIT").await else {
+        return;
+    };
+    check_subset(&sessions, &id, ["NUMBER(10)", "VARCHAR2(60)", "DATE"]).await;
+}

@@ -48,6 +48,10 @@ import type {
   ColumnInfo,
   CopyRequest,
   CopyResult,
+  SubsetFound,
+  SubsetRequest,
+  SubsetWriteRequest,
+  SubsetWritten,
   ConnectionCheck,
   ConnectionConfig,
   DbObject,
@@ -609,6 +613,26 @@ export interface Backend {
     onProgress: (rows: number) => void,
   ): Promise<CopyResult>;
   copyCancel(opId: string): Promise<void>;
+  /**
+   * Cherche un sous-ensemble cohérent de lignes en suivant les clés étrangères ; le moteur n'en
+   * garde que les clés, jusqu'à `subsetForget`. `onProgress` : lignes trouvées ; `copyCancel`
+   * l'interrompt.
+   */
+  subsetCollect(
+    request: SubsetRequest,
+    opId: string,
+    onProgress: (rows: number) => void,
+  ): Promise<SubsetFound>;
+  /**
+   * Écrit ce sous-ensemble, anonymisé par le moteur, dans un script choisi par `pickSavePath`
+   * ou dans une autre session, tout ou rien ; `copyCancel` l'interrompt.
+   */
+  subsetWrite(
+    request: SubsetWriteRequest,
+    opId: string,
+    onProgress: (rows: number) => void,
+  ): Promise<SubsetWritten>;
+  subsetForget(id: string): Promise<void>;
   /**
    * Écoute des notifications de la base (LISTEN, DBMS_ALERT, DBMS_PIPE, files AQ ou Service
    * Broker, changements CQN) sur une connexion à part, jusqu'à `listenStop` : la promesse se

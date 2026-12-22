@@ -3,6 +3,7 @@
 //! plans d'exécution normalisés et analysés, export CSV et Excel, lecture des deux côtés d'une
 //! comparaison de schémas et de données.
 
+pub mod anonymize;
 pub mod attach;
 pub mod azure_cli;
 pub mod blob;
@@ -27,6 +28,7 @@ pub mod plan;
 pub mod session;
 pub mod sqlplus;
 pub mod ssh;
+pub mod subset;
 pub mod tns;
 pub mod types;
 

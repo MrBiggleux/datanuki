@@ -40,6 +40,7 @@ import {
   Download,
   Table2,
   BoxSelect,
+  Waypoints,
 } from 'lucide-react';
 import {
   lazy,
@@ -215,6 +216,8 @@ function initialWidths(columns: ColumnMeta[], rows: Row[], charWidth: number) {
 
 /** Au-delà, une colonne ajustée à son contenu (double-clic sur son bord) n'est plus lisible. */
 const MAX_FIT = 900;
+/** Lignes choisies qu'une condition peut encore désigner (extraction de lignes liées). */
+const MAX_EXTRACTED = 500;
 
 /** Largeur qui montre la valeur la plus longue des lignes lues. */
 function fitWidth(column: ColumnMeta, rows: Row[], col: number, charWidth: number) {
@@ -260,6 +263,7 @@ export const ResultGrid = memo(function ResultGrid({
   onViewBytes,
   onDownloadBytes,
   onRowHistory,
+  onExtractRows,
   serverSort,
   onServerSort,
   onFilterValue,
@@ -295,6 +299,8 @@ export const ResultGrid = memo(function ResultGrid({
   onDownloadBytes?: (row: number, col: number) => void;
   /** Versions successives d'une ligne (indice dans `rows`) : voyage dans le temps. */
   onRowHistory?: (row: number) => void;
+  /** Extraction de ces lignes du résultat et de celles qui leur sont liées. */
+  onExtractRows?: (rows: number[]) => void;
   /**
    * Tri fait par la base (feuille « Données ») : l'en-tête et son menu le demandent au lieu de
    * trier les lignes déjà lues ; `serverSort` : tri en cours.
@@ -854,6 +860,21 @@ export const ResultGrid = memo(function ResultGrid({
     icon: <Code size={15} />,
     onClick: () => copy(visuals.map(insertOf).join('\n'), 'INSERT'),
   });
+  /** Extraire des lignes lues de la base (pas celles ajoutées dans la grille) et leurs liens. */
+  const extractItems = (visuals: readonly number[]) => {
+    const targets = visuals.map((v) => order[v]).filter((r) => r !== undefined && r < rows.length);
+    if (!onExtractRows || !targets.length || targets.length > MAX_EXTRACTED) return [];
+    return [
+      {
+        label: t(targets.length > 1 ? 'subset.menuRows' : 'subset.menuRow', {
+          count: targets.length,
+        }),
+        title: t('subset.menuHint'),
+        icon: <Waypoints size={15} />,
+        onClick: () => onExtractRows(targets),
+      },
+    ];
+  };
   /** Clic droit sur un numéro de ligne : la ligne, ou les lignes sélectionnées. */
   const rowMenu = (e: React.MouseEvent, visual: number) => {
     const visuals = rowsUnder(visual);
@@ -864,6 +885,7 @@ export const ResultGrid = memo(function ResultGrid({
       editItems.length > 0 && ('-' as const),
       copyRowsItem(visuals),
       copyInsertItem(visuals),
+      ...extractItems(visuals),
     ]);
   };
 
@@ -1007,6 +1029,7 @@ export const ResultGrid = memo(function ResultGrid({
             '-' as const,
           ]
         : [];
+    const extractItem = extractItems(visuals);
     const value = rowAt(visual)[col];
     // Feuille « Données » : filtre de la requête ; ailleurs, filtre des lignes lues.
     const filterValue = (exclude: boolean) =>
@@ -1040,6 +1063,8 @@ export const ResultGrid = memo(function ResultGrid({
       ...viewItems,
       ...linkItems,
       ...historyItems,
+      ...extractItem,
+      extractItem.length > 0 && ('-' as const),
       ...editItems,
       ...(onRange
         ? [

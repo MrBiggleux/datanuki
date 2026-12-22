@@ -88,6 +88,7 @@ import { openEnvironment, sealEnvironment } from './demoEnvironment';
 import { openShare, sealShare, sharePreview } from './demoShare';
 import type { Backend } from './index';
 import { maskResult } from './demoMasking';
+import { anonymizedRows, collectDemo, subsetScript, type DemoSubset } from './demoSubset';
 import {
   demoDebugBreakpoints,
   demoDebugStart,
@@ -1135,6 +1136,9 @@ const demoActivity: ActivitySession[] = [
 /** Fichiers choisis pour un import (démonstration : pas de chemin, le fichier lui-même). */
 const dataFiles = new Map<string, File>();
 const importing = new Set<string>();
+
+/** Sous-ensembles trouvés, gardés jusqu'à leur oubli. */
+const subsets = new Map<string, DemoSubset>();
 
 /** CSV de démonstration : séparateur reconnu (« ; », « , », tabulation), guillemets doublés. */
 async function readDataFile(options: ReadOptions) {
@@ -3150,6 +3154,138 @@ export const demoBackend: Backend = {
   },
   async copyCancel(opId) {
     importing.delete(opId);
+  },
+  async subsetCollect(request, opId, onProgress) {
+    const { db, demo } = session(request.sessionId);
+    importing.add(opId);
+    try {
+      await latency(120);
+      const { subset, found } = collectDemo(
+        request,
+        (sql) => {
+          try {
+            return (db.exec(toSqlite(sql))[0]?.values ?? []) as Row[];
+          } catch (error) {
+            throw engineError('sql', (error as Error).message);
+          }
+        },
+        demo.connection.masking,
+      );
+      // Avancement simulé, pour voir la recherche comme sur un vrai serveur.
+      const total = found.rows.reduce((a, b) => a + b, 0);
+      for (const share of [0.3, 0.7, 1]) {
+        if (!importing.has(opId)) throw engineError('cancelled');
+        onProgress(Math.round(total * share));
+        await latency(90);
+      }
+      const id = `subset-${++counter}`;
+      subsets.set(id, subset);
+      return { id, ...found };
+    } finally {
+      importing.delete(opId);
+    }
+  },
+  async subsetWrite(request, opId, onProgress) {
+    const subset = subsets.get(request.subset);
+    if (!subset) throw engineError('sessionNotFound');
+    const rows = anonymizedRows(subset, request.tables);
+    const source = session(subset.request.sessionId);
+    const written = rows.map((r) => r.length);
+    const skipped = rows.map(() => 0);
+    importing.add(opId);
+    const pace = async (done: number) => {
+      onProgress(done);
+      await latency(60);
+      if (!importing.has(opId)) throw engineError('cancelled');
+    };
+    try {
+      if (!request.targetSession) {
+        let done = 0;
+        for (const count of written) await pace((done += count));
+        const text = subsetScript(source.demo.connection.provider, subset, request, rows);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(
+          new Blob([text], { type: 'application/sql;charset=utf-8' }),
+        );
+        link.download = request.path ?? 'subset.sql';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        return { rows: written, skipped, protected: [] };
+      }
+      const target = session(request.targetSession);
+      if (target.demo.connection.readOnly) throw engineError('copyReadOnly');
+      const write = (db: Database, at: number) => {
+        const table = request.tables[at];
+        const key = subset.request.tables[table.index].key;
+        const own = table.columns.filter((c) => key.includes(c.source));
+        const exists = db.prepare(
+          toSqlite(
+            `SELECT 1 FROM ${table.table} WHERE ${own.map((c) => `${c.name} = ?`).join(' AND ')}`,
+          ),
+        );
+        const insert = db.prepare(
+          toSqlite(
+            `INSERT INTO ${table.table} (${table.columns.map((c) => c.name).join(', ')}) VALUES (${table.columns.map(() => '?').join(', ')})`,
+          ),
+        );
+        let count = 0;
+        try {
+          for (const row of rows[at]) {
+            if (request.skipExisting) {
+              const found = exists.getAsObject(own.map((c) => row[c.source]) as never);
+              if (Object.values(found).some((v) => v !== undefined && v !== null)) continue;
+            }
+            insert.run(table.columns.map((c) => row[c.source]) as never);
+            count++;
+          }
+        } finally {
+          exists.free();
+          insert.free();
+        }
+        return count;
+      };
+      const prepare = (db: Database) => {
+        for (const sql of request.tables.flatMap((t) => t.prepare)) {
+          const text = copyDdl(toSqlite(sql));
+          if (/^\s*CREATE\b/i.test(text)) db.exec(text);
+        }
+      };
+      const { db } = target;
+      try {
+        db.exec('BEGIN');
+        prepare(db);
+        let done = 0;
+        for (let i = 0; i < request.tables.length; i++) {
+          written[i] = write(db, i);
+          skipped[i] = rows[i].length - written[i];
+          await pace((done += rows[i].length));
+        }
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error instanceof Error ? engineError('sql', error.message) : error;
+      }
+      const replay = (other: Database) => {
+        other.exec('SAVEPOINT extrait');
+        try {
+          prepare(other);
+          request.tables.forEach((_, i) => write(other, i));
+        } catch {
+          other.exec('ROLLBACK TO extrait');
+        }
+        other.exec('RELEASE extrait');
+      };
+      rememberCopy(target.demo.connection.id, replay);
+      for (const other of sessions.values())
+        if (other !== target && other.demo.connection.id === target.demo.connection.id)
+          replay(other.db);
+      return { rows: written, skipped, protected: [] };
+    } finally {
+      importing.delete(opId);
+    }
+  },
+  async subsetForget(id) {
+    subsets.delete(id);
   },
   async listen(request, opId, onNotification) {
     const { demo } = session(request.sessionId);

@@ -6,6 +6,12 @@
   encore traduite s'affiche en anglais.
 -->
 
+## 0.9.0
+
+### ✨ Nouveautés
+
+* Extraction de lignes liées : « Extraire des lignes liées… » sur une table, ou sur les lignes choisies d’un résultat, prend quelques lignes et tout ce qui va avec en suivant les clés étrangères dans les deux sens, pour reconstituer un cas de production dans une base de test ; le tout va dans un script SQL (INSERT dans l’ordre des dépendances) ou directement dans une autre connexion, tout ou rien. Noms, e-mails, téléphones, adresses, IBAN… sont reconnus et remplacés par des valeurs inventées mais plausibles, les mêmes partout pour une valeur donnée et sans retour possible ; vous choisissez pour chaque colonne, et une colonne masquée par la connexion ne sort jamais en clair
+
 ## 0.8.4 (2026-12-22)
 
 ### 🐛 Corrections

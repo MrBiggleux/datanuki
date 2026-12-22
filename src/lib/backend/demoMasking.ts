@@ -73,8 +73,8 @@ export function sensitiveName(name: string): MaskMethod | null {
   return null;
 }
 
-const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
-const isPhone = (v: string) => {
+export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+export const isPhone = (v: string) => {
   const t = v.trim();
   const digits = t.replace(/\D/g, '').length;
   return (

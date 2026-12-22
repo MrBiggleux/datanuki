@@ -42,6 +42,7 @@ import {
   Link2,
   Braces,
   ScrollText,
+  Waypoints,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
@@ -71,6 +72,7 @@ import {
   withoutSchema,
 } from '../../lib/schemaFilter';
 import { qualifiedName, quoteIdent, selectTop } from '../../lib/sql/ident';
+import { openSubset } from '../../lib/subsetActions';
 import { openCopy } from '../../lib/tableCopyActions';
 import {
   CATEGORIES,
@@ -953,6 +955,13 @@ function TreeRowView({
           onClick: () =>
             openCopy(tabId, { kind: 'tables', schema: object.schema, selected: [object] }),
         },
+        object.kind === 'table' &&
+          provider !== 'salesforce' && {
+            label: t('subset.menu'),
+            title: t('subset.menuHint'),
+            icon: <Waypoints size={15} />,
+            onClick: () => openSubset(tabId, { object }),
+          },
         hasSource && {
           label: isData ? t('workspace.tree.menu.ddl') : t('workspace.tree.menu.source'),
           icon: <FileCode2 size={15} />,

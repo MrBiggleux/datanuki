@@ -39,6 +39,7 @@ import {
   X,
   type LucideIcon,
   FileSpreadsheet,
+  Waypoints,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useT } from '../../i18n';
@@ -66,6 +67,7 @@ const ICONS: Record<HelpTopicId, LucideIcon> = {
   results: Table2,
   dataFiles: FileSpreadsheet,
   copy: CopyPlus,
+  subset: Waypoints,
   params: Variable,
   snippets: Braces,
   panels: LayoutPanelLeft,

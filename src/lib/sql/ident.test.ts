@@ -31,6 +31,8 @@ describe('quoteIdent', () => {
       'SELECT *\nFROM boutique.orders\nLIMIT 10',
     );
     expect(qualifiedName('sql-server', { schema: 'dbo', name: 'Orders' })).toBe('dbo.Orders');
+    // Script sans schéma : celui de la session qui l'exécute.
+    expect(qualifiedName('sql-server', { schema: '', name: 'Orders' })).toBe('Orders');
     expect(selectTop('sql-server', 'dbo.Orders', 100)).toBe('SELECT TOP 100 *\nFROM dbo.Orders');
     expect(selectTop('oracle', 'HR.EMPLOYEES', 5)).toContain('FETCH FIRST 5 ROWS ONLY');
     // Salesforce : objets sans schéma ni délimiteurs, FIELDS(ALL) au plus 200 lignes.

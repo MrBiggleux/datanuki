@@ -261,6 +261,24 @@ const SAMPLE: usize = 200;
 /// Donnée personnelle d'après ses valeurs : au moins 80 % des valeurs non nulles examinées
 /// ont la forme d'un e-mail, d'un téléphone, d'un IBAN ou d'un numéro de carte.
 fn sensitive_values(rows: &[Row], column: usize) -> Option<MaskMethod> {
+    Some(match value_shape(rows, column)? {
+        ValueShape::Email => MaskMethod::Hash,
+        _ => MaskMethod::Partial,
+    })
+}
+
+/// Forme d'une donnée personnelle, reconnue aux valeurs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ValueShape {
+    Email,
+    Iban,
+    Card,
+    Phone,
+}
+
+/// Forme commune à au moins 80 % des valeurs non nulles examinées d'une colonne.
+pub fn value_shape(rows: &[Row], column: usize) -> Option<ValueShape> {
     let values: Vec<&str> = rows
         .iter()
         .take(SAMPLE)
@@ -275,9 +293,13 @@ fn sensitive_values(rows: &[Row], column: usize) -> Option<MaskMethod> {
     let share =
         |test: fn(&str) -> bool| values.iter().filter(|v| test(v)).count() * 5 >= values.len() * 4;
     if share(is_email) {
-        Some(MaskMethod::Hash)
-    } else if share(is_iban) || share(is_card) || share(is_phone) {
-        Some(MaskMethod::Partial)
+        Some(ValueShape::Email)
+    } else if share(is_iban) {
+        Some(ValueShape::Iban)
+    } else if share(is_card) {
+        Some(ValueShape::Card)
+    } else if share(is_phone) {
+        Some(ValueShape::Phone)
     } else {
         None
     }
@@ -323,7 +345,7 @@ fn is_card(v: &str) -> bool {
         && luhn(v)
 }
 
-fn luhn(v: &str) -> bool {
+pub(crate) fn luhn(v: &str) -> bool {
     let mut sum = 0;
     for (i, d) in v.chars().filter(char::is_ascii_digit).rev().enumerate() {
         let mut d = d.to_digit(10).unwrap_or(0);

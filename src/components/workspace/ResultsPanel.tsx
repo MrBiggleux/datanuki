@@ -50,6 +50,7 @@ import { backend } from '../../lib/backend';
 import { isEngineError } from '../../i18n/errors';
 import { useAiEnabled } from '../../store/assist';
 import { formatDuration, formatElapsed, relativeTime } from '../../lib/format';
+import { openSubset } from '../../lib/subsetActions';
 import { openCopy, resultName } from '../../lib/tableCopyActions';
 import { withShortcut } from '../../lib/shortcuts';
 import { requestGridSearch } from '../../store/gridSearch';
@@ -81,6 +82,7 @@ import {
   withInserted,
   type EditTarget,
   type GridChanges,
+  rowsCondition,
 } from '../../lib/gridEdit';
 import { applyGridChanges, loadEditTarget, pendingStatements } from '../../lib/gridEditActions';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
@@ -808,6 +810,22 @@ function EditableGrid({
     () => (target ? outcome.columns.map((c, i) => editableColumn(target, c, i)) : []),
     [target, outcome.columns],
   );
+  // Lignes choisies, désignées par leur clé primaire dans une condition que l'on peut relire.
+  const extractRows = useMemo(() => {
+    const provider = providerOfTab(tabId);
+    if (!target || !provider || provider === 'salesforce') return undefined;
+    return (chosen: number[]) =>
+      openSubset(tabId, {
+        object: { schema: target.schema, name: target.table },
+        where: rowsCondition(
+          provider,
+          target,
+          run.outcome!.columns,
+          chosen.map((r) => run.rows[r]),
+        ),
+        rows: chosen.length,
+      });
+  }, [target, tabId, run.outcome, run.rows]);
   const edit = useMemo(
     () =>
       target && state
@@ -835,6 +853,7 @@ function EditableGrid({
         onViewBytes={viewBytes}
         onDownloadBytes={downloadBytes}
         onRowHistory={rowHistory}
+        onExtractRows={extractRows}
         truncated={outcome.truncated}
         onProfileAll={profileAll}
         layoutKey={run.set && run.set > 1 ? `${layoutKey}:${run.set}` : layoutKey}

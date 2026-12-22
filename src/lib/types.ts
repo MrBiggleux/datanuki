@@ -1388,6 +1388,111 @@ export interface CopyResult {
   masked: string[];
 }
 
+/* ── Extraction d'un sous-ensemble (issue #13) ───────────────────────────── */
+
+/** Sorte de valeur inventée à la place d'une valeur sensible (moteur : `anonymize.rs`). */
+export type FakeMethod =
+  | 'first-name'
+  | 'last-name'
+  | 'full-name'
+  | 'company'
+  | 'email'
+  | 'phone'
+  | 'address'
+  | 'city'
+  | 'iban'
+  | 'card'
+  | 'shape'
+  | 'random'
+  | 'text'
+  | 'birth-date'
+  | 'date'
+  | 'empty';
+
+export interface FakeColumn {
+  /** Absent : valeur gardée. */
+  method: FakeMethod | null;
+  kind: CopyKind;
+  /** Longueur acceptée par la colonne. */
+  max?: number | null;
+  /** Deux valeurs différentes ne donnent jamais le même remplacement. */
+  unique: boolean;
+  /** Colonnes portant les mêmes valeurs (une clé et celles qui la désignent). */
+  domain?: number | null;
+  /** Valeur neutre d'une colonne obligatoire (`empty`). */
+  neutral?: string | null;
+}
+
+export interface SubsetRequest {
+  sessionId: string;
+  tables: {
+    /** Table telle qu'elle s'écrit dans la requête. */
+    name: string;
+    columns: { name: string; label: string; kind: CopyKind; sample: boolean }[];
+    /** Colonnes qui désignent une ligne. */
+    key: number[];
+  }[];
+  relations: {
+    table: number;
+    columns: number[];
+    refTable: number;
+    refColumns: number[];
+    /** Suivie aussi vers les lignes liées. */
+    down: boolean;
+  }[];
+  start: number;
+  /** Requête qui donne les clés des lignes de départ. */
+  query: string;
+  /** Lignes liées gardées au plus par table. */
+  maxRows: number | null;
+}
+
+/** Forme reconnue aux valeurs ; `null` : colonne protégée par le masquage de la connexion. */
+export type DetectedShape = 'email' | 'iban' | 'card' | 'phone';
+
+export interface SubsetFound {
+  id: string;
+  /** Lignes trouvées, par table de la demande. */
+  rows: number[];
+  /** Tables où la limite a été atteinte. */
+  truncated: number[];
+  detected: { table: number; column: number; shape: DetectedShape | null }[];
+}
+
+export interface SubsetWriteTable {
+  /** Rang de la table dans la recherche. */
+  index: number;
+  table: string;
+  columns: CopyColumn[];
+  /** Une entrée par colonne de la source. */
+  fakes: FakeColumn[];
+  identity: boolean;
+  /** Clés étrangères d'une boucle entre tables, remplies à la fin (rangs des colonnes). */
+  deferred: number[][];
+  /** Clés étrangères vers la table elle-même. */
+  own: number[][];
+  prepare: string[];
+  finish: string[];
+  undo: string[];
+}
+
+export interface SubsetWriteRequest {
+  subset: string;
+  /** Session ouverte sur la connexion cible, sinon un script (`path`). */
+  targetSession?: string | null;
+  path?: string | null;
+  tables: SubsetWriteTable[];
+  /** Lignes déjà dans la cible (même clé) laissées telles quelles. */
+  skipExisting: boolean;
+}
+
+export interface SubsetWritten {
+  rows: number[];
+  skipped: number[];
+  /** Colonnes remplacées d'office (masquage de la connexion). */
+  protected: string[];
+}
+
 /**
  * Mécanisme de notification écouté (moteur : `notifications::ListenKind`) : LISTEN / NOTIFY de
  * PostgreSQL ; alertes, tubes, files AQ et changements (CQN) d'Oracle ; files Service Broker

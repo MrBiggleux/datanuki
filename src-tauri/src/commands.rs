@@ -1461,6 +1461,53 @@ pub fn copy_cancel(state: State<'_, AppState>, op_id: String) {
     state.compare_jobs.cancel(&op_id);
 }
 
+/// Cherche les lignes d'une extraction par les clés étrangères ; la progression (lignes
+/// trouvées) arrive par `on_progress`, `copy_cancel` l'interrompt.
+#[tauri::command]
+pub async fn subset_collect(
+    state: State<'_, AppState>,
+    request: datanuki_core::subset::SubsetRequest,
+    op_id: String,
+    on_progress: Channel<usize>,
+) -> CmdResult<datanuki_core::subset::SubsetFound> {
+    let cancel = state.compare_jobs.start(&op_id);
+    let result = state
+        .sessions
+        .subset_collect(&request, &cancel, &mut |rows| {
+            let _ = on_progress.send(rows);
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+/// Écrit une extraction, anonymisée, dans un script choisi ou une autre session.
+#[tauri::command]
+pub async fn subset_write(
+    state: State<'_, AppState>,
+    request: datanuki_core::subset::WriteRequest,
+    op_id: String,
+    on_progress: Channel<usize>,
+) -> CmdResult<datanuki_core::subset::SubsetWritten> {
+    if let Some(path) = &request.path {
+        state.file_access.check_write_chosen(path)?;
+    }
+    let cancel = state.compare_jobs.start(&op_id);
+    let result = state
+        .sessions
+        .subset_write(&request, &cancel, &mut |rows| {
+            let _ = on_progress.send(rows);
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+#[tauri::command]
+pub fn subset_forget(state: State<'_, AppState>, id: String) {
+    state.sessions.subset_forget(&id);
+}
+
 /// Exporte tout le résultat d'une requête, relue en flux dans la session de l'onglet ; la
 /// progression (lignes écrites) arrive par `on_progress`, `export_cancel` l'interrompt.
 #[tauri::command]

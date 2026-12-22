@@ -37,6 +37,7 @@ import { ShareConnectionDialog } from './ShareConnectionDialog';
 import { GridFormatDialog } from './GridFormatDialog';
 import { ImportDataDialog } from './ImportDataDialog';
 import { CopyTablesDialog } from './CopyTablesDialog';
+import { SubsetDialog } from './SubsetDialog';
 import { ExportDialog } from './ExportDialog';
 import { SchemaFilterDialog } from './SchemaFilterDialog';
 import { SchemaExportDialog } from './SchemaExportDialog';
@@ -133,6 +134,9 @@ export function Dialogs() {
       {dialog?.kind === 'export' && <ExportDialog source={dialog.source} onClose={close} />}
       {dialog?.kind === 'copy-tables' && (
         <CopyTablesDialog tabId={dialog.tabId} origin={dialog.origin} onClose={close} />
+      )}
+      {dialog?.kind === 'subset' && (
+        <SubsetDialog tabId={dialog.tabId} origin={dialog.origin} onClose={close} />
       )}
       {dialog?.kind === 'import-data' && provider && (
         <ImportDataDialog

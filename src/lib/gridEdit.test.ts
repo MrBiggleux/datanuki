@@ -10,6 +10,7 @@ import {
   withEdit,
   withInserted,
   type EditTarget,
+  rowsCondition,
 } from './gridEdit';
 import type { ColumnInfo, ColumnMeta, Row } from './types';
 
@@ -128,6 +129,21 @@ describe('modifier les données de la grille', () => {
     // Déjà supprimée : une seule fois ; rétablir ne touche pas aux autres.
     expect(withDeleted(changes, rows, [0, 1], true).deleted.sort()).toEqual([0, 1, 2]);
     expect(withDeleted(changes, rows, [1], false).deleted).toEqual([2]);
+  });
+
+  it('condition qui désigne plusieurs lignes', () => {
+    const result = [meta('ID'), meta('REF', 'text')];
+    const one = editTarget('HR', 'T', [col('ID', true), col('REF')], result) as EditTarget;
+    const two = editTarget('HR', 'T', [col('ID', true), col('REF', true)], result) as EditTarget;
+    const rows: Row[] = [
+      [1, "l'A"],
+      [2, 'B'],
+    ];
+    expect(rowsCondition('oracle', one, result, rows.slice(0, 1))).toBe('ID = 1');
+    expect(rowsCondition('oracle', one, result, rows)).toBe('ID IN (1, 2)');
+    expect(rowsCondition('oracle', two, result, rows)).toBe(
+      "(ID = 1 AND REF = 'l''A') OR (ID = 2 AND REF = 'B')",
+    );
   });
 
   it('ligne vide ajoutée : valeurs par défaut', () => {

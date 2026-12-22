@@ -93,7 +93,7 @@ pub struct CopyResult {
 }
 
 /// Le DDL valide la transaction en cours : un `ROLLBACK` ne défait pas la création.
-fn commits_ddl(provider: Provider) -> bool {
+pub(crate) fn commits_ddl(provider: Provider) -> bool {
     matches!(
         provider,
         Provider::Oracle | Provider::Mysql | Provider::Mariadb
@@ -157,7 +157,7 @@ pub async fn copy_table(
     outcome
 }
 
-fn identity_insert(table: &str, on: bool) -> String {
+pub(crate) fn identity_insert(table: &str, on: bool) -> String {
     format!(
         "SET IDENTITY_INSERT {table} {}",
         if on { "ON" } else { "OFF" }
@@ -219,7 +219,12 @@ async fn write(
     progress: &mut (dyn FnMut(usize) + Send),
     mut rx: Receiver<ScanItem>,
 ) -> Result<CopyResult> {
-    let mut lot = Batch::new(target.provider(), request);
+    let mut lot = Batch::new(
+        target.provider(),
+        &request.table,
+        &request.columns,
+        request.identity,
+    );
     let mut metas: Vec<ColumnMeta> = Vec::new();
     let mut plan: Option<Vec<Option<MaskMethod>>> = None;
     while let Some(item) = rx.recv().await {
@@ -266,7 +271,7 @@ async fn write(
 }
 
 /// Lignes en attente d'écriture, déjà en littéraux.
-struct Batch<'a> {
+pub(crate) struct Batch<'a> {
     provider: Provider,
     columns: &'a [CopyColumn],
     /// `table (colonnes)`, telle qu'écrite après `INSERT INTO`.
@@ -280,17 +285,22 @@ struct Batch<'a> {
 }
 
 impl<'a> Batch<'a> {
-    fn new(provider: Provider, request: &'a CopyRequest) -> Self {
-        let names: Vec<&str> = request.columns.iter().map(|c| c.name.as_str()).collect();
-        let mut into = format!("{} ({})", request.table, names.join(", "));
-        if request.identity && provider == Provider::Postgres {
+    pub(crate) fn new(
+        provider: Provider,
+        table: &str,
+        columns: &'a [CopyColumn],
+        identity: bool,
+    ) -> Self {
+        let names: Vec<&str> = columns.iter().map(|c| c.name.as_str()).collect();
+        let mut into = format!("{table} ({})", names.join(", "));
+        if identity && provider == Provider::Postgres {
             into.push_str(" OVERRIDING SYSTEM VALUE");
         }
         Self {
             provider,
-            columns: &request.columns,
+            columns,
             into,
-            limit: batch_size(provider, request.columns.len()),
+            limit: batch_size(provider, columns.len()),
             rows: Vec::new(),
             size: 0,
             alone: Vec::new(),
@@ -299,10 +309,14 @@ impl<'a> Batch<'a> {
     }
 
     /// Ajoute une ligne ; `true` quand le lot est à écrire.
-    fn push(&mut self, row: &Row, metas: &[ColumnMeta]) -> bool {
+    pub(crate) fn push(&mut self, row: &Row, metas: &[ColumnMeta]) -> bool {
         let value = |c: &CopyColumn| match row.get(c.source) {
             // Valeur masquée (un texte) : sans équivalent dans une colonne d'un autre type.
-            Some(_) if metas[c.source].masked && c.kind != CopyKind::Text => &Value::Null,
+            Some(_)
+                if metas.get(c.source).is_some_and(|m| m.masked) && c.kind != CopyKind::Text =>
+            {
+                &Value::Null
+            }
             Some(value) => value,
             None => &Value::Null,
         };
@@ -329,8 +343,8 @@ impl<'a> Batch<'a> {
         self.rows.len() + self.alone.len() >= self.limit || self.size >= MAX_STATEMENT
     }
 
-    /// Écrit le lot ; rend le nombre de lignes écrites depuis le début.
-    async fn flush(&mut self, target: &mut dyn Driver) -> Result<usize> {
+    /// Instructions du lot en attente, et son nombre de lignes ; le lot repart vide.
+    pub(crate) fn take(&mut self) -> (Vec<String>, usize) {
         let count = self.rows.len() + self.alone.len();
         let mut statements = std::mem::take(&mut self.alone);
         if !self.rows.is_empty() {
@@ -338,14 +352,20 @@ impl<'a> Batch<'a> {
         }
         self.rows.clear();
         self.size = 0;
+        self.done += count;
+        (statements, count)
+    }
+
+    /// Écrit le lot ; rend le nombre de lignes écrites depuis le début.
+    async fn flush(&mut self, target: &mut dyn Driver) -> Result<usize> {
+        let (statements, count) = self.take();
         for sql in statements {
             // Lot en échec : le rang de ses lignes aide à retrouver la valeur refusée.
             target.execute(&sql, 1).await.map_err(|mut e| {
-                e.subject = Some(format!("{}-{}", self.done + 1, self.done + count));
+                e.subject = Some(format!("{}-{}", self.done - count + 1, self.done));
                 e
             })?;
         }
-        self.done += count;
         Ok(self.done)
     }
 }
@@ -382,7 +402,7 @@ fn oracle_block(into: &str, columns: &[CopyColumn], values: &[&Value]) -> String
 }
 
 /// Valeur écrite selon la base et la nature de la colonne cible.
-fn value_literal(provider: Provider, column: &CopyColumn, value: &Value) -> String {
+pub(crate) fn value_literal(provider: Provider, column: &CopyColumn, value: &Value) -> String {
     let text = match value {
         Value::Null => return "NULL".into(),
         Value::Bytes(bytes) if column.kind == CopyKind::Binary => {

@@ -363,6 +363,30 @@ export const en: HelpContent = {
         },
       ],
     },
+    subset: {
+      title: 'Extracting related rows',
+      summary:
+        'A few rows and everything that goes with them, anonymized, to a script or another database.',
+      keywords:
+        'extract extraction subset test data sample anonymize anonymization gdpr personal data foreign keys insert script',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Extract related rows…** (menu of a table, or right-click on the selected rows of an editable result) rebuilds a production case in a test database: the starting rows, those their foreign keys reference and, optionally, those that depend on them (a customer’s orders, then their lines).',
+        },
+        {
+          type: 'list',
+          items: [
+            '“**Find the rows**” shows the tables reached and how many rows each has; nothing is written yet. Untick a table that depends on the previous ones to leave it out, or change the “Per dependent table” limit (a **+** tells that it is reached). Rows referenced by a foreign key are always included, otherwise nothing could be inserted.',
+            '**Sensitive columns**: names, e-mails, phones, addresses, IBANs… are spotted from their name or the shape of their values, and replaced with made-up but plausible values. **Read the list again**: you can choose the replacement of each column, or keep its value; what is not recognized is written in clear.',
+            'A value always gets the same replacement within an extraction, and a foreign key follows the column it references: relations and groupings keep their meaning. The replacement key is drawn at random then forgotten: nothing leads back to the real values.',
+            '**Destination**: a SQL script (INSERTs in the order of the foreign keys, in a transaction, with the CREATE TABLEs if you ask for them), or another connection, even of another type; missing tables are created there, and rows whose key already exists can be kept as they are.',
+            '**All or nothing**: an error or “Stop” writes no row and leaves no file. The real values that are replaced never go through a file. A column **masked** by the connection is never written in clear.',
+            'A table without a primary key or a unique index cannot be followed, and Datanuki does not know about relations that no foreign key declares. Tables of another schema that reference these ones are only searched if that schema is itself reached.',
+          ],
+        },
+      ],
+    },
     params: {
       title: 'Parameterised queries',
       summary: 'Run a query taken from a log, without its values.',

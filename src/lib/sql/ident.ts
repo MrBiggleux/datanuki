@@ -21,6 +21,8 @@ export function schemaIdent(provider: Provider, schema: string): string {
 export function qualifiedName(provider: Provider, object: { schema: string; name: string }) {
   if (provider === 'duckdb' && object.schema.indexOf('.') > 0)
     return `${schemaIdent(provider, object.schema)}.${quoteIdent(provider, object.name)}`;
+  // Sans schéma : le nom seul, celui du schéma courant (script d'une extraction).
+  if (!object.schema) return quoteIdent(provider, object.name);
   return kitQualifiedName(provider, object);
 }
 

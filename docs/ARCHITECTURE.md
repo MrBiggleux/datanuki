@@ -131,6 +131,22 @@
   source session's masker. The UI writes the statements (`lib/tableCopy.ts`, tested: neutral
   types between databases, names, defaults, keys, table order) and runs one table after the other
   on a session opened for the copy (`lib/tableCopyActions.ts`, `CopyTablesDialog`).
+- **Extracting related rows** (`subset.rs`, `anonymize.rs`, tested on real PostgreSQL, MariaDB, MySQL,
+  SQL Server and Oracle servers, issue #13): two steps. `collect` starts from the keys of a query and
+  follows the foreign keys: always towards the referenced rows, and on request back to the rows that
+  depend on those already kept, but never from a row that is only referenced (one order does not bring
+  all the orders of its customer). It reads by batches of 500 keys and keeps nothing but the keys, so the
+  memory used follows the size of the extract, not of the tables. `write` reads those rows again as a
+  stream, replaces the sensitive columns, and writes batched INSERTs in dependency order, in one
+  transaction, to a script or another session. A loop between tables is broken on a nullable foreign key,
+  written NULL then filled at the end; the rows of a table that references itself are written parents
+  first. DuckDB cannot update a row that another one references: rows that reference each other in a
+  circle are refused there.
+  Replacements are drawn from an HMAC-SHA-256 of the value with a random key per extraction, never saved
+  nor returned: a value gets the same replacement everywhere (joins keep working), and nothing leads back
+  to it. The UI knows the structure (`lib/subset.ts`) and chooses a method per column from its name, or
+  from the shape of a sample examined by the engine, which returns the shape only, never a value. The
+  masking of the connection has the last word: a column it protects is replaced whatever the request says.
 - **Comparison** (`compare.rs`, tested, including against a real PostgreSQL): `snapshot` reads
   a schema (objects, columns in one query, `Driver::schema_design` for the indexes, keys and
   CHECKs of every table, `Driver::schema_sources` for definitions); network drivers replace the

@@ -14,13 +14,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT, type Translate } from '../../i18n';
-import { backend, realEngine } from '../../lib/backend';
-import { workbenchConnection } from '../../lib/dataFileActions';
-import { isWorkbench } from '../../lib/dataFiles';
+import { backend } from '../../lib/backend';
 import { formatDuration } from '../../lib/format';
 import { isProduction } from '../../lib/safeguards';
 import { PROVIDER_DIALECTS } from '../../lib/sql/dialect';
-import { copyRefusal, targetName, type CopyMode, type CopyOptions } from '../../lib/tableCopy';
+import { targetName, type CopyMode, type CopyOptions } from '../../lib/tableCopy';
 import {
   openCopySession,
   planCopies,
@@ -32,19 +30,15 @@ import {
   type CopyState,
 } from '../../lib/tableCopyActions';
 import type { DbObject, Provider } from '../../lib/types';
-import { connectionById, useConnections } from '../../store/connections';
+import { connectionById } from '../../store/connections';
 import { sessionOf } from '../../store/sessions';
 import { tabById } from '../../store/tabs';
 import { errorText, notify } from '../../store/toasts';
-import { confirm } from '../../store/ui';
-import { connectionItems } from '../connectionItems';
 import { SqlPreview } from '../designer/SqlPreview';
-import { ObjectIcon, ProviderBadge } from '../objectIcons';
-import { Select, type SelectItem } from '../Select';
+import { ObjectIcon } from '../objectIcons';
+import { Select } from '../Select';
 import { Modal, Spinner } from '../ui';
-
-/** Atelier « Données locales » pas encore créé : proposé quand même comme destination. */
-const NEW_WORKBENCH = '__workbench__';
+import { ask, targetConnection, useTargetConnections } from './copyTarget';
 
 /** Ce que l'utilisateur a changé sur une ligne ; le reste est proposé. */
 interface RowChoice {
@@ -63,11 +57,6 @@ interface CopyRow {
   problem?: 'sameTable' | 'duplicate' | 'empty';
 }
 
-const ask = (confirmation: Omit<Parameters<typeof confirm>[0], 'onConfirm' | 'onCancel'>) =>
-  new Promise<boolean>((resolve) =>
-    confirm({ ...confirmation, onConfirm: () => resolve(true), onCancel: () => resolve(false) }),
-  );
-
 /**
  * « Copier vers une autre connexion… » : destination, tables à copier (créées, ou lignes
  * ajoutées à une table existante), puis avancement de chacune. Ouverte depuis une table, un
@@ -83,7 +72,6 @@ export function CopyTablesDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const connections = useConnections((s) => s.list);
   const sourceId = tabById(tabId)?.connectionId ?? null;
   const source = sourceId ? connectionById(sourceId) : undefined;
   const from: Provider = source?.provider ?? 'postgres';
@@ -256,37 +244,15 @@ export function CopyTablesDialog({
     return needle ? rows.filter((r) => r.label.toLowerCase().includes(needle)) : rows;
   }, [rows, filter]);
 
-  // Connexions rangées par dossiers comme à l'accueil ; celles qui ne peuvent rien recevoir
-  // restent visibles, avec leur raison.
-  const connectionOptions = useMemo(
-    (): SelectItem<string>[] => [
-      ...(realEngine && !connections.some(isWorkbench)
-        ? [
-            {
-              value: NEW_WORKBENCH,
-              label: t('dataFiles.workbenchName'),
-              icon: <ProviderBadge provider="duckdb" size={16} />,
-            },
-          ]
-        : []),
-      ...connectionItems(connections, t).map((item) => {
-        if (typeof item !== 'object') return item;
-        const refusal = copyRefusal(connections.find((c) => c.id === item.value)!);
-        return refusal ? { ...item, hint: t(`copy.refusals.${refusal}`), disabled: true } : item;
-      }),
-    ],
-    [connections, t],
-  );
+  const connectionOptions = useTargetConnections();
 
   const chooseTarget = async (id: string) => {
-    let next = id;
-    if (id === NEW_WORKBENCH) {
-      try {
-        next = (await workbenchConnection()).id;
-      } catch (error) {
-        notify.error(t('dataFiles.connectionFailed'), error);
-        return;
-      }
+    let next: string;
+    try {
+      next = await targetConnection(id);
+    } catch (error) {
+      notify.error(t('dataFiles.connectionFailed'), error);
+      return;
     }
     setSession(null);
     setExisting(null);
