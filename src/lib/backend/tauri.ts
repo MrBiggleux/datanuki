@@ -242,8 +242,8 @@ export const tauriBackend: Backend = {
 
   openSession: (connectionId, password) => call<never>('open_session')({ connectionId, password }),
   closeSession: (sessionId) => call<void>('close_session')({ sessionId }),
-  execute: (sessionId, sql, maxRows, binds, run) =>
-    call<never>('execute')({ sessionId, sql, maxRows, binds, run }),
+  execute: (sessionId, sql, maxRows, binds, run, documents) =>
+    call<never>('execute')({ sessionId, sql, maxRows, binds, run, documents }),
   resultPage: (resultId, offset, limit) => call<never>('result_page')({ resultId, offset, limit }),
   // Octets bruts (`ipc::Response` du moteur) : un ArrayBuffer, pas un tableau JSON.
   openCellFile: (resultId, row, column, extension) =>

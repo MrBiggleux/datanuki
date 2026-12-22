@@ -33,6 +33,7 @@ import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
 import { EditorView } from '@codemirror/view';
 import { normalizeLineEndings } from './lineEndings';
+import { documentQuery } from './documentQuery';
 import { editorOf } from './editors';
 import { qualifiedName, quoteIdent, selectTop } from './sql/ident';
 import { splitStatements } from './sql/split';
@@ -944,6 +945,8 @@ async function executeStatements(
         maxRows,
         declared.length ? declared : undefined,
         runName(sheetId),
+        // Images, PDF… : leur contenu n'est lu qu'à l'ouverture.
+        described ? null : documentsOf(tabId, executed),
       );
       const object = oracle ? compiledObject(executed) : null;
       if (object) compiled.set(info.sessionId, object);
@@ -1132,11 +1135,20 @@ export async function explain(tabId: string, sheetId: string, sql: string, analy
   }
 }
 
+/** Requête simple dont les documents peuvent attendre leur ouverture (`documentQuery`). */
+function documentsOf(tabId: string, sql: string) {
+  const tab = tabById(tabId);
+  const provider = tab?.connectionId ? connectionById(tab.connectionId)?.provider : undefined;
+  const schema = tab?.schema ?? sessionOf(tabId)?.info?.server.defaultSchema ?? '';
+  return documentQuery(sql, provider, schema);
+}
+
 /**
  * Exécute de nouveau la requête d'un onglet, sans limite de lignes. Plusieurs jeux de
  * résultats (SQL Server…) : celui de l'onglet ; les autres sont libérés.
  */
 async function executeAll(
+  tabId: string,
   sessionId: string,
   sheetId: string | undefined,
   query: string,
@@ -1151,6 +1163,7 @@ async function executeAll(
     limit,
     declared.length ? declared : undefined,
     sheetId && runName(sheetId),
+    documentsOf(tabId, query),
   );
   const sets = [outcome, ...(outcome.more ?? [])];
   const wanted = sets[set - 1] ?? outcome;
@@ -1189,7 +1202,7 @@ async function refetch(tabId: string, sheetId: string, runId: number, limit: num
   store.patch(sheetId, { running: true });
   store.patchRun(sheetId, runId, { fetching: true, fetchStartedAt: Date.now() });
   try {
-    const outcome = await executeAll(info.sessionId, sheetId, run.query, run.set, limit);
+    const outcome = await executeAll(tabId, info.sessionId, sheetId, run.query, run.set, limit);
     const current = resultsOf(sheetId).runs.find((r) => r.id === runId);
     if (!current) {
       // Onglet fermé pendant la lecture.

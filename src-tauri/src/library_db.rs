@@ -204,7 +204,7 @@ fn text(value: &Value) -> Option<String> {
         Value::Int(i) => Some(i.to_string()),
         Value::Float(f) => Some(f.to_string()),
         Value::Bool(b) => Some(b.to_string()),
-        Value::Bytes(_) => None,
+        Value::Bytes(_) | Value::Partial { .. } => None,
     }
 }
 

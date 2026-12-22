@@ -29,6 +29,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Compilation errors in the code (Oracle): the faulty word is underlined, its line and statement tinted, with the message on hover and the list of errors below the editor, one click away from their line; updated when you compile, and also reached from “Invalid objects…”
 * Code folding: arrows next to the line numbers fold and unfold queries, functions, blocks, loops, conditions, parentheses and comments, in definitions as in any SQL sheet; “Fold all” and “Unfold all” from the toolbar, the palette or the keyboard
 * Console: it follows the last statement while a script runs; scrolled up to read, it stays where it is until you come back to the end or run again
+* Tables of images and documents (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB, SQLite): a query on a table with a primary key shows its rows without downloading each document, only its size and kind; the content is read when you open, download or export it
 
 ### 🐛 Fixes
 

@@ -839,6 +839,35 @@ export interface ColumnInfo {
   onUpdate?: string | null;
 }
 
+/**
+ * Requête simple sur une table, découpée pour ne lire d'abord que le début de ses documents
+ * (`lib/documentQuery.ts`, moteur `documents.rs`).
+ */
+export interface DocumentQuery {
+  schema: string;
+  table: string;
+  /** Table telle qu'elle est écrite dans la requête. */
+  source: string;
+  /** Texte avant la liste des colonnes (`SELECT TOP 10 `), puis à partir de FROM. */
+  before: string;
+  items: DocumentItem[];
+  after: string;
+  /** À partir de ORDER BY. */
+  orderBy?: string;
+}
+
+/** Élément de la liste d'un SELECT : `*`, une colonne (et son alias), ou une expression. */
+export interface DocumentItem {
+  text: string;
+  /** Alias de la table devant la colonne, point compris (`d.`), ou vide. */
+  qualifier: string;
+  star?: boolean;
+  /** Nom de la colonne dans le catalogue. */
+  column?: string;
+  expression?: string;
+  alias?: string;
+}
+
 /** Colonnes détaillées d'une table ou d'une vue (`schemaColumns` : tout un schéma). */
 export interface TableColumnInfo {
   table: string;

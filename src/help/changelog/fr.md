@@ -29,6 +29,7 @@
 * Erreurs de compilation dans le code (Oracle) : le mot en cause est souligné, sa ligne et son instruction teintées, avec le message au survol et la liste des erreurs sous l’éditeur, à un clic de leur ligne ; mises à jour quand vous compilez, et atteintes aussi depuis « Objets invalides… »
 * Repli du code : des flèches à côté des numéros de ligne replient et déplient requêtes, fonctions, blocs, boucles, conditions, parenthèses et commentaires, dans les définitions comme dans toute feuille SQL ; « Tout replier » et « Tout déplier » depuis la barre d’outils, la palette ou le clavier
 * Console : elle suit la dernière instruction pendant l’exécution d’un script ; remontée pour lire, elle ne bouge plus jusqu’à ce que vous reveniez à la fin ou relanciez une exécution
+* Tables d’images et de documents (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB, SQLite) : une requête sur une table qui a une clé primaire affiche ses lignes sans télécharger chaque document, seulement sa taille et sa nature ; le contenu est lu quand vous l’ouvrez, le téléchargez ou l’exportez
 
 ### 🐛 Corrections
 

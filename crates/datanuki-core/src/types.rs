@@ -909,6 +909,13 @@ pub enum Value {
     /// visionneuse (`Sessions::cell_bytes`) ; l'interface n'en reçoit que l'aperçu (`0x…`).
     #[serde(skip_deserializing)]
     Bytes(Vec<u8>),
+    /// Document dont seuls le début et la taille sont lus (`documents.rs`) : le reste l'est à
+    /// l'ouverture, au téléchargement ou à l'export.
+    #[serde(skip_deserializing)]
+    Partial {
+        head: Vec<u8>,
+        size: usize,
+    },
 }
 
 impl Serialize for Value {
@@ -924,20 +931,28 @@ impl Serialize for Value {
             Value::Text(s) => serializer.serialize_str(s),
             // Jamais le contenu lui-même vers l'interface : l'aperçu hexadécimal.
             Value::Bytes(b) => serializer.serialize_str(&crate::blob::blob_preview(b)),
+            Value::Partial { head, size } => {
+                serializer.serialize_str(&crate::blob::partial_preview(head, *size))
+            }
         }
     }
 }
 
 /// Aperçu hexadécimal d'une valeur binaire (les 64 premiers octets).
 pub fn hex_preview(bytes: &[u8]) -> String {
+    sized_preview(bytes, bytes.len())
+}
+
+/// `hex_preview` d'une valeur de `size` octets dont `bytes` est le début.
+pub(crate) fn sized_preview(bytes: &[u8], size: usize) -> String {
     const MAX: usize = 64;
     let mut text = String::with_capacity(2 + bytes.len().min(MAX) * 2);
     text.push_str("0x");
     for b in bytes.iter().take(MAX) {
         text.push_str(&format!("{b:02X}"));
     }
-    if bytes.len() > MAX {
-        text.push_str(&format!("… ({} octets)", bytes.len()));
+    if size > MAX {
+        text.push_str(&format!("… ({size} octets)"));
     }
     text
 }
@@ -951,6 +966,7 @@ impl Value {
             Value::Int(i) => Some(i.to_string()),
             Value::Float(f) => Some(f.to_string()),
             Value::Text(s) => Some(s.clone()),
+            Value::Partial { head, size } => Some(sized_preview(head, *size)),
             Value::Bytes(b) => {
                 let mut text = String::with_capacity(2 + b.len() * 2);
                 text.push_str("0x");

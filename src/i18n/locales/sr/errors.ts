@@ -69,6 +69,8 @@ export const errors: Messages['errors'] = {
   keyring: 'Sistemski privezak ključeva nije dostupan',
   task: 'Interna greška',
   wrongPassword: 'Pogrešna lozinka ili oštećena datoteka',
+  documentGone:
+    'Ovaj dokument više nije moguće pročitati: njegov red je obrisan ili izmenjen od izvršavanja upita. Pokrenite upit ponovo.',
   fileNotAllowed:
     'Fajl nije izabran u Datanuki-ju: izaberite ga sa „Otvori…” ili „Sačuvaj kao…”, ili ga prevucite na prozor ({subject})',
   referenceTooMany: 'Previše redova u {subject} za referentnu tabelu: uporedite je između dve baze',

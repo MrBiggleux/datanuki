@@ -67,6 +67,8 @@ export const errors: Messages['errors'] = {
   keyring: 'System keychain unavailable',
   task: 'Internal error',
   wrongPassword: 'Wrong password, or damaged file',
+  documentGone:
+    'This document can no longer be read: its row was deleted or changed since the query ran. Run the query again.',
   fileNotAllowed:
     'File not chosen in Datanuki: choose it with “Open…” or “Save as…”, or drop it on the window ({subject})',
   referenceTooMany:

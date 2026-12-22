@@ -29,6 +29,7 @@
 * Greške kompilacije u kodu (Oracle): sporna reč je podvučena, njen red i naredba obojeni, sa porukom pri prelasku mišem i spiskom grešaka ispod editora, na klik od njihovog reda; osvežavaju se kada kompajlirate, a do njih se stiže i iz „Neispravni objekti…”
 * Skupljanje koda: strelice pored brojeva redova skupljaju i šire upite, funkcije, blokove, petlje, uslove, zagrade i komentare, u definicijama kao i u svakom SQL listu; „Skupi sve” i „Raširi sve” sa trake alata, iz palete ili sa tastature
 * Konzola: prati poslednju naredbu dok se skripta izvršava; kada je pomerite naviše radi čitanja, ostaje na mestu dok se ne vratite na kraj ili ponovo ne pokrenete izvršavanje
+* Tabele slika i dokumenata (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB, SQLite): upit nad tabelom sa primarnim ključem prikazuje redove bez preuzimanja svakog dokumenta, samo njegovu veličinu i vrstu; sadržaj se čita kada ga otvorite, preuzmete ili izvezete
 
 ### 🐛 Ispravke
 

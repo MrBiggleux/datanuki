@@ -6,7 +6,7 @@
 //! Excel, PowerPoint 97-2003, messages Outlook) : noms des flux, comme `oleKind` de
 //! `src/lib/oleDocs.ts`.
 
-use crate::types::hex_preview;
+use crate::types::{hex_preview, sized_preview};
 
 const LOCAL_HEADER: u32 = 0x0403_4b50;
 const CENTRAL_HEADER: u32 = 0x0201_4b50;
@@ -148,8 +148,41 @@ pub fn ole_kind(bytes: &[u8]) -> Option<&'static str> {
 /// taille, et la nature d'une archive ou d'un conteneur OLE (« 0x504B0304… (18342 octets,
 /// docx) »).
 pub fn blob_preview(bytes: &[u8]) -> String {
-    let preview = hex_preview(bytes);
-    match zip_kind(bytes).or_else(|| ole_kind(bytes)) {
+    with_kind(
+        hex_preview(bytes),
+        zip_kind(bytes).or_else(|| ole_kind(bytes)),
+    )
+}
+
+/// `blob_preview` d'un document de `size` octets dont seul le début est lu.
+pub fn partial_preview(head: &[u8], size: usize) -> String {
+    with_kind(sized_preview(head, size), head_kind(head))
+}
+
+/// Nature d'une archive d'après les fichiers qu'elle range en premier : son répertoire, à la
+/// fin, n'est pas lu. Les logiciels de bureautique écrivent le document principal (ou
+/// `mimetype`) parmi les premiers. `None` si rien ne la dit.
+fn head_kind(head: &[u8]) -> Option<&'static str> {
+    if u32_at(head, 0)? != LOCAL_HEADER {
+        return None;
+    }
+    let has = |text: &str| head.windows(text.len()).any(|w| w == text.as_bytes());
+    [
+        ("application/vnd.oasis.opendocument.text", "odt"),
+        ("application/vnd.oasis.opendocument.spreadsheet", "ods"),
+        ("application/vnd.oasis.opendocument.presentation", "odp"),
+        ("application/epub+zip", "epub"),
+        ("word/", "docx"),
+        ("xl/", "xlsx"),
+        ("ppt/", "pptx"),
+    ]
+    .into_iter()
+    .find(|(text, _)| has(text))
+    .map(|(_, kind)| kind)
+}
+
+fn with_kind(preview: String, kind: Option<&'static str>) -> String {
+    match kind {
         Some(kind) if preview.ends_with(" octets)") => {
             format!("{}, {kind})", &preview[..preview.len() - 1])
         }
@@ -198,6 +231,16 @@ pub(crate) mod tests {
         out.extend(start.to_le_bytes());
         out.extend([0, 0]);
         out
+    }
+
+    #[test]
+    fn kinds_from_the_first_bytes() {
+        let xml: &[u8] = b"<?xml version=\"1.0\"?><root/>";
+        let docx = stored_zip(&[("[Content_Types].xml", xml), ("word/document.xml", xml)]);
+        assert!(partial_preview(&docx[..120], 90_000).ends_with("… (90000 octets, docx)"));
+        let zip = stored_zip(&[("a.txt", xml)]);
+        assert!(partial_preview(&zip[..40], 90_000).ends_with("… (90000 octets)"));
+        assert!(partial_preview(b"\x89PNG", 90_000).starts_with("0x89504E47… (90000"));
     }
 
     #[test]

@@ -51,6 +51,7 @@ import type {
   ConnectionCheck,
   ConnectionConfig,
   DbObject,
+  DocumentQuery,
   Dependencies,
   ResultDiff,
   ExecOutcome,
@@ -409,6 +410,9 @@ export interface Backend {
    * `run` : nom de l'exécution (feuille), pour l'annuler seule avec `cancel`. Une instruction
    * lancée pendant qu'une autre occupe la connexion part sur une connexion de plus (validation
    * automatique) ou attend son tour (validation manuelle).
+   *
+   * `documents` : la même requête découpée (`documentQuery`), pour ne lire de ses documents
+   * (BLOB…) que la taille et le début ; `cellBytes` lit le reste à la demande.
    */
   execute(
     sessionId: string,
@@ -416,6 +420,7 @@ export interface Backend {
     maxRows: number,
     binds?: BindVariable[],
     run?: string,
+    documents?: DocumentQuery | null,
   ): Promise<ExecOutcome>;
   resultPage(resultId: string, offset: number, limit: number): Promise<Row[]>;
   /** Contenu complet d'une cellule binaire (visionneuse) ; NULL : vide. */

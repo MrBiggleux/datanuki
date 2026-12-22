@@ -165,6 +165,8 @@ pub enum ErrorCode {
     /// Fichier que l'utilisateur n'a pas choisi (sélecteur, glisser-déposer) : le moteur
     /// refuse de le lire pour l'interface (`subject` : le chemin).
     FileNotAllowed,
+    /// Document lu à la demande : sa ligne n'est plus là (supprimée, ou clé modifiée).
+    DocumentGone,
     /// Partage de connexion arrivé à expiration.
     ShareExpired,
     /// Dossier qui n'est pas un schéma exporté par Datanuki : `datanuki-schema.json` absent
