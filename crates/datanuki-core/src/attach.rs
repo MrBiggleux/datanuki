@@ -188,7 +188,7 @@ pub fn target(config: &ConnectionConfig, password: Option<&str>) -> Result<Attac
         AttachKind::Mysql => {
             let (host, port, user, database, ssl) = match config.raw_connection_string() {
                 Some(raw) => {
-                    let opts = crate::drivers::mysql::opts_from_string(raw, "")?;
+                    let opts = crate::drivers::mysql::url_opts(raw)?;
                     let ssl = match opts.ssl_opts() {
                         None => SslMode::Disable,
                         Some(s) if s.accept_invalid_certs() || s.skip_domain_validation() => {

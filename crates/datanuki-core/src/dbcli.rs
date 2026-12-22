@@ -418,7 +418,7 @@ fn sqlcmd(flavor: Flavor, config: &ConnectionConfig) -> Result<ToolLogin> {
 fn mysql(flavor: Flavor, config: &ConnectionConfig, password: bool) -> Result<ToolLogin> {
     let (host, port, user, database, ssl) = match config.raw_connection_string() {
         Some(text) => {
-            let opts = crate::drivers::mysql::opts_from_string(text, "")?;
+            let opts = crate::drivers::mysql::url_opts(text)?;
             // URL sans TLS : en clair, comme le pilote ; certificat non vérifié : `require`.
             let ssl = match opts.ssl_opts() {
                 None => SslMode::Disable,

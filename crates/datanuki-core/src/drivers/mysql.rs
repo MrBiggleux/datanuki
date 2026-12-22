@@ -55,15 +55,19 @@ fn commits_implicitly(sql: &str) -> bool {
     )
 }
 
-/// Options d'après une URL gardée telle quelle (`mysql://compte@hôte:port/base?…`,
-/// `mariadb://` accepté) ; le mot de passe du trousseau remplace celui de l'URL.
-pub(crate) fn opts_from_string(text: &str, password: &str) -> Result<Opts> {
+/// Lecture seule d'une URL gardée telle quelle (`mysql://compte@hôte:port/base?…`,
+/// `mariadb://` accepté) : hôte, port, compte, base et TLS, sans mot de passe à fournir.
+pub(crate) fn url_opts(text: &str) -> Result<Opts> {
     let url = match text.split_once("://") {
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("mariadb") => format!("mysql://{rest}"),
         _ => text.to_string(),
     };
-    let opts = Opts::from_url(&url).map_err(|e| err!(InvalidConnectionString).detail(e))?;
-    let mut builder = OptsBuilder::from_opts(opts)
+    Opts::from_url(&url).map_err(|e| err!(InvalidConnectionString).detail(e))
+}
+
+/// Options de connexion d'après l'URL ; le mot de passe du trousseau remplace celui de l'URL.
+pub(crate) fn opts_from_string(text: &str, password: &str) -> Result<Opts> {
+    let mut builder = OptsBuilder::from_opts(url_opts(text)?)
         .prefer_socket(false)
         .stmt_cache_size(0)
         .init(vec!["SET NAMES utf8mb4"]);
