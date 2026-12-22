@@ -399,33 +399,44 @@ async fn probe_tool(program: &Path, args: &'static [&'static str]) -> Option<Str
     .flatten()
 }
 
-/// Jeu de caractères du terminal pour `NLS_LANG` : UTF-8 (pty) ; Windows : la page OEM de la
-/// console que ConPTY donne au programme.
-#[cfg(desktop)]
-fn terminal_charset() -> Option<&'static str> {
-    #[cfg(windows)]
-    {
-        // SAFETY : simple lecture d'un réglage du système, sans argument.
-        let code_page = unsafe { windows_sys::Win32::Globalization::GetOEMCP() };
-        datanuki_core::sqlplus::charset_of_code_page(code_page)
-    }
-    #[cfg(not(windows))]
-    {
-        Some("AL32UTF8")
-    }
+/// Console et jeu de caractères de SQL*Plus sous Windows : la page OEM que ConPTY donne au
+/// programme, ou une autre si son client « Light » la refuse (`console_charset`).
+#[cfg(windows)]
+fn console_of(sqlplus: &SqlPlus) -> Option<datanuki_core::sqlplus::ConsoleCharset> {
+    let files: Vec<String> = sqlplus
+        .client
+        .as_deref()
+        .and_then(|dir| std::fs::read_dir(dir).ok())
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .collect();
+    let light = datanuki_core::sqlplus::is_light_client(files.iter().map(String::as_str));
+    // SAFETY : simple lecture d'un réglage du système, sans argument.
+    let oem = unsafe { windows_sys::Win32::Globalization::GetOEMCP() };
+    datanuki_core::sqlplus::console_charset(oem, light)
+}
+
+/// Pseudo-terminal d'Unix : UTF-8, accepté par tous les clients.
+#[cfg(all(desktop, not(windows)))]
+fn console_of(_sqlplus: &SqlPlus) -> Option<datanuki_core::sqlplus::ConsoleCharset> {
+    datanuki_core::sqlplus::console_charset(65001, false)
 }
 
 /// Environnement de SQL*Plus : jeu de caractères du terminal, dossier du `tnsnames.ora`
 /// (alias tapés dans `CONNECT`), bibliothèques d'Instant Client (Linux).
 #[cfg(desktop)]
-fn sqlplus_command(sqlplus: &SqlPlus) -> bestiaire_terminal::Command {
+fn sqlplus_command(
+    sqlplus: &SqlPlus,
+    console: Option<datanuki_core::sqlplus::ConsoleCharset>,
+) -> bestiaire_terminal::Command {
     let mut command =
         bestiaire_terminal::Command::new(&sqlplus.program).env("TERM_PROGRAM", "Datanuki");
-    if let Some(charset) = terminal_charset() {
+    if let Some(console) = console {
         let current = std::env::var("NLS_LANG").ok();
         command = command.env(
             "NLS_LANG",
-            datanuki_core::sqlplus::nls_lang(current.as_deref(), charset),
+            datanuki_core::sqlplus::nls_lang(current.as_deref(), console.charset),
         );
     }
     if std::env::var_os("TNS_ADMIN").is_none() {
@@ -450,24 +461,23 @@ fn sqlplus_command(sqlplus: &SqlPlus) -> bestiaire_terminal::Command {
 }
 
 /// Octets d'un script pour SQL*Plus, qui lit ses fichiers dans le jeu de caractères de
-/// `NLS_LANG` (`sqlplus_command`) : UTF-8, sauf sous Windows où c'est la page OEM de la console
+/// `NLS_LANG` (`sqlplus_command`) : UTF-8, sauf sous Windows où c'est la page de la console
 /// (caractère absent de la page : « ? », comme à la saisie).
 #[cfg(desktop)]
-fn script_bytes(text: &str) -> Vec<u8> {
+fn script_bytes(text: &str, console: Option<datanuki_core::sqlplus::ConsoleCharset>) -> Vec<u8> {
     #[cfg(windows)]
-    if let Some(bytes) = oem_bytes(text) {
+    if let Some(bytes) = console.and_then(|c| page_bytes(text, c.code_page)) {
         return bytes;
     }
+    let _ = console;
     text.as_bytes().to_vec()
 }
 
-/// Texte dans la page OEM de la console, si `NLS_LANG` la désigne (`terminal_charset`).
+/// Texte dans une page de code de Windows ; `None` : UTF-8, laissé tel quel.
 #[cfg(windows)]
-fn oem_bytes(text: &str) -> Option<Vec<u8>> {
-    use windows_sys::Win32::Globalization::{GetOEMCP, WideCharToMultiByte, CP_OEMCP};
-    // SAFETY : simple lecture d'un réglage du système, sans argument.
-    let code_page = unsafe { GetOEMCP() };
-    if code_page == 65001 || datanuki_core::sqlplus::charset_of_code_page(code_page).is_none() {
+fn page_bytes(text: &str, code_page: u32) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Globalization::WideCharToMultiByte;
+    if code_page == 65001 {
         return None;
     }
     let wide: Vec<u16> = text.encode_utf16().collect();
@@ -478,7 +488,7 @@ fn oem_bytes(text: &str) -> Option<Vec<u8>> {
     // SAFETY : tampons valides pour les longueurs données ; premier appel pour la taille.
     let size = unsafe {
         WideCharToMultiByte(
-            CP_OEMCP,
+            code_page,
             0,
             wide.as_ptr(),
             count,
@@ -495,7 +505,7 @@ fn oem_bytes(text: &str) -> Option<Vec<u8>> {
     // SAFETY : `out` a la taille rendue par le premier appel.
     let written = unsafe {
         WideCharToMultiByte(
-            CP_OEMCP,
+            code_page,
             0,
             wide.as_ptr(),
             count,
@@ -515,7 +525,10 @@ fn oem_bytes(text: &str) -> Option<Vec<u8>> {
 /// Script de départ de SQL*Plus (schéma courant, script à exécuter), dans le dossier
 /// temporaire ; retiré à la fin du terminal. Aucun secret dedans.
 #[cfg(desktop)]
-fn write_start_script(text: &str) -> CmdResult<PathBuf> {
+fn write_start_script(
+    text: &str,
+    console: Option<datanuki_core::sqlplus::ConsoleCharset>,
+) -> CmdResult<PathBuf> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let path = std::env::temp_dir().join(format!(
@@ -523,7 +536,7 @@ fn write_start_script(text: &str) -> CmdResult<PathBuf> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::write(&path, script_bytes(text))?;
+    std::fs::write(&path, script_bytes(text, console))?;
     Ok(path)
 }
 
@@ -672,17 +685,23 @@ fn script_of(script: Option<&TerminalScript>) -> Option<datanuki_core::sqlplus::
     }
 }
 
-/// Ajoute à SQL*Plus son script de départ (schéma courant `start`, puis le script demandé) :
-/// rend le fichier temporaire écrit, à retirer à la fin du terminal.
+/// Ajoute à SQL*Plus son script de départ (page de code de la console s'il faut la changer,
+/// schéma courant `start`, puis le script demandé) : rend le fichier temporaire écrit, à retirer à la fin du terminal.
 #[cfg(desktop)]
 fn with_start(
     command: bestiaire_terminal::Command,
+    console: Option<datanuki_core::sqlplus::ConsoleCharset>,
     start: Option<&str>,
     script: Option<&TerminalScript>,
 ) -> CmdResult<(bestiaire_terminal::Command, Option<PathBuf>)> {
-    match datanuki_core::sqlplus::start_script(start, script_of(script))? {
+    let mut before = console
+        .filter(|c| c.switch)
+        .map(|c| datanuki_core::sqlplus::code_page_command(c.code_page))
+        .unwrap_or_default();
+    before.push_str(start.unwrap_or_default());
+    match datanuki_core::sqlplus::start_script(Some(&before), script_of(script))? {
         Some(text) => {
-            let path = write_start_script(&text)?;
+            let path = write_start_script(&text, console)?;
             let command = command.arg(datanuki_core::sqlplus::start_arg(&path.to_string_lossy()));
             Ok((command, Some(path)))
         }
@@ -724,10 +743,11 @@ async fn profile_command(
         return Err(err!(TerminalProfile).subject(profile));
     }
     let sqlplus = find_sqlplus(client_root(app).as_deref()).ok_or_else(|| err!(SqlplusMissing))?;
-    let command = sqlplus_command(&sqlplus);
+    let console = console_of(&sqlplus);
+    let command = sqlplus_command(&sqlplus, console);
     let Some(id) = connection else {
         let command = command.args(datanuki_core::sqlplus::generic_args());
-        return with_start(command, None, script);
+        return with_start(command, console, None, script);
     };
     let saved = state.connections.get(id)?;
     check_connected(&saved.config, confirmed, datanuki_core::masking::forced())?;
@@ -749,7 +769,7 @@ async fn profile_command(
             password,
         ));
     }
-    with_start(command, login.start.as_deref(), script)
+    with_start(command, console, login.start.as_deref(), script)
 }
 
 /// Outil `tool` connecté à la connexion enregistrée `id` : refus de `check_connected`, mot de
@@ -1012,13 +1032,12 @@ mod tests {
         let config = oracle(serde_json::json!({ "host": "127.0.0.1", "port": 9, "schema": "app" }));
         let login = datanuki_core::sqlplus::connected(&config).unwrap();
         let secret = "s3cr3t-Datanuki";
-        let command =
-            sqlplus_command(&sqlplus)
-                .args(&login.args)
-                .answer(bestiaire_terminal::Prompt::new(
-                    datanuki_core::sqlplus::PASSWORD_PROMPT,
-                    secret,
-                ));
+        let command = sqlplus_command(&sqlplus, console_of(&sqlplus))
+            .args(&login.args)
+            .answer(bestiaire_terminal::Prompt::new(
+                datanuki_core::sqlplus::PASSWORD_PROMPT,
+                secret,
+            ));
         let (tx, rx) = std::sync::mpsc::channel();
         let _terminal = bestiaire_terminal::Terminal::spawn(
             command,
@@ -1067,8 +1086,10 @@ mod tests {
         let main = work.join("lot/déploie.sql");
         std::fs::write(&main, "prompt Fichier é\n@@suite.sql\nexit\n").unwrap();
         let run = |script: TerminalScript, cwd: &Path| {
-            let command = sqlplus_command(&sqlplus).args(datanuki_core::sqlplus::generic_args());
-            let (command, start) = with_start(command, None, Some(&script)).unwrap();
+            let command = sqlplus_command(&sqlplus, console_of(&sqlplus))
+                .args(datanuki_core::sqlplus::generic_args());
+            let (command, start) =
+                with_start(command, console_of(&sqlplus), None, Some(&script)).unwrap();
             let (tx, rx) = std::sync::mpsc::channel();
             let _terminal = bestiaire_terminal::Terminal::spawn(
                 command.cwd(cwd),
@@ -1170,6 +1191,7 @@ mod tests {
         };
         let (_, path) = with_start(
             bestiaire_terminal::Command::new("sqlplus"),
+            datanuki_core::sqlplus::console_charset(65001, true),
             Some("ALTER SESSION SET CURRENT_SCHEMA = HR;\n"),
             Some(&script),
         )
@@ -1193,11 +1215,27 @@ mod tests {
         );
         let (_, path) = with_start(
             bestiaire_terminal::Command::new("sqlplus"),
+            datanuki_core::sqlplus::console_charset(65001, true),
             None,
             Some(&TerminalScript::default()),
         )
         .unwrap();
         assert_eq!(path, None);
+        // Client « Light » sur une console en page 437 (ORA-12735) : page changée d'abord.
+        let (_, path) = with_start(
+            bestiaire_terminal::Command::new("sqlplus"),
+            datanuki_core::sqlplus::console_charset(437, true),
+            Some("ALTER SESSION SET CURRENT_SCHEMA = HR;\n"),
+            None,
+        )
+        .unwrap();
+        let path = path.unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            written,
+            "HOST chcp 1252 >nul\nALTER SESSION SET CURRENT_SCHEMA = HR;\n"
+        );
     }
 
     #[test]
