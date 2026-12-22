@@ -16,9 +16,9 @@ export interface PlanSummary {
   fullScans: number;
   /** Points d'attention, tous genres confondus. */
   warnings: number;
-  /** Lectures en mémoire et sur disque (plan réel, quand la base les donne). */
-  hit?: number;
-  read?: number;
+  /** Lectures logiques et physiques (plan réel, quand la base les donne). */
+  logical?: number;
+  physical?: number;
 }
 
 export function allPlanNodes(node: PlanNode, out: PlanNode[] = []): PlanNode[] {
@@ -37,8 +37,8 @@ export function planSummary(plan: Plan): PlanSummary {
     nodes: nodes.length,
     fullScans: warnings.filter((w) => w.kind === 'full-scan').length,
     warnings: warnings.length,
-    hit: plan.root.buffers?.hit,
-    read: plan.root.buffers?.read,
+    logical: plan.root.buffers?.logical,
+    physical: plan.root.buffers?.physical,
   };
 }
 

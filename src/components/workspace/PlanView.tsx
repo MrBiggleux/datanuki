@@ -1,59 +1,36 @@
 import { motion } from 'motion/react';
 import {
-  ArrowDownAZ,
-  ArrowUpDown,
   CheckCircle2,
   ChevronRight,
-  Circle,
   Copy,
   FileCode2,
-  Filter,
-  Flame,
   GitCompareArrows,
-  Lightbulb,
   Gauge,
-  HardDrive,
-  Merge,
+  Lightbulb,
+  ChartNoAxesColumn,
   Network,
-  Sigma,
   Table2,
   Timer,
   TriangleAlert,
-  type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { useT, type Translate } from '../../i18n';
+import { useT } from '../../i18n';
 import { shortcutText } from '../../lib/shortcuts';
 import { formatCompact, formatDuration, relativeTime } from '../../lib/format';
 import { planIndexSuggestions } from '../../lib/indexAdvice';
-import type { Plan, PlanNode, Provider, WarningKind } from '../../lib/types';
+import { allPlanNodes } from '../../lib/planCompare';
+import type { Plan, PlanNode, Provider } from '../../lib/types';
 import type { PlanRecord, PlanState } from '../../store/results';
+import { usePlanDisplay, type PlanDisplay } from '../../store/planDisplay';
 import { useTabs } from '../../store/tabs';
 import { openMenuBelow } from '../Menu';
 import { PlanCompare } from './PlanCompare';
+import { PlanGraph } from './PlanGraph';
+import { PlanStatistics } from './PlanStatistics';
+import { WARNING_ICONS, advice, heatOf, operationIcon, percent } from './planParts';
 import { errorText, notify } from '../../store/toasts';
 import { useAnimations } from '../../hooks/useTheme';
-import { Empty, Spinner } from '../ui';
-
-/** Icône d'une opération selon sa famille (parcours, index, jointure, tri, agrégat…). */
-function operationIcon(operation: string): LucideIcon {
-  const op = operation.toLowerCase();
-  if (/join|nested|merge|hash match \(inner/.test(op)) return Merge;
-  if (/index|seek|search|unique scan|range scan/.test(op)) return ArrowDownAZ;
-  if (/scan|table access|full/.test(op)) return Table2;
-  if (/sort|order by/.test(op)) return ArrowUpDown;
-  if (/aggregate|group|count|hash match/.test(op)) return Sigma;
-  if (/statement|select|insert|update|delete|query plan/.test(op)) return Network;
-  return Circle;
-}
-
-const WARNING_ICONS: Record<WarningKind, LucideIcon> = {
-  'full-scan': Table2,
-  hotspot: Flame,
-  misestimate: Gauge,
-  spill: HardDrive,
-  'non-selective': Filter,
-};
+import { Empty, Segmented, Spinner } from '../ui';
 
 interface FlatNode {
   node: PlanNode;
@@ -67,24 +44,6 @@ function flatten(node: PlanNode, collapsed: Set<number>, depth = 0, out: FlatNod
   if (!collapsed.has(node.id))
     for (const child of children) flatten(child, collapsed, depth + 1, out);
   return out;
-}
-
-function allNodes(node: PlanNode, out: PlanNode[] = []) {
-  out.push(node);
-  for (const child of node.children ?? []) allNodes(child, out);
-  return out;
-}
-
-const percent = (value: number) => `${Math.round(value * 100)} %`;
-
-/** Phrase de conseil pour un point d'attention. */
-function advice(t: Translate, node: PlanNode, kind: WarningKind, value?: number) {
-  return t(`plan.advice.${kind}`, {
-    object: node.object ?? node.operation,
-    operation: node.operation,
-    share: percent(value ?? node.share ?? 0),
-    value: value ?? 0,
-  });
 }
 
 /** Contexte de la feuille : historique des plans, base (index suggérés), onglet (scripts). */
@@ -144,6 +103,9 @@ function PlanDetails({
   const animations = useAnimations();
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [showRaw, setShowRaw] = useState(false);
+  const view = usePlanDisplay((s) => s.view);
+  const showStatistics = usePlanDisplay((s) => s.statistics);
+  const measured = !!plan.statistics?.length;
   // Plan de l'historique comparé à celui affiché (« Comparer avec… »).
   const [compareId, setCompareId] = useState<number | null>(null);
   const others = (context.plans ?? []).filter((p) => p.id !== current?.id);
@@ -155,7 +117,7 @@ function PlanDetails({
         : [],
     [plan, context.provider, context.defaultSchema, current?.sql],
   );
-  const withBuffers = useMemo(() => allNodes(plan.root).some((n) => n.buffers), [plan]);
+  const withBuffers = useMemo(() => allPlanNodes(plan.root).some((n) => n.buffers), [plan]);
   const openScripts = () => {
     if (!context.tabId) return;
     useTabs.getState().addSheet(context.tabId, {
@@ -163,7 +125,7 @@ function PlanDetails({
       sql: `-- ${t('plan.indexes.scriptNote')}\n${suggestions.map((s) => s.script).join('\n')}\n`,
     });
   };
-  const nodes = useMemo(() => allNodes(plan.root), [plan]);
+  const nodes = useMemo(() => allPlanNodes(plan.root), [plan]);
   const rows = useMemo(() => flatten(plan.root, collapsed), [plan, collapsed]);
   const issues = nodes.flatMap((node) => (node.warnings ?? []).map((w) => ({ node, warning: w })));
   const rootCost = plan.root.cost;
@@ -205,16 +167,54 @@ function PlanDetails({
         <div className="plan-stat">
           <span>{t('plan.summary.nodes', { count: nodes.length })}</span>
         </div>
-        {plan.root.buffers && (
+        {plan.root.buffers && !measured && (
           <div className="plan-stat" title={t('plan.buffersHint')}>
             <span>{t('plan.summary.buffers')}</span>
             <strong className="mono">
-              {formatCompact(plan.root.buffers.hit)}
-              {plan.root.buffers.read > 0 && ` / ${formatCompact(plan.root.buffers.read)}`}
+              {formatCompact(plan.root.buffers.logical)}
+              {plan.root.buffers.physical > 0 && ` / ${formatCompact(plan.root.buffers.physical)}`}
             </strong>
           </div>
         )}
         <span className="grow" />
+        {measured && (
+          <button
+            type="button"
+            className={`btn small ghost${showStatistics ? ' active' : ''}`}
+            title={t('plan.statistics.toggleHint')}
+            aria-expanded={showStatistics}
+            onClick={() => usePlanDisplay.getState().toggleStatistics()}
+          >
+            <ChartNoAxesColumn size={14} /> {t('plan.statistics.toggle')}
+          </button>
+        )}
+        <Segmented<PlanDisplay>
+          value={view}
+          options={[
+            {
+              value: 'table',
+              label: (
+                <>
+                  <Table2 size={13} /> {t('plan.views.table')}
+                </>
+              ),
+              title: t('plan.views.tableHint'),
+            },
+            {
+              value: 'graph',
+              label: (
+                <>
+                  <Network size={13} /> {t('plan.views.graph')}
+                </>
+              ),
+              title: t('plan.views.graphHint'),
+            },
+          ]}
+          onChange={(next) => {
+            usePlanDisplay.getState().setView(next);
+            setShowRaw(false);
+          }}
+        />
         {current && others.length > 0 && (
           <button
             type="button"
@@ -254,6 +254,7 @@ function PlanDetails({
         </button>
       </div>
 
+      {measured && showStatistics && <PlanStatistics plan={plan} />}
       {baseline && current && (
         <PlanCompare before={baseline} after={current} onClose={() => setCompareId(null)} />
       )}
@@ -263,7 +264,8 @@ function PlanDetails({
           {t('plan.estimatedOnly')}
         </div>
       )}
-      {issues.length > 0 ? (
+      {/* Le graphe porte ses points d'attention sur les cartes. */}
+      {view === 'graph' && !showRaw ? null : issues.length > 0 ? (
         <ul className="plan-issues">
           {issues.map(({ node, warning }, i) => {
             const Icon = WARNING_ICONS[warning.kind];
@@ -313,6 +315,8 @@ function PlanDetails({
 
       {showRaw ? (
         <pre className="plan-raw">{plan.raw}</pre>
+      ) : view === 'graph' ? (
+        <PlanGraph plan={plan} collapsed={collapsed} onToggle={toggle} />
       ) : (
         <div
           className="plan-table"
@@ -339,7 +343,6 @@ function PlanDetails({
           {rows.map(({ node, depth, hasChildren }, i) => {
             const Icon = operationIcon(node.operation);
             const share = node.share ?? 0;
-            const heat = share >= 0.3 ? 'hot' : share >= 0.1 ? 'warm' : '';
             return (
               <motion.div
                 key={node.id}
@@ -426,16 +429,16 @@ function PlanDetails({
                     title={
                       node.buffers
                         ? t('plan.buffersValue', {
-                            hit: formatCompact(node.buffers.hit),
-                            read: formatCompact(node.buffers.read),
+                            logical: formatCompact(node.buffers.logical),
+                            physical: formatCompact(node.buffers.physical),
                           })
                         : undefined
                     }
                   >
-                    {node.buffers ? formatCompact(node.buffers.hit) : ''}
+                    {node.buffers ? formatCompact(node.buffers.logical) : ''}
                   </span>
                 )}
-                <span className={`plan-share ${heat}`}>
+                <span className={`plan-share ${heatOf(share)}`}>
                   {node.share !== undefined ? percent(share) : ''}
                 </span>
               </motion.div>

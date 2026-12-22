@@ -177,6 +177,31 @@ async fn oracle_end_to_end() {
         plan.analyzed,
         "droits de SYSTEM sur V$SQL_PLAN_STATISTICS_ALL"
     );
+    assert!(measure(&plan, StatKind::ConsistentGets) > 0.0);
+    assert!(plan
+        .statistics
+        .iter()
+        .any(|s| s.kind == StatKind::PhysicalReads));
+
+    // Tri trop grand pour sa mémoire : débord et espace temporaire mesurés.
+    for sql in [
+        "ALTER SESSION SET workarea_size_policy = MANUAL",
+        "ALTER SESSION SET sort_area_size = 65536",
+    ] {
+        run(sql).await;
+    }
+    let plan = sessions
+        .explain(
+            &id,
+            "SELECT a.object_id, RPAD(a.object_name, 200, 'x') t
+               FROM all_objects a WHERE ROWNUM <= 20000 ORDER BY 2 DESC, 1",
+            true,
+        )
+        .await
+        .unwrap();
+    assert!(measure(&plan, StatKind::WorkMemory) > 0.0);
+    assert!(measure(&plan, StatKind::TempSpace) > 1_000_000.0);
+    run("ALTER SESSION SET workarea_size_policy = AUTO").await;
 
     // Vue, package, déclencheur, synonyme, séquence ; erreurs de compilation.
     run("CREATE VIEW gros AS SELECT id, total FROM commandes WHERE total > 100").await;

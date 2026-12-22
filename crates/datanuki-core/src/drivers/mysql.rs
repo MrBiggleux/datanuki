@@ -3,6 +3,7 @@
 //! valeurs sont typées d'après les colonnes ; les avertissements du serveur (SHOW WARNINGS)
 //! sont recueillis comme messages. Les « schémas » sont les bases du serveur.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -192,6 +193,25 @@ impl MySqlDriver {
                     .collect()
             })
             .collect())
+    }
+
+    /// Compteurs de la session cités par `plan::MYSQL_COUNTERS` ; les lire ne les change pas.
+    async fn counters(&mut self) -> HashMap<String, f64> {
+        let names: Vec<String> = plan::MYSQL_COUNTERS
+            .iter()
+            .map(|(name, _)| format!("'{name}'"))
+            .collect();
+        let rows: Vec<(String, String)> = self
+            .conn
+            .query(format!(
+                "SHOW SESSION STATUS WHERE Variable_name IN ({})",
+                names.join(", ")
+            ))
+            .await
+            .unwrap_or_default();
+        rows.into_iter()
+            .filter_map(|(name, value)| Some((name, value.parse().ok()?)))
+            .collect()
     }
 
     /// Plan réel : la requête est exécutée puis ses effets annulés.
@@ -611,6 +631,11 @@ impl Driver for MySqlDriver {
 
     async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
         let read_only = returns_rows(sql);
+        let before = if analyze {
+            self.counters().await
+        } else {
+            HashMap::new()
+        };
         if self.mariadb {
             // MariaDB : EXPLAIN / ANALYZE au format JSON (ANALYZE exécute la requête).
             let query = if analyze {
@@ -623,7 +648,11 @@ impl Driver for MySqlDriver {
             } else {
                 self.conn.query_first(&query).await.map_err(sql_error)?
             };
-            return plan::parse_mysql_json(&raw.ok_or_else(|| err!(PlanParse))?, analyze);
+            let mut plan = plan::parse_mysql_json(&raw.ok_or_else(|| err!(PlanParse))?, analyze)?;
+            if analyze {
+                plan.statistics = plan::mysql_statistics(&before, &self.counters().await);
+            }
+            return Ok(plan);
         }
         if analyze {
             // MySQL 8.0.18+ : arbre avec temps et lignes réels.
@@ -631,7 +660,9 @@ impl Driver for MySqlDriver {
                 .analyzed(&format!("EXPLAIN ANALYZE {sql}"), read_only)
                 .await?
                 .ok_or_else(|| err!(PlanParse))?;
-            return plan::parse_mysql_tree(&raw, true);
+            let mut plan = plan::parse_mysql_tree(&raw, true)?;
+            plan.statistics = plan::mysql_statistics(&before, &self.counters().await);
+            return Ok(plan);
         }
         // MySQL 8.0.16+ : arbre ; plus ancien : JSON.
         match self

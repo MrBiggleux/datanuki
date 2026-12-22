@@ -1004,16 +1004,17 @@ export interface PlanNode {
   /** Plan retenu par la base parmi des plans candidats (Salesforce). */
   chosen?: boolean;
   /**
-   * Lectures du sous-arbre, plan réel : blocs lus en mémoire (`hit` : lectures logiques,
-   * PostgreSQL shared hit, Oracle buffer gets, SQL Server logical reads) et sur disque (`read`).
+   * Lectures du sous-arbre, plan réel, en blocs : `logical`, tous ceux que la requête a demandés
+   * (PostgreSQL hit + read, Oracle buffer gets, SQL Server logical reads) ; `physical`, ceux
+   * qu'il a fallu lire sur disque.
    */
   buffers?: PlanBuffers;
   children?: PlanNode[];
 }
 
 export interface PlanBuffers {
-  hit: number;
-  read: number;
+  logical: number;
+  physical: number;
 }
 
 /** Index manquant signalé par la base (SQL Server : `MissingIndexGroup` du plan). */
@@ -1037,6 +1038,44 @@ export interface Plan {
   executionMs?: number;
   /** Index manquants signalés par la base (SQL Server). */
   missingIndexes?: MissingIndex[];
+  /** Mesures de l'exécution (plan réel), dans l'ordre d'affichage. */
+  statistics?: PlanStat[];
+}
+
+/** Mesure d'une exécution (`plan.rs`, `StatKind`) ; unités dans `lib/planStats.ts`. */
+export type StatKind =
+  | 'logical-reads'
+  | 'consistent-gets'
+  | 'current-gets'
+  | 'physical-reads'
+  | 'read-ahead'
+  | 'lob-reads'
+  | 'blocks-dirtied'
+  | 'temp-read'
+  | 'temp-written'
+  | 'redo-size'
+  | 'wal-size'
+  | 'work-memory'
+  | 'granted-memory'
+  | 'peak-memory'
+  | 'bytes-read'
+  | 'temp-space'
+  | 'cpu-time'
+  | 'io-time'
+  | 'recursive-calls'
+  | 'sorts-memory'
+  | 'sorts-disk'
+  | 'parallelism'
+  | 'rows-scanned'
+  | 'rows-indexed'
+  | 'rows-sorted'
+  | 'sort-passes'
+  | 'temp-tables'
+  | 'temp-disk-tables';
+
+export interface PlanStat {
+  kind: StatKind;
+  value: number;
 }
 
 /* Aides IA (application : src-tauri/src/ai.rs, assist.rs ; reprises de Makeneko) */

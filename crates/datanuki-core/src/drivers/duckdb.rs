@@ -1422,6 +1422,7 @@ mod tests {
             .await
             .unwrap();
         assert!(analyzed.analyzed);
+        assert!(!analyzed.statistics.is_empty());
         // ANALYZE d'une modification : annulée.
         let pop = db
             .execute("SELECT pop FROM villes WHERE id = 2", 1)

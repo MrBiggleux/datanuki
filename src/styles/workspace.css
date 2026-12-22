@@ -1477,6 +1477,318 @@
   white-space: pre;
   user-select: text;
 }
+/* Mesures de l'exécution : pastilles à gauche, lectures par table à droite. */
+.plan-statistics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+  flex: none;
+}
+.plan-measures {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  flex: 1 1 420px;
+  margin: 0;
+}
+.plan-measure {
+  min-width: 96px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.plan-measure dt {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.plan-measure dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.plan-measure.worrying {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+.plan-measure.worrying dd {
+  color: var(--warn);
+}
+.plan-reads {
+  flex: 1 1 260px;
+  max-width: 460px;
+  font-size: 12px;
+}
+.plan-reads-title {
+  margin-bottom: 3px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.plan-read {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(60px, 1fr) 64px;
+  align-items: center;
+  gap: 10px;
+  min-height: 19px;
+}
+.plan-read > :last-child {
+  text-align: right;
+}
+.plan-read-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--bg-elev-2);
+  overflow: hidden;
+}
+.plan-read-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+/* Plan en graphe (PlanGraph) : même fond et mêmes gestes que les diagrammes. */
+.plan-graph-area {
+  display: flex;
+  flex: 1 0 160px;
+  min-height: 0;
+}
+.plan-graph {
+  container-type: size;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: var(--bg);
+}
+.plan-graph:active {
+  cursor: grabbing;
+}
+.plan-graph:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.plan-graph-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+.plan-links {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: visible;
+}
+.plan-link {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 42%, var(--bg));
+  stroke-linecap: butt;
+}
+.plan-link:hover {
+  stroke: var(--accent);
+}
+.plan-link-rows {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: end;
+  /* Lisible par-dessus un lien voisin. */
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+}
+.plan-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.plan-node:hover {
+  border-color: var(--accent);
+}
+.plan-node.warm {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
+}
+.plan-node.hot {
+  border-color: color-mix(in srgb, var(--error) 60%, var(--border));
+}
+.plan-node.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.plan-node-title,
+.plan-node-object {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 19px;
+}
+.plan-node-title .plan-operation,
+.plan-node-object > .ellipsis {
+  flex: 1;
+  min-width: 0;
+}
+.plan-node-condition {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.plan-node-object .plan-warning {
+  flex: none;
+  padding: 0 4px;
+}
+.plan-node-share {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.plan-node-share.warm {
+  color: var(--warn);
+  font-weight: 600;
+}
+.plan-node-share.hot {
+  color: var(--error);
+  font-weight: 700;
+}
+.plan-node-figures {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.plan-node-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--bg-elev-2);
+}
+.plan-node-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.plan-node.warm .plan-node-bar > span {
+  background: var(--warn);
+}
+.plan-node.hot .plan-node-bar > span {
+  background: var(--error);
+}
+.plan-node-toggle {
+  position: absolute;
+  right: -11px;
+  top: 50%;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.plan-node-toggle:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.plan-node-chevron {
+  transform: rotate(180deg);
+}
+/* Sous la racine, là où le plan laisse le plus de place. */
+.plan-graph-tools {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  cursor: default;
+}
+.plan-graph-help {
+  display: none;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+/* Rappel des gestes, seulement quand il ne cache rien. */
+@container (min-height: 260px) and (min-width: 520px) {
+  .plan-graph-help {
+    display: inline;
+  }
+}
+.plan-node-details {
+  /* Sa hauteur ne grandit pas le graphe : il défile dedans. */
+  flex: none;
+  height: 0;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  background: var(--bg-elev);
+  user-select: text;
+  font-size: 12.5px;
+}
+.plan-node-details-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-node-details dl {
+  margin: 0;
+}
+.plan-node-details dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+.plan-node-details dt {
+  color: var(--text-muted);
+}
+.plan-node-details dd {
+  margin: 0;
+  text-align: right;
+}
+.plan-node-details .plan-issue {
+  font-size: 12px;
+}
+.plan-node-conditions {
+  margin: 0;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font: 11.5px / 1.5 var(--font-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .plan-sql {
   display: block;
   max-width: 520px;

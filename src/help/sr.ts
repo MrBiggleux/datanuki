@@ -824,7 +824,8 @@ export const sr: HelpContent = {
     plans: {
       title: 'Planovi izvršavanja',
       summary: 'Razumevanje kako baza izvršava upit.',
-      keywords: 'explain plan cena indeks potpuno skeniranje analyze query plan',
+      keywords:
+        'explain plan cena indeks potpuno skeniranje analyze query plan graf stablo statistika autotrace consistent gets redo wal statistics io čitanja memorija sortiranje',
       blocks: [
         {
           type: 'list',
@@ -833,7 +834,9 @@ export const sr: HelpContent = {
             'Stablo operacija sa cenama, procenjenim i stvarnim brojem redova, vremenom i udelom svake operacije.',
             '**Objašnjene kritične tačke**: potpuna skeniranja, vruće tačke, procene veoma daleko od stvarnosti, prelivanje na disk.',
             '„Sirovi plan”: plan onakav kakav je baza vratila, za kopiranje.',
-            '**Čitanja** (stvarni plan): blokovi pročitani iz memorije za svaku operaciju i one ispod nje (PostgreSQL BUFFERS, SQL Server logička čitanja, Oracle buffer gets), čitanja sa diska u opisu. Oracle: stvarni plan izvršava upit sa `STATISTICS_LEVEL = ALL` i čita `V$SQL_PLAN_STATISTICS_ALL`, kao autotrace u SQL Developeru (potrebno pravo čitanja tih pogleda, inače procenjeni plan).',
+            '**Statistika** (stvarni plan): šta je upit potrošio, svaki broj objašnjen u opisu — logička i fizička čitanja, redo ili WAL, radna i dodeljena memorija, privremeni prostor, procesor, paralelizam; na MySQL-u i MariaDB-u skenirani redovi, redovi pročitani preko indeksa ili sortirani, privremene tabele; na DuckDB-u memorija i pročitana količina. Narandžasto: radna memorija nije bila dovoljna. **Čitanja po objektu** (PostgreSQL, SQL Server, Oracle): pročitani blokovi po tabeli, kao `STATISTICS IO`. Oracle: razlika brojača sesije (`V$MYSTAT`), kao autotrace; bez prava čitanja tih pogleda plan se prikazuje bez statistike.',
+            '**Graf**: plan kao stablo, rezultat levo, tabele desno; što je veza deblja, to prenosi više redova. Klik na operaciju: njeni detalji; dugme na ivici kartice: sažimanje grane; prevucite za pomeranje, Ctrl (⌘) + točkić za zumiranje; strelice za prelazak sa jedne operacije na drugu, razmak za sažimanje.',
+            '**Čitanja** (stvarni plan): blokovi koje su pročitale svaka operacija i one ispod nje, bili u memoriji ili ne (PostgreSQL BUFFERS, SQL Server logička čitanja, Oracle buffer gets), čitanja sa diska u opisu. Oracle: stvarni plan izvršava upit sa `STATISTICS_LEVEL = ALL` i čita `V$SQL_PLAN_STATISTICS_ALL`, kao autotrace u SQL Developeru (potrebno pravo čitanja tih pogleda, inače procenjeni plan); INSERT, UPDATE i DELETE se tamo ne izvršavaju, njihov plan ostaje procenjen.',
             '**Uporedi** dva plana radnog lista (pre / posle indeksa, prepravke, osveženih statistika): vreme, trošak, čitanja, potpuna skeniranja, ocena, i operacije koje su se pojavile, nestale ili promenile. Čuva se poslednjih 10 planova radnog lista.',
             '**Predloženi indeksi**: prijavljeni od baze (nedostajući indeksi SQL Servera, sa procenjenim dobitkom) ili izvedeni iz filtera potpunog skeniranja; „Skripta indeksa” otvara CREATE INDEX naredbe u radnom listu, da ih pregledate pre izvršavanja.',
           ],

@@ -9,6 +9,7 @@ import {
   relativeChange,
   type PlanSummary,
 } from '../../lib/planCompare';
+import { compareStats, formatStat } from '../../lib/planStats';
 import type { PlanRecord } from '../../store/results';
 
 /** Écart affiché : flèche et pourcentage, vert quand la valeur baisse (moins, c'est mieux). */
@@ -31,7 +32,7 @@ function Delta({ before, after }: { before?: number; after?: number }) {
 }
 
 type Metric = {
-  key: 'execution' | 'cost' | 'rows' | 'hit' | 'read' | 'fullScans' | 'warnings' | 'nodes';
+  key: 'execution' | 'cost' | 'rows' | 'logical' | 'physical' | 'fullScans' | 'warnings' | 'nodes';
   value: (s: PlanSummary) => number | undefined;
   format: (n: number) => string;
 };
@@ -40,8 +41,8 @@ const METRICS: Metric[] = [
   { key: 'execution', value: (s) => s.ms, format: formatDuration },
   { key: 'cost', value: (s) => s.cost, format: (n) => formatCompact(n) },
   { key: 'rows', value: (s) => s.rows, format: (n) => formatCompact(n) },
-  { key: 'hit', value: (s) => s.hit, format: (n) => formatCompact(n) },
-  { key: 'read', value: (s) => s.read, format: (n) => formatCompact(n) },
+  { key: 'logical', value: (s) => s.logical, format: (n) => formatCompact(n) },
+  { key: 'physical', value: (s) => s.physical, format: (n) => formatCompact(n) },
   { key: 'fullScans', value: (s) => s.fullScans, format: String },
   { key: 'warnings', value: (s) => s.warnings, format: String },
   { key: 'nodes', value: (s) => s.nodes, format: String },
@@ -64,6 +65,11 @@ export function PlanCompare({
   const a = useMemo(() => planSummary(before.plan), [before]);
   const b = useMemo(() => planSummary(after.plan), [after]);
   const verdict = planVerdict(a, b);
+  const stats = useMemo(() => compareStats(before.plan, after.plan), [before, after]);
+  // Mesures connues : les lectures y figurent sous leur nom, inutile de les répéter.
+  const metrics = METRICS.filter(
+    (m) => !stats.length || (m.key !== 'logical' && m.key !== 'physical'),
+  );
   const changes = useMemo(
     () => compareOperations(before.plan, after.plan).filter((c) => c.status !== 'same'),
     [before, after],
@@ -101,7 +107,7 @@ export function PlanCompare({
       </div>
       <table className="plan-compare-table">
         <tbody>
-          {METRICS.map((m) => {
+          {metrics.map((m) => {
             const x = m.value(a);
             const y = m.value(b);
             if (x === undefined && y === undefined) return null;
@@ -116,6 +122,18 @@ export function PlanCompare({
               </tr>
             );
           })}
+          {stats.map((s) => (
+            <tr key={s.kind} title={t(`plan.statistics.hints.${s.kind}`)}>
+              <th>{t(`plan.statistics.names.${s.kind}`)}</th>
+              <td className="mono">
+                {s.before !== undefined ? formatStat(s.kind, s.before) : '—'}
+              </td>
+              <td className="mono">{s.after !== undefined ? formatStat(s.kind, s.after) : '—'}</td>
+              <td>
+                <Delta before={s.before} after={s.after} />
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
       {a.ms === undefined || b.ms === undefined ? (

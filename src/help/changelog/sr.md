@@ -23,6 +23,8 @@
 * Filteri po koloni u svim rezultatima: levak u zaglavlju kolone zadržava redove koji sadrže tekst, veći su od neke vrednosti, nalaze se između dva datuma, prazni su…, ili čija je vrednost označena na listi; „Filtriraj po ovoj vrednosti” i „Isključi ovu vrednost” u meniju ćelije; upit se ne izvršava ponovo
 * Širine i redosled kolona: prevlačenje zaglavlja pomera kolonu, dvoklik na ivicu je prilagođava sadržaju; raspored se pamti po upitu (po tabeli u „Izmeni podatke”)
 * Rezultat kao zapis, za veoma široke tabele: red po red, polja jedno ispod drugog, uz traženje polja, sakrivanje praznih polja po želji, strelice za prelazak sa reda na red i izmenu kao u mreži
+* Planovi izvršavanja, statistika izvršavanja: stvarni plan sada pokazuje šta je upit potrošio, kao Oracle autotrace ili `STATISTICS IO` na SQL Serveru — logička i fizička čitanja (consistent gets, block gets, čitanja unapred), veličina redo ili WAL dnevnika, memorija sortiranja i heširanja, privremeni prostor, procesor, paralelizam, skenirani redovi ili redovi pročitani preko indeksa (MySQL, MariaDB) —, svaki broj objašnjen u opisu, sa čitanjima sabranim po tabeli (PostgreSQL, SQL Server, Oracle); poređenje dva plana ih obuhvata
+* Planovi izvršavanja, prikaz grafa: „Tabela / Graf” na tabli plana crta plan kao stablo, od rezultata levo do tabela desno, sa vezama koje su deblje što je redova više; skupe operacije se ističu, klik prikazuje detalje operacije, grane se sažimaju, a pomeranje i zumiranje su kao u dijagramima (i strelicama)
 * Teme „Godišnja doba”, tamna i svetla, zamenjuju praznične teme: njihove boje prate priliku dana (Božić, Nova godina, Uskrs, inače zima, proleće, leto ili jesen), uz diskretno animirano nebo (sneg, konfete i vatromet, latice, svici ili lišće); tokom cele godine logo i ikona prozora nose dodatak prilike (kapu Deda Mraza, šešir za proslavu, zečje uši, vunenu kapu, venac od cveća, slameni šešir, beretku). Podešavanja › Izgled › Godišnja doba i praznici: prilika, hemisfera, zapadni ili pravoslavni kalendar praznika
 
 ### 🐛 Ispravke
@@ -33,6 +35,7 @@
 * Rezultati: lepljenje više redova u sortiranu mrežu popunjava redove onako kako su prikazani, a ne više redosledom upita
 * SQL Server: `CREATE` ili `ALTER` pogleda, procedure, funkcije, okidača ili šeme radi iz radnog lista (do sada je uvek bio odbijen, „must be the first statement in a query batch”), `#privremena` tabela ostaje posle naredbe koja je pravi, a uneti `COMMIT` ili `ROLLBACK` više ne prijavljuje grešku o broju transakcija
 * Oracle: opadajući indeksi i indeksi nad izrazom prikazuju svoju kolonu ili izraz umesto `SYS_NC00011$`, u dizajnu tabele, stablu i poređenju; primarni ključ je prvi među indeksima tabele
+* Planovi izvršavanja: sortiranja i heširanja koja se prelivaju na disk prijavljuju se na Oracle-u, i u više slučajeva na SQL Serveru i PostgreSQL-u; na PostgreSQL-u kolona „Čitanja” broji sve pročitane blokove, a ne više samo one koji su već u memoriji, kao na ostalim bazama
 * PostgreSQL: otkazivanje upita u samom trenutku pokretanja uvek ga zaustavlja
 * PostgreSQL i SQL Server, ručna potvrda: stablo i automatsko dovršavanje više ne čekaju dug upit iz radnog lista kada nema izmena za potvrdu
 

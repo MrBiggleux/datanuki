@@ -139,6 +139,10 @@ describe('contexte des aides IA', () => {
       format: 'json',
       analyzed: true,
       executionMs: 12.345,
+      statistics: [
+        { kind: 'logical-reads', value: 420 },
+        { kind: 'work-memory', value: 65536 },
+      ],
       root: {
         id: 0,
         operation: 'Hash Join',
@@ -160,6 +164,7 @@ describe('contexte des aides IA', () => {
     });
     expect(text.split('\n')).toEqual([
       'Actual plan (statement executed), execution 12.35 ms',
+      'Measures: logical reads 420, work memory 64 KB',
       '- Hash Join [cost 1235, rows 1000, actual rows 980, 10.5 ms, 80 % of total]',
       '  - Seq Scan on orders',
       '      Filter: (total > 100)',

@@ -5,6 +5,8 @@
 //! puis analysé : part de chaque nœud dans le coût total et points d'attention (parcours
 //! complets, nœuds les plus coûteux, estimations très éloignées de la réalité).
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
@@ -84,22 +86,22 @@ pub struct PlanNode {
     pub children: Vec<PlanNode>,
 }
 
-/// Lectures d'un sous-arbre du plan réel : blocs (ou pages) lus en mémoire — lectures
-/// logiques : PostgreSQL « shared hit », Oracle « buffer gets », SQL Server « logical reads » —
-/// et sur disque (lectures physiques).
+/// Lectures d'un sous-arbre du plan réel, en blocs (ou pages) : ceux que la requête a demandés,
+/// en mémoire ou non (PostgreSQL « hit + read », Oracle « buffer gets », SQL Server « logical
+/// reads »), et ceux qu'il a fallu lire sur disque.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanBuffers {
-    pub hit: f64,
-    pub read: f64,
+    pub logical: f64,
+    pub physical: f64,
 }
 
 impl std::ops::Add for PlanBuffers {
     type Output = Self;
     fn add(self, other: Self) -> Self {
         Self {
-            hit: self.hit + other.hit,
-            read: self.read + other.read,
+            logical: self.logical + other.logical,
+            physical: self.physical + other.physical,
         }
     }
 }
@@ -121,6 +123,83 @@ pub struct MissingIndex {
     pub impact: Option<f64>,
 }
 
+/// Mesure d'une exécution (plan réel), au vocabulaire de la base. Unités, côté interface
+/// (`lib/planStats.ts`) : lectures en blocs (pages), tailles en octets, durées en millisecondes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StatKind {
+    /// Blocs lus, en mémoire ou non (SQL Server « logical reads », PostgreSQL hit + read).
+    LogicalReads,
+    /// Oracle : lectures cohérentes (« consistent gets ») et de la version courante.
+    ConsistentGets,
+    CurrentGets,
+    /// Blocs lus sur disque.
+    PhysicalReads,
+    /// SQL Server : pages lues d'avance, et pages de valeurs longues.
+    ReadAhead,
+    LobReads,
+    /// Blocs modifiés, puis blocs temporaires lus et écrits (PostgreSQL).
+    BlocksDirtied,
+    TempRead,
+    TempWritten,
+    /// Journal produit (Oracle « redo size », PostgreSQL WAL).
+    RedoSize,
+    WalSize,
+    /// Mémoire employée par les tris et hachages, mémoire accordée (SQL Server).
+    WorkMemory,
+    GrantedMemory,
+    /// DuckDB : mémoire la plus haute du moteur, octets lus dans les fichiers.
+    PeakMemory,
+    BytesRead,
+    /// Espace temporaire occupé sur disque.
+    TempSpace,
+    CpuTime,
+    /// Temps passé à lire et écrire (PostgreSQL, `track_io_timing`).
+    IoTime,
+    /// Oracle : appels récursifs, tris en mémoire et sur disque.
+    RecursiveCalls,
+    SortsMemory,
+    SortsDisk,
+    /// Degré de parallélisme.
+    Parallelism,
+    /// MySQL, MariaDB : lignes lues à la suite, par un index, triées ; passes de fusion des
+    /// tris, tables temporaires (dont celles sur disque).
+    RowsScanned,
+    RowsIndexed,
+    RowsSorted,
+    SortPasses,
+    TempTables,
+    TempDiskTables,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanStat {
+    pub kind: StatKind,
+    pub value: f64,
+}
+
+/// Mesures connues : les lectures toujours (zéro compris : tout était en mémoire), les autres
+/// seulement si elles disent quelque chose.
+fn stats(values: impl IntoIterator<Item = (StatKind, Option<f64>)>) -> Vec<PlanStat> {
+    values
+        .into_iter()
+        .filter_map(|(kind, value)| {
+            Some(PlanStat {
+                kind,
+                value: value?,
+            })
+        })
+        .filter(|s| {
+            s.value > 0.0
+                || matches!(
+                    s.kind,
+                    StatKind::LogicalReads | StatKind::ConsistentGets | StatKind::PhysicalReads
+                )
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
@@ -137,6 +216,9 @@ pub struct Plan {
     /// Index manquants signalés par la base (SQL Server).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_indexes: Vec<MissingIndex>,
+    /// Mesures de l'exécution (plan réel), dans l'ordre d'affichage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub statistics: Vec<PlanStat>,
 }
 
 impl Plan {
@@ -149,6 +231,7 @@ impl Plan {
             planning_ms: None,
             execution_ms: None,
             missing_indexes: Vec::new(),
+            statistics: Vec::new(),
         };
         analyze(&mut plan);
         plan
@@ -258,9 +341,78 @@ pub fn parse_postgres(raw: &str) -> Result<Plan> {
         planning_ms: top.get("Planning Time").and_then(Json::as_f64),
         execution_ms: top.get("Execution Time").and_then(Json::as_f64),
         missing_indexes: Vec::new(),
+        statistics: if analyzed {
+            pg_statistics(top, root)
+        } else {
+            Vec::new()
+        },
     };
     analyze(&mut plan);
     Ok(plan)
+}
+
+/// Mesures de l'exécution : compteurs de la racine (PostgreSQL les cumule sur le sous-arbre) et
+/// mémoire de chaque tri et hachage.
+fn pg_statistics(top: &Json, root: &Json) -> Vec<PlanStat> {
+    fn walk(node: &Json, visit: &mut impl FnMut(&Json)) {
+        visit(node);
+        for child in node
+            .get("Plans")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+        {
+            walk(child, visit);
+        }
+    }
+    let number = |key: &str| root.get(key).and_then(Json::as_f64);
+    let sum = |keys: [&str; 2]| match (number(keys[0]), number(keys[1])) {
+        (None, None) => None,
+        (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+    };
+    let (mut memory, mut disk) = (0.0, 0.0);
+    walk(root, &mut |node| {
+        let kb = |key: &str| node.get(key).and_then(Json::as_f64).unwrap_or(0.0);
+        if node.get("Sort Space Type").and_then(Json::as_str) == Some("Disk") {
+            disk += kb("Sort Space Used");
+        } else {
+            memory += kb("Sort Space Used");
+        }
+        memory += kb("Peak Memory Usage");
+        disk += kb("Disk Usage");
+    });
+    // « I/O Read Time » jusqu'à PostgreSQL 16, « Shared I/O Read Time » ensuite.
+    let io = sum(["I/O Read Time", "I/O Write Time"])
+        .or_else(|| sum(["Shared I/O Read Time", "Shared I/O Write Time"]));
+    let workers = {
+        let mut workers = 0.0;
+        walk(top.get("Plan").unwrap_or(&Json::Null), &mut |node| {
+            workers += node
+                .get("Workers Launched")
+                .and_then(Json::as_f64)
+                .unwrap_or(0.0);
+        });
+        workers
+    };
+    stats([
+        (
+            StatKind::LogicalReads,
+            sum(["Shared Hit Blocks", "Shared Read Blocks"]),
+        ),
+        (StatKind::PhysicalReads, number("Shared Read Blocks")),
+        (StatKind::BlocksDirtied, number("Shared Dirtied Blocks")),
+        (StatKind::TempRead, number("Temp Read Blocks")),
+        (StatKind::TempWritten, number("Temp Written Blocks")),
+        (StatKind::WorkMemory, Some(memory * 1024.0)),
+        (StatKind::TempSpace, Some(disk * 1024.0)),
+        (StatKind::WalSize, number("WAL Bytes")),
+        (StatKind::IoTime, io),
+        // Le processus principal compte avec ses aides.
+        (
+            StatKind::Parallelism,
+            (workers > 0.0).then_some(workers + 1.0),
+        ),
+    ])
 }
 
 fn pg_node(node: &Json) -> PlanNode {
@@ -311,7 +463,8 @@ fn pg_node(node: &Json) -> PlanNode {
     let loops = number("Actual Loops");
     let mut warnings = Vec::new();
     let spilled = text("Sort Space Type").is_some_and(|s| s == "Disk")
-        || number("Hash Batches").is_some_and(|b| b > 1.0);
+        || number("Hash Batches").is_some_and(|b| b > 1.0)
+        || number("Disk Usage").is_some_and(|kb| kb > 0.0);
     if spilled {
         warnings.push(PlanWarning {
             kind: WarningKind::Spill,
@@ -333,8 +486,9 @@ fn pg_node(node: &Json) -> PlanNode {
         buffers: (node.get("Shared Hit Blocks").is_some()
             || node.get("Shared Read Blocks").is_some())
         .then(|| PlanBuffers {
-            hit: number("Shared Hit Blocks").unwrap_or(0.0),
-            read: number("Shared Read Blocks").unwrap_or(0.0),
+            logical: number("Shared Hit Blocks").unwrap_or(0.0)
+                + number("Shared Read Blocks").unwrap_or(0.0),
+            physical: number("Shared Read Blocks").unwrap_or(0.0),
         }),
         children: node
             .get("Plans")
@@ -399,8 +553,55 @@ pub fn parse_sqlserver(raw: &str) -> Result<Plan> {
     let mut plan = Plan::new(root, raw.to_string(), PlanFormat::Xml, analyzed);
     if let Some(qp) = query_plan {
         plan.missing_indexes = ss_missing_indexes(qp);
+        plan.planning_ms = qp.attribute("CompileTime").and_then(|v| v.parse().ok());
+        if analyzed {
+            plan.statistics = ss_statistics(qp);
+            plan.execution_ms = ss_attribute(qp, "QueryTimeStats", "ElapsedTime");
+        }
     }
     Ok(plan)
+}
+
+/// Attribut numérique d'un élément enfant direct du plan.
+fn ss_attribute(query_plan: roxmltree::Node, element: &str, name: &str) -> Option<f64> {
+    query_plan
+        .children()
+        .find(|n| n.has_tag_name(element))
+        .and_then(|n| n.attribute(name))
+        .and_then(|v| v.parse().ok())
+}
+
+/// Mesures de l'exécution, celles de STATISTICS IO et TIME : lectures de tous les opérateurs
+/// (SQL Server 2016 SP1 et suivants ; absentes avant), mémoire accordée et employée, processeur.
+fn ss_statistics(query_plan: roxmltree::Node) -> Vec<PlanStat> {
+    let sum = |name: &str| {
+        query_plan
+            .descendants()
+            .filter(|n| n.has_tag_name("RunTimeCountersPerThread"))
+            .filter_map(|n| n.attribute(name)?.parse::<f64>().ok())
+            .reduce(|a, b| a + b)
+    };
+    let memory =
+        |name: &str| ss_attribute(query_plan, "MemoryGrantInfo", name).map(|kb| kb * 1024.0);
+    stats([
+        (StatKind::LogicalReads, sum("ActualLogicalReads")),
+        (StatKind::PhysicalReads, sum("ActualPhysicalReads")),
+        (StatKind::ReadAhead, sum("ActualReadAheads")),
+        (StatKind::LobReads, sum("ActualLobLogicalReads")),
+        (StatKind::WorkMemory, memory("MaxUsedMemory")),
+        (StatKind::GrantedMemory, memory("GrantedMemory")),
+        (
+            StatKind::CpuTime,
+            ss_attribute(query_plan, "QueryTimeStats", "CpuTime"),
+        ),
+        (
+            StatKind::Parallelism,
+            query_plan
+                .attribute("DegreeOfParallelism")
+                .and_then(|v| v.parse().ok())
+                .filter(|degree| *degree > 1.0),
+        ),
+    ])
 }
 
 fn ss_node(op: roxmltree::Node) -> PlanNode {
@@ -474,9 +675,7 @@ fn ss_node(op: roxmltree::Node) -> PlanNode {
 
     let mut warnings = Vec::new();
     if op.children().any(|n| {
-        n.has_tag_name("Warnings")
-            && n.children()
-                .any(|w| w.has_tag_name("SpillToTempDb") || w.has_tag_name("SortSpillDetails"))
+        n.has_tag_name("Warnings") && n.children().any(|w| w.tag_name().name().contains("Spill"))
     }) {
         warnings.push(PlanWarning {
             kind: WarningKind::Spill,
@@ -520,9 +719,9 @@ fn ss_node(op: roxmltree::Node) -> PlanNode {
         loops: executions,
         warnings,
         // Lectures propres à l'opérateur, cumulées ensuite avec celles de ses enfants.
-        buffers: sum("ActualLogicalReads").map(|hit| PlanBuffers {
-            hit,
-            read: sum("ActualPhysicalReads").unwrap_or(0.0)
+        buffers: sum("ActualLogicalReads").map(|logical| PlanBuffers {
+            logical,
+            physical: sum("ActualPhysicalReads").unwrap_or(0.0)
                 + sum("ActualReadAheads").unwrap_or(0.0),
         }),
         children,
@@ -612,6 +811,80 @@ pub struct OraclePlanRow {
     /// Lectures logiques (consistent + current gets) et physiques du sous-arbre.
     pub buffer_gets: Option<f64>,
     pub disk_reads: Option<f64>,
+    /// Mémoire du tri ou du hachage et espace temporaire occupé (octets).
+    pub memory_used: Option<f64>,
+    pub temp_space: Option<f64>,
+}
+
+/// Compteurs de la session relevés avant et après la requête (V$MYSTAT), par nom Oracle.
+pub const ORACLE_COUNTERS: [(&str, StatKind); 8] = [
+    ("consistent gets", StatKind::ConsistentGets),
+    ("db block gets", StatKind::CurrentGets),
+    ("physical reads", StatKind::PhysicalReads),
+    ("redo size", StatKind::RedoSize),
+    ("recursive calls", StatKind::RecursiveCalls),
+    ("sorts (memory)", StatKind::SortsMemory),
+    ("sorts (disk)", StatKind::SortsDisk),
+    ("CPU used by this session", StatKind::CpuTime),
+];
+
+/// Mesures d'une exécution Oracle, comme l'autotrace : écart des compteurs de la session, puis
+/// mémoire et espace temporaire des opérations.
+pub fn oracle_statistics(
+    before: &HashMap<String, f64>,
+    after: &HashMap<String, f64>,
+    rows: &[OraclePlanRow],
+) -> Vec<PlanStat> {
+    let total =
+        |value: fn(&OraclePlanRow) -> Option<f64>| rows.iter().filter_map(value).sum::<f64>();
+    let delta = |name: &str| Some(after.get(name)? - before.get(name)?);
+    stats(
+        ORACLE_COUNTERS
+            .iter()
+            .map(|(name, kind)| match kind {
+                // Compté en centièmes de seconde.
+                StatKind::CpuTime => (*kind, delta(name).map(|cs| cs * 10.0)),
+                _ => (*kind, delta(name)),
+            })
+            .chain([
+                (StatKind::WorkMemory, Some(total(|r| r.memory_used))),
+                (StatKind::TempSpace, Some(total(|r| r.temp_space))),
+            ]),
+    )
+}
+
+/// Compteurs de session de MySQL et MariaDB (SHOW SESSION STATUS) et mesure à laquelle chacun
+/// s'ajoute.
+pub const MYSQL_COUNTERS: [(&str, StatKind); 11] = [
+    ("Handler_read_rnd_next", StatKind::RowsScanned),
+    ("Handler_read_first", StatKind::RowsIndexed),
+    ("Handler_read_last", StatKind::RowsIndexed),
+    ("Handler_read_key", StatKind::RowsIndexed),
+    ("Handler_read_next", StatKind::RowsIndexed),
+    ("Handler_read_prev", StatKind::RowsIndexed),
+    ("Sort_rows", StatKind::RowsSorted),
+    ("Sort_merge_passes", StatKind::SortPasses),
+    ("Created_tmp_tables", StatKind::TempTables),
+    ("Created_tmp_disk_tables", StatKind::TempDiskTables),
+    ("Handler_read_rnd", StatKind::RowsIndexed),
+];
+
+/// Écart des compteurs de session de MySQL et MariaDB, par mesure.
+pub fn mysql_statistics(
+    before: &HashMap<String, f64>,
+    after: &HashMap<String, f64>,
+) -> Vec<PlanStat> {
+    let mut out: Vec<(StatKind, Option<f64>)> = Vec::new();
+    for (name, kind) in MYSQL_COUNTERS {
+        let (Some(a), Some(b)) = (before.get(name), after.get(name)) else {
+            continue;
+        };
+        match out.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, value)) => *value = value.map(|v| v + b - a),
+            None => out.push((kind, Some(b - a))),
+        }
+    }
+    stats(out)
 }
 
 pub fn from_oracle_rows(rows: &[OraclePlanRow], raw: String) -> Result<Plan> {
@@ -634,6 +907,13 @@ pub fn from_oracle_rows(rows: &[OraclePlanRow], raw: String) -> Result<Plan> {
         if let Some(filter) = &row.filter_predicates {
             details.push(format!("Filter: {filter}"));
         }
+        let mut warnings = Vec::new();
+        if row.temp_space.is_some_and(|bytes| bytes > 0.0) {
+            warnings.push(PlanWarning {
+                kind: WarningKind::Spill,
+                value: None,
+            });
+        }
         // Plan réel : lignes par exécution, comme les autres bases (estimation comparable).
         let starts = row.starts.filter(|s| *s > 0.0);
         PlanNode {
@@ -645,10 +925,11 @@ pub fn from_oracle_rows(rows: &[OraclePlanRow], raw: String) -> Result<Plan> {
             actual_rows: row.output_rows.map(|r| r / starts.unwrap_or(1.0)),
             actual_ms: row.elapsed_us.map(|us| us / 1000.0),
             loops: starts,
-            buffers: row.buffer_gets.map(|hit| PlanBuffers {
-                hit,
-                read: row.disk_reads.unwrap_or(0.0),
+            buffers: row.buffer_gets.map(|logical| PlanBuffers {
+                logical,
+                physical: row.disk_reads.unwrap_or(0.0),
             }),
+            warnings,
             children: rows
                 .iter()
                 .filter(|r| r.parent_id == Some(row.id))
@@ -1149,7 +1430,34 @@ pub fn parse_duckdb(raw: &str, analyzed: bool) -> Result<Plan> {
         }
         other => duckdb_node(other),
     };
-    Ok(Plan::new(root, raw.to_string(), PlanFormat::Json, analyzed))
+    let mut plan = Plan::new(root, raw.to_string(), PlanFormat::Json, analyzed);
+    if analyzed {
+        // Selon la version : clés à plat (`total_bytes_read`) ou par groupe (`io`, `system`…).
+        let metric = |group: &str, flat: &str, name: &str| {
+            json.get(flat)
+                .or_else(|| json.get(group)?.get(name))
+                .and_then(json_number)
+        };
+        plan.statistics = stats([
+            (
+                StatKind::BytesRead,
+                metric("io", "total_bytes_read", "total_bytes_read"),
+            ),
+            (
+                StatKind::PeakMemory,
+                metric("system", "system_peak_buffer_memory", "peak_buffer_memory"),
+            ),
+            (
+                StatKind::TempSpace,
+                metric("system", "system_peak_temp_dir_size", "peak_temp_dir_size"),
+            ),
+            (
+                StatKind::CpuTime,
+                metric("query", "cpu_time", "cpu_time").map(|s| s * 1000.0),
+            ),
+        ]);
+    }
+    Ok(plan)
 }
 
 fn duckdb_node(json: &Json) -> PlanNode {
@@ -1233,6 +1541,18 @@ mod tests {
         assert_eq!(plan.root.actual_ms, Some(4.0));
         assert_eq!(plan.root.children[0].actual_ms, Some(3.0));
         assert_eq!(plan.root.children[0].actual_rows, Some(2.0));
+        assert!(plan.statistics.is_empty());
+
+        let measured = r#"{"latency":0.004,"cpu_time":0.012,"system_peak_buffer_memory":262144,
+            "system_peak_temp_dir_size":0,"io":{"total_bytes_read":4096},"children":[]}"#;
+        assert_eq!(
+            measures(&parse_duckdb(measured, true).unwrap().statistics),
+            [
+                (StatKind::BytesRead, 4096.0),
+                (StatKind::PeakMemory, 262144.0),
+                (StatKind::CpuTime, 12.0),
+            ]
+        );
     }
 
     #[test]
@@ -1487,8 +1807,8 @@ mod tests {
         assert_eq!(
             plan.root.buffers,
             Some(PlanBuffers {
-                hit: 120.0,
-                read: 4.0
+                logical: 120.0,
+                physical: 4.0
             })
         );
     }
@@ -1572,12 +1892,12 @@ mod tests {
         assert_eq!(
             plan.root.buffers,
             Some(PlanBuffers {
-                hit: 12.0,
-                read: 3.0
+                logical: 15.0,
+                physical: 3.0
             })
         );
         let json = serde_json::to_string(&plan.root).unwrap();
-        assert!(json.contains(r#""buffers":{"hit":12.0,"read":3.0}"#));
+        assert!(json.contains(r#""buffers":{"logical":15.0,"physical":3.0}"#));
     }
 
     #[test]
@@ -1634,12 +1954,152 @@ mod tests {
         assert_eq!(
             join.buffers,
             Some(PlanBuffers {
-                hit: 46.0,
-                read: 7.0
+                logical: 46.0,
+                physical: 7.0
             })
         );
-        assert_eq!(join.children[0].buffers.unwrap().hit, 40.0);
-        assert_eq!(plan.root.buffers.unwrap().hit, 46.0);
+        assert_eq!(join.children[0].buffers.unwrap().logical, 40.0);
+        assert_eq!(plan.root.buffers.unwrap().logical, 46.0);
         assert_eq!(unbracket("[a]]b]"), "a]b");
+    }
+
+    /// Mesures sous la forme (nature, valeur).
+    fn measures(stats: &[PlanStat]) -> Vec<(StatKind, f64)> {
+        stats.iter().map(|s| (s.kind, s.value)).collect()
+    }
+
+    #[test]
+    fn mesures_postgres() {
+        let raw = r#"[{"Plan": {"Node Type": "Sort", "Total Cost": 10, "Plan Rows": 5,
+            "Actual Rows": 5, "Actual Total Time": 0.5, "Actual Loops": 1,
+            "Sort Method": "external merge", "Sort Space Used": 2320, "Sort Space Type": "Disk",
+            "Shared Hit Blocks": 12, "Shared Read Blocks": 3, "Shared Dirtied Blocks": 0,
+            "Temp Read Blocks": 666, "Temp Written Blocks": 688, "WAL Bytes": 0,
+            "Plans": [{"Node Type": "Gather", "Workers Launched": 2, "Plans": [
+              {"Node Type": "Hash", "Peak Memory Usage": 9, "Hash Batches": 1}]}]},
+            "Execution Time": 0.6}]"#;
+        let plan = parse_postgres(raw).unwrap();
+        assert_eq!(
+            measures(&plan.statistics),
+            [
+                (StatKind::LogicalReads, 15.0),
+                (StatKind::PhysicalReads, 3.0),
+                (StatKind::TempRead, 666.0),
+                (StatKind::TempWritten, 688.0),
+                (StatKind::WorkMemory, 9.0 * 1024.0),
+                (StatKind::TempSpace, 2320.0 * 1024.0),
+                (StatKind::Parallelism, 3.0),
+            ]
+        );
+        let json = serde_json::to_string(&plan).unwrap();
+        assert!(json.contains(r#""statistics":[{"kind":"logical-reads","value":15.0}"#));
+        // Plan estimé : aucune mesure.
+        let raw = r#"[{"Plan": {"Node Type": "Seq Scan", "Total Cost": 10, "Plan Rows": 5}}]"#;
+        assert!(parse_postgres(raw).unwrap().statistics.is_empty());
+    }
+
+    #[test]
+    fn mesures_sqlserver() {
+        let raw = r#"<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+ <BatchSequence><Batch><Statements>
+  <StmtSimple StatementType="SELECT" StatementSubTreeCost="0.5" StatementEstRows="3">
+   <QueryPlan DegreeOfParallelism="4" CompileTime="12">
+    <MemoryGrantInfo GrantedMemory="69832" MaxUsedMemory="1664"/>
+    <QueryTimeStats ElapsedTime="46" CpuTime="80"/>
+    <RelOp NodeId="0" PhysicalOp="Sort" LogicalOp="Sort" EstimateRows="3"
+           EstimatedTotalSubtreeCost="0.5">
+     <RunTimeInformation>
+      <RunTimeCountersPerThread Thread="1" ActualRows="3" ActualExecutions="1"
+        ActualLogicalReads="40" ActualPhysicalReads="0" ActualReadAheads="5"/>
+      <RunTimeCountersPerThread Thread="2" ActualRows="3" ActualExecutions="1"
+        ActualLogicalReads="2" ActualPhysicalReads="0"/>
+     </RunTimeInformation>
+     <Warnings><SpillOccurred/></Warnings>
+     <Sort/>
+    </RelOp>
+   </QueryPlan>
+  </StmtSimple>
+ </Statements></Batch></BatchSequence>
+</ShowPlanXML>"#;
+        let plan = parse_sqlserver(raw).unwrap();
+        assert_eq!(
+            measures(&plan.statistics),
+            [
+                (StatKind::LogicalReads, 42.0),
+                (StatKind::PhysicalReads, 0.0),
+                (StatKind::ReadAhead, 5.0),
+                (StatKind::WorkMemory, 1664.0 * 1024.0),
+                (StatKind::GrantedMemory, 69832.0 * 1024.0),
+                (StatKind::CpuTime, 80.0),
+                (StatKind::Parallelism, 4.0),
+            ]
+        );
+        assert_eq!(plan.planning_ms, Some(12.0));
+        assert_eq!(plan.execution_ms, Some(46.0));
+        assert!(plan.root.children[0]
+            .warnings
+            .iter()
+            .any(|w| w.kind == WarningKind::Spill));
+    }
+
+    #[test]
+    fn mesures_oracle_et_mysql() {
+        let counters = |values: &[(&str, f64)]| -> HashMap<String, f64> {
+            values.iter().map(|(n, v)| (n.to_string(), *v)).collect()
+        };
+        let before = counters(&[
+            ("consistent gets", 100.0),
+            ("physical reads", 7.0),
+            ("redo size", 500.0),
+            ("sorts (memory)", 3.0),
+            ("CPU used by this session", 10.0),
+        ]);
+        let after = counters(&[
+            ("consistent gets", 1870.0),
+            ("physical reads", 7.0),
+            ("redo size", 500.0),
+            ("sorts (memory)", 4.0),
+            ("CPU used by this session", 12.0),
+        ]);
+        let rows = [OraclePlanRow {
+            memory_used: Some(2048.0),
+            temp_space: Some(1024.0),
+            operation: "SORT".into(),
+            ..Default::default()
+        }];
+        assert_eq!(
+            measures(&oracle_statistics(&before, &after, &rows)),
+            [
+                (StatKind::ConsistentGets, 1770.0),
+                (StatKind::PhysicalReads, 0.0),
+                (StatKind::SortsMemory, 1.0),
+                (StatKind::CpuTime, 20.0),
+                (StatKind::WorkMemory, 2048.0),
+                (StatKind::TempSpace, 1024.0),
+            ]
+        );
+        let plan = from_oracle_rows(&rows, String::new()).unwrap();
+        assert!(plan
+            .root
+            .warnings
+            .iter()
+            .any(|w| w.kind == WarningKind::Spill));
+
+        let before = counters(&[
+            ("Handler_read_rnd_next", 1801.0),
+            ("Handler_read_key", 38.0),
+        ]);
+        let after = counters(&[
+            ("Handler_read_rnd_next", 3603.0),
+            ("Handler_read_key", 939.0),
+        ]);
+        assert_eq!(
+            measures(&mysql_statistics(&before, &after)),
+            [
+                (StatKind::RowsScanned, 1802.0),
+                (StatKind::RowsIndexed, 901.0)
+            ]
+        );
+        assert!(mysql_statistics(&HashMap::new(), &after).is_empty());
     }
 }

@@ -36,9 +36,11 @@ describe('comparaison de plans', () => {
     expect(planSummary(before)).toMatchObject({ cost: 1000, nodes: 3, fullScans: 1, warnings: 1 });
     expect(
       planSummary(
-        plan(node('x', { actualMs: 12, buffers: { hit: 40, read: 2 } }), { executionMs: 15 }),
+        plan(node('x', { actualMs: 12, buffers: { logical: 40, physical: 2 } }), {
+          executionMs: 15,
+        }),
       ),
-    ).toMatchObject({ ms: 15, hit: 40, read: 2 });
+    ).toMatchObject({ ms: 15, logical: 40, physical: 2 });
   });
 
   it('donne un verdict sur le temps réel, sinon le coût', () => {

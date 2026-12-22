@@ -7,6 +7,7 @@
  * premier ; les autres suivent, détaillées ou en une ligne selon la place, jusqu'à `budget`
  * caractères (le moteur borne encore le tout : src-tauri/src/ai.rs).
  */
+import { formatStat } from './planStats';
 import { statementTables } from './sql/complete';
 import type { PlanNode, Plan, Relation, TableColumnInfo, TableDesign } from './types';
 
@@ -157,6 +158,10 @@ export function planText(plan: Plan): string {
     .filter(Boolean)
     .join(', ');
   const lines = [head];
+  if (plan.statistics?.length)
+    lines.push(
+      `Measures: ${plan.statistics.map((s) => `${s.kind.replace(/-/g, ' ')} ${formatStat(s.kind, s.value, 'en')}`).join(', ')}`,
+    );
   const walk = (node: PlanNode, depth: number) => {
     const pad = '  '.repeat(depth);
     lines.push(

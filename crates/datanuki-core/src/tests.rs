@@ -8,9 +8,17 @@
 use crate::types::*;
 use crate::{ErrorCode, Sessions};
 
+use crate::plan::{Plan, StatKind};
+
 mod cursors;
 mod oracle;
 mod sqlserver;
+
+/// Mesure d'un plan réel, 0 si la base ne l'a pas donnée.
+fn measure(plan: &Plan, kind: StatKind) -> f64 {
+    let stat = plan.statistics.iter().find(|s| s.kind == kind);
+    stat.map_or(0.0, |s| s.value)
+}
 
 /// CI : aucun serveur oublié. Sans cette garde, une variable mal écrite laisserait passer des
 /// tests qui n'ont rien vérifié.
@@ -1299,6 +1307,7 @@ async fn postgres_end_to_end() {
         .await
         .unwrap();
     assert!(plan.analyzed);
+    assert!(measure(&plan, StatKind::LogicalReads) > 0.0);
     assert!(plan.execution_ms.is_some());
     assert_eq!(
         run("SELECT count(*) FROM dnk_test.items").await.first_rows[0][0],
@@ -1707,6 +1716,9 @@ async fn mysql_end_to_end() {
         .unwrap();
     assert!(plan.analyzed);
     assert!(plan.root.actual_ms.is_some());
+    // Deux clients, deux commandes : au moins quatre lignes lues, et rien d'une autre requête.
+    let read = measure(&plan, StatKind::RowsScanned) + measure(&plan, StatKind::RowsIndexed);
+    assert!((4.0..20.0).contains(&read), "{:?}", plan.statistics);
     if mariadb {
         sessions
             .explain(&id, "DELETE FROM commandes WHERE total > 100", true)
