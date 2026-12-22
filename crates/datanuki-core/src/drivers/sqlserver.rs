@@ -14,14 +14,15 @@ use tiberius::{
     SqlBrowser,
 };
 use tokio::net::TcpStream;
-use tokio::sync::mpsc::{Sender, UnboundedSender};
+use tokio::sync::mpsc::{channel, Receiver, Sender, UnboundedSender};
 use tokio::sync::Notify;
+use tokio::task::JoinHandle;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 use super::tls;
 use crate::driver::{
-    first_keyword, missing, opens_transaction, returns_rows, transaction_keyword, Canceller,
-    Driver, ScanItem, SCAN_BATCH,
+    first_keyword, missing, next_cursor, opens_transaction, pageable, transaction_keyword,
+    Canceller, Driver, ScanItem, SCAN_BATCH,
 };
 use crate::entra::{EntraAuth, TokenSource};
 use crate::notifications::{
@@ -47,7 +48,11 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 const CANCEL_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub struct SqlServerDriver {
-    client: SqlClient,
+    /// Absente seulement pendant qu'un curseur l'emploie (`make_way` la récupère), ou perdue avec
+    /// lui (`broken`).
+    client: Option<SqlClient>,
+    /// Lecture limitée dont la suite n'a pas encore été lue.
+    cursor: Option<SqlCursor>,
     /// Validation manuelle : une modification ouvre une transaction (`opens_transaction`).
     /// Pas IMPLICIT_TRANSACTIONS : il en ouvrirait une à chaque lecture du catalogue.
     manual: bool,
@@ -67,6 +72,109 @@ pub struct SqlServerDriver {
     database: Option<String>,
     /// Annulation demandée par `SqlServerCanceller` (attendue pendant `execute`).
     cancel: Arc<Notify>,
+}
+
+/// Flux d'une requête lu à la demande. Il emprunte la connexion, prêtée le temps de la lecture à
+/// une tâche (`serve`) : chaque commande (un nombre de lignes) lui fait envoyer un lot ; fermer
+/// `orders` arrête la requête et rend la connexion.
+struct SqlCursor {
+    id: CursorId,
+    orders: Sender<usize>,
+    chunks: Receiver<tiberius::Result<Chunk>>,
+    task: JoinHandle<Option<SqlClient>>,
+}
+
+struct Chunk {
+    /// Avec le premier lot.
+    columns: Vec<ColumnMeta>,
+    page: CursorRows,
+}
+
+fn metas(columns: &[tiberius::Column]) -> Vec<ColumnMeta> {
+    columns
+        .iter()
+        .map(|c| {
+            ColumnMeta::new(
+                c.name(),
+                type_name(c.column_type()),
+                kind_of(c.column_type()),
+            )
+        })
+        .collect()
+}
+
+/// Tâche d'un curseur ; rend la connexion, ou rien si le serveur n'a pas confirmé l'arrêt.
+async fn serve(
+    mut client: SqlClient,
+    sql: String,
+    mut orders: Receiver<usize>,
+    chunks: Sender<tiberius::Result<Chunk>>,
+) -> Option<SqlClient> {
+    let Some(mut wanted) = orders.recv().await else {
+        return Some(client);
+    };
+    // Vrai : flux lu jusqu'au bout (ou en erreur) ; faux : arrêté, le serveur l'envoie encore.
+    let finished = 'read: {
+        let opened = tokio::select! {
+            biased;
+            stream = client.simple_query(sql) => stream,
+            _ = orders.recv() => break 'read false,
+        };
+        let mut stream = match opened {
+            Ok(stream) => stream,
+            Err(e) => {
+                let _ = chunks.send(Err(e)).await;
+                break 'read true;
+            }
+        };
+        let mut columns = Vec::new();
+        let mut pending: Option<Row> = None;
+        loop {
+            let mut rows: Vec<Row> = pending.take().into_iter().collect();
+            let more = loop {
+                let item = tokio::select! {
+                    biased;
+                    item = stream.try_next() => item,
+                    _ = orders.recv() => break 'read false,
+                };
+                match item {
+                    Ok(Some(QueryItem::Metadata(meta))) => columns = metas(meta.columns()),
+                    Ok(Some(QueryItem::Row(row))) => {
+                        let row = row.cells().map(|(_, data)| value(data)).collect();
+                        if rows.len() >= wanted {
+                            pending = Some(row);
+                            break true;
+                        }
+                        rows.push(row);
+                    }
+                    Ok(None) => break false,
+                    Err(e) => {
+                        let _ = chunks.send(Err(e)).await;
+                        break 'read true;
+                    }
+                }
+            };
+            let chunk = Chunk {
+                columns: std::mem::take(&mut columns),
+                page: CursorRows { rows, more },
+            };
+            let _ = chunks.send(Ok(chunk)).await;
+            if !more {
+                break 'read true;
+            }
+            match orders.recv().await {
+                Some(next) => wanted = next,
+                None => break 'read false,
+            }
+        }
+    };
+    if !finished {
+        let stopped = tokio::time::timeout(CANCEL_TIMEOUT, client.cancel_query()).await;
+        if !matches!(stopped, Ok(Ok(()))) {
+            return None;
+        }
+    }
+    Some(client)
 }
 
 /// Connexion coupée, ou inutilisable sans être rouverte : erreur réseau, protocole
@@ -316,7 +424,8 @@ impl SqlServerDriver {
     async fn start(config: Config, named: bool, entra: Option<TokenSource>) -> Result<Self> {
         let client = Self::open(&config, named).await?;
         Ok(Self {
-            client,
+            client: Some(client),
+            cursor: None,
             manual: false,
             config,
             named,
@@ -367,15 +476,67 @@ impl SqlServerDriver {
             let token = source.token().await?;
             self.config.authentication(AuthMethod::aad_token(token));
         }
-        self.client = Self::open(&self.config, self.named).await?;
+        self.client = Some(Self::open(&self.config, self.named).await?);
         self.broken = false;
         self.last_used = Instant::now();
         if let Some(database) = self.database.clone() {
             let sql = format!("USE [{}]", database.replace(']', "]]"));
-            let outcome = async { self.client.simple_query(sql).await?.into_results().await }.await;
+            let outcome =
+                async { self.client().simple_query(sql).await?.into_results().await }.await;
             outcome.map_err(|e| self.fail(e))?;
         }
         Ok(())
+    }
+
+    /// Connexion ; après `ready`, qui la récupère ou la rouvre.
+    fn client(&mut self) -> &mut SqlClient {
+        self.client.as_mut().expect("rendue par `ready`")
+    }
+
+    /// Lot suivant du curseur ouvert, ou `None` s'il est annulé entre-temps. Curseur fermé quand
+    /// il n'a plus rien à lire.
+    async fn read_cursor(
+        &mut self,
+        max_rows: usize,
+        cancelled: impl std::future::Future<Output = ()>,
+    ) -> Option<tiberius::Result<Chunk>> {
+        let cursor = self.cursor.as_mut()?;
+        let read = async {
+            let _ = cursor.orders.send(max_rows).await;
+            cursor.chunks.recv().await.unwrap_or_else(|| {
+                Err(tiberius::error::Error::Io {
+                    kind: std::io::ErrorKind::BrokenPipe,
+                    message: "cursor".into(),
+                })
+            })
+        };
+        let chunk = tokio::select! {
+            biased;
+            chunk = read => Some(chunk),
+            () = cancelled => None,
+        };
+        if !matches!(&chunk, Some(Ok(chunk)) if chunk.page.more) {
+            self.make_way().await;
+        }
+        self.last_used = Instant::now();
+        chunk
+    }
+
+    /// La suite d'une lecture peut-elle attendre sur cette connexion ? Pas dans une transaction ni
+    /// avec XACT_ABORT : arrêter la lecture annulerait la transaction (et une lecture en ouvre
+    /// une avec IMPLICIT_TRANSACTIONS).
+    async fn can_page(&mut self) -> Result<bool> {
+        const XACT_ABORT: i32 = 16384;
+        const IMPLICIT_TRANSACTIONS: i32 = 2;
+        let mask = XACT_ABORT | IMPLICIT_TRANSACTIONS;
+        let rows = self
+            .rows(&format!("SELECT @@TRANCOUNT, @@OPTIONS & {mask}"), &[])
+            .await?;
+        let number = |i: usize| {
+            rows.first()
+                .and_then(|r| r.try_get::<i32, _>(i).ok().flatten())
+        };
+        Ok(number(0) == Some(0) && number(1) == Some(0))
     }
 
     /// Erreur du pilote, en notant une connexion coupée (rouverte avant l'instruction
@@ -392,9 +553,10 @@ impl SqlServerDriver {
     /// été coupée. Une transaction ouverte est alors perdue (annulée par le serveur) : dit
     /// plutôt que d'exécuter la suite hors de la transaction.
     async fn ready(&mut self) -> Result<()> {
+        self.make_way().await;
         if !self.broken && self.last_used.elapsed() >= IDLE_CHECK {
             let ping = async {
-                self.client
+                self.client()
                     .simple_query("SELECT 1")
                     .await?
                     .into_results()
@@ -421,7 +583,7 @@ impl SqlServerDriver {
     /// Après une annulation : Attention TDS (le serveur arrête le lot, la connexion reste
     /// utilisable), sinon connexion rouverte.
     async fn after_cancel(&mut self) {
-        let acknowledged = tokio::time::timeout(CANCEL_TIMEOUT, self.client.cancel_query()).await;
+        let acknowledged = tokio::time::timeout(CANCEL_TIMEOUT, self.client().cancel_query()).await;
         if !matches!(acknowledged, Ok(Ok(()))) {
             self.broken = true;
         }
@@ -436,7 +598,7 @@ impl SqlServerDriver {
     ) -> Result<Vec<tiberius::Row>> {
         self.ready().await?;
         let first = async {
-            self.client
+            self.client()
                 .query(sql, params)
                 .await?
                 .into_first_result()
@@ -450,7 +612,7 @@ impl SqlServerDriver {
             other => return other.map_err(|e| self.fail(e)),
         }
         let retry = async {
-            self.client
+            self.client()
                 .query(sql, params)
                 .await?
                 .into_first_result()
@@ -458,6 +620,89 @@ impl SqlServerDriver {
         }
         .await;
         retry.map_err(|e| self.fail(e))
+    }
+
+    /// `execute`, avec un curseur gardé ouvert si `paged` et si la session s'y prête.
+    async fn execute_with(
+        &mut self,
+        sql: &str,
+        max_rows: usize,
+        paged: bool,
+    ) -> Result<StatementResult> {
+        // Annulation (`SqlServerCanceller`) attendue dès maintenant : demandée pendant la
+        // vérification de la connexion, elle compte aussi (`enable`).
+        let signal = self.cancel.clone();
+        let cancelled = signal.notified();
+        tokio::pin!(cancelled);
+        cancelled.as_mut().enable();
+        self.ready().await?;
+        if self.manual && opens_transaction(sql) && self.trancount().await? == 0 {
+            self.batch("BEGIN TRANSACTION").await?;
+            self.in_tx = true;
+        }
+        if cancelled.as_mut().now_or_never().is_some() {
+            return Err(err!(Cancelled));
+        }
+        let outcome = if paged && self.can_page().await? {
+            let client = self.client.take().expect("rendue par `ready`");
+            let (orders, received) = channel(1);
+            let (sent, chunks) = channel(1);
+            let id = next_cursor();
+            self.cursor = Some(SqlCursor {
+                id,
+                orders,
+                chunks,
+                task: tokio::spawn(serve(client, sql.to_string(), received, sent)),
+            });
+            let read = self.read_cursor(max_rows, &mut cancelled).await;
+            let Some(read) = read else {
+                return Err(err!(Cancelled));
+            };
+            read.map(|chunk| StatementResult {
+                columns: chunk.columns,
+                rows: chunk.page.rows,
+                truncated: chunk.page.more,
+                cursor: chunk.page.more.then_some(id),
+                ..StatementResult::default()
+            })
+        } else {
+            let outcome = tokio::select! {
+                biased;
+                outcome = run(self.client(), sql, max_rows) => Some(outcome),
+                () = &mut cancelled => None,
+            };
+            let Some(outcome) = outcome else {
+                self.after_cancel().await;
+                return Err(err!(Cancelled));
+            };
+            outcome
+        };
+        self.last_used = Instant::now();
+        let result = match outcome {
+            // Connexion coupée sous une lecture, hors transaction : relue une fois sur une
+            // connexion rouverte (une modification n'est jamais relancée : elle a pu passer).
+            Err(e) if is_broken(&e) && !self.in_tx && crate::session::read_only(sql) => {
+                self.reconnect().await?;
+                let mut result = run(self.client(), sql, max_rows)
+                    .await
+                    .map_err(|e| self.fail(e))?;
+                result.reconnected = true;
+                result
+            }
+            other => other.map_err(|e| self.fail(e))?,
+        };
+        // Base changée par la feuille : reprise si la connexion doit être rouverte.
+        if first_keyword(sql) == "use" {
+            self.database = self
+                .rows("SELECT DB_NAME()", &[])
+                .await?
+                .first()
+                .and_then(|r| r.try_get::<&str, _>(0).ok().flatten().map(str::to_string));
+        }
+        if transaction_keyword(sql).is_some() {
+            self.in_tx = self.trancount().await? > 0;
+        }
+        Ok(result)
     }
 
     /// Transactions ouvertes (`@@TRANCOUNT`).
@@ -472,7 +717,7 @@ impl SqlServerDriver {
 
     async fn batch(&mut self, sql: &str) -> Result<()> {
         self.ready().await?;
-        let outcome = async { self.client.simple_query(sql).await?.into_results().await }.await;
+        let outcome = async { self.client().simple_query(sql).await?.into_results().await }.await;
         outcome.map(drop).map_err(|e| self.fail(e))
     }
 }
@@ -578,17 +823,7 @@ async fn read_stream(
     while let Some(item) = stream.try_next().await? {
         match item {
             QueryItem::Metadata(meta) => sets.push(StatementResult {
-                columns: meta
-                    .columns()
-                    .iter()
-                    .map(|c| {
-                        ColumnMeta::new(
-                            c.name(),
-                            type_name(c.column_type()),
-                            kind_of(c.column_type()),
-                        )
-                    })
-                    .collect(),
+                columns: metas(meta.columns()),
                 ..StatementResult::default()
             }),
             QueryItem::Row(row) => {
@@ -609,13 +844,13 @@ async fn read_stream(
 }
 
 /// Instruction de la feuille : lignes (au plus `max_rows` par jeu de résultats) ou nombre
-/// de lignes modifiées.
+/// de lignes modifiées. Un lot ordinaire, comme SSMS, sauf pour une modification.
 async fn run(
     client: &mut SqlClient,
     sql: &str,
     max_rows: usize,
 ) -> tiberius::Result<StatementResult> {
-    if batch_returns_rows(sql) {
+    if !counted_batch(sql) {
         let stream = client.simple_query(sql).await?;
         return read_stream(stream, max_rows).await;
     }
@@ -626,15 +861,15 @@ async fn run(
     })
 }
 
-/// Lot qui peut renvoyer des lignes : requête, EXEC, ou lot qui commence par une
-/// déclaration, un bloc ou une option (`DECLARE @n …; EXEC …; SELECT @n`, `SET NOCOUNT ON;
-/// SELECT …`). Les autres passent par `execute`, qui donne les lignes modifiées.
-fn batch_returns_rows(sql: &str) -> bool {
-    returns_rows(sql)
-        || matches!(
-            first_keyword(sql).as_str(),
-            "declare" | "begin" | "if" | "while" | "set"
-        )
+/// Modification exécutée par `sp_executesql` (`Client::execute`), seul moyen d'avoir le nombre
+/// de lignes modifiées. Rien d'autre n'y passe : CREATE VIEW, PROCEDURE, SCHEMA… y sont refusés
+/// (ils doivent commencer leur lot), une table temporaire y disparaît aussitôt créée et COMMIT
+/// ou ROLLBACK y sont des erreurs (transactions en nombre différent avant et après).
+fn counted_batch(sql: &str) -> bool {
+    matches!(
+        first_keyword(sql).as_str(),
+        "insert" | "update" | "delete" | "merge"
+    )
 }
 
 /// Annule l'instruction en cours : `execute` envoie alors une Attention TDS au serveur.
@@ -775,61 +1010,61 @@ impl Driver for SqlServerDriver {
     }
 
     async fn execute(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
-        // Annulation (`SqlServerCanceller`) attendue dès maintenant : demandée pendant la
-        // vérification de la connexion, elle compte aussi (`enable`).
+        self.execute_with(sql, max_rows, false).await
+    }
+
+    async fn execute_paged(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
+        self.execute_with(sql, max_rows, pageable(sql)).await
+    }
+
+    fn has_cursor(&self, id: CursorId) -> bool {
+        self.cursor.as_ref().is_some_and(|c| c.id == id)
+    }
+
+    async fn fetch_cursor(&mut self, id: CursorId, max_rows: usize) -> Result<Option<CursorRows>> {
+        if !self.has_cursor(id) {
+            return Ok(None);
+        }
         let signal = self.cancel.clone();
-        let cancelled = signal.notified();
-        tokio::pin!(cancelled);
-        cancelled.as_mut().enable();
-        self.ready().await?;
-        if self.manual && opens_transaction(sql) && self.trancount().await? == 0 {
-            self.batch("BEGIN TRANSACTION").await?;
-            self.in_tx = true;
-        }
-        if cancelled.as_mut().now_or_never().is_some() {
-            return Err(err!(Cancelled));
-        }
-        let outcome = tokio::select! {
-            biased;
-            outcome = run(&mut self.client, sql, max_rows) => Some(outcome),
-            () = &mut cancelled => None,
-        };
-        let Some(outcome) = outcome else {
-            self.after_cancel().await;
-            return Err(err!(Cancelled));
-        };
-        self.last_used = Instant::now();
-        let result = match outcome {
-            // Connexion coupée sous une lecture, hors transaction : relue une fois sur une
-            // connexion rouverte (une modification n'est jamais relancée : elle a pu passer).
-            Err(e) if is_broken(&e) && !self.in_tx && crate::session::read_only(sql) => {
-                self.reconnect().await?;
-                let mut result = run(&mut self.client, sql, max_rows)
-                    .await
-                    .map_err(|e| self.fail(e))?;
-                result.reconnected = true;
-                result
+        match self.read_cursor(max_rows, signal.notified()).await {
+            None => Err(err!(Cancelled)),
+            Some(Ok(chunk)) => Ok(Some(chunk.page)),
+            // Connexion coupée : la requête est relancée sur une nouvelle.
+            Some(Err(e)) if is_broken(&e) => {
+                self.broken = true;
+                Ok(None)
             }
-            other => other.map_err(|e| self.fail(e))?,
+            Some(Err(e)) => Err(self.fail(e)),
+        }
+    }
+
+    async fn close_cursor(&mut self, id: CursorId) {
+        if self.has_cursor(id) {
+            self.make_way().await;
+        }
+    }
+
+    async fn make_way(&mut self) {
+        let Some(SqlCursor { orders, task, .. }) = self.cursor.take() else {
+            return;
         };
-        // Base changée par la feuille : reprise si la connexion doit être rouverte.
-        if first_keyword(sql) == "use" {
-            self.database = self
-                .rows("SELECT DB_NAME()", &[])
-                .await?
-                .first()
-                .and_then(|r| r.try_get::<&str, _>(0).ok().flatten().map(str::to_string));
+        drop(orders);
+        self.client = task.await.ok().flatten();
+        if self.client.is_none() {
+            self.broken = true;
         }
-        if transaction_keyword(sql).is_some() {
-            self.in_tx = self.trancount().await? > 0;
-        }
-        Ok(result)
+    }
+
+    /// Plus court qu'ailleurs : hors isolation par versions, la lecture suspendue garde un verrou
+    /// partagé sur la page où elle s'est arrêtée, qui fait attendre les modifications.
+    fn cursor_idle(&self) -> Duration {
+        Duration::from_secs(30)
     }
 
     async fn scan(&mut self, sql: &str, tx: Sender<ScanItem>) -> Result<()> {
         self.ready().await?;
         // Premier jeu de résultats seulement ; le reste du flux est lu et ignoré.
-        let mut stream = self.client.simple_query(sql).await.map_err(sql_error)?;
+        let mut stream = self.client().simple_query(sql).await.map_err(sql_error)?;
         let mut sets = 0;
         let mut batch = Vec::with_capacity(SCAN_BATCH);
         let mut open = true;
@@ -838,17 +1073,7 @@ impl Driver for SqlServerDriver {
                 QueryItem::Metadata(meta) => {
                     sets += 1;
                     if sets == 1 && open {
-                        let columns = meta
-                            .columns()
-                            .iter()
-                            .map(|c| {
-                                ColumnMeta::new(
-                                    c.name(),
-                                    type_name(c.column_type()),
-                                    kind_of(c.column_type()),
-                                )
-                            })
-                            .collect();
+                        let columns = metas(meta.columns());
                         open = tx.send(ScanItem::Columns(columns)).await.is_ok();
                     }
                 }
@@ -977,13 +1202,21 @@ impl Driver for SqlServerDriver {
     }
 
     async fn in_transaction(&mut self) -> Result<bool> {
+        // Un curseur n'est ouvert que hors transaction : le demander au serveur le fermerait.
+        if self.cursor.is_some() {
+            return Ok(false);
+        }
         Ok(self.trancount().await? > 0)
     }
 
     async fn check_alive(&mut self) -> Result<SessionHealth> {
+        // Lecture en attente : la vérification la fermerait, et elle vient de servir.
+        if self.cursor.is_some() {
+            return Ok(SessionHealth::default());
+        }
         if !self.broken {
             let ping = tokio::time::timeout(PING_TIMEOUT, async {
-                self.client
+                self.client()
                     .simple_query("SELECT 1")
                     .await?
                     .into_results()
@@ -1029,7 +1262,7 @@ impl Driver for SqlServerDriver {
         if !analyze {
             self.batch("SET SHOWPLAN_XML ON").await?;
             let outcome = async {
-                let stream = self.client.simple_query(sql).await.map_err(sql_error)?;
+                let stream = self.client().simple_query(sql).await.map_err(sql_error)?;
                 read_stream(stream, 1).await.map_err(sql_error)
             }
             .await;
@@ -1057,7 +1290,7 @@ impl Driver for SqlServerDriver {
         self.batch("SET STATISTICS XML ON").await?;
         let outcome = async {
             let results = self
-                .client
+                .client()
                 .simple_query(sql)
                 .await
                 .map_err(sql_error)?
@@ -1847,15 +2080,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lots_qui_renvoient_des_lignes() {
-        assert!(batch_returns_rows("SELECT 1"));
-        assert!(batch_returns_rows("EXEC dbo.p @a = 1"));
-        assert!(batch_returns_rows(
-            "DECLARE @n int;\nEXEC dbo.p @n = @n OUTPUT;\nSELECT @n AS n;"
-        ));
-        assert!(batch_returns_rows("SET NOCOUNT ON; SELECT 1"));
-        assert!(batch_returns_rows("IF 1 = 1 SELECT 1 ELSE SELECT 2"));
-        assert!(!batch_returns_rows("UPDATE t SET a = 1"));
-        assert!(!batch_returns_rows("CREATE TABLE t (a int)"));
+    fn lots_comptes() {
+        assert!(counted_batch("UPDATE t SET a = 1"));
+        assert!(counted_batch("/* a */ insert into #t values (1)"));
+        for sql in [
+            "SELECT 1",
+            "EXEC dbo.p @a = 1",
+            "DECLARE @n int; SELECT @n AS n;",
+            "CREATE VIEW v AS SELECT 1 AS a",
+            "CREATE TABLE #t (a int)",
+            "ROLLBACK",
+        ] {
+            assert!(!counted_batch(sql), "{sql}");
+        }
     }
 }

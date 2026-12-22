@@ -217,6 +217,7 @@ pub fn run() {
             commands::open_session,
             commands::close_session,
             commands::execute,
+            commands::fetch_more,
             commands::result_page,
             commands::cell_bytes,
             commands::open_cell_file,

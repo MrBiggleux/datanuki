@@ -41,6 +41,14 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Object tree: “Recompile” on an Oracle package no longer reports success when its body is still invalid
 * AI helpers with GitHub Copilot: the model list shows every model of your subscription, read from Copilot CLI, instead of “auto” only
 * SQL*Plus on Windows, with the Instant Client Light installed by Datanuki: the connection no longer fails with “ORA-12735: Instant Client Light: unsupported client character set”
+* SQL Server: `CREATE` or `ALTER` of a view, procedure, function, trigger or schema works from a worksheet (it always failed, “must be the first statement in a query batch”), a `#temporary` table stays after the statement that creates it, and a typed `COMMIT` or `ROLLBACK` no longer reports a transaction count error
+* Oracle: descending and function-based indexes show their column or expression instead of `SYS_NC00011$`, in the table designer, the tree and the comparison; the primary key comes first among a table’s indexes
+* PostgreSQL: cancelling a query at the very moment it starts always stops it
+* PostgreSQL and SQL Server, manual commit: the tree and autocompletion no longer wait for a long query of the worksheet when no change is pending
+
+### ⚡ Performance
+
+* “+N rows” and “All rows” no longer run the query again on PostgreSQL, SQL Server and Oracle: the read resumes where it stopped, and the grid keeps its position, its sort and its edits. SQL Server and PostgreSQL also stop sending the rest of a huge table once the limit is reached. The pending read is closed after a while (30 seconds on SQL Server, one minute on PostgreSQL, a quarter of an hour on Oracle), or before any change made from Datanuki, so that it holds no lock for long; “+N rows” then runs the query again, as before
 
 ## 0.8.2 (2026-12-18)
 

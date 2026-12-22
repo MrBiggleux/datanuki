@@ -55,6 +55,7 @@ import type {
   Dependencies,
   ResultDiff,
   ExecOutcome,
+  MoreRows,
   ExportOptions,
   ExportSummary,
   ObjectKind,
@@ -410,9 +411,10 @@ export interface Backend {
    * `run` : nom de l'exécution (feuille), pour l'annuler seule avec `cancel`. Une instruction
    * lancée pendant qu'une autre occupe la connexion part sur une connexion de plus (validation
    * automatique) ou attend son tour (validation manuelle).
+   * `paged` : la suite d'un résultat limité pourra être demandée à `fetchMore`.
    *
-   * `documents` : la même requête découpée (`documentQuery`), pour ne lire de ses documents
-   * (BLOB…) que la taille et le début ; `cellBytes` lit le reste à la demande.
+   * `documents` (avec `paged`) : la même requête découpée (`documentQuery`), pour ne lire de ses
+   * documents (BLOB…) que la taille et le début ; `cellBytes` lit le reste à la demande.
    */
   execute(
     sessionId: string,
@@ -420,8 +422,15 @@ export interface Backend {
     maxRows: number,
     binds?: BindVariable[],
     run?: string,
+    paged?: boolean,
     documents?: DocumentQuery | null,
   ): Promise<ExecOutcome>;
+  /**
+   * Lit au plus `maxRows` lignes de plus d'un résultat limité, là où sa lecture s'était arrêtée ;
+   * elles s'ajoutent au résultat (`resultPage`). `null` : la lecture n'est plus ouverte dans la
+   * base (délai passé, connexion employée depuis…), la requête est à relancer.
+   */
+  fetchMore(resultId: string, maxRows: number, run?: string): Promise<MoreRows | null>;
   resultPage(resultId: string, offset: number, limit: number): Promise<Row[]>;
   /** Contenu complet d'une cellule binaire (visionneuse) ; NULL : vide. */
   cellBytes(resultId: string, row: number, column: number): Promise<Uint8Array>;

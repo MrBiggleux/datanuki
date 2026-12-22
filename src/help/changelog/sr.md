@@ -41,6 +41,14 @@
 * Stablo objekata: „Ponovo kompajliraj” na Oracle paketu više ne javlja uspeh kada njegovo telo ostane neispravno
 * AI pomoć uz GitHub Copilot: lista modela prikazuje sve modele vaše pretplate, pročitane iz Copilot CLI-ja, umesto samo „auto”
 * SQL*Plus na Windows-u, sa Instant Client Light klijentom koji instalira Datanuki: veza više ne propada sa greškom „ORA-12735: Instant Client Light: unsupported client character set“
+* SQL Server: `CREATE` ili `ALTER` pogleda, procedure, funkcije, okidača ili šeme radi iz radnog lista (do sada je uvek bio odbijen, „must be the first statement in a query batch”), `#privremena` tabela ostaje posle naredbe koja je pravi, a uneti `COMMIT` ili `ROLLBACK` više ne prijavljuje grešku o broju transakcija
+* Oracle: opadajući indeksi i indeksi nad izrazom prikazuju svoju kolonu ili izraz umesto `SYS_NC00011$`, u dizajnu tabele, stablu i poređenju; primarni ključ je prvi među indeksima tabele
+* PostgreSQL: otkazivanje upita u samom trenutku pokretanja uvek ga zaustavlja
+* PostgreSQL i SQL Server, ručna potvrda: stablo i automatsko dovršavanje više ne čekaju dug upit iz radnog lista kada nema izmena za potvrdu
+
+### ⚡ Performanse
+
+* „+N redova” i „Svi redovi” više ne izvršavaju upit ponovo na PostgreSQL-u, SQL Serveru i Oracle-u: čitanje se nastavlja tamo gde je stalo, a mreža zadržava položaj, sortiranje i izmene. SQL Server i PostgreSQL takođe prestaju da šalju ostatak ogromne tabele kada se dostigne ograničenje. Čitanje na čekanju zatvara se posle nekog vremena (30 sekundi na SQL Serveru, minut na PostgreSQL-u, četvrt sata na Oracle-u), ili pre svake izmene iz Datanukija, da ne bi dugo držalo zaključavanja; „+N redova” tada ponovo izvršava upit, kao i ranije
 
 ## 0.8.2 (2026-12-18)
 

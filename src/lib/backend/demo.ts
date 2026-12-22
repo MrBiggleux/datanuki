@@ -142,7 +142,14 @@ const opensTransaction = (sql: string) =>
 
 const sessions = new Map<string, DemoSession>();
 /** Résultats gardés : lignes envoyées à l'interface, et valeurs d'origine (octets des BLOB). */
-const results = new Map<string, { columns: ColumnMeta[]; rows: Row[]; raw?: unknown[][] }>();
+interface DemoResult {
+  columns: ColumnMeta[];
+  rows: Row[];
+  raw?: unknown[][];
+  /** Résultat limité : le même avec plus de lignes (sql.js relit, là où le moteur continue). */
+  again?: (maxRows: number) => ExecOutcome;
+}
+const results = new Map<string, DemoResult>();
 
 /** Aperçu hexadécimal d'un BLOB, comme le moteur (`hex_preview`). */
 function hexPreview(bytes: Uint8Array): string {
@@ -630,7 +637,8 @@ function runQuery(
     // Masquage des données de la connexion, comme le moteur : avant de garder le résultat.
     maskResult(masking, columns, rows);
     const resultId = `r${++counter}`;
-    results.set(resultId, { columns, rows, raw });
+    const again = (limit: number) => runQuery(db, provider, sql, limit, performance.now(), masking);
+    results.set(resultId, { columns, rows, raw, ...(truncated ? { again } : {}) });
     return {
       resultId,
       columns,
@@ -2245,6 +2253,17 @@ export const demoBackend: Backend = {
     if (value === null || value === undefined) return new Uint8Array();
     if (value instanceof Uint8Array) return value.slice();
     throw engineError('unsupported', undefined, 'bytes');
+  },
+  async fetchMore(resultId, maxRows) {
+    const result = results.get(resultId);
+    if (!result?.again) return null;
+    await latency(60);
+    const outcome = result.again(result.rows.length + maxRows);
+    const longer = results.get(outcome.resultId!)!;
+    results.delete(outcome.resultId!);
+    results.set(resultId, longer);
+    const { rowCount, truncated, elapsedMs } = outcome;
+    return { rowCount, truncated, elapsedMs };
   },
   async resultPage(resultId, offset, limit) {
     const result = results.get(resultId);

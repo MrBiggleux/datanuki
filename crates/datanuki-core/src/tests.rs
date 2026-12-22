@@ -1,8 +1,32 @@
-//! Tests de bout en bout du moteur : SQLite (toujours), PostgreSQL si la variable
-//! `DATANUKI_TEST_PG` donne un serveur (`hôte:port:base:utilisateur:mot de passe`).
+//! Tests de bout en bout du moteur : SQLite (toujours), et les serveurs donnés par une variable
+//! d'environnement (test ignoré sans elle) : PostgreSQL `DATANUKI_TEST_PG`
+//! (`hôte:port:base:utilisateur:mot de passe`), MySQL / MariaDB `DATANUKI_TEST_MYSQL`
+//! (`hôte:port:utilisateur:mot de passe`), SQL Server `DATANUKI_TEST_SQLSERVER` (comme
+//! PostgreSQL), Oracle `DATANUKI_TEST_ORACLE` (`hôte:port:utilisateur:mot de passe:SID:service`).
+//! `DATANUKI_TEST_REQUIRED=1` (CI) : une variable absente est un échec.
 
 use crate::types::*;
 use crate::{ErrorCode, Sessions};
+
+mod cursors;
+mod oracle;
+mod sqlserver;
+
+/// CI : aucun serveur oublié. Sans cette garde, une variable mal écrite laisserait passer des
+/// tests qui n'ont rien vérifié.
+#[test]
+fn serveurs_exiges() {
+    if std::env::var_os("DATANUKI_TEST_REQUIRED").is_none() {
+        return;
+    }
+    assert!(postgres_config().is_some(), "DATANUKI_TEST_PG");
+    assert!(mysql_config().is_some(), "DATANUKI_TEST_MYSQL");
+    assert!(
+        sqlserver::sqlserver_config().is_some(),
+        "DATANUKI_TEST_SQLSERVER"
+    );
+    assert!(oracle_config().is_some(), "DATANUKI_TEST_ORACLE");
+}
 
 fn sqlite_config(file: &str) -> ConnectionConfig {
     ConnectionConfig {
@@ -316,7 +340,20 @@ async fn mysql_read_only() {
         return;
     };
     // Données seulement : le DDL n'est pas vérifié ici (l'interface le refuse dans tous les cas).
+    // Sa propre base : un serveur neuf n'en a aucune.
+    let sessions = Sessions::new();
+    let admin = sessions.open(&config, Some(&password)).await.unwrap();
+    let run = |sql: &'static str| {
+        let (sessions, id) = (&sessions, admin.session_id.clone());
+        async move { sessions.execute(&id, sql, 1).await.unwrap() }
+    };
+    run("CREATE DATABASE IF NOT EXISTS dn_lecture").await;
+    let config = ConnectionConfig {
+        database: "dn_lecture".into(),
+        ..config
+    };
     check_read_only(&config, Some(&password), false).await;
+    run("DROP DATABASE dn_lecture").await;
 }
 
 /// Tunnel SSH réel : `DATANUKI_TEST_SSH=hôte:port:utilisateur:mot de passe` (serveur SSH),
@@ -857,13 +894,13 @@ async fn sqlite_cancel_waiting_run() {
             Some("feuille-1"),
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
             1,
-            &[], None)
+            &[])
         .await
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let (s, i) = (sessions.clone(), id.clone());
     let waiting = tokio::spawn(async move {
-        s.execute_run(&i, Some("feuille-2"), "SELECT 1", 1, &[], None)
+        s.execute_run(&i, Some("feuille-2"), "SELECT 1", 1, &[])
             .await
     });
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -1371,26 +1408,19 @@ async fn postgres_end_to_end() {
     // tourne, et s'annule seule.
     let (s, i) = (sessions.clone(), id.clone());
     let first = tokio::spawn(async move {
-        s.execute_run(
-            &i,
-            Some("feuille-1"),
-            "SELECT pg_sleep(3), 1 AS un",
-            1,
-            &[],
-            None,
-        )
-        .await
+        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(3), 1 AS un", 1, &[])
+            .await
     });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     let quick = sessions
-        .execute_run(&id, Some("feuille-2"), "SELECT 42 AS reponse", 1, &[], None)
+        .execute_run(&id, Some("feuille-2"), "SELECT 42 AS reponse", 1, &[])
         .await
         .unwrap();
     assert_eq!(quick.first_rows[0][0], Value::Int(42));
     assert!(!first.is_finished(), "sans attendre la première");
     let (s, i) = (sessions.clone(), id.clone());
     let second = tokio::spawn(async move {
-        s.execute_run(&i, Some("feuille-2"), "SELECT pg_sleep(10)", 1, &[], None)
+        s.execute_run(&i, Some("feuille-2"), "SELECT pg_sleep(10)", 1, &[])
             .await
     });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -1407,12 +1437,12 @@ async fn postgres_end_to_end() {
     sessions.set_auto_commit(&id, false).await.unwrap();
     let (s, i) = (sessions.clone(), id.clone());
     let first = tokio::spawn(async move {
-        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(2)", 1, &[], None)
+        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(2)", 1, &[])
             .await
     });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     sessions
-        .execute_run(&id, Some("feuille-2"), "SELECT 1", 1, &[], None)
+        .execute_run(&id, Some("feuille-2"), "SELECT 1", 1, &[])
         .await
         .unwrap();
     assert!(
@@ -1426,7 +1456,7 @@ async fn postgres_end_to_end() {
         .unwrap();
     let (s, i) = (sessions.clone(), id.clone());
     let first = tokio::spawn(async move {
-        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(1)", 1, &[], None)
+        s.execute_run(&i, Some("feuille-1"), "SELECT pg_sleep(1)", 1, &[])
             .await
     });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -1437,7 +1467,6 @@ async fn postgres_end_to_end() {
             "SELECT count(*) FROM dnk_attente",
             1,
             &[],
-            None,
         )
         .await
         .unwrap();
@@ -3087,7 +3116,9 @@ async fn check_copy(sessions: &Sessions, target: &str, types: [&str; 5]) {
         .await
         .unwrap();
     assert_eq!(done.rows, 4500);
-    assert_eq!((steps[0], *steps.last().unwrap()), (500, 4500));
+    // Lignes par instruction : 500, moins pour Oracle.
+    let lot = |columns| crate::import::batch_size(sessions.provider(target).unwrap(), columns);
+    assert_eq!((steps[0], *steps.last().unwrap()), (lot(5), 4500));
     assert_eq!(
         texts(sessions, target, "SELECT count(*), sum(prix) FROM dn_copie").await[0]
             .iter()
@@ -3126,7 +3157,8 @@ async fn check_copy(sessions: &Sessions, target: &str, types: [&str; 5]) {
         .copy_table(&append, &stop, &mut |_| {})
         .await
         .unwrap_err();
-    assert_eq!(error.subject.as_deref(), Some("501-601"));
+    let first = 600 / lot(2) * lot(2) + 1;
+    assert_eq!(error.subject, Some(format!("{first}-601")));
     assert_eq!(
         texts(sessions, target, count).await[0][0].as_deref(),
         Some("4500")
@@ -3173,6 +3205,67 @@ async fn check_copy(sessions: &Sessions, target: &str, types: [&str; 5]) {
     // La session cible est revenue en validation automatique.
     assert!(!sessions.in_transaction(target).await.unwrap());
     sessions.execute(target, &drop, 1).await.unwrap();
+}
+
+/// Instantané d'un schéma (comparaison, santé) : lu en quelques requêtes, il dit la même chose
+/// que la lecture table par table. Rend le nom de ses objets hors tables.
+async fn check_snapshot(sessions: &Sessions, id: &str, schema: &str) -> Vec<String> {
+    let snapshot = sessions
+        .snapshot(id, schema, &FULL, &AtomicBool::new(false), &mut |_| {})
+        .await
+        .unwrap();
+    for table in &snapshot.tables {
+        let columns = sessions.columns(id, schema, &table.name).await.unwrap();
+        assert_eq!(table.columns, columns, "{}", table.name);
+        if table.kind == ObjectKind::Table {
+            let design = sessions
+                .table_design(id, schema, &table.name)
+                .await
+                .unwrap();
+            assert_eq!(table.design.as_ref(), Some(&design), "{}", table.name);
+        }
+    }
+    snapshot.objects.into_iter().map(|o| o.name).collect()
+}
+
+/// Copie d'une requête (identifiant, nom, prix, envoi, image) d'une base serveur vers SQLite :
+/// lignes, somme des prix, plus petit et plus grand envoi, image en hexadécimal, dernier nom.
+async fn copied_to_sqlite(sessions: &Sessions, source: &str, query: &str) -> Vec<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("cible.db");
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE cible (id INTEGER, nom TEXT, prix NUMERIC, envoi TEXT, image BLOB)",
+        )
+        .unwrap();
+    let target = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    let columns = [
+        ("id", "number"),
+        ("nom", "text"),
+        ("prix", "number"),
+        ("envoi", "text"),
+        ("image", "binary"),
+    ];
+    let request = copy_request(source, &target, query, "cible", &columns);
+    sessions
+        .copy_table(&request, &AtomicBool::new(false), &mut |_| {})
+        .await
+        .unwrap();
+    texts(
+        sessions,
+        &target,
+        "SELECT count(*), sum(prix), min(envoi), max(envoi), min(hex(image)), max(nom) FROM cible",
+    )
+    .await
+    .remove(0)
+    .into_iter()
+    .map(Option::unwrap)
+    .collect()
 }
 
 #[tokio::test]
@@ -3438,31 +3531,10 @@ async fn postgres_definitions() {
         .unwrap();
 }
 
-/// Serveur SQL Server de `DATANUKI_TEST_MSSQL` (`hôte:port:base:utilisateur:mot de passe`).
-fn sqlserver_config() -> Option<(ConnectionConfig, String)> {
-    let spec = std::env::var("DATANUKI_TEST_MSSQL").ok()?;
-    let parts: Vec<&str> = spec.splitn(5, ':').collect();
-    let [host, port, database, user, password] = parts[..] else {
-        return None;
-    };
-    Some((
-        ConnectionConfig {
-            provider: Provider::SqlServer,
-            host: host.into(),
-            port: port.parse().ok(),
-            database: database.into(),
-            username: user.into(),
-            ssl: SslMode::Disable,
-            ..sqlite_config("")
-        },
-        password.into(),
-    ))
-}
-
 #[tokio::test]
 async fn sqlserver_definitions() {
-    let Some((config, password)) = sqlserver_config() else {
-        eprintln!("DATANUKI_TEST_MSSQL absent : test SQL Server ignoré");
+    let Some((config, password)) = sqlserver::sqlserver_config() else {
+        eprintln!("DATANUKI_TEST_SQLSERVER absent : test SQL Server ignoré");
         return;
     };
     let sessions = Sessions::new();
@@ -3631,13 +3703,14 @@ async fn check_documents(config: &ConnectionConfig, password: Option<&str>, setu
         after: after.into(),
         order_by: Some("ORDER BY id".into()),
     };
-    let read = async |after: &str| {
+    let limited = async |after: &str, limit: usize| {
         let sql = format!("SELECT * {after}");
         let query = query(after);
         sessions
-            .execute_run(&id, None, &sql, 100, &[], Some(&query))
+            .execute_paged(&id, None, &sql, limit, &[], Some(&query))
             .await
     };
+    let read = async |after: &str| limited(after, 100).await;
     let from = "FROM dn_docs WHERE id < 10 ORDER BY id";
     let whole = sessions
         .execute(&id, &format!("SELECT * {from}"), 100)
@@ -3668,6 +3741,29 @@ async fn check_documents(config: &ConnectionConfig, password: Option<&str>, setu
             sessions.cell_bytes(&whole_id, row, 2).await.unwrap()
         );
     }
+    // Suite d'un résultat limité : ses documents sont lus en partie aussi, et par la bonne clé.
+    let first = limited(from, 2).await.unwrap();
+    assert_eq!((first.row_count, first.truncated), (2, true));
+    let first_id = first.result_id.clone().unwrap();
+    let next = sessions.fetch_more(&first_id, None, 100).await.unwrap();
+    let cursor = matches!(
+        config.provider,
+        Provider::Postgres | Provider::SqlServer | Provider::Oracle
+    );
+    assert_eq!(next.is_some(), cursor);
+    if let Some(next) = next {
+        assert_eq!((next.row_count, next.truncated), (5, false));
+        assert_eq!(
+            sessions.page(&first_id, 0, 10).unwrap(),
+            sessions.page(&result, 0, 10).unwrap()
+        );
+        for row in 0..5 {
+            assert_eq!(
+                sessions.cell_bytes(&first_id, row, 2).await.unwrap(),
+                sessions.cell_bytes(&whole_id, row, 2).await.unwrap()
+            );
+        }
+    }
     // Export : contenu entier.
     let dir = tempfile::tempdir().unwrap();
     let export = async |result: &str, name: &str| {
@@ -3696,6 +3792,14 @@ async fn check_documents(config: &ConnectionConfig, password: Option<&str>, setu
     let gone = "DELETE FROM dn_docs WHERE id = 5";
     sessions.execute(&id, gone, 10).await.unwrap();
     assert_eq!(read(from).await.unwrap().row_count, 4);
+    // Curseur ouvert dans cette transaction (point de reprise relâché depuis, PostgreSQL) ; SQL
+    // Server n'en ouvre pas.
+    let first = limited(from, 2).await.unwrap().result_id.unwrap();
+    let next = sessions.fetch_more(&first, None, 100).await.unwrap();
+    assert_eq!(
+        next.map(|n| n.row_count),
+        (cursor && config.provider != Provider::SqlServer).then_some(4)
+    );
     // Ligne supprimée depuis la lecture.
     let error = sessions.cell_bytes(&result, 4, 2).await.unwrap_err();
     assert_eq!(error.code, crate::ErrorCode::DocumentGone);
@@ -3740,6 +3844,7 @@ async fn postgres_documents() {
             "CREATE TABLE dn_docs (id int PRIMARY KEY, name text, body bytea)",
             &format!("INSERT INTO dn_docs VALUES (1, 'a', {big}), (2, 'b', '\\x89504E47'), (3, NULL, NULL), (4, 'd', ''), (5, 'e', {big})"),
             "INSERT INTO dn_docs SELECT 10 + n, 'x', (SELECT string_agg(sha256((n::text || i)::bytea), ''::bytea) FROM generate_series(1, 32000) i) FROM generate_series(1, 40) n",
+            "ANALYZE dn_docs",
         ],
     )
     .await;
@@ -3751,7 +3856,13 @@ async fn mysql_documents() {
         eprintln!("DATANUKI_TEST_MYSQL absent : test MySQL / MariaDB ignoré");
         return;
     };
-    config.database = "test".into();
+    // Base du test : un serveur neuf n'en a pas d'autre que celles du système.
+    let sessions = Sessions::new();
+    let admin = sessions.open(&config, Some(&password)).await.unwrap();
+    let admin = admin.session_id;
+    let create = "CREATE DATABASE IF NOT EXISTS dn_documents";
+    sessions.execute(&admin, create, 1).await.unwrap();
+    config.database = "dn_documents".into();
     let big = "REPEAT(X'AB01', 50000)";
     check_documents(
         &config,
@@ -3764,12 +3875,14 @@ async fn mysql_documents() {
         ],
     )
     .await;
+    let drop = "DROP DATABASE dn_documents";
+    sessions.execute(&admin, drop, 1).await.unwrap();
 }
 
 #[tokio::test]
 async fn sqlserver_documents() {
-    let Some((config, password)) = sqlserver_config() else {
-        eprintln!("DATANUKI_TEST_MSSQL absent : test SQL Server ignoré");
+    let Some((config, password)) = sqlserver::sqlserver_config() else {
+        eprintln!("DATANUKI_TEST_SQLSERVER absent : test SQL Server ignoré");
         return;
     };
     let big = "CAST(REPLICATE(CAST('ab' AS varchar(max)), 50000) AS varbinary(max))";

@@ -54,12 +54,14 @@ pub(crate) struct Plan {
 }
 
 /// De quoi relire les documents d'un résultat.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Deferred {
     provider: Provider,
     source: String,
     documents: Vec<(usize, String)>,
     key: Vec<(String, ColumnMeta)>,
+    /// Colonnes de la requête d'origine (`Plan::visible`).
+    visible: usize,
     /// Clé de chaque ligne.
     keys: Vec<Vec<Value>>,
 }
@@ -241,11 +243,31 @@ impl Plan {
                 ..meta.clone()
             };
         }
-        let mut keys = Vec::with_capacity(result.rows.len());
-        for row in &mut result.rows {
+        let mut deferred = Deferred {
+            provider,
+            source: source.to_string(),
+            documents: self
+                .documents
+                .into_iter()
+                .map(|(at, name, _)| (at, name))
+                .collect(),
+            key: self.key,
+            visible: self.visible,
+            keys: Vec::with_capacity(result.rows.len()),
+        };
+        deferred.absorb(&mut result.rows);
+        Some((result, deferred))
+    }
+}
+
+impl Deferred {
+    /// Lignes lues par la requête réécrite (les premières, puis la suite de sa lecture) : tailles
+    /// et clé retirées, chaque document lu en partie marqué comme tel.
+    pub(crate) fn absorb(&mut self, rows: &mut [Row]) {
+        for row in rows {
             let mut tail = row.split_off(self.visible);
-            keys.push(tail.split_off(self.documents.len()));
-            for ((at, _, _), size) in self.documents.iter().zip(tail) {
+            self.keys.push(tail.split_off(self.documents.len()));
+            for ((at, _), size) in self.documents.iter().zip(tail) {
                 // Oracle : NUMBER, rendu en texte.
                 let size = size.as_text().and_then(|s| s.parse::<usize>().ok());
                 row[*at] = match (std::mem::replace(&mut row[*at], Value::Null), size) {
@@ -258,22 +280,8 @@ impl Plan {
                 };
             }
         }
-        let deferred = Deferred {
-            provider,
-            source: source.to_string(),
-            documents: self
-                .documents
-                .into_iter()
-                .map(|(at, name, _)| (at, name))
-                .collect(),
-            key: self.key,
-            keys,
-        };
-        Some((result, deferred))
     }
-}
 
-impl Deferred {
     /// Lecture du document entier d'une cellule, par la clé de sa ligne.
     pub(crate) fn statement(&self, row: usize, column: usize) -> Option<String> {
         let (_, name) = self.documents.iter().find(|(at, _)| *at == column)?;

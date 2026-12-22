@@ -4,7 +4,7 @@
 //! lisible, sinon en hexadécimal. Les messages NOTICE (RAISE NOTICE) sont recueillis.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -17,7 +17,8 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::tls;
 use crate::driver::{
-    missing, opens_transaction, transaction_keyword, Canceller, Driver, ScanItem, SCAN_BATCH,
+    called_names, missing, next_cursor, opens_transaction, pageable, transaction_keyword,
+    Canceller, Driver, ScanItem, SCAN_BATCH,
 };
 use crate::notifications::{
     self, pg_identifier, ListenKind, ListenRequest, Notification, NotificationField, NotifyMessage,
@@ -37,6 +38,83 @@ pub struct PostgresDriver {
     /// Transaction ouverte, suivie d'après les instructions exécutées (tokio-postgres ne
     /// donne pas l'état de la session).
     open: bool,
+    /// Curseurs gardés ouverts pour la suite d'une lecture limitée.
+    cursors: Vec<PgCursor>,
+    progress: Arc<Progress>,
+}
+
+/// Instruction de la feuille en cours, vue par son annulation. PostgreSQL ignore une demande reçue
+/// entre deux échanges (préparation, plan, curseur, lecture) : elle est retenue ici, relue avant
+/// chaque étape, et renvoyée tant que l'instruction n'est pas finie.
+#[derive(Default)]
+struct Progress {
+    /// Numéro de l'instruction en cours ; 0 : aucune.
+    current: AtomicU64,
+    /// Dernière instruction annulée.
+    cancelled: AtomicU64,
+    count: AtomicU64,
+}
+
+/// Instruction en cours jusqu'à la fin de sa portée.
+struct Running(Arc<Progress>, u64);
+
+impl Running {
+    fn start(progress: &Arc<Progress>) -> Self {
+        let number = progress.count.fetch_add(1, Ordering::SeqCst) + 1;
+        progress.current.store(number, Ordering::SeqCst);
+        Self(progress.clone(), number)
+    }
+
+    /// Avant une étape : erreur si l'instruction a été annulée.
+    fn check(&self) -> Result<()> {
+        if self.0.cancelled.load(Ordering::SeqCst) == self.1 {
+            return Err(err!(Cancelled));
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.current.store(0, Ordering::SeqCst);
+    }
+}
+
+/// Curseur SQL (`DECLARE`, puis `FETCH`), plutôt qu'un portail du protocole : tokio-postgres
+/// lierait un portail à une transaction qui emprunte la connexion.
+struct PgCursor {
+    id: CursorId,
+    types: Vec<Type>,
+    /// Ligne lue en trop pour savoir s'il en restait.
+    pending: Option<Row>,
+    /// Transaction en lecture seule ouverte pour ce curseur, à fermer avant toute autre
+    /// instruction ; sinon il vit dans celle de l'utilisateur, à côté des instructions suivantes.
+    own: bool,
+}
+
+impl PgCursor {
+    fn name(&self) -> String {
+        format!("datanuki_{}", self.id)
+    }
+}
+
+/// La base refuse une modification : transaction du curseur en lecture seule.
+fn writes(e: &tokio_postgres::Error) -> bool {
+    e.code() == Some(&tokio_postgres::error::SqlState::READ_ONLY_SQL_TRANSACTION)
+}
+
+/// Le plan (`EXPLAIN (FORMAT JSON)`) vaut-il un curseur ? Assez de lignes pour dépasser la limite,
+/// et pas un long travail parallèle avant la première (tri, agrégat) : un curseur ne lit jamais
+/// en parallèle, il la ferait attendre plus longtemps.
+fn worth_cursor(raw: &str, max_rows: usize) -> bool {
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return false;
+    };
+    let plan = &json[0]["Plan"];
+    let number = |key: &str| plan[key].as_f64().unwrap_or(0.0);
+    let parallel = raw.contains("\"Gather");
+    number("Plan Rows") > max_rows as f64
+        && !(parallel && number("Startup Cost") > number("Total Cost") / 10.0)
 }
 
 /// Configuration d'après les champs de la connexion.
@@ -227,6 +305,8 @@ impl PostgresDriver {
             listener,
             manual: false,
             open: false,
+            cursors: Vec::new(),
+            progress: Arc::default(),
         })
     }
 
@@ -243,12 +323,216 @@ impl PostgresDriver {
                 self.open = effect;
             }
         }
+        self.forget_closed();
+    }
+
+    /// Les curseurs de la transaction de l'utilisateur disparaissent avec elle.
+    fn forget_closed(&mut self) {
+        if !self.open {
+            self.cursors.retain(|c| c.own);
+        }
+    }
+
+    /// Requête lue par un curseur, dans la transaction ouverte ou dans une transaction en lecture
+    /// seule ouverte pour lui ; `None` : elle appelle une fonction qui modifie (ou qui le peut),
+    /// à exécuter en entier comme sans curseur.
+    async fn open_cursor(
+        &mut self,
+        sql: &str,
+        statement: &tokio_postgres::Statement,
+        max_rows: usize,
+        running: &Running,
+    ) -> Result<Option<StatementResult>> {
+        let own = !self.open;
+        if !own {
+            // Dans la transaction de l'utilisateur, impossible d'interdire les modifications :
+            // une fonction volatile suffit à renoncer.
+            let volatile = self
+                .rows(
+                    "SELECT 1 FROM pg_catalog.pg_proc
+                     WHERE provolatile = 'v' AND proname::text = ANY($1) LIMIT 1",
+                    &[&called_names(sql)],
+                )
+                .await?;
+            if !volatile.is_empty() {
+                return Ok(None);
+            }
+        }
+        let mut cursor = PgCursor {
+            id: next_cursor(),
+            types: statement
+                .columns()
+                .iter()
+                .map(|c| c.type_().clone())
+                .collect(),
+            pending: None,
+            own,
+        };
+        let name = cursor.name();
+        // Plan de la requête entière (`cursor_tuple_fraction`), celui qu'elle a sans curseur ;
+        // délais de transaction du serveur coupés : ils fermeraient la connexion de la feuille
+        // (`cursor_idle` ferme le curseur bien avant).
+        let declare = if own {
+            format!(
+                "BEGIN READ ONLY;
+                 SELECT set_config(name, CASE name WHEN 'cursor_tuple_fraction' THEN '1' ELSE '0' END, true)
+                 FROM pg_catalog.pg_settings WHERE name IN ('cursor_tuple_fraction',
+                   'idle_in_transaction_session_timeout', 'transaction_timeout');
+                 DECLARE {name} NO SCROLL CURSOR FOR {sql}\n;"
+            )
+        } else {
+            format!(
+                "SET LOCAL cursor_tuple_fraction = 1;
+                 DECLARE {name} NO SCROLL CURSOR FOR {sql}\n;
+                 SET LOCAL cursor_tuple_fraction TO DEFAULT;"
+            )
+        };
+        let declared = self.client.batch_execute(&declare).await;
+        let cancelled = running.check();
+        if declared.is_ok() && cancelled.is_err() {
+            self.settle(cursor, false).await;
+            return Err(err!(Cancelled));
+        }
+        let read = match declared {
+            Ok(()) => self.read_cursor(&mut cursor, max_rows).await,
+            Err(e) => Err(e),
+        };
+        let page = match read {
+            Ok(page) => page,
+            Err(e) => {
+                if own {
+                    let _ = self.client.batch_execute("ROLLBACK").await;
+                    if writes(&e) {
+                        self.take_notices();
+                        return Ok(None);
+                    }
+                }
+                return Err(sql_error(e));
+            }
+        };
+        let mut result = StatementResult {
+            columns: statement
+                .columns()
+                .iter()
+                .map(|c| ColumnMeta::new(c.name(), c.type_().name(), kind_of(c.type_())))
+                .collect(),
+            rows: page.rows,
+            truncated: page.more,
+            cursor: page.more.then_some(cursor.id),
+            ..StatementResult::default()
+        };
+        self.settle(cursor, page.more).await;
+        tokio::task::yield_now().await;
+        result.messages = self.take_notices();
+        Ok(Some(result))
+    }
+
+    /// Au plus `max_rows` lignes de plus, et une d'avance pour savoir s'il en reste.
+    async fn read_cursor(
+        &self,
+        cursor: &mut PgCursor,
+        max_rows: usize,
+    ) -> std::result::Result<CursorRows, tokio_postgres::Error> {
+        let mut rows: Vec<Row> = cursor.pending.take().into_iter().collect();
+        let wanted = max_rows.saturating_add(1) - rows.len();
+        let count = i32::try_from(wanted).map_or_else(|_| "ALL".to_string(), |n| n.to_string());
+        let stream = self
+            .client
+            .query_raw(
+                &format!("FETCH FORWARD {count} FROM {}", cursor.name()),
+                std::iter::empty::<&(dyn ToSql + Sync)>(),
+            )
+            .await?;
+        pin_mut!(stream);
+        while let Some(row) = stream.try_next().await? {
+            rows.push(decode_values(&row, &cursor.types)?);
+        }
+        let more = rows.len() > max_rows;
+        if more {
+            cursor.pending = rows.pop();
+        }
+        Ok(CursorRows { rows, more })
+    }
+
+    /// Après une lecture : curseur gardé s'il reste des lignes, fermé sinon.
+    async fn settle(&mut self, cursor: PgCursor, more: bool) {
+        if more {
+            self.cursors.push(cursor);
+        } else if cursor.own {
+            let _ = self.client.batch_execute("COMMIT").await;
+        } else {
+            let _ = self
+                .client
+                .batch_execute(&format!("CLOSE {}", cursor.name()))
+                .await;
+        }
+    }
+
+    /// `execute`, avec un curseur gardé ouvert si `paged` et si la requête s'y prête.
+    async fn execute_with(
+        &mut self,
+        sql: &str,
+        max_rows: usize,
+        paged: bool,
+    ) -> Result<StatementResult> {
+        let running = Running::start(&self.progress);
+        self.make_way().await;
+        self.take_notices();
+        if self.manual && !self.open && opens_transaction(sql) {
+            self.client
+                .batch_execute("BEGIN")
+                .await
+                .map_err(sql_error)?;
+            self.open = true;
+        }
+        let (prepared, plan) = if paged && pageable(sql) {
+            // Plan demandé dans le même aller-retour que la préparation.
+            let explain = format!("EXPLAIN (FORMAT JSON) {sql}");
+            let (prepared, plan) = tokio::join!(self.client.prepare(sql), self.scalar(&explain));
+            // Une erreur du plan est aussi celle de la préparation, rapportée plus bas.
+            (prepared, plan.ok().flatten())
+        } else {
+            (self.client.prepare(sql).await, None)
+        };
+        running.check()?;
+        let statement = match prepared {
+            Ok(statement) => statement,
+            Err(e)
+                if e.as_db_error().is_some_and(|db| {
+                    db.code().code() == "42601" && db.message().contains("multiple commands")
+                }) =>
+            {
+                let result = self.execute_simple(sql, max_rows).await;
+                self.track_transaction(sql, true, result.is_ok());
+                let mut result = result?;
+                result.messages = self.take_notices();
+                return Ok(result);
+            }
+            Err(e) => return Err(sql_error(e)),
+        };
+        if plan.is_some_and(|plan| worth_cursor(&plan, max_rows)) {
+            if let Some(result) = self
+                .open_cursor(sql, &statement, max_rows, &running)
+                .await?
+            {
+                return Ok(result);
+            }
+            running.check()?;
+        }
+        let result = self.run_prepared(&statement, max_rows).await;
+        self.track_transaction(sql, false, result.is_ok());
+        let mut result = result?;
+        // Laisse le temps aux NOTICE émis juste avant la fin d'arriver.
+        tokio::task::yield_now().await;
+        result.messages = self.take_notices();
+        Ok(result)
     }
 
     async fn end_transaction(&mut self, sql: &str) -> Result<()> {
         if self.open {
             let done = self.client.batch_execute(sql).await.map_err(sql_error);
             self.open = false;
+            self.forget_closed();
             done?;
         }
         self.take_notices();
@@ -855,36 +1139,67 @@ impl Driver for PostgresDriver {
     }
 
     async fn execute(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
-        self.take_notices();
-        if self.manual && !self.open && opens_transaction(sql) {
-            self.client
-                .batch_execute("BEGIN")
-                .await
-                .map_err(sql_error)?;
-            self.open = true;
-        }
-        let statement = match self.client.prepare(sql).await {
-            Ok(statement) => statement,
-            Err(e)
-                if e.as_db_error().is_some_and(|db| {
-                    db.code().code() == "42601" && db.message().contains("multiple commands")
-                }) =>
-            {
-                let result = self.execute_simple(sql, max_rows).await;
-                self.track_transaction(sql, true, result.is_ok());
-                let mut result = result?;
-                result.messages = self.take_notices();
-                return Ok(result);
-            }
-            Err(e) => return Err(sql_error(e)),
+        self.execute_with(sql, max_rows, false).await
+    }
+
+    async fn execute_paged(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
+        self.execute_with(sql, max_rows, true).await
+    }
+
+    fn has_cursor(&self, id: CursorId) -> bool {
+        self.cursors.iter().any(|c| c.id == id)
+    }
+
+    async fn fetch_cursor(&mut self, id: CursorId, max_rows: usize) -> Result<Option<CursorRows>> {
+        let Some(at) = self.cursors.iter().position(|c| c.id == id) else {
+            return Ok(None);
         };
-        let result = self.run_prepared(&statement, max_rows).await;
-        self.track_transaction(sql, false, result.is_ok());
-        let mut result = result?;
-        // Laisse le temps aux NOTICE émis juste avant la fin d'arriver.
-        tokio::task::yield_now().await;
-        result.messages = self.take_notices();
-        Ok(result)
+        let _running = Running::start(&self.progress);
+        let mut cursor = self.cursors.remove(at);
+        if !cursor.own {
+            // Fermé entre-temps (ROLLBACK TO SAVEPOINT, CLOSE ALL) : le lire serait une erreur, qui
+            // annulerait la transaction de l'utilisateur.
+            let open = self
+                .rows(
+                    "SELECT 1 FROM pg_catalog.pg_cursors WHERE name = $1",
+                    &[&cursor.name()],
+                )
+                .await?;
+            if open.is_empty() {
+                return Ok(None);
+            }
+        }
+        match self.read_cursor(&mut cursor, max_rows).await {
+            Ok(page) => {
+                self.settle(cursor, page.more).await;
+                Ok(Some(page))
+            }
+            Err(e) => {
+                if cursor.own {
+                    let _ = self.client.batch_execute("ROLLBACK").await;
+                }
+                if writes(&e) {
+                    return Ok(None);
+                }
+                Err(sql_error(e))
+            }
+        }
+    }
+
+    async fn close_cursor(&mut self, id: CursorId) {
+        if self.cursors.iter().any(|c| c.id == id && c.own) {
+            self.make_way().await;
+        }
+        // Dans la transaction de l'utilisateur : fermé avec elle (CLOSE sur un curseur déjà fermé
+        // l'annulerait).
+        self.cursors.retain(|c| c.id != id);
+    }
+
+    async fn make_way(&mut self) {
+        if self.cursors.iter().any(|c| c.own) {
+            self.cursors.retain(|c| !c.own);
+            let _ = self.client.batch_execute("COMMIT").await;
+        }
     }
 
     async fn scan(&mut self, sql: &str, tx: Sender<ScanItem>) -> Result<()> {
@@ -1972,15 +2287,23 @@ impl Driver for PostgresDriver {
         Some(Arc::new(PostgresCanceller {
             token: self.client.cancel_token(),
             tls: self.tls.clone(),
+            progress: self.progress.clone(),
         }))
     }
 }
 
 /// Valeurs d'une ligne, décodées d'après les types des colonnes.
 fn decode_row(row: &tokio_postgres::Row, types: &[Type]) -> Result<Row> {
+    decode_values(row, types).map_err(sql_error)
+}
+
+fn decode_values(
+    row: &tokio_postgres::Row,
+    types: &[Type],
+) -> std::result::Result<Row, tokio_postgres::Error> {
     let mut values = Vec::with_capacity(types.len());
     for (i, ty) in types.iter().enumerate() {
-        let raw: Raw = row.try_get(i).map_err(sql_error)?;
+        let raw: Raw = row.try_get(i)?;
         values.push(raw.0.map_or(Value::Null, |bytes| decode(ty, bytes)));
     }
     Ok(values)
@@ -1998,18 +2321,46 @@ fn check_expression(definition: &str) -> String {
         .to_string()
 }
 
+#[derive(Clone)]
 struct PostgresCanceller {
     token: CancelToken,
     tls: MakeRustlsConnect,
+    progress: Arc<Progress>,
 }
 
-#[async_trait]
-impl Canceller for PostgresCanceller {
-    async fn cancel(&self) -> Result<()> {
+impl PostgresCanceller {
+    async fn send(&self) -> Result<()> {
         self.token
             .cancel_query(self.tls.clone())
             .await
             .map_err(|e| err!(Unreachable).detail(e))
+    }
+}
+
+/// Attente entre deux demandes d'annulation de la même instruction, et leur nombre.
+const CANCEL_AGAIN: std::time::Duration = std::time::Duration::from_millis(300);
+const CANCEL_TRIES: usize = 10;
+
+#[async_trait]
+impl Canceller for PostgresCanceller {
+    async fn cancel(&self) -> Result<()> {
+        let number = self.progress.current.load(Ordering::SeqCst);
+        if number == 0 {
+            return self.send().await;
+        }
+        self.progress.cancelled.store(number, Ordering::SeqCst);
+        self.send().await?;
+        let again = self.clone();
+        tokio::spawn(async move {
+            for _ in 0..CANCEL_TRIES {
+                tokio::time::sleep(CANCEL_AGAIN).await;
+                if again.progress.current.load(Ordering::SeqCst) != number {
+                    return;
+                }
+                let _ = again.send().await;
+            }
+        });
+        Ok(())
     }
 }
 
@@ -2038,6 +2389,21 @@ fn trigger_type(tgtype: i32) -> (TriggerTiming, Vec<TriggerEvent>, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plans_a_curseur() {
+        let plan = |rows: u32, startup: f64, node: &str| {
+            format!(
+                r#"[{{"Plan": {{"Node Type": "{node}", "Startup Cost": {startup}, "Total Cost": 1000.0, "Plan Rows": {rows}}}}}]"#
+            )
+        };
+        assert!(worth_cursor(&plan(5000, 0.0, "Seq Scan"), 1000));
+        assert!(worth_cursor(&plan(5000, 990.0, "Sort"), 1000));
+        assert!(worth_cursor(&plan(5000, 50.0, "Gather"), 1000));
+        assert!(!worth_cursor(&plan(5000, 990.0, "Gather Merge"), 1000));
+        assert!(!worth_cursor(&plan(1000, 0.0, "Seq Scan"), 1000));
+        assert!(!worth_cursor("", 1000));
+    }
 
     #[test]
     fn trigger_type_bits() {

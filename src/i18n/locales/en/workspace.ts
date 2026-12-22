@@ -279,9 +279,13 @@ export const workspace: Messages['workspace'] = {
     statement: 'Statement {n}',
     fetching: 'Fetching rows…',
     fetchAll: 'All rows',
-    fetchAllHint: 'Run the query again, without the row limit',
+    fetchAllHint: 'Fetch all the remaining rows, without a limit',
     fetchMore: '+{count} rows',
-    fetchMoreHint: 'Fetch the next {count} rows: the query runs again with a limit of {total} rows',
+    fetchMoreHint:
+      'Fetch the next {count} rows (the query runs again only if the database no longer keeps its read open)',
+    fetchEdits: 'Pending changes',
+    fetchEditsHelp:
+      'The query has to run again to fetch more rows, and their order may change: apply or discard the changes of the grid first.',
     replay: 'Replay the query',
     replayHint: 'Run the query of this result again:\n{sql}',
     replaySecret: 'The query holds a secret value: run it again from the worksheet',

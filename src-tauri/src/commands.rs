@@ -963,6 +963,7 @@ pub async fn close_session(state: State<'_, AppState>, session_id: String) -> Cm
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn execute(
     state: State<'_, AppState>,
@@ -971,18 +972,34 @@ pub async fn execute(
     max_rows: usize,
     binds: Option<Vec<BindVariable>>,
     run: Option<String>,
+    paged: Option<bool>,
     documents: Option<datanuki_core::documents::DocumentQuery>,
 ) -> CmdResult<ExecOutcome> {
+    let (run, binds) = (run.as_deref(), binds.unwrap_or_default());
+    let sessions = &state.sessions;
+    if paged.unwrap_or(false) {
+        sessions
+            .execute_paged(&session_id, run, &sql, max_rows, &binds, documents.as_ref())
+            .await
+    } else {
+        sessions
+            .execute_run(&session_id, run, &sql, max_rows, &binds)
+            .await
+    }
+}
+
+/// Lignes suivantes d'un résultat limité, sans relancer sa requête ; rien si son curseur n'est
+/// plus ouvert.
+#[tauri::command]
+pub async fn fetch_more(
+    state: State<'_, AppState>,
+    result_id: String,
+    max_rows: usize,
+    run: Option<String>,
+) -> CmdResult<Option<MoreRows>> {
     state
         .sessions
-        .execute_run(
-            &session_id,
-            run.as_deref(),
-            &sql,
-            max_rows,
-            &binds.unwrap_or_default(),
-            documents.as_ref(),
-        )
+        .fetch_more(&result_id, run.as_deref(), max_rows)
         .await
 }
 
@@ -1087,8 +1104,9 @@ pub async fn compare_results(
 }
 
 #[tauri::command]
-pub fn release_result(state: State<'_, AppState>, result_id: String) {
+pub async fn release_result(state: State<'_, AppState>, result_id: String) -> CmdResult<()> {
     state.sessions.release(&result_id);
+    Ok(())
 }
 
 /// État d'une exécution nommée : en attente d'une connexion, commencée ou finie.

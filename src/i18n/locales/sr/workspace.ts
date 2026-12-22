@@ -285,10 +285,13 @@ export const workspace: Messages['workspace'] = {
     statement: 'Naredba {n}',
     fetching: 'Učitavanje redova…',
     fetchAll: 'Svi redovi',
-    fetchAllHint: 'Ponovo izvrši upit, bez ograničenja broja redova',
+    fetchAllHint: 'Učitaj sve preostale redove, bez ograničenja',
     fetchMore: '+{count} redova',
     fetchMoreHint:
-      'Učitaj sledećih {count} redova: upit se ponovo izvršava sa ograničenjem od {total} redova',
+      'Učitaj sledećih {count} redova (upit se ponovo izvršava samo ako baza više ne drži čitanje otvorenim)',
+    fetchEdits: 'Izmene na čekanju',
+    fetchEditsHelp:
+      'Upit mora ponovo da se izvrši da bi se učitalo još redova, a njihov redosled može da se promeni: prvo primenite ili odbacite izmene u mreži.',
     replay: 'Ponovi upit',
     replayHint: 'Ponovo izvrši upit ovog rezultata:\n{sql}',
     replaySecret: 'Upit sadrži tajnu vrednost: pokrenite ga ponovo iz radnog lista',

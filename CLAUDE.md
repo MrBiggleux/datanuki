@@ -61,7 +61,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `currentThread` in `store/aiAnswers.ts` (tested), list `ChatThreadList`.
 - `npm run dev` runs the UI in a browser with the demo engine (`demo.ts`: real SQLite databases
   in WebAssembly through sql.js, presented as SQL Server, PostgreSQL, Oracle and SQLite): handy
-  for development and screenshots (`npm run screenshots`).
+  for development and screenshots (`npm run screenshots`: independent scenes, `SCENES` in
+  `scripts/screenshots.mjs`, `DATANUKI_SHOTS=oracle,mysql` for some of them; a failing scene leaves
+  `erreur-<scene>.png`).
 - Saved worksheets (`lib/worksheetActions.ts`) and .sql files (`lib/fileActions.ts`, encoding
   detected and preserved by `src-tauri/src/files.rs`); a worksheet is linked to one or the other
   (`savedId` or `file`), `savedSql` flags changes. Tabs and worksheets kept by the engine
@@ -259,9 +261,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   "Download" button and suggested name: `lib/blobActions.ts`, `blobFileName` in `lib/blob.ts`;
   demo: table `EMPLOYEE_DOCUMENTS` of the HR database (`demoDocuments.ts`).
 - Documents read on demand (tables of images): `lib/documentQuery.ts` (tested: a simple query on one table
-  split into its column list and the rest, `null` at the slightest doubt), sent as `documents` of `execute` by
+  split into its column list and the rest, `null` at the slightest doubt), sent as `documents` of `execute`, with `paged`, by
   `runStatements` / `refetch`; engine `documents.rs` (tested, also on real servers: `probe` of the table's
-  columns, `plan` = rewritten list with the first `HEAD` bytes, the size and the primary key, `split`),
+  columns, `plan` = rewritten list with the first `HEAD` bytes, the size and the primary key, `split`;
+  the rewritten query keeps its cursor and `Deferred::absorb` splits the rows of `fetch_more` too),
   `Session::run_documents` (PostgreSQL savepoint; anything refused runs the query as written),
   `Value::Partial`, content read by key in the result's session by `cell_bytes` (`DocumentGone` when the row
   has changed), completed for an export or a retained result (`complete`). Not for DuckDB, nor a table without a
@@ -624,10 +627,20 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   tab dot orange while `TabSession.lost` is set.
 - Commit mode: manual by default (setting `autoCommit`, migrated once to manual by
   `migrateSettings`), per database type `autoCommitByProvider` (`autoCommitFor`, applied when a
-  session opens; `AutoCommitByProvider` in the settings). Results: "+N rows" (`fetchMoreRows`,
-  query run again with the limit raised by `maxRows`; the engine does not keep a limited
-  cursor). Completion inserts names through `completionQuote` (`lib/sql/complete.ts`, tested;
+  session opens; `AutoCommitByProvider` in the settings). Completion inserts names through `completionQuote` (`lib/sql/complete.ts`, tested;
   lang-sql's source re-quoted by `requoted`).
+- "+N rows" / "All rows" (`fetchMoreRows` / `fetchAllRows` in `lib/actions.ts`, tested by `lib/fetchMore.test.ts`):
+  worksheet runs pass `paged` to `execute` (`Sessions::execute_paged`), the driver keeps the read of a limited
+  result open (`Driver::execute_paged`, `fetch_cursor`, `close_cursor`, `make_way`, `cursor_idle`; `pageable` in
+  `driver.rs`: one read-only SELECT) and `fetch_more` (`Sessions::fetch_more`) appends the next rows to the same
+  result, through its mask; `None` = cursor gone, the UI runs the query again with a raised limit (refused while
+  the grid has pending edits: the row order may change). PostgreSQL: `DECLARE … CURSOR` in its own read-only
+  transaction, or in the user's; only when the plan announces more rows than the limit (`worth_cursor`).
+  SQL Server: a task owns the connection and its stream (`SqlCursor`), never inside a transaction. Oracle:
+  `ResultSet` kept, several per connection. SQLite, DuckDB, MySQL / MariaDB: no cursor. A new method using the
+  worksheet's connection goes through `Session::main` (closes the cursor first); a new path that writes calls
+  `release_locks`. PostgreSQL cancellation: `Progress` / `Running` in `drivers/postgres.rs` (a request received
+  between two exchanges is kept and sent again).
 - Closing the application: `confirmQuit` (`lib/transactions.ts`) re-reads the transaction state
   with a bounded wait (`TRANSACTION_CHECK` in `session.rs`, Oracle call timeout): a dead
   connection must never block closing.
@@ -637,10 +650,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
   (on Linux, `src-tauri` requires `dist/`: `mkdir -p dist && touch dist/index.html`). Real
   PostgreSQL tests: `DATANUKI_TEST_PG=host:port:database:user:password cargo test -p datanuki-core`;
-  SQL Server:
-  `DATANUKI_TEST_MSSQL=host:port:database:user:password`; MySQL / MariaDB:
-  `DATANUKI_TEST_MYSQL=host:port:user:password`; Oracle (SID and service):
-  `DATANUKI_TEST_ORACLE=host:port:user:password:SID:service`.
+  MySQL / MariaDB: `DATANUKI_TEST_MYSQL=host:port:user:password`; Oracle (SID and service):
+  `DATANUKI_TEST_ORACLE=host:port:user:password:SID:service`; SQL Server:
+  `DATANUKI_TEST_SQLSERVER=host:port:database:user:password`. Without its variable a test passes silently, unless
+  `DATANUKI_TEST_REQUIRED=1` (CI). One end-to-end test per driver (types, errors, metadata, sources, plans,
+  cancellation): `src/tests.rs`, `tests/sqlserver.rs`, `tests/oracle.rs`; paged reads: `tests/cursors.rs`.
 - Shortcuts: declared once in `src/lib/shortcuts.ts` (`SHORTCUTS`, macOS variant when a function
   key is impractical) and displayed by `shortcutText` / `withShortcut` / `<Keys>` (⌘⇧S on macOS,
   Ctrl+Shift+S elsewhere); never a hard-coded "Ctrl+…" in a text. Key profiles (`PROFILES`:
@@ -731,7 +745,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   updates them).
 - CI (`.github/workflows/ci.yml`): pull requests (except drafts), main and manual runs; jobs
   chosen from the changed files (`changes`), Rust caches written by main only; engine tests on
-  Windows and macOS too. Still run the checks below locally before pushing: one push, never an
+  Windows and macOS too; job `drivers` (engine changed): engine tests on PostgreSQL, MariaDB, MySQL,
+  SQL Server and Oracle Free containers (throwaway passwords; Instant Client by
+  `scripts/ci-oracle-client.sh`, version and SHA-256 read from `oracle_client_kit.rs`); job `screens` (UI
+  changed): `npm run screenshots`, images in the `captures` artifact. Still run the checks below locally before pushing: one push, never an
   empty commit. PR title checked by `pr-title.yml` (`pull_request`, read-only token; GitHub
   blocks `pull_request_target` on public repositories by default).
 - Windows runtime: `.cargo/config.toml` sets `+crt-static` for MSVC, so the C / C++
