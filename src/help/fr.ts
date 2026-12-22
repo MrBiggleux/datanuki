@@ -418,7 +418,7 @@ export const fr: HelpContent = {
       title: 'Panneaux et disposition',
       summary: 'Placer les panneaux où vous voulez, comme dans Visual Studio.',
       keywords:
-        'dock ancrer zone groupe onglet disposition glisser affichage allégé lent saccades fluide bureau à distance rdp machine virtuelle serveur carte graphique palette commande aller à recherche fêtes noël neige flocons thème hiver',
+        'dock ancrer zone groupe onglet disposition glisser affichage allégé lent saccades fluide bureau à distance rdp machine virtuelle serveur carte graphique palette commande aller à recherche saisons fêtes noël nouvel an pâques hiver printemps été automne neige flocons pétales feuilles lucioles thème hémisphère orthodoxe logo accessoire',
       blocks: [
         {
           type: 'p',
@@ -441,10 +441,10 @@ export const fr: HelpContent = {
           type: 'p',
           text: '{key:palette} (ou la loupe en haut à droite) ouvre la **palette de commandes** : actions de l’onglet actif (enregistrer, valider, se déconnecter…) puis générales, panneaux, connexions, feuilles ouvertes ou enregistrées, objets. {key:goTo} ouvre **Aller à…**, sans les commandes : tables, vues, routines et packages déjà lus des onglets connectés, feuilles et connexions. La recherche est approchée (« oi » trouve `order_items`, sans tenir compte des accents) ; « > » en tête ne garde que les commandes. **Entrée** ouvre (concepteur d’une table, code d’une vue ou d’une routine), **Maj+Entrée** lit les données d’une table ou d’une vue ; les entrées choisies récemment viennent en premier.',
         },
-        { type: 'h', text: 'Thèmes des fêtes' },
+        { type: 'h', text: 'Saisons et fêtes' },
         {
           type: 'p',
-          text: 'Réglages › Apparence : **Nuit de fête** (sombre) et **Matin enneigé** (clair) font tomber une neige discrète, qui s’écarte au passage de la souris et se tasse en bas de la fenêtre. Elle ne tombe jamais sans animations ni en affichage allégé, et le réglage **Neige des fêtes** la coupe en gardant les couleurs. Du 1er décembre au 6 janvier, quel que soit le thème, le logo et l’icône de la fenêtre portent un bonnet de Père Noël (réglage **Bonnet de saison** ; l’icône du Dock de macOS ne change pas). Quelques surprises se cachent dans ces thèmes : à vous de les trouver.',
+          text: 'Réglages › Apparence : **Saisons sombre** et **Saisons clair** changent de couleurs avec l’occasion du jour : **Noël** (du 1er au 29 décembre), **Nouvel An** (du 30 décembre au 2 janvier), **Pâques** (des Rameaux au lundi de Pâques), sinon la saison (**hiver**, **printemps**, **été**, **automne**, aux équinoxes et solstices). Un ciel discret les accompagne : neige qui se tasse en bas de la fenêtre, confettis et feux d’artifice, pétales, lucioles ou feuilles, qui s’écartent au passage de la souris. Il ne s’anime jamais sans animations ni en affichage allégé, et le réglage **Ciel animé** le coupe en gardant les couleurs. Quel que soit le thème, le logo et l’icône de la fenêtre portent l’accessoire de l’occasion : bonnet de Noël, chapeau de fête, oreilles de lapin, bonnet de laine, couronne de fleurs, chapeau de paille ou béret (réglage **Logo de saison** ; l’icône du Dock de macOS ne change pas). Section **Saisons et fêtes** : choisir une occasion plutôt que celle de la date, l’**hémisphère** (au sud, les saisons sont inversées) et le **calendrier des fêtes** (orthodoxe : Pâques julienne, Noël le 7 janvier). Quelques surprises se cachent dans ces thèmes : à vous de les trouver.',
         },
       ],
     },

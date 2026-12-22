@@ -78,14 +78,6 @@ export const app = {
       close: 'Fermer ce groupe',
     },
   },
-  festive: {
-    hat: 'Ho ho ho ! Datanuki a mis son bonnet.',
-    blizzard: 'Tempête de neige ! Et quelqu’un passe là-haut…',
-    christmas: 'Joyeux Noël ! 🎄',
-    christmasDetail: 'Que vos requêtes soient rapides et vos verrous légers.',
-    newYear: 'Bonne année ! ✨',
-    newYearDetail: 'Une année sans deadlock vous attend (presque).',
-  },
   resize: 'Glisser pour redimensionner, double-clic pour revenir à la taille par défaut',
   demo: 'Démonstration : bases simulées dans le navigateur (SQLite en WebAssembly).',
 };

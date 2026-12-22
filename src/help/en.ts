@@ -418,7 +418,7 @@ export const en: HelpContent = {
       title: 'Panels and layout',
       summary: 'Put the panels wherever you like, as in Visual Studio.',
       keywords:
-        'dock docking zone group tab layout drag light display slow lag smooth remote desktop rdp virtual machine server graphics card gpu festive holidays christmas snow snowflakes theme winter',
+        'dock docking zone group tab layout drag light display slow lag smooth remote desktop rdp virtual machine server graphics card gpu seasons holidays christmas new year easter winter spring summer autumn snow snowflakes petals leaves fireflies theme hemisphere orthodox logo accessory',
       blocks: [
         {
           type: 'p',
@@ -441,10 +441,10 @@ export const en: HelpContent = {
           type: 'p',
           text: '{key:palette} (or the magnifying glass at the top right) opens the **command palette**: actions of the active tab (save, commit, disconnect…) then general ones, panels, connections, open or saved worksheets, objects. {key:goTo} opens **Go to…**, without the commands: tables, views, routines and packages already read from connected tabs, worksheets and connections. The search is approximate (“oi” finds `order_items`, accents ignored); “>” at the start keeps only commands. **Enter** opens (table designer, code of a view or routine), **Shift+Enter** reads the data of a table or view; recently chosen entries come first.',
         },
-        { type: 'h', text: 'Festive themes' },
+        { type: 'h', text: 'Seasons and holidays' },
         {
           type: 'p',
-          text: 'Settings › Appearance: **Festive night** (dark) and **Snowy morning** (light) bring a discreet snowfall, which moves aside as the mouse passes and piles up at the bottom of the window. It never falls without animations or in light display, and the **Festive snow** setting turns it off while keeping the colors. From December 1 to January 6, whatever the theme, the logo and the window icon wear a Santa hat (**Seasonal hat** setting; the macOS Dock icon does not change). A few surprises hide in these themes: up to you to find them.',
+          text: 'Settings › Appearance: **Seasons dark** and **Seasons light** change colors with the occasion of the day: **Christmas** (December 1 to 29), **New Year** (December 30 to January 2), **Easter** (Palm Sunday to Easter Monday), otherwise the season (**winter**, **spring**, **summer**, **autumn**, at the equinoxes and solstices). A discreet sky comes with them: snow piling up at the bottom of the window, confetti and fireworks, petals, fireflies or leaves, which move aside as the mouse passes. It never moves without animations or in light display, and the **Animated sky** setting turns it off while keeping the colors. Whatever the theme, the logo and the window icon wear the accessory of the occasion: Santa hat, party hat, bunny ears, woolly hat, flower crown, straw hat or beret (**Seasonal logo** setting; the macOS Dock icon does not change). **Seasons and holidays** section: choose an occasion instead of the date’s, the **hemisphere** (in the south, the seasons are inverted) and the **holiday calendar** (Orthodox: Julian Easter, Christmas on January 7). A few surprises hide in these themes: up to you to find them.',
         },
       ],
     },

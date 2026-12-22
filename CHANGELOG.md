@@ -19,6 +19,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * “Local data” workbench: File › “Open the Local data workbench” opens a DuckDB database kept on this computer, where dropped files stay as views and `CREATE TABLE … AS SELECT …` keeps results from one session to the next
 * Attached databases: in a “Data files” tab or the workbench, “Attach a database…” attaches a saved PostgreSQL, MySQL, MariaDB, SQLite or DuckDB connection read-only, to join a production table with a CSV, or two databases, in one query; the password stays in the keychain (handed to DuckDB through a temporary secret, removed right away), masked connections are never attached, and the DuckDB extension a database needs is downloaded only after you agree
 * Export to Parquet: the Export window writes a result or a whole table as a typed, compressed Parquet file (integers, decimals with their precision, dates, timestamps with their time zone, binaries)
+* “Seasons” themes, dark and light, replace the festive themes: their colors follow the occasion of the day (Christmas, New Year, Easter, otherwise winter, spring, summer or autumn), with a discreet animated sky (snow, confetti and fireworks, petals, fireflies or leaves); all year round the logo and the window icon wear the occasion’s accessory (Santa hat, party hat, bunny ears, woolly hat, flower crown, straw hat, beret). Settings › Appearance › Seasons and holidays: occasion, hemisphere, Western or Orthodox holiday calendar
 
 ### 🐛 Fixes
 

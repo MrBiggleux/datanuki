@@ -834,7 +834,9 @@ textarea {
   .tab-branch {
     display: none;
   }
-  .tab-logo {
+  /* Barre d'onglets étroite : le logo n'y est plus montré, son accessoire de saison non plus. */
+  .tab-logo,
+  .tab-logo-wrap {
     display: none;
   }
   .tab-home-icon {

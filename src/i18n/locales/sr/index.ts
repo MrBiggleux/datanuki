@@ -59,6 +59,7 @@ import { terminal } from './terminal';
 import { updates } from './updates';
 import { attach } from './attach';
 import { dataFiles } from './dataFiles';
+import { seasons } from './seasons';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
 export const sr: Messages = {
@@ -122,4 +123,5 @@ export const sr: Messages = {
   updates,
   attach,
   dataFiles,
+  seasons,
 };

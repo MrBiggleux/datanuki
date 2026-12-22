@@ -19,6 +19,7 @@
 * Radionica „Lokalni podaci”: Fajl › „Otvori radionicu „Lokalni podaci”” otvara DuckDB bazu sačuvanu na ovom računaru, u kojoj prevučene datoteke ostaju kao pogledi, a `CREATE TABLE … AS SELECT …` čuva rezultate od jedne sesije do druge
 * Priključene baze: u kartici „Datoteke sa podacima” ili u radionici, „Priključi bazu…” priključuje sačuvanu PostgreSQL, MySQL, MariaDB, SQLite ili DuckDB konekciju samo za čitanje, da bi se produkciona tabela spojila sa CSV-om, ili dve baze, u jednom upitu; lozinka ostaje u privesku ključeva (predaje se DuckDB-u kroz privremenu tajnu, odmah obrisanu), maskirane konekcije se nikad ne priključuju, a potrebno DuckDB proširenje preuzima se tek uz vašu saglasnost
 * Izvoz u Parquet: prozor Izvezi upisuje rezultat ili celu tabelu u tipizovanu, komprimovanu Parquet datoteku (celi brojevi, decimalni sa svojom preciznošću, datumi, vremenske oznake sa vremenskom zonom, binarni podaci)
+* Teme „Godišnja doba”, tamna i svetla, zamenjuju praznične teme: njihove boje prate priliku dana (Božić, Nova godina, Uskrs, inače zima, proleće, leto ili jesen), uz diskretno animirano nebo (sneg, konfete i vatromet, latice, svici ili lišće); tokom cele godine logo i ikona prozora nose dodatak prilike (kapu Deda Mraza, šešir za proslavu, zečje uši, vunenu kapu, venac od cveća, slameni šešir, beretku). Podešavanja › Izgled › Godišnja doba i praznici: prilika, hemisfera, zapadni ili pravoslavni kalendar praznika
 
 ### 🐛 Ispravke
 

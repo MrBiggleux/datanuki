@@ -11,7 +11,7 @@ import { TourDialog } from './components/help/TourDialog';
 import { Home } from './components/home/Home';
 import { TabStrip } from './components/TabStrip';
 import { Toasts } from './components/Toasts';
-import { Festive } from './components/Snowfall';
+import { SeasonalLayer } from './components/seasons/SeasonalLayer';
 import { Workspace } from './components/workspace/Workspace';
 import { CompareView } from './components/compare/CompareView';
 import { useShortcuts } from './hooks/useShortcuts';
@@ -186,7 +186,8 @@ export function App() {
         {tourOpen && <TourDialog />}
         <ContextMenu />
         <DragGhost />
-        <Festive />
+        {/* Ciel des thèmes « Saisons », vœux du jour et icône de saison (@bestiaire/seasons). */}
+        <SeasonalLayer />
         <Toasts />
       </div>
     </MotionConfig>

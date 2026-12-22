@@ -1,0 +1,75 @@
+import type { Messages } from '../../index';
+
+export const seasons: Messages['seasons'] = {
+  occasions: {
+    christmas: 'Božić',
+    newYear: 'Nova godina',
+    easter: 'Uskrs',
+    winter: 'Zima',
+    spring: 'Proleće',
+    summer: 'Leto',
+    autumn: 'Jesen',
+  },
+  settings: {
+    title: 'Godišnja doba i praznici',
+    shown: 'Prilika',
+    shownDesc:
+      'Šta prikazuju teme „Godišnja doba”, logo i ikona prozora: Božić, Nova godina, Uskrs, inače godišnje doba',
+    auto: 'Automatski ({occasion})',
+    hemisphere: 'Hemisfera',
+    hemisphereDesc: 'Na jugu su godišnja doba obrnuta; praznici zadržavaju svoje datume',
+    north: 'Severna',
+    south: 'Južna',
+    calendar: 'Kalendar praznika',
+    calendarDesc: 'Pravoslavni: Uskrs po julijanskom kalendaru, Božić 7. januara',
+    western: 'Zapadni',
+    orthodox: 'Pravoslavni',
+    sky: 'Animirano nebo',
+    skyDesc:
+      'Uz teme „Godišnja doba”: sneg, konfete, latice, svici ili lišće, nenametljivo, a ponekad i neki prolaznik (nikad bez animacija ni u olakšanom prikazu)',
+    skyOn: 'Nebo se trenutno pokreće.',
+    skyTheme:
+      'Nebo se ne pokreće: izaberite Godišnja doba tamna kao tamnu temu ili Godišnja doba svetla kao svetlu temu.',
+    skyAnimations: 'Nebo se ne pokreće: animacije su isključene.',
+    skyLite: 'Nebo se ne pokreće: olakšani prikaz je uključen.',
+    skySystem:
+      'Nebo se ne pokreće: sistem traži manje animacija (Windows: Podešavanja › Pristupačnost › Vizuelni efekti › Efekti animacije; macOS: Pristupačnost › Ekran › Smanji pokrete).',
+    logo: 'Sezonski logo',
+    logoDesc:
+      'Logo Datanukija i ikona njegovog prozora nose dodatak prilike (kapu, šešir za proslavu, zečje uši…), bez obzira na temu',
+  },
+  greeting: {
+    christmas: 'Srećan Božić! 🎄',
+    christmasDetail: 'Neka vaši upiti budu brzi, a zaključavanja laka.',
+    newYear: 'Srećna Nova godina! ✨',
+    newYearDetail: 'Čeka vas godina bez deadlocka (skoro).',
+    easter: 'Srećan Uskrs! 🐣',
+    easterDetail: 'Možda se u vašim tabelama kriju jaja: jedan SELECT će ih pronaći.',
+    winter: 'Prvi dan zime ❄️',
+    winterDetail: 'Od danas su dani sve duži; nadajmo se da vaši upiti nisu.',
+    spring: 'Prvi dan proleća 🌸',
+    springDetail: 'Pravi trenutak za prolećno spremanje indeksa.',
+    summer: 'Prvi dan leta ☀️',
+    summerDetail: 'Najduži dan u godini, i najkraća noć za noćne obrade.',
+    autumn: 'Prvi dan jeseni 🍂',
+    autumnDetail: 'Lišće opada; nadajmo se, i zaključavanja.',
+  },
+  burst: {
+    christmas: 'Snežna oluja! A neko prolazi tamo gore…',
+    newYear: 'Veliko finale!',
+    easter: 'Nalet vetra! A neko poskakuje…',
+    winter: 'Snežna oluja!',
+    spring: 'Nalet vetra u trešnjama! Prolazi leptir…',
+    summer: 'Roj svitaca! I zvezda padalica: zamislite želju…',
+    autumn: 'Nalet vetra! Ptice odlaze…',
+  },
+  logo: {
+    christmas: 'Ho ho ho! Datanuki je stavio kapu.',
+    newYear: 'Datanuki je stavio šešir za proslavu!',
+    easter: 'Datanuki je stavio zečje uši!',
+    winter: 'Datanuki je stavio vunenu kapu.',
+    spring: 'Datanuki je stavio venac od cveća.',
+    summer: 'Datanuki je stavio slameni šešir.',
+    autumn: 'Datanuki je stavio beretku.',
+  },
+};

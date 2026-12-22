@@ -39,5 +39,8 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
+    // Palettes lues par lib/themes.test.ts (contrastes des thèmes « Saisons ») ; les autres
+    // styles sont ignorés.
+    css: { include: /themes\.css/ },
   },
 });
