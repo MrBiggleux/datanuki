@@ -3,6 +3,8 @@
 
 import { t } from '../i18n';
 import { saveSheetToFile } from './fileActions';
+import { mayCloseSheets } from './pendingEdits';
+import { ask } from './safeguards';
 import { shortcutText } from './shortcuts';
 import { sessionOf, sheetTitle } from '../store/sessions';
 import { isEditorSheet, tabById, useTabs, type Sheet } from '../store/tabs';
@@ -318,23 +320,37 @@ export function deleteWorksheet(worksheet: SavedWorksheet) {
   });
 }
 
-/** Fermeture d'une feuille : confirmation si des modifications ne sont pas enregistrées. */
+/**
+ * Fermeture d'une feuille : confirmation si son texte n'est pas enregistré, ou si une grille a des
+ * modifications pas encore appliquées.
+ */
 export function closeSheet(tabId: string, sheetId: string) {
-  const sheet = tabById(tabId)?.sheets.find((s) => s.id === sheetId);
-  if (!sheet || !isDirty(sheet)) {
+  void (async () => {
+    if (!(await mayCloseSheets([sheetId]))) return;
+    const sheet = tabById(tabId)?.sheets.find((s) => s.id === sheetId);
+    if (
+      sheet &&
+      isDirty(sheet) &&
+      !(await ask({
+        title: t('worksheets.closeDirty'),
+        message: t('worksheets.closeDirtyBody', {
+          name: sheetTitle(sheet.title),
+          keys: shortcutText('save', t),
+        }),
+        confirm: t('worksheets.closeAnyway'),
+        danger: true,
+      }))
+    )
+      return;
     useTabs.getState().closeSheet(tabId, sheetId);
-    return;
-  }
-  confirm({
-    title: t('worksheets.closeDirty'),
-    message: t('worksheets.closeDirtyBody', {
-      name: sheetTitle(sheet.title),
-      keys: shortcutText('save', t),
-    }),
-    confirm: t('worksheets.closeAnyway'),
-    danger: true,
-    onConfirm: () => useTabs.getState().closeSheet(tabId, sheetId),
-  });
+  })();
+}
+
+/** Ferme les autres feuilles de l'onglet (modifications d'une grille en attente : demandé). */
+export async function closeOtherSheets(tabId: string, sheetId: string) {
+  const others = tabById(tabId)?.sheets.filter((s) => s.id !== sheetId) ?? [];
+  if (await mayCloseSheets(others.map((s) => s.id)))
+    useTabs.getState().closeOtherSheets(tabId, sheetId);
 }
 
 /** Nouveau runbook dans l'onglet (modèle à compléter, ouvert en modification). */

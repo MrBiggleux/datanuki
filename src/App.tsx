@@ -26,7 +26,7 @@ import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
 import { useSnippets } from './store/snippets';
 import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
-import { closeTab, confirmQuit, pendingTabs } from './lib/transactions';
+import { closeTab, confirmQuit, hasPendingWork } from './lib/transactions';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Empty } from './components/ui';
 import { startAutoSave } from './lib/autoSave';
@@ -100,16 +100,14 @@ export function App() {
       openFiles(sql);
       void openDataFiles(data);
     }, setDropping);
-    // Fermer la fenêtre avec des modifications non validées : les valider ou les annuler.
+    // Fermer la fenêtre avec des modifications non appliquées (grille) ou non validées
+    // (transaction) : demandé avant.
     // Les feuilles sont enregistrées avant que la fenêtre ne se ferme.
-    const stopClose = backend.onCloseRequested(
-      async () => {
-        const quit = await confirmQuit();
-        if (quit) await saveWorkspaceNow();
-        return quit;
-      },
-      () => pendingTabs().length > 0,
-    );
+    const stopClose = backend.onCloseRequested(async () => {
+      const quit = await confirmQuit();
+      if (quit) await saveWorkspaceNow();
+      return quit;
+    }, hasPendingWork);
     const stopAutoSave = startAutoSave();
     // Sessions inactives vérifiées régulièrement (rouvertes si coupées, pastille juste).
     const stopHealthChecks = startHealthChecks();

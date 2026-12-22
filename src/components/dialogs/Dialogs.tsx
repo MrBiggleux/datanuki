@@ -598,7 +598,8 @@ function PasswordDialog({
 function ConfirmDialog() {
   const t = useT();
   const { confirmation, closeConfirmation } = useUi();
-  const [busy, setBusy] = useState(false);
+  // Confirmation dont l'action est en cours : celle qu'elle ouvre à son tour reste utilisable.
+  const [busy, setBusy] = useState<typeof confirmation>(null);
   const cancel = () => {
     confirmation?.onCancel?.();
     closeConfirmation();
@@ -620,14 +621,14 @@ function ConfirmDialog() {
           <button
             type="button"
             className={`btn ${confirmation?.danger ? 'danger' : 'primary'}`}
-            disabled={busy}
+            disabled={!!confirmation && busy === confirmation}
             onClick={async () => {
               if (!confirmation) return;
-              setBusy(true);
+              setBusy(confirmation);
               try {
                 await confirmation.onConfirm();
               } finally {
-                setBusy(false);
+                setBusy((b) => (b === confirmation ? null : b));
                 // Une autre confirmation a pu suivre aussitôt (garde-fous) : gardée ouverte.
                 if (useUi.getState().confirmation === confirmation) closeConfirmation();
               }

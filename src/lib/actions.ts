@@ -34,7 +34,7 @@ import { useConstants } from '../store/constants';
 import { afterCompile } from './compileActions';
 import { digest } from './gridLayout';
 import { changeCount } from './gridEdit';
-import { mayDropEdits } from './pendingEdits';
+import { mayCloseRuns, mayDropEdits } from './pendingEdits';
 import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
 import { EditorView } from '@codemirror/view';
@@ -1302,14 +1302,18 @@ async function fetchRows(tabId: string, sheetId: string, runId: number, count: n
   }
 }
 
+/** Un onglet en cours d'exécution reste ouvert (son instruction n'est pas finie). */
+const closable = (r: Run) => r.status !== 'running' && !r.fetching;
+
 /** Ferme des onglets de résultats (et libère leurs résultats dans le moteur). */
 export function closeRuns(sheetId: string, close: (run: Run) => boolean) {
-  // Un onglet en cours d'exécution reste ouvert (son instruction n'est pas finie).
-  release(
-    useResults
-      .getState()
-      .removeRuns(sheetId, (r) => r.status !== 'running' && !r.fetching && close(r)),
-  );
+  release(useResults.getState().removeRuns(sheetId, (r) => closable(r) && close(r)));
+}
+
+/** Fermeture demandée par l'utilisateur : confirmée si une grille a des modifications en attente. */
+export async function confirmCloseRuns(sheetId: string, close: (run: Run) => boolean) {
+  const runs = resultsOf(sheetId).runs.filter((r) => closable(r) && close(r));
+  if (await mayCloseRuns(sheetId, runs)) closeRuns(sheetId, close);
 }
 
 /** Façon d'ouvrir le code d'un objet (`openSource`). */

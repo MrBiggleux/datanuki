@@ -283,8 +283,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   shows them in the grid in the local time (setting `localTimes`, stored value in a tooltip).
 - Editing data in the grid: `lib/gridEdit.ts` (tested: table of a simple query, literals per
   database, UPDATE / INSERT / DELETE by primary key), `lib/gridEditActions.ts`,
-  `store/gridEdits.ts`, `ResultGrid` (`edit`); pending edits lost when their result is replaced:
-  `mayDropEdits` in `lib/pendingEdits.ts` (tested) asks first, over `replacedRuns` of `store/results.ts`; editor by column type (`lib/cellEditors.ts`,
+  `store/gridEdits.ts`, `ResultGrid` (`edit`); pending edits lost when their result is replaced
+  or closed: `lib/pendingEdits.ts` (tested) asks first (`mayDropEdits` over `replacedRuns` of `store/results.ts`;
+  `mayCloseRuns` / `mayCloseSheets` for a result, sheet, tab or the application: any new way to close one); editor by column type (`lib/cellEditors.ts`,
   tested: checkbox, date, datetime, time, number); paste from a spreadsheet (`lib/gridPaste.ts`,
   tested: clipboard parsing, header mapping, values, overwrite then extra rows inserted; `onPaste`
   of `ResultGrid`); edit journal (`lib/editJournal.ts`, tested: undo steps computed before applying,
