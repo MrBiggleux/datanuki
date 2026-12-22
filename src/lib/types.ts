@@ -525,6 +525,19 @@ export interface DbObject {
   invalid?: boolean;
   /** Commentaire d'une table ou d'une vue (infobulle de l'arborescence). */
   comment?: string | null;
+  /**
+   * Package ou type (Oracle) qui a un corps : sa spécification et son corps, avec l'état de
+   * chacun ; absent quand le code est d'un seul tenant.
+   */
+  parts?: ObjectPart[];
+}
+
+/** Partie du code d'un package ou d'un type : spécification (en-tête) ou corps. */
+export type SourcePart = 'spec' | 'body';
+
+export interface ObjectPart {
+  part: SourcePart;
+  invalid?: boolean;
 }
 
 /** Clé étrangère : colonnes d'une table qui référencent celles d'une autre. */
@@ -1392,6 +1405,17 @@ export interface InvalidObject {
   object: DbObject;
   /** Type de la base (« PACKAGE BODY », « VIEW »…), celui que `recompile` attend. */
   objectType: string;
+  errors: CompileError[];
+}
+
+/**
+ * Unité compilée d'un objet (la spécification et le corps d'un package en sont deux) : son état
+ * et ses erreurs, montrées dans le code affiché.
+ */
+export interface CompiledUnit {
+  /** Type de la base (« PACKAGE BODY », « VIEW »…). */
+  objectType: string;
+  valid: boolean;
   errors: CompileError[];
 }
 

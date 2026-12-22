@@ -285,6 +285,39 @@ fn address(config: &ConnectionConfig) -> String {
 }
 
 impl OracleDriver {
+    /// Code PL/SQL d'un objet (ALL_SOURCE) : les unités demandées, chacune en CREATE OR REPLACE
+    /// terminé par `/`.
+    async fn plsql_source(&mut self, object: &DbObject, types: &[&str]) -> Result<String> {
+        let (schema, name) = (object.schema.clone(), object.name.clone());
+        let types: Vec<String> = types.iter().map(|s| s.to_string()).collect();
+        self.with(move |conn| {
+            let mut parts = Vec::new();
+            for source_type in types {
+                let rows = conn
+                    .query(
+                        "SELECT text FROM all_source WHERE owner = :1 AND name = :2
+                         AND type = :3 ORDER BY line",
+                        &[&schema, &name, &source_type],
+                    )
+                    .map_err(sql_error)?;
+                let text: String = rows
+                    .filter_map(|r| {
+                        r.ok()
+                            .and_then(|r| r.get::<_, Option<String>>(0).ok().flatten())
+                    })
+                    .collect();
+                if !text.is_empty() {
+                    parts.push(format!("CREATE OR REPLACE {}\n/\n", text.trim_end()));
+                }
+            }
+            if parts.is_empty() {
+                return Err(err!(ObjectNotFound).subject(name));
+            }
+            Ok(parts.join("\n"))
+        })
+        .await
+    }
+
     /// Dépendances d'un objet dans les sens demandés : une requête par appel, les branches
     /// de l'autre sens retirées (« Emploie » et « Employé par » sont lus en parallèle, chacun
     /// sur sa connexion).
@@ -967,6 +1000,48 @@ fn compile_error(r: &[Option<String>]) -> CompileError {
         text: r[2].as_deref().unwrap_or_default().trim().to_string(),
         warning: r[3].as_deref() == Some("WARNING"),
     }
+}
+
+/// Package ou type d'une ligne (nom, état de la spécification, état du corps ou NULL) :
+/// invalide si l'une de ses parties l'est.
+fn object_with_body(schema: &str, kind: ObjectKind, r: &[Option<String>]) -> DbObject {
+    let invalid = |i: usize| r[i].as_deref() == Some("INVALID");
+    let mut object = DbObject::new(schema, r[0].clone().unwrap_or_default(), kind);
+    object.invalid = invalid(1) || invalid(2);
+    // Corps sans spécification visible (droits) ou l'inverse : une seule partie, sans sous-niveau.
+    if r[1].is_some() && r[2].is_some() {
+        object.parts = [(SourcePart::Spec, 1), (SourcePart::Body, 2)]
+            .map(|(part, i)| ObjectPart {
+                part,
+                invalid: invalid(i),
+            })
+            .to_vec();
+    }
+    object
+}
+
+/// Unités d'un objet (type, état) dans l'ordre de `types`, chacune avec ses erreurs (type,
+/// ligne, position, texte, nature) ; les homonymes d'un autre type sont laissés de côté.
+fn compiled_units(
+    types: &[&str],
+    units: &[Vec<Option<String>>],
+    errors: &[Vec<Option<String>>],
+) -> Vec<CompiledUnit> {
+    types
+        .iter()
+        .filter_map(|t| {
+            let unit = units.iter().find(|r| r[0].as_deref() == Some(t))?;
+            Some(CompiledUnit {
+                object_type: t.to_string(),
+                valid: unit[1].as_deref() != Some("INVALID"),
+                errors: errors
+                    .iter()
+                    .filter(|e| e[0].as_deref() == Some(t))
+                    .map(|e| compile_error(&e[1..]))
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 /// Objets invalides (nom, type) avec leurs erreurs (nom, type, ligne, position, texte,
@@ -1963,6 +2038,29 @@ impl Driver for OracleDriver {
                  LEFT JOIN all_mview_comments c ON c.owner = o.owner AND c.mview_name = o.object_name
                  WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
             }
+            // Packages et types : avec l'état de leur corps, une autre ligne d'ALL_OBJECTS.
+            ObjectKind::Package | ObjectKind::Type => {
+                let rows = self
+                    .rows(
+                        "SELECT object_name,
+                           MAX(CASE WHEN object_type NOT LIKE '% BODY' THEN status END),
+                           MAX(CASE WHEN object_type LIKE '% BODY' THEN status END)
+                         FROM all_objects
+                         WHERE owner = :1 AND object_type IN (:2, :3)
+                           AND object_name NOT LIKE 'BIN$%'
+                         GROUP BY object_name ORDER BY object_name",
+                        vec![
+                            schema.into(),
+                            object_type.into(),
+                            format!("{object_type} BODY"),
+                        ],
+                    )
+                    .await?;
+                return Ok(rows
+                    .iter()
+                    .map(|r| object_with_body(schema, kind, r))
+                    .collect());
+            }
             _ => {
                 "SELECT object_name, status, NULL FROM all_objects
                  WHERE owner = :1 AND object_type = :2 AND object_name NOT LIKE 'BIN$%'
@@ -2624,40 +2722,47 @@ impl Driver for OracleDriver {
             .collect())
     }
 
+    async fn source_part(&mut self, object: &DbObject, part: SourcePart) -> Result<String> {
+        match (plsql_types(object.kind), part) {
+            ([_, body], SourcePart::Body) => self.plsql_source(object, &[body]).await,
+            ([spec, _], SourcePart::Spec) => self.plsql_source(object, &[spec]).await,
+            _ => self.source(object).await,
+        }
+    }
+
+    async fn compile_state(&mut self, object: &DbObject) -> Result<Vec<CompiledUnit>> {
+        let types = match object.kind {
+            ObjectKind::View => &["VIEW"][..],
+            ObjectKind::MaterializedView => &["MATERIALIZED VIEW"][..],
+            kind => plsql_types(kind),
+        };
+        if types.is_empty() {
+            return Ok(Vec::new());
+        }
+        let params = vec![object.schema.clone(), object.name.clone()];
+        let units = self
+            .rows(
+                "SELECT object_type, status FROM all_objects WHERE owner = :1 AND object_name = :2",
+                params.clone(),
+            )
+            .await?;
+        let errors = self
+            .rows(
+                "SELECT type, line, position, text, attribute FROM all_errors
+                 WHERE owner = :1 AND name = :2 ORDER BY type, sequence",
+                params,
+            )
+            .await?;
+        Ok(compiled_units(types, &units, &errors))
+    }
+
     async fn source(&mut self, object: &DbObject) -> Result<String> {
         let (schema, name) = (object.schema.clone(), object.name.clone());
         // Code PL/SQL : ALL_SOURCE (lisible sans privilège particulier) ; un package est
         // affiché avec sa spécification et son corps.
         let source_types = plsql_types(object.kind);
         if !source_types.is_empty() {
-            let types: Vec<String> = source_types.iter().map(|s| s.to_string()).collect();
-            return self
-                .with(move |conn| {
-                    let mut parts = Vec::new();
-                    for source_type in types {
-                        let rows = conn
-                            .query(
-                                "SELECT text FROM all_source WHERE owner = :1 AND name = :2
-                                 AND type = :3 ORDER BY line",
-                                &[&schema, &name, &source_type],
-                            )
-                            .map_err(sql_error)?;
-                        let text: String = rows
-                            .filter_map(|r| {
-                                r.ok()
-                                    .and_then(|r| r.get::<_, Option<String>>(0).ok().flatten())
-                            })
-                            .collect();
-                        if !text.is_empty() {
-                            parts.push(format!("CREATE OR REPLACE {}\n/\n", text.trim_end()));
-                        }
-                    }
-                    if parts.is_empty() {
-                        return Err(err!(ObjectNotFound).subject(name));
-                    }
-                    Ok(parts.join("\n"))
-                })
-                .await;
+            return self.plsql_source(object, source_types).await;
         }
         let Some(object_type) =
             object_type(object.kind).or((object.kind == ObjectKind::PrimaryKey).then_some("INDEX"))
@@ -2939,6 +3044,48 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn packages_with_their_body() {
+        let s = |v: &str| Some(v.to_string());
+        let pkg = object_with_body(
+            "HR",
+            ObjectKind::Package,
+            &[s("PAY"), s("VALID"), s("INVALID")],
+        );
+        assert!(pkg.invalid);
+        assert_eq!(
+            serde_json::to_value(&pkg.parts).unwrap(),
+            serde_json::json!([{ "part": "spec" }, { "part": "body", "invalid": true }])
+        );
+        // Package de constantes : pas de corps, pas de sous-niveau.
+        let constants = object_with_body("HR", ObjectKind::Package, &[s("K"), s("VALID"), None]);
+        assert!(!constants.invalid && constants.parts.is_empty());
+
+        let units = compiled_units(
+            &["PACKAGE", "PACKAGE BODY"],
+            &[
+                vec![s("PACKAGE BODY"), s("INVALID")],
+                vec![s("SYNONYM"), s("VALID")],
+                vec![s("PACKAGE"), s("VALID")],
+            ],
+            &[vec![
+                s("PACKAGE BODY"),
+                s("5"),
+                s("19"),
+                s("PL/SQL: ORA-00942 "),
+                s("ERROR"),
+            ]],
+        );
+        assert_eq!(units.len(), 2);
+        assert!(units[0].valid && units[0].errors.is_empty());
+        assert!(!units[1].valid);
+        assert_eq!(
+            (units[1].errors[0].line, units[1].errors[0].position),
+            (5, 19)
+        );
+        assert_eq!(units[1].errors[0].text, "PL/SQL: ORA-00942");
     }
 
     #[test]

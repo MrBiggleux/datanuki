@@ -22,6 +22,7 @@ import { confirmCommit, disconnectTab, rollbackTransaction, setAutoCommit } from
 import type { DbObject, ObjectKind } from './types';
 import { closeSheet, openTableDesign, openWorksheet, saveSheet } from './worksheetActions';
 import { openSource, showData } from './actions';
+import { foldEverything, unfoldEverything } from '../components/workspace/sqlFolding';
 import { useAssist } from '../store/assist';
 import { connectionById, useConnections } from '../store/connections';
 import { useHelp } from '../store/help';
@@ -155,6 +156,24 @@ function commands(): PaletteItem[] {
           if (view) void formatInEditor(view, dialect, true);
         },
         { keywords: 'format formatter sql' },
+      ),
+      command(
+        'foldAll',
+        t('palette.commands.foldAll'),
+        () => {
+          const view = editorOf(sheet.id);
+          if (view) foldEverything(view);
+        },
+        { shortcut: 'foldAll', keywords: 'fold collapse replier' },
+      ),
+      command(
+        'unfoldAll',
+        t('palette.commands.unfoldAll'),
+        () => {
+          const view = editorOf(sheet.id);
+          if (view) unfoldEverything(view);
+        },
+        { shortcut: 'unfoldAll', keywords: 'unfold expand deplier' },
       ),
     );
   }

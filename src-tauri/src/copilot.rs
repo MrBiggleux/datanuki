@@ -497,6 +497,149 @@ fn login_with(program: &Path, args: &[&str], on_code: &impl Fn(DeviceCode)) -> R
     }
 }
 
+/// Délai maximal de la lecture des modèles (démarrage de la CLI et appel à GitHub compris).
+const MODELS_TIMEOUT: Duration = Duration::from_secs(45);
+
+/// Modèles que l'abonnement propose, `auto` en tête : la CLI ne les liste que dans une session
+/// (`/model`), ou à l'ouverture d'une session de son serveur ACP (`copilot --acp`), par
+/// messages JSON d'une ligne. Aucune demande n'est envoyée à un modèle. Bloquant.
+pub fn models() -> Result<Vec<String>, Error> {
+    let program = program().ok_or_else(|| err!(CopilotMissing))?;
+    models_with(&program, MODELS_TIMEOUT)
+}
+
+fn models_with(program: &Path, timeout: Duration) -> Result<Vec<String>, Error> {
+    let failed = |detail: String| err!(AiProvider).subject("GitHub Copilot").detail(detail);
+    // Dossier de travail vide, comme pour une demande : rien d'un dépôt n'est chargé.
+    let work = std::env::temp_dir().join("datanuki-copilot");
+    std::fs::create_dir_all(&work).map_err(|e| err!(Io).detail(e.to_string()))?;
+    let mut child = command(program)
+        .args([
+            "--acp",
+            "--no-custom-instructions",
+            "--disable-builtin-mcps",
+            "--log-level",
+            "none",
+        ])
+        .current_dir(&work)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| failed(e.to_string()))?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(stdout) = child.stdout.take() {
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    let mut stderr = child.stderr.take();
+    let errors = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(stderr) = stderr.as_mut() {
+            let _ = stderr.read_to_string(&mut text);
+        }
+        text
+    });
+    let requests = [
+        serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": { "protocolVersion": 1, "clientCapabilities": {} } }),
+        serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "session/new",
+            "params": { "cwd": work, "mcpServers": [] } }),
+    ];
+    let mut stdin = child.stdin.take();
+    let deadline = Instant::now() + timeout;
+    let mut answer = None;
+    for request in &requests {
+        // Écriture refusée : la CLI s'est arrêtée (option inconnue), son erreur est lue après.
+        let sent = stdin
+            .as_mut()
+            .is_some_and(|s| writeln!(s, "{request}").and_then(|()| s.flush()).is_ok());
+        answer = sent
+            .then(|| wait_answer(&rx, &request["id"], deadline))
+            .flatten();
+        if answer.as_ref().is_none_or(|a| a.get("error").is_some()) {
+            break;
+        }
+    }
+    // Entrée fermée : le serveur se termine seul ; arrêté sinon.
+    drop(stdin);
+    for _ in 0..10 {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    match answer {
+        Some(answer) => models_of(&answer),
+        None if Instant::now() >= deadline => Err(err!(AiTimeout).subject("GitHub Copilot")),
+        None => Err(failure(&strip_ansi(&errors.join().unwrap_or_default()))),
+    }
+}
+
+/// Réponse au message `id` ; les notifications du serveur sont sautées.
+fn wait_answer(
+    lines: &std::sync::mpsc::Receiver<String>,
+    id: &serde_json::Value,
+    deadline: Instant,
+) -> Option<serde_json::Value> {
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let line = lines.recv_timeout(left).ok()?;
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) {
+            if value.get("id") == Some(id) && value.get("method").is_none() {
+                return Some(value);
+            }
+        }
+    }
+}
+
+/// Modèles d'une réponse à `session/new` : `models.availableModels`, ou l'option « model » de
+/// `configOptions` (forme qui la remplace dans ACP). Ceux que l'organisation interdit
+/// (`copilotEnablement: disabled`) sont écartés : Copilot les refuserait.
+fn models_of(answer: &serde_json::Value) -> Result<Vec<String>, Error> {
+    if let Some(error) = answer.get("error") {
+        let message = error["message"].as_str().unwrap_or_default();
+        // -32000 : « Authentication required » dans ACP.
+        if error["code"] == -32000 || message.to_lowercase().contains("authentication") {
+            return Err(err!(CopilotLogin).detail(message.to_string()));
+        }
+        return Err(failure(message));
+    }
+    let result = &answer["result"];
+    let (list, key) = match result["models"]["availableModels"].as_array() {
+        Some(list) => (Some(list), "modelId"),
+        None => (
+            result["configOptions"].as_array().and_then(|options| {
+                options
+                    .iter()
+                    .find(|o| o["category"] == "model" || o["id"] == "model")?["options"]
+                    .as_array()
+            }),
+            "value",
+        ),
+    };
+    let mut models = vec!["auto".to_string()];
+    for model in list.into_iter().flatten() {
+        let Some(id) = model[key].as_str() else {
+            continue;
+        };
+        let allowed = model["_meta"]["copilotEnablement"] != "disabled";
+        if allowed && !id.is_empty() && !models.iter().any(|m| m == id) {
+            models.push(id.to_string());
+        }
+    }
+    Ok(models)
+}
+
 /// Texte envoyé à la CLI : la consigne puis la demande. La CLI garde sa propre consigne
 /// d'agent ; la nôtre, dans le message, lui dit de répondre directement.
 pub fn prompt_text(prompt: &Prompt) -> String {
@@ -689,6 +832,75 @@ mod tests {
             failure("Error: model unknown").code,
             datanuki_core::ErrorCode::AiProvider
         );
+    }
+
+    /// Réponses de Copilot CLI 1.0.129 (`session/new`), raccourcies.
+    #[test]
+    fn modeles_de_l_abonnement() {
+        let answer = serde_json::json!({ "id": 2, "result": { "models": { "availableModels": [
+            { "modelId": "auto", "name": "Auto" },
+            { "modelId": "claude-sonnet", "name": "Claude Sonnet",
+              "_meta": { "copilotUsage": "1x", "copilotEnablement": "enabled" } },
+            { "modelId": "interdit", "_meta": { "copilotEnablement": "disabled" } },
+            { "modelId": "gpt", "name": "GPT" } ], "currentModelId": "auto" } } });
+        assert_eq!(
+            models_of(&answer).unwrap(),
+            ["auto", "claude-sonnet", "gpt"]
+        );
+        let options = serde_json::json!({ "result": { "configOptions": [
+            { "id": "mode", "category": "mode", "options": [{ "value": "agent" }] },
+            { "id": "model", "category": "model",
+              "options": [{ "value": "auto" }, { "value": "gpt" }] } ] } });
+        assert_eq!(models_of(&options).unwrap(), ["auto", "gpt"]);
+        let refused = serde_json::json!({ "error": { "code": -32000, "message": "Authentication required" } });
+        assert_eq!(
+            models_of(&refused).unwrap_err().code,
+            datanuki_core::ErrorCode::CopilotLogin
+        );
+    }
+
+    /// Fausse CLI : dialogue complet, puis une ancienne version qui ne connaît pas `--acp`.
+    #[cfg(unix)]
+    #[test]
+    fn modeles_demandes_a_la_cli() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let script = |name: &str, body: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        let good = script(
+            "copilot",
+            r#"read a; echo '{"jsonrpc":"2.0","id":1,"result":{}}'
+read b; echo '{"jsonrpc":"2.0","method":"session/update","params":{}}'
+echo '{"jsonrpc":"2.0","id":2,"result":{"models":{"availableModels":[{"modelId":"gpt"}]}}}'
+read c"#,
+        );
+        let timeout = Duration::from_secs(20);
+        assert_eq!(models_with(&good, timeout).unwrap(), ["auto", "gpt"]);
+        let old = script(
+            "ancienne",
+            "echo \"error: unknown option '--acp'\" >&2; exit 1",
+        );
+        let error = models_with(&old, timeout).unwrap_err();
+        assert_eq!(error.code, datanuki_core::ErrorCode::AiProvider);
+        let mute = script("muette", "exec sleep 30");
+        let error = models_with(&mute, Duration::from_millis(300)).unwrap_err();
+        assert_eq!(error.code, datanuki_core::ErrorCode::AiTimeout);
+    }
+
+    /// Vraie CLI : `DATANUKI_TEST_COPILOT=/chemin/copilot`, connectée ou avec un fournisseur
+    /// personnel (`COPILOT_PROVIDER_BASE_URL`, `COPILOT_MODEL`).
+    #[test]
+    #[ignore]
+    fn modeles_de_la_vraie_cli() {
+        if let Ok(path) = std::env::var("DATANUKI_TEST_COPILOT") {
+            let models = models_with(Path::new(&path), MODELS_TIMEOUT).unwrap();
+            println!("{models:?}");
+            assert!(models.len() > 1);
+        }
     }
 
     #[test]

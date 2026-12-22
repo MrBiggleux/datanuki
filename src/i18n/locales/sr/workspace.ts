@@ -2,6 +2,11 @@ import type { Messages } from '../../index';
 
 export const workspace: Messages['workspace'] = {
   tree: {
+    noDefinition: '{name}: nema definicije za prikaz',
+    /** Sous-niveaux d'un package ou d'un type d'Oracle. */
+    parts: { spec: 'Spec', body: 'Body' },
+    partHint: { spec: 'Samo specifikacija (zaglavlje)', body: 'Samo telo' },
+    invalidPart: 'Neispravan: treba ispraviti ili ponovo kompajlirati',
     filter: 'Filtriraj objekte…',
     refresh: 'Osveži stablo',
     systemSchemas: 'Sistemske šeme',
@@ -24,6 +29,11 @@ export const workspace: Messages['workspace'] = {
     },
   },
   sheets: {
+    keep: 'Zadrži ovaj list',
+    preview: '{name} — pregled, zamenjuje ga sledeći; dvoklik da ga zadržiš',
+    reloadSource: 'Ponovo učitaj definiciju iz baze',
+    reloadSourceBody: '„{name}“ je ovde izmenjen: te izmene će biti izgubljene.',
+    reloadSourceConfirm: 'Učitaj ponovo',
     new: 'Novi radni list',
     title: 'Radni list {n}',
     rename: 'Preimenuj',
@@ -42,6 +52,12 @@ export const workspace: Messages['workspace'] = {
     close: 'Zatvori karticu',
   },
   toolbar: {
+    folding: 'Skupi kod',
+    foldToggle: 'Skupi ili raširi odeljak',
+    foldAll: 'Skupi sve',
+    unfoldAll: 'Raširi sve',
+    parts: 'Prikazani deo',
+    partAll: 'Specifikacija i telo zajedno',
     run: 'Izvrši naredbu',
     format: 'Formatiraj (izbor ili naredbu)',
     formatScript: 'Formatiraj celu skriptu',
@@ -102,6 +118,8 @@ export const workspace: Messages['workspace'] = {
     quitAnywayDetail: 'Datanuki se zatvara bez potvrđivanja ovih izmena.',
   },
   editor: {
+    fold: 'Skupi',
+    unfold: 'Raširi',
     formatSkipped: {
       one: '{count} naredba ostavljena kakva jeste (formater je ne prepoznaje)',
       other: '{count} naredbi ostavljeno kakve jesu (formater ih ne prepoznaje)',

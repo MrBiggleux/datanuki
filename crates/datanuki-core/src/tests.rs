@@ -785,7 +785,7 @@ async fn sqlite_end_to_end() {
     assert_eq!(completion[0].table, "big_orders");
     assert_eq!(completion[0].kind, ObjectKind::View);
     assert_eq!(completion[1].columns, ["id", "name", "born"]);
-    let source = sessions.source(&id, &views[0]).await.unwrap();
+    let source = sessions.source(&id, &views[0], None).await.unwrap();
     assert!(source.starts_with("CREATE VIEW big_orders"));
 
     sessions.close(&id);
@@ -1279,7 +1279,7 @@ async fn postgres_end_to_end() {
         .await
         .unwrap();
     assert_eq!(functions[0].detail.as_deref(), Some("(x integer)"));
-    let source = sessions.source(&id, &functions[0]).await.unwrap();
+    let source = sessions.source(&id, &functions[0], None).await.unwrap();
     assert!(source.contains("CREATE OR REPLACE FUNCTION dnk_test.twice"));
     let parameters = sessions.parameters(&id, &functions[0]).await.unwrap();
     assert_eq!(
@@ -1706,13 +1706,13 @@ async fn mysql_end_to_end() {
         .unwrap();
     assert_eq!(events[0].name, "purge_paniers");
     assert_eq!(events[0].detail.as_deref(), Some("EVERY 1 DAY · DISABLED"));
-    let source = sessions.source(&id, &events[0]).await.unwrap();
+    let source = sessions.source(&id, &events[0], None).await.unwrap();
     assert!(source.contains("EVENT `purge_paniers`"), "{source}");
     let functions = sessions
         .objects(&id, "dnk_test", ObjectKind::Function)
         .await
         .unwrap();
-    let source = sessions.source(&id, &functions[0]).await.unwrap();
+    let source = sessions.source(&id, &functions[0], None).await.unwrap();
     assert!(source.contains("FUNCTION `double_total`"), "{source}");
     let indexes = sessions
         .table_objects(&id, "dnk_test", "commandes", ObjectKind::Index)
@@ -1781,6 +1781,7 @@ async fn mysql_end_to_end() {
         .source(
             &id,
             &DbObject::new("dnk_test", "clients", ObjectKind::Table),
+            None,
         )
         .await
         .unwrap();
@@ -2009,7 +2010,11 @@ async fn postgres_compare() {
         view.source.as_deref(),
         Some(
             sessions
-                .source(&a, &DbObject::new("dnk_cmp_a", "cheap", ObjectKind::View))
+                .source(
+                    &a,
+                    &DbObject::new("dnk_cmp_a", "cheap", ObjectKind::View),
+                    None
+                )
                 .await
                 .unwrap()
                 .as_str()
@@ -2032,7 +2037,7 @@ async fn postgres_compare() {
             .unwrap_or_else(|| panic!("{object:?}"));
         assert_eq!(
             found.source.as_deref(),
-            Some(sessions.source(&a, object).await.unwrap().as_str()),
+            Some(sessions.source(&a, object, None).await.unwrap().as_str()),
             "{object:?}"
         );
     }
@@ -3358,4 +3363,221 @@ async fn mysql_copie() {
         .execute(&id, "DROP DATABASE dn_copies", 1)
         .await
         .unwrap();
+}
+
+/// Définition lue, exécutée de nouveau après la suppression de l'objet, puis relue : la même.
+async fn definition_replayed(
+    sessions: &Sessions,
+    id: &str,
+    object: DbObject,
+    drop: &str,
+) -> String {
+    let ddl = sessions.source(id, &object, None).await.unwrap();
+    sessions.execute(id, drop, 10).await.unwrap();
+    let statement = ddl.trim_end().trim_end_matches("GO").trim_end();
+    sessions
+        .execute(id, statement, 10)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}\n{ddl}"));
+    assert_eq!(sessions.source(id, &object, None).await.unwrap(), ddl);
+    ddl
+}
+
+/// Séquences et types : définitions écrites d'après le catalogue.
+#[tokio::test]
+async fn postgres_definitions() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "DROP SCHEMA IF EXISTS dn_def CASCADE",
+        "CREATE SCHEMA dn_def",
+        "CREATE SEQUENCE dn_def.\"Suite\" AS integer INCREMENT BY 5 MINVALUE 10 MAXVALUE 900 START WITH 20 CACHE 3 CYCLE",
+        "CREATE TYPE dn_def.etat AS ENUM ('ouvert', 'l''autre')",
+        "CREATE DOMAIN dn_def.code AS varchar(5) DEFAULT 'A' NOT NULL CONSTRAINT court CHECK (length(VALUE) > 0)",
+        "CREATE TYPE dn_def.adresse AS (rue text, cp varchar(5))",
+        "CREATE TYPE dn_def.periode AS RANGE (subtype = date)",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    for (name, kind, drop) in [
+        (
+            "Suite",
+            ObjectKind::Sequence,
+            "DROP SEQUENCE dn_def.\"Suite\"",
+        ),
+        ("etat", ObjectKind::Type, "DROP TYPE dn_def.etat"),
+        ("code", ObjectKind::Type, "DROP DOMAIN dn_def.code"),
+        ("adresse", ObjectKind::Type, "DROP TYPE dn_def.adresse"),
+        ("periode", ObjectKind::Type, "DROP TYPE dn_def.periode"),
+    ] {
+        let ddl =
+            definition_replayed(&sessions, &id, DbObject::new("dn_def", name, kind), drop).await;
+        assert!(ddl.starts_with("CREATE "), "{ddl}");
+    }
+    sessions
+        .execute(&id, "DROP SCHEMA dn_def CASCADE", 10)
+        .await
+        .unwrap();
+}
+
+/// Serveur SQL Server de `DATANUKI_TEST_MSSQL` (`hôte:port:base:utilisateur:mot de passe`).
+#[tokio::test]
+async fn sqlserver_definitions() {
+    let Ok(spec) = std::env::var("DATANUKI_TEST_MSSQL") else {
+        eprintln!("DATANUKI_TEST_MSSQL absent : test SQL Server ignoré");
+        return;
+    };
+    let parts: Vec<&str> = spec.splitn(5, ':').collect();
+    let config = ConnectionConfig {
+        provider: Provider::SqlServer,
+        host: parts[0].into(),
+        port: parts[1].parse().ok(),
+        database: parts[2].into(),
+        username: parts[3].into(),
+        ssl: SslMode::Disable,
+        ..sqlite_config("")
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(parts[4]))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "DROP TABLE IF EXISTS dbo.dn_t; DROP SEQUENCE IF EXISTS dbo.dn_s; DROP SYNONYM IF EXISTS dbo.dn_y; DROP TYPE IF EXISTS dbo.dn_a; DROP TYPE IF EXISTS dbo.dn_l",
+        "CREATE TABLE dbo.dn_t (id int NOT NULL CONSTRAINT dn_pk PRIMARY KEY, a nvarchar(20), b int, c int CONSTRAINT dn_u UNIQUE)",
+        "CREATE UNIQUE INDEX dn_i ON dbo.dn_t (a DESC, b) INCLUDE (c) WHERE b > 0",
+        "CREATE SEQUENCE dbo.dn_s AS int START WITH 5 INCREMENT BY 2 MINVALUE 1 MAXVALUE 99 CYCLE CACHE 10",
+        "CREATE SYNONYM dbo.dn_y FOR dbo.dn_t",
+        "CREATE TYPE dbo.dn_a FROM nvarchar(30) NOT NULL",
+        "CREATE TYPE dbo.dn_l AS TABLE (id int NOT NULL PRIMARY KEY, n decimal(9, 2) DEFAULT 0, t varchar(max))",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    let child = |name: &str, kind| DbObject {
+        parent: Some("dn_t".into()),
+        ..DbObject::new("dbo", name, kind)
+    };
+    for (object, drop) in [
+        (
+            child("dn_i", ObjectKind::Index),
+            "DROP INDEX dn_i ON dbo.dn_t",
+        ),
+        (
+            child("dn_u", ObjectKind::Index),
+            "ALTER TABLE dbo.dn_t DROP CONSTRAINT dn_u",
+        ),
+        (
+            child("dn_pk", ObjectKind::PrimaryKey),
+            "ALTER TABLE dbo.dn_t DROP CONSTRAINT dn_pk",
+        ),
+        (
+            DbObject::new("dbo", "dn_s", ObjectKind::Sequence),
+            "DROP SEQUENCE dbo.dn_s",
+        ),
+        (
+            DbObject::new("dbo", "dn_y", ObjectKind::Synonym),
+            "DROP SYNONYM dbo.dn_y",
+        ),
+        (
+            DbObject::new("dbo", "dn_a", ObjectKind::Type),
+            "DROP TYPE dbo.dn_a",
+        ),
+        (
+            DbObject::new("dbo", "dn_l", ObjectKind::Type),
+            "DROP TYPE dbo.dn_l",
+        ),
+    ] {
+        let ddl = definition_replayed(&sessions, &id, object, drop).await;
+        println!("{ddl}");
+    }
+    sessions
+        .execute(&id, "DROP TABLE dbo.dn_t; DROP SEQUENCE dbo.dn_s; DROP SYNONYM dbo.dn_y; DROP TYPE dbo.dn_a; DROP TYPE dbo.dn_l", 10)
+        .await
+        .unwrap();
+}
+
+/// Package d'Oracle : spécification et corps séparés, avec l'état et les erreurs de chacun.
+#[tokio::test]
+async fn oracle_spec_and_body() {
+    let Some((config, password, _, service)) = oracle_config() else {
+        eprintln!("DATANUKI_TEST_ORACLE absent : test Oracle ignoré");
+        return;
+    };
+    let config = ConnectionConfig {
+        database: service,
+        ..config
+    };
+    let sessions = Sessions::new();
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    let (id, schema) = (info.session_id, info.server.default_schema);
+    for sql in [
+        "CREATE OR REPLACE PACKAGE dnk_pkg AS\n  PROCEDURE a;\nEND;",
+        "CREATE OR REPLACE PACKAGE dnk_seul AS\n  c CONSTANT NUMBER := 1;\nEND;",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    // Erreur de compilation : objet créé, invalide (ORA-24344, selon la version du client).
+    let _ = sessions
+        .execute(&id, "CREATE OR REPLACE PACKAGE BODY dnk_pkg AS\n  PROCEDURE a IS\n  BEGIN\n    DELETE FROM dnk_absente;\n  END;\nEND;", 10)
+        .await;
+    let list = sessions
+        .objects(&id, &schema, ObjectKind::Package)
+        .await
+        .unwrap();
+    let find = |name: &str| list.iter().find(|o| o.name == name).unwrap();
+    let parts: Vec<_> = find("DNK_PKG")
+        .parts
+        .iter()
+        .map(|p| (p.part, p.invalid))
+        .collect();
+    assert_eq!(parts, [(SourcePart::Spec, false), (SourcePart::Body, true)]);
+    assert!(find("DNK_SEUL").parts.is_empty());
+
+    let object = find("DNK_PKG");
+    let spec = sessions
+        .source(&id, object, Some(SourcePart::Spec))
+        .await
+        .unwrap();
+    let body = sessions
+        .source(&id, object, Some(SourcePart::Body))
+        .await
+        .unwrap();
+    assert!(
+        spec.contains("PROCEDURE a;") && !spec.to_uppercase().contains("PACKAGE BODY"),
+        "{spec}"
+    );
+    assert!(
+        body.to_uppercase().contains("PACKAGE BODY") && !body.contains("PROCEDURE a;"),
+        "{body}"
+    );
+    let both = sessions.source(&id, object, None).await.unwrap();
+    assert!(both.contains("PROCEDURE a;") && both.contains("dnk_absente"));
+
+    let units = sessions.compile_state(&id, object).await.unwrap();
+    assert_eq!(units.len(), 2);
+    assert!(units[0].valid && units[0].errors.is_empty());
+    assert!(!units[1].valid);
+    assert!(
+        units[1]
+            .errors
+            .iter()
+            .any(|e| e.line == 4 && e.text.contains("ORA-00942")),
+        "{:?}",
+        units[1]
+    );
+    for name in ["dnk_pkg", "dnk_seul"] {
+        sessions
+            .execute(&id, &format!("DROP PACKAGE {name}"), 10)
+            .await
+            .unwrap();
+    }
 }

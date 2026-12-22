@@ -203,6 +203,14 @@ function objectName(text: string): CompiledObject | null {
 
 /** Objet créé par une instruction CREATE [OR REPLACE] (pour SHOW ERRORS), sinon `null`. */
 export function compiledObject(sql: string): CompiledObject | null {
+  // Commentaires de tête sautés un à un (une expression régulière répétée peut ralentir).
+  sql = sql.trimStart();
+  while (sql.startsWith('--') || sql.startsWith('/*')) {
+    const line = sql.startsWith('--');
+    const end = sql.indexOf(line ? '\n' : '*/');
+    if (end < 0) return null;
+    sql = sql.slice(end + (line ? 1 : 2)).trimStart();
+  }
   const match =
     /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?(?:(?:no)?force\s+)?(?:editioning\s+)?([\s\S]+)$/i.exec(
       sql,

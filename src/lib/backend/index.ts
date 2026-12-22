@@ -72,6 +72,7 @@ import type {
   Prerequisites,
   SessionHealth,
   SessionInfo,
+  SourcePart,
   TableColumnInfo,
   TableColumns,
   RoutineName,
@@ -82,6 +83,7 @@ import type {
   SharePreview,
   SalesforceDeviceCode,
   SalesforcePoll,
+  CompiledUnit,
   CompileOutcome,
   InvalidObject,
   RunStatus,
@@ -475,7 +477,10 @@ export interface Backend {
   completion(sessionId: string, schema: string): Promise<TableColumns[]>;
   /** Fonctions, procédures, packages et leurs membres (auto-complétion). */
   routines(sessionId: string, schema: string): Promise<RoutineName[]>;
-  objectSource(sessionId: string, object: DbObject): Promise<string>;
+  /** Code ou définition ; `part` : la spécification ou le corps seulement (Oracle). */
+  objectSource(sessionId: string, object: DbObject, part?: SourcePart): Promise<string>;
+  /** État de compilation d'un objet et ses erreurs, par unité (Oracle ; vide ailleurs). */
+  compileState(sessionId: string, object: DbObject): Promise<CompiledUnit[]>;
   /** Clés étrangères des tables d'un schéma (diagrammes, EDMX). */
   relations(sessionId: string, schema: string): Promise<Relation[]>;
   /** Paramètres d'une fonction ou d'une procédure, valeur renvoyée comprise. */
@@ -648,6 +653,8 @@ export interface Backend {
    */
   aiLocalModels(endpoint: string, provider?: AiService, key?: string | null): Promise<string[]>;
   copilotStatus(): Promise<CopilotStatus>;
+  /** Modèles proposés par l'abonnement Copilot (`auto` en tête), demandés à sa CLI. */
+  copilotModels(): Promise<string[]>;
   /**
    * Connecte GitHub Copilot CLI : `onCode` reçoit le code à saisir sur github.com dès que la
    * CLI l'affiche ; la promesse se termine une fois l'accès autorisé.

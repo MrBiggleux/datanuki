@@ -1,4 +1,5 @@
 import { common } from './common';
+import { compile } from './compile';
 import { app } from './app';
 import { home } from './home';
 import { connection } from './connection';
@@ -97,6 +98,7 @@ export const fr = {
   constants,
   gridFormat,
   share,
+  compile,
   invalid,
   treeCommands,
   listen,

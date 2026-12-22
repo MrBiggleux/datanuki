@@ -15,7 +15,7 @@ import {
   schemaCompletionSource,
   type SQLNamespace,
 } from '@codemirror/lang-sql';
-import { DIALECTS } from '../../lib/sql/codemirror';
+import { DIALECTS, editorLanguage } from '../../lib/sql/codemirror';
 import {
   bracketMatching,
   LanguageSupport,
@@ -58,7 +58,16 @@ import type { ConstantPackage } from '../../lib/sql/packages';
 import { uppercaseKeywordsOnType } from '../../lib/sql/keywordCase';
 import type { Relation, RoutineName, TableColumns } from '../../lib/types';
 import { registerDropTarget } from '../../store/objectDrag';
+import type { LocatedError } from '../../lib/sql/compileMarks';
+import { compileErrorGutter, compileErrorMarks, showCompileErrors } from './compileMarks';
 import { openReplace, sqlSearch } from './editorSearch';
+import {
+  foldDialect,
+  foldEverything,
+  sqlFolding,
+  toggleFoldAt,
+  unfoldEverything,
+} from './sqlFolding';
 import { statementHighlight } from './statementHighlight';
 import { sqlHighlight as highlight, sqlTheme as theme } from './sqlTheme';
 import { useSettings } from '../../store/settings';
@@ -88,6 +97,7 @@ const NO_RELATIONS: Relation[] = [];
 const NO_SNIPPETS: Snippet[] = [];
 const NO_ROUTINES: RoutineName[] = [];
 const NO_CONSTANTS: ConstantPackage[] = [];
+const NO_ERRORS: LocatedError[] = [];
 
 /** Appel d'une routine : ses paramètres en champs à remplir (Tab), sinon des parenthèses. */
 function routineOption(routine: RoutineName, dialect: Dialect, boost = 0): Completion {
@@ -199,6 +209,7 @@ export function SqlEditor({
   reloadTables,
   loadValues,
   readOnly = false,
+  errors = NO_ERRORS,
   actions,
   onChange,
 }: {
@@ -226,6 +237,8 @@ export function SqlEditor({
   /** Valeurs d'une colonne (`WHERE Brand = '|`), lues dans la table. */
   loadValues?: (target: ValueTarget) => Promise<ColumnValues>;
   readOnly?: boolean;
+  /** Erreurs de compilation situées dans ce texte (Oracle), soulignées. */
+  errors?: LocatedError[];
   actions: EditorActions;
   onChange: (sql: string, selection: [number, number]) => void;
 }) {
@@ -236,6 +249,8 @@ export function SqlEditor({
   const options = useRef(new Compartment());
   // Touches des commandes (profil et touches personnelles des réglages, `lib/shortcuts.ts`).
   const commands = useRef(new Compartment());
+  // Marge des erreurs de compilation, seulement quand il y en a.
+  const errorGutter = useRef(new Compartment());
   const keymapSetting = useSettings((s) => s.keymap);
   // Autres schémas déjà demandés par l'auto-complétion (une seule lecture chacun).
   const requested = useRef(new Set<string>());
@@ -304,6 +319,9 @@ export function SqlEditor({
         latest.current.actions.rollback?.();
         return !!latest.current.actions.rollback;
       }),
+      ...bind('foldToggle', toggleFoldAt),
+      ...bind('foldAll', foldEverything),
+      ...bind('unfoldAll', unfoldEverything),
       ...bind('complete', startCompletion),
       ...(latest.current.readOnly ? [] : bind('replace', openReplace)),
     ]);
@@ -349,7 +367,8 @@ export function SqlEditor({
         clauseAt(context.state.doc, context.pos, tables, dialect, defaultSchema)?.kind === 'tables'
           ? null
           : source(context);
-    const data = sqlDialect.language.data;
+    const language = editorLanguage(dialect);
+    const { data } = language;
     const routine = routineSources(routines, constants, dialect, defaultSchema);
     // Aucune table connue (lecture encore en cours, vide ou en échec) : relecture demandée
     // (le store la limite à une toutes les 30 s), les tables arrivent à la frappe suivante.
@@ -358,7 +377,8 @@ export function SqlEditor({
       return null;
     };
     return [
-      new LanguageSupport(sqlDialect.language, [
+      foldDialect.of(dialect),
+      new LanguageSupport(language, [
         data.of({ autocomplete: retry }),
         data.of({
           autocomplete: columnValues(loadValues, tables, dialect, defaultSchema, others),
@@ -427,6 +447,10 @@ export function SqlEditor({
         theme,
         language.current.of(languageExtension()),
         options.current.of(optionExtension()),
+        // Après les numéros de ligne : la flèche de repli est au bord du texte.
+        sqlFolding({ fold: t('workspace.editor.fold'), unfold: t('workspace.editor.unfold') }),
+        errorGutter.current.of([]),
+        compileErrorMarks,
         EditorView.updateListener.of((update) => {
           if (!update.docChanged && !update.selectionSet) return;
           const { main } = update.state.selection;
@@ -491,6 +515,19 @@ export function SqlEditor({
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: doc } });
     }
   }, [text]);
+
+  // Erreurs de compilation : après l'effet du texte, dont elles donnent les endroits. Liste vide
+  // sans erreur déjà montrée : rien à envoyer à l'éditeur.
+  const marked = useRef(false);
+  useEffect(() => {
+    const v = view.current;
+    if (!v || (!errors.length && !marked.current)) return;
+    marked.current = errors.length > 0;
+    v.dispatch({
+      effects: errorGutter.current.reconfigure(marked.current ? compileErrorGutter : []),
+    });
+    showCompileErrors(v, errors);
+  }, [errors]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: options.current.reconfigure(optionExtension()) });

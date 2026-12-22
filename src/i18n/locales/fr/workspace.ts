@@ -1,5 +1,10 @@
 export const workspace = {
   tree: {
+    noDefinition: '{name} : pas de définition à afficher',
+    /** Sous-niveaux d'un package ou d'un type d'Oracle. */
+    parts: { spec: 'Spec', body: 'Body' },
+    partHint: { spec: 'Spécification (en-tête) seule', body: 'Corps seul' },
+    invalidPart: 'Invalide : à corriger ou à recompiler',
     filter: 'Filtrer les objets…',
     refresh: 'Rafraîchir l’arborescence',
     systemSchemas: 'Schémas système',
@@ -22,6 +27,11 @@ export const workspace = {
     },
   },
   sheets: {
+    keep: 'Garder cette feuille',
+    preview: '{name} — aperçu, remplacé par le prochain ; double-clic pour le garder',
+    reloadSource: 'Relire la définition dans la base',
+    reloadSourceBody: '« {name} » a été modifiée ici : ces modifications seront perdues.',
+    reloadSourceConfirm: 'Relire',
     new: 'Nouvelle feuille',
     title: 'Feuille {n}',
     rename: 'Renommer',
@@ -40,6 +50,12 @@ export const workspace = {
     close: 'Fermer l’onglet',
   },
   toolbar: {
+    folding: 'Replier le code',
+    foldToggle: 'Replier ou déplier la section',
+    foldAll: 'Tout replier',
+    unfoldAll: 'Tout déplier',
+    parts: 'Partie affichée',
+    partAll: 'Spécification et corps ensemble',
     run: 'Exécuter l’instruction',
     format: 'Mettre en forme (sélection ou instruction)',
     formatScript: 'Mettre en forme tout le script',
@@ -102,6 +118,8 @@ export const workspace = {
     quitAnywayDetail: 'Datanuki se ferme sans valider ces modifications.',
   },
   editor: {
+    fold: 'Replier',
+    unfold: 'Déplier',
     formatSkipped: {
       one: '{count} instruction laissée telle quelle (non reconnue par la mise en forme)',
       other: '{count} instructions laissées telles quelles (non reconnues par la mise en forme)',

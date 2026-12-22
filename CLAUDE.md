@@ -204,6 +204,20 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   columns carrying a key of the query's tables, record query), `hooks/useResultLinks.ts`
   (relations read with autocompletion), card `workspace/LinkedRecord.tsx` (read on demand in the
   tab's session, step-by-step navigation).
+- Object definitions (Oracle spec / body, compile errors): `DbObject.parts` (`ObjectPart`, spec and body with
+  their own `invalid`, packages and types that have a body), `Driver::source_part` / `compile_state`
+  (`CompiledUnit`), `part` of the `object_source` command, command `compile_state`; tree rows `part`,
+  `openSource(tabId, object, { part, at, preview, into })` in `lib/actions.ts`: preview sheet
+  (`Sheet.preview`, one per tab, `pinSheet` on edit, run, save, rename), a sheet whose text differs
+  from `SheetSource.digest` is never overwritten. Errors placed in the text by `lib/sql/compileMarks.ts`
+  (tested: ALL_ERRORS lines count from the type keyword, a trigger's from DECLARE / BEGIN),
+  `lib/compileActions.ts` (read when a definition is shown, after a CREATE, after a recompile; never imports
+  `actions.ts`), `store/compile.ts`, `workspace/compileMarks.ts` (editor marks), `CompileErrors`; demo
+  `demoCompile.ts` (a unit reading `payroll_rules` does not compile).
+- Code folding: `lib/sql/folds.ts` (tested: sections of a text per dialect), `workspace/sqlFolding.ts`
+  (ranges mapped while typing, recomputed after a pause; `editorLanguage` of `lib/sql/codemirror.ts` drops
+  lang-sql's own folding, wrong in PL/SQL), keys `foldToggle` / `foldAll` / `unfoldAll`.
+- Console: `hooks/useFollowEnd.ts` (scrolls to the last line unless the user scrolled up).
 - Structure panel (dock `structure`, outline of the worksheet): `lib/sql/outline.ts` (tested: own tokenizer,
   PL/SQL units / members / declarations / blocks / IF, loops, CASE / handlers / queries, query clauses,
   `outlinePath`, `filterOutline`; tolerant of code being typed), `StructurePanel` (deferred parse, click

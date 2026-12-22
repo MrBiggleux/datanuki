@@ -649,6 +649,100 @@ impl Canceller for SqlServerCanceller {
     }
 }
 
+/// CREATE SEQUENCE d'une séquence (@P1 : schéma, @P2 : nom ; @P3 inutilisé).
+const SEQUENCE_DDL: &str = "SELECT CONCAT('CREATE SEQUENCE ', QUOTENAME(@P1), '.', QUOTENAME(s.name),
+      CHAR(10), '    AS ', TYPE_NAME(s.user_type_id),
+      CASE WHEN TYPE_NAME(s.user_type_id) IN ('decimal', 'numeric') THEN CONCAT('(', s.precision, ', 0)') ELSE '' END,
+      CHAR(10), '    START WITH ', CAST(s.start_value AS nvarchar(50)),
+      CHAR(10), '    INCREMENT BY ', CAST(s.increment AS nvarchar(50)),
+      CHAR(10), '    MINVALUE ', CAST(s.minimum_value AS nvarchar(50)),
+      CHAR(10), '    MAXVALUE ', CAST(s.maximum_value AS nvarchar(50)),
+      CHAR(10), CASE WHEN s.is_cycling = 1 THEN '    CYCLE' ELSE '    NO CYCLE' END,
+      CHAR(10), CASE WHEN s.is_cached = 0 THEN '    NO CACHE'
+        WHEN s.cache_size IS NULL THEN '    CACHE' ELSE CONCAT('    CACHE ', s.cache_size) END)
+    FROM sys.sequences s
+    WHERE s.schema_id = SCHEMA_ID(@P1) AND s.name = @P2 AND @P3 IS NOT NULL";
+
+/// CREATE SYNONYM d'un synonyme (mêmes paramètres).
+const SYNONYM_DDL: &str =
+    "SELECT CONCAT('CREATE SYNONYM ', QUOTENAME(@P1), '.', QUOTENAME(s.name), ' FOR ', s.base_object_name)
+     FROM sys.synonyms s WHERE s.schema_id = SCHEMA_ID(@P1) AND s.name = @P2 AND @P3 IS NOT NULL";
+
+/// Type d'une colonne ou d'un alias tel qu'on l'écrit (`t` : sys.types, `c` : ses tailles).
+const TYPE_TEXT: &str = "t.name + CASE
+      WHEN t.name IN ('varchar', 'char', 'varbinary', 'binary') THEN '(' +
+        CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(c.max_length AS varchar(10)) END + ')'
+      WHEN t.name IN ('nvarchar', 'nchar') THEN '(' +
+        CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(c.max_length / 2 AS varchar(10)) END + ')'
+      WHEN t.name IN ('decimal', 'numeric') THEN
+        '(' + CAST(c.precision AS varchar(5)) + ', ' + CAST(c.scale AS varchar(5)) + ')'
+      WHEN t.name IN ('datetime2', 'time', 'datetimeoffset') THEN
+        '(' + CAST(c.scale AS varchar(5)) + ')'
+      ELSE '' END";
+
+/// CREATE TYPE d'un alias ou d'un type table (colonnes et clé primaire ; mêmes paramètres).
+fn type_ddl() -> String {
+    format!(
+        "SELECT CONCAT('CREATE TYPE ', QUOTENAME(@P1), '.', QUOTENAME(c.name),
+           CASE WHEN c.is_table_type = 1 THEN CONCAT(' AS TABLE (', CHAR(10),
+             STUFF((SELECT ',' + CHAR(10) + '    ' + QUOTENAME(c.name) + ' ' + {TYPE_TEXT}
+                 + CASE WHEN c.is_identity = 1 THEN ' IDENTITY' ELSE '' END
+                 + CASE WHEN c.is_nullable = 1 THEN '' ELSE ' NOT NULL' END
+                 + ISNULL(' DEFAULT ' + OBJECT_DEFINITION(c.default_object_id), '')
+               FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+               WHERE c.object_id = tt.type_table_object_id ORDER BY c.column_id
+               FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, ''),
+             ISNULL(',' + CHAR(10) + '    PRIMARY KEY (' + STUFF((SELECT ', ' + QUOTENAME(k.name)
+               FROM sys.indexes i JOIN sys.index_columns ic
+                 ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+               JOIN sys.columns k ON k.object_id = ic.object_id AND k.column_id = ic.column_id
+               WHERE i.object_id = tt.type_table_object_id AND i.is_primary_key = 1
+               ORDER BY ic.key_ordinal
+               FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, '') + ')', ''),
+             CHAR(10), ')')
+           ELSE CONCAT(' FROM ', {TYPE_TEXT}, CASE WHEN c.is_nullable = 1 THEN '' ELSE ' NOT NULL' END)
+           END)
+         FROM sys.types c
+         LEFT JOIN sys.types t ON t.user_type_id = c.system_type_id
+         LEFT JOIN sys.table_types tt ON tt.user_type_id = c.user_type_id
+         WHERE c.schema_id = SCHEMA_ID(@P1) AND c.name = @P2 AND c.is_user_defined = 1
+           AND @P3 IS NOT NULL"
+    )
+}
+
+/// CREATE INDEX, ou ALTER TABLE … ADD CONSTRAINT d'une clé primaire ou UNIQUE (@P2 : table,
+/// @P3 : index), avec ses colonnes incluses et son filtre.
+fn index_ddl() -> String {
+    let columns = |included: u8| {
+        format!(
+            "STUFF((SELECT ', ' + QUOTENAME(c.name)
+                 + CASE WHEN ic.is_descending_key = 1 THEN ' DESC' ELSE '' END
+               FROM sys.index_columns ic
+               JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+               WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id
+                 AND ic.is_included_column = {included}
+               ORDER BY ic.key_ordinal, ic.index_column_id
+               FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, '')"
+        )
+    };
+    let table = "QUOTENAME(@P1), '.', QUOTENAME(@P2)";
+    format!(
+        "SELECT CASE WHEN i.is_primary_key = 1 OR i.is_unique_constraint = 1
+           THEN CONCAT('ALTER TABLE ', {table}, CHAR(10), '    ADD CONSTRAINT ', QUOTENAME(i.name),
+             CASE WHEN i.is_primary_key = 1 THEN ' PRIMARY KEY ' ELSE ' UNIQUE ' END,
+             i.type_desc COLLATE DATABASE_DEFAULT, ' (', {keys}, ')')
+           ELSE CONCAT('CREATE ', CASE WHEN i.is_unique = 1 THEN 'UNIQUE ' ELSE '' END,
+             i.type_desc COLLATE DATABASE_DEFAULT, ' INDEX ', QUOTENAME(i.name), CHAR(10),
+             '    ON ', {table}, ISNULL(' (' + {keys} + ')', ''),
+             ISNULL(CHAR(10) + '    INCLUDE (' + {included} + ')', ''),
+             ISNULL(CHAR(10) + '    WHERE ' + i.filter_definition, ''))
+           END
+         FROM sys.indexes i WHERE i.object_id = {OBJECT_ID} AND i.name = @P3",
+        keys = columns(0),
+        included = columns(1),
+    )
+}
+
 const OBJECT_ID: &str = "OBJECT_ID(QUOTENAME(@P1) + '.' + QUOTENAME(@P2))";
 
 #[async_trait]
@@ -1715,6 +1809,29 @@ impl Driver for SqlServerDriver {
                 return Err(err!(ObjectNotFound).subject(name));
             }
             return Ok(super::table_ddl(&format!("[{schema}].[{name}]"), &columns));
+        }
+        // Objets sans module SQL : définition reconstruite d'après le catalogue.
+        let catalog = match object.kind {
+            ObjectKind::Sequence => Some((SEQUENCE_DDL.to_string(), name)),
+            ObjectKind::Synonym => Some((SYNONYM_DDL.to_string(), name)),
+            ObjectKind::Type => Some((type_ddl(), name)),
+            // Index : son nom n'est unique que dans sa table.
+            ObjectKind::Index | ObjectKind::PrimaryKey => {
+                let table = object
+                    .parent
+                    .as_deref()
+                    .ok_or_else(|| err!(ObjectNotFound).subject(name))?;
+                Some((index_ddl(), table))
+            }
+            _ => None,
+        };
+        if let Some((sql, target)) = catalog {
+            let rows = self.rows(&sql, &[&schema, &target, &name]).await?;
+            return rows
+                .first()
+                .and_then(|r| r.try_get::<&str, _>(0).ok().flatten())
+                .map(|s| format!("{};\nGO\n", s.trim_end()))
+                .ok_or_else(|| err!(ObjectNotFound).subject(name));
         }
         let sql = format!("SELECT OBJECT_DEFINITION({OBJECT_ID})");
         let rows = self.rows(&sql, &[&schema, &name]).await?;

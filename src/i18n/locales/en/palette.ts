@@ -31,6 +31,8 @@ export const palette: Messages['palette'] = {
     save: 'Save worksheet',
     saveAs: 'Save worksheet as…',
     format: 'Format all the SQL of the worksheet',
+    foldAll: 'Fold all the code of the sheet',
+    unfoldAll: 'Unfold all the code of the sheet',
     commit: 'Commit transaction',
     rollback: 'Roll back transaction',
     autoCommit: 'Switch to auto-commit',

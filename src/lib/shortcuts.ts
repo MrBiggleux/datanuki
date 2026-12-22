@@ -44,6 +44,10 @@ export const SHORTCUTS = {
   cancel: { mod: true, key: '.' },
   // Mise en forme de la sélection ou de l'instruction sous le curseur.
   format: { mod: true, shift: true, key: 'F' },
+  // Repli du code : section sous le curseur, tout replier, tout déplier.
+  foldToggle: { mod: true, alt: true, key: 'M', mac: { mod: true, ctrl: true, key: 'M' } },
+  foldAll: { mod: true, alt: true, key: 'K', mac: { mod: true, ctrl: true, key: 'K' } },
+  unfoldAll: { mod: true, alt: true, key: 'J', mac: { mod: true, ctrl: true, key: 'J' } },
   // Aller à la définition du nom sous le curseur (Ctrl+clic à la souris) ; F12 annule la
   // transaction, comme dans SQL Developer.
   definition: { alt: true, key: 'F12', mac: { mod: true, key: 'B' } },
@@ -153,6 +157,9 @@ export const REBINDABLE: ShortcutName[] = [
   'analyze',
   'cancel',
   'format',
+  'foldToggle',
+  'foldAll',
+  'unfoldAll',
   'definition',
   'commit',
   'rollback',

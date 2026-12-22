@@ -95,6 +95,16 @@ pub trait Driver: Send {
     }
     /// Code source ou définition (vue, fonction, procédure, package, déclencheur…).
     async fn source(&mut self, object: &DbObject) -> Result<String>;
+    /// Une partie seulement du code d'un package ou d'un type (Oracle : spécification ou
+    /// corps) ; ailleurs, le code est d'un seul tenant.
+    async fn source_part(&mut self, object: &DbObject, _part: SourcePart) -> Result<String> {
+        self.source(object).await
+    }
+    /// État de compilation d'un objet et ses erreurs, une entrée par unité (Oracle) ; vide pour
+    /// une base qui ne garde pas d'objets invalides.
+    async fn compile_state(&mut self, _object: &DbObject) -> Result<Vec<CompiledUnit>> {
+        Ok(Vec::new())
+    }
     /// Clés étrangères des tables d'un schéma (diagrammes, modèle Entity Framework).
     async fn relations(&mut self, schema: &str) -> Result<Vec<Relation>>;
     /// Index (hors clé primaire), clés étrangères et contraintes CHECK d'une table, pour la

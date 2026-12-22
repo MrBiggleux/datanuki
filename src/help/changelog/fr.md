@@ -24,6 +24,11 @@
 * Largeurs et ordre des colonnes : glisser un en-tête déplace sa colonne, un double-clic sur son bord l’ajuste au contenu ; la disposition est retenue par requête (par table dans « Modifier les données »)
 * Résultat en fiche, pour les tables très larges : une ligne à la fois, ses champs les uns sous les autres, avec recherche d’un champ, champs vides masqués à la demande, flèches pour passer d’une ligne à l’autre, et modification comme dans la grille
 * Les thèmes « Saisons », sombre et clair, remplacent les thèmes des fêtes : leurs couleurs suivent l’occasion du jour (Noël, Nouvel An, Pâques, sinon l’hiver, le printemps, l’été ou l’automne), avec un ciel animé discret (neige, confettis et feux d’artifice, pétales, lucioles ou feuilles) ; toute l’année, le logo et l’icône de la fenêtre portent l’accessoire de l’occasion (bonnet de Noël, chapeau de fête, oreilles de lapin, bonnet de laine, couronne de fleurs, chapeau de paille, béret). Réglages › Apparence › Saisons et fêtes : occasion, hémisphère, calendrier des fêtes occidental ou orthodoxe
+* Packages et types (Oracle) : l’arborescence sépare l’en-tête du corps, avec des sous-niveaux **Spec** et **Body**, chacun avec son indicateur d’erreur ; au-dessus du code, Spec, Body ou les deux s’affichent d’un clic dans la même feuille
+* Définition en un clic : cliquer sur un package, une procédure, une fonction, un déclencheur, une séquence, un type… dans l’arborescence montre son code dans une feuille d’aperçu (titre en italique), reprise par le suivant ; un double-clic, une modification ou une exécution garde la feuille. Les tables et les vues se déplient comme avant
+* Erreurs de compilation dans le code (Oracle) : le mot en cause est souligné, sa ligne et son instruction teintées, avec le message au survol et la liste des erreurs sous l’éditeur, à un clic de leur ligne ; mises à jour quand vous compilez, et atteintes aussi depuis « Objets invalides… »
+* Repli du code : des flèches à côté des numéros de ligne replient et déplient requêtes, fonctions, blocs, boucles, conditions, parenthèses et commentaires, dans les définitions comme dans toute feuille SQL ; « Tout replier » et « Tout déplier » depuis la barre d’outils, la palette ou le clavier
+* Console : elle suit la dernière instruction pendant l’exécution d’un script ; remontée pour lire, elle ne bouge plus jusqu’à ce que vous reveniez à la fin ou relanciez une exécution
 
 ### 🐛 Corrections
 
@@ -31,6 +36,8 @@
 * Sécurité : une valeur binaire ou une instruction EXEC commençant par de nombreux commentaires répétés ne fige plus l’interface ; le mot de passe du compte utPLSQL créé par « Préparer les tests… » est tiré uniformément parmi tous ses caractères
 * Export et import : l’export SQL d’une table DuckDB écrit des valeurs binaires que DuckDB accepte ; l’import d’un fichier dans une large table Oracle ne dépasse plus sa limite de 999 valeurs par instruction
 * Résultats : coller plusieurs lignes dans une grille triée remplit les lignes telles qu’affichées, et non plus dans l’ordre de la requête
+* Arborescence : « Recompiler » sur un package Oracle n’annonce plus un succès quand son corps reste invalide
+* Aides IA avec GitHub Copilot : la liste des modèles montre tous ceux de votre abonnement, lus auprès de Copilot CLI, au lieu du seul « auto »
 
 ## 0.8.2 (2026-12-18)
 

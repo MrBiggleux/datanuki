@@ -135,6 +135,10 @@ reachable and key accepted (401 / 403: key refused); the key check of the other 
 (`ai_check`) refuses this provider, so that its key never goes to another provider's address.
 Prices and data retention are those of the chosen provider.
 
+Copilot models: once signed in, Settings › AI lists the models of the subscription. Datanuki asks the
+CLI for them (`copilot --acp`, the answer to `session/new`), without sending anything to a model;
+models disabled by the organization are left out, and a name can still be typed by hand.
+
 Signing in to GitHub Copilot (Settings › AI › Sign in): `copilot login --device-code`. The
 one-time code displayed by the CLI is shown in the settings, copied to the clipboard, and the
 `https://github.com/login/device` page is opened; only the CLI keeps the resulting token. The

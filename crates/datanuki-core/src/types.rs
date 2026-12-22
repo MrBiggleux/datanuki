@@ -605,6 +605,27 @@ pub struct DbObject {
     /// Commentaire d'une table ou d'une vue (infobulle de l'arborescence).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// Package ou type (Oracle) qui a un corps : sa spécification et son corps, avec l'état de
+    /// chacun ; vide pour un objet dont le code est d'un seul tenant.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<ObjectPart>,
+}
+
+/// Partie du code d'un package ou d'un type : spécification (en-tête) ou corps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourcePart {
+    Spec,
+    Body,
+}
+
+/// État d'une partie d'un objet (sous-niveaux « Spec » et « Body » de l'arborescence).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectPart {
+    pub part: SourcePart,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub invalid: bool,
 }
 
 impl DbObject {
@@ -617,6 +638,7 @@ impl DbObject {
             detail: None,
             invalid: false,
             comment: None,
+            parts: Vec::new(),
         }
     }
 
@@ -815,6 +837,17 @@ pub struct InvalidObject {
     pub object: DbObject,
     /// Type de la base (« PACKAGE BODY », « VIEW »…), celui que `recompile` attend.
     pub object_type: String,
+    pub errors: Vec<CompileError>,
+}
+
+/// Unité compilée d'un objet (la spécification et le corps d'un package en sont deux) : son
+/// état et ses erreurs, pour les montrer dans le code affiché.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompiledUnit {
+    /// Type de la base (« PACKAGE BODY », « VIEW »…).
+    pub object_type: String,
+    pub valid: bool,
     pub errors: Vec<CompileError>,
 }
 

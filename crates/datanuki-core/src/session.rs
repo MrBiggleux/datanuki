@@ -998,10 +998,31 @@ impl Sessions {
         reader.done(result)
     }
 
-    pub async fn source(&self, session_id: &str, object: &DbObject) -> Result<String> {
+    /// Code ou définition d'un objet ; `part` : spécification ou corps seulement (Oracle).
+    pub async fn source(
+        &self,
+        session_id: &str,
+        object: &DbObject,
+        part: Option<SourcePart>,
+    ) -> Result<String> {
         let session = self.session(session_id)?;
         let mut reader = session.reader().await;
-        let result = reader.driver().source(object).await;
+        let result = match part {
+            Some(part) => reader.driver().source_part(object, part).await,
+            None => reader.driver().source(object).await,
+        };
+        reader.done(result)
+    }
+
+    /// État de compilation d'un objet et ses erreurs (Oracle), pour les montrer dans son code.
+    pub async fn compile_state(
+        &self,
+        session_id: &str,
+        object: &DbObject,
+    ) -> Result<Vec<CompiledUnit>> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().compile_state(object).await;
         reader.done(result)
     }
 

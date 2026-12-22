@@ -1744,8 +1744,18 @@ pub async fn object_source(
     state: State<'_, AppState>,
     session_id: String,
     object: DbObject,
+    part: Option<SourcePart>,
 ) -> CmdResult<String> {
-    state.sessions.source(&session_id, &object).await
+    state.sessions.source(&session_id, &object, part).await
+}
+
+#[tauri::command]
+pub async fn compile_state(
+    state: State<'_, AppState>,
+    session_id: String,
+    object: DbObject,
+) -> CmdResult<Vec<CompiledUnit>> {
+    state.sessions.compile_state(&session_id, &object).await
 }
 
 #[tauri::command]

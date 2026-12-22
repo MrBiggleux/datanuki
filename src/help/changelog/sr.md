@@ -24,6 +24,11 @@
 * Širine i redosled kolona: prevlačenje zaglavlja pomera kolonu, dvoklik na ivicu je prilagođava sadržaju; raspored se pamti po upitu (po tabeli u „Izmeni podatke”)
 * Rezultat kao zapis, za veoma široke tabele: red po red, polja jedno ispod drugog, uz traženje polja, sakrivanje praznih polja po želji, strelice za prelazak sa reda na red i izmenu kao u mreži
 * Teme „Godišnja doba”, tamna i svetla, zamenjuju praznične teme: njihove boje prate priliku dana (Božić, Nova godina, Uskrs, inače zima, proleće, leto ili jesen), uz diskretno animirano nebo (sneg, konfete i vatromet, latice, svici ili lišće); tokom cele godine logo i ikona prozora nose dodatak prilike (kapu Deda Mraza, šešir za proslavu, zečje uši, vunenu kapu, venac od cveća, slameni šešir, beretku). Podešavanja › Izgled › Godišnja doba i praznici: prilika, hemisfera, zapadni ili pravoslavni kalendar praznika
+* Paketi i tipovi (Oracle): stablo objekata razdvaja zaglavlje od tela, sa podnivoima **Spec** i **Body**, svaki sa svojom oznakom greške; iznad koda se Spec, Body ili oba prikazuju jednim klikom u istom listu
+* Definicija jednim klikom: klik na paket, proceduru, funkciju, okidač, sekvencu, tip… u stablu objekata prikazuje njegov kod u listu za pregled (naslov kurzivom), koji preuzima sledeći objekat; dvoklik, izmena ili izvršavanje zadržava list. Tabele i pogledi se šire kao i ranije
+* Greške kompilacije u kodu (Oracle): sporna reč je podvučena, njen red i naredba obojeni, sa porukom pri prelasku mišem i spiskom grešaka ispod editora, na klik od njihovog reda; osvežavaju se kada kompajlirate, a do njih se stiže i iz „Neispravni objekti…”
+* Skupljanje koda: strelice pored brojeva redova skupljaju i šire upite, funkcije, blokove, petlje, uslove, zagrade i komentare, u definicijama kao i u svakom SQL listu; „Skupi sve” i „Raširi sve” sa trake alata, iz palete ili sa tastature
+* Konzola: prati poslednju naredbu dok se skripta izvršava; kada je pomerite naviše radi čitanja, ostaje na mestu dok se ne vratite na kraj ili ponovo ne pokrenete izvršavanje
 
 ### 🐛 Ispravke
 
@@ -31,6 +36,8 @@
 * Bezbednost: binarna vrednost ili EXEC naredba koja počinje mnogim ponovljenim komentarima više ne zamrzava interfejs; lozinka utPLSQL naloga koji priprema „Pripremi testove…” bira se ravnomerno među svim njenim znakovima
 * Izvoz i uvoz: SQL izvoz DuckDB tabele upisuje binarne vrednosti koje DuckDB prihvata; uvoz datoteke u široku Oracle tabelu više ne prelazi njeno ograničenje od 999 vrednosti po naredbi
 * Rezultati: lepljenje više redova u sortiranu mrežu popunjava redove onako kako su prikazani, a ne više redosledom upita
+* Stablo objekata: „Ponovo kompajliraj” na Oracle paketu više ne javlja uspeh kada njegovo telo ostane neispravno
+* AI pomoć uz GitHub Copilot: lista modela prikazuje sve modele vaše pretplate, pročitane iz Copilot CLI-ja, umesto samo „auto”
 
 ## 0.8.2 (2026-12-18)
 
