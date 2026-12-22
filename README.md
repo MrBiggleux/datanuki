@@ -494,9 +494,11 @@ npm run app:build  # installers
 npm run screenshots # screenshots (with `npm run dev` running; CHROMIUM_PATH for an existing Chromium)
 ```
 
-Checks (tests against real servers, optional:
-`DATANUKI_TEST_PG=host:port:database:user:password` and
-`DATANUKI_TEST_MYSQL=host:port:user:password`, MySQL or MariaDB):
+Checks (tests against real servers, optional here and always run by CI when the engine changes:
+`DATANUKI_TEST_PG=host:port:database:user:password`,
+`DATANUKI_TEST_MYSQL=host:port:user:password` (MySQL or MariaDB),
+`DATANUKI_TEST_SQLSERVER=host:port:user:password` and
+`DATANUKI_TEST_ORACLE=host:port:user:password:SID:service`):
 
 ```sh
 npm run format:check && npm run lint && npm run typecheck && npm test
