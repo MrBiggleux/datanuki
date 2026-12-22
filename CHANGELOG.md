@@ -11,6 +11,11 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 ### ✨ New features
 
 * Extract related rows: “Extract related rows…” on a table, or on the selected rows of a result, takes a few rows and everything that goes with them by following the foreign keys both ways, to rebuild a production case in a test database; the result goes to a SQL script (INSERTs in dependency order) or straight into another connection, all or nothing. Names, e-mails, phones, addresses, IBANs… are recognized and replaced with made-up but plausible values, the same everywhere for a given value and impossible to trace back; the choice is yours for each column, and a column masked by the connection never leaves in clear
+* Encrypted SQLite: files protected by SQLCipher (versions 1 to 4) open with their passphrase or raw key, stored in the system keychain like a password; an encrypted file is recognized when it is chosen
+
+### 🐛 Fixes
+
+* A SQL Server connection that uses the Azure CLI session no longer asks for a password when it opens
 
 ## 0.8.4 (2026-12-22)
 

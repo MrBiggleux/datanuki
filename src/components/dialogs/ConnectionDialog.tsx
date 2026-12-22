@@ -29,6 +29,7 @@ import { openMenuBelow } from '../Menu';
 import {
   CONNECTION_ENVIRONMENTS,
   DEFAULT_PORTS,
+  isEncryptedFile,
   isFileProvider,
   ORACLE_PRIVILEGES,
   splitOracleAccount,
@@ -49,6 +50,7 @@ import { forgetCheck, recordCheck } from '../../store/health';
 import { useConnections } from '../../store/connections';
 import { formatDuration } from '../../lib/format';
 import { useTabs } from '../../store/tabs';
+import { isEngineError } from '../../i18n/errors';
 import { errorText, notify } from '../../store/toasts';
 import {
   allFolders,
@@ -227,7 +229,9 @@ export function ConnectionDialog({
       : stringMode
         ? (parsed?.fields.entra ?? null)
         : (config.entra?.method ?? null);
-  const needsPassword = !isFile && !integrated && entra !== 'azure-cli';
+  // SQLite chiffré (SQLCipher) : la clé du fichier tient lieu de mot de passe.
+  const encrypted = isEncryptedFile(config);
+  const needsPassword = encrypted || (!isFile && !integrated && entra !== 'azure-cli');
   /** Mot de passe saisi, sinon celui trouvé dans la chaîne. */
   const effectivePassword = password || (stringMode ? (parsed?.password ?? '') : '');
   // Schéma courant à l'ouverture : bases à schémas (MySQL, MariaDB : la base en tient lieu).
@@ -297,6 +301,7 @@ export function ConnectionDialog({
     if (!stringMode || !parsed)
       return {
         ...config,
+        encrypted,
         sid,
         privilege,
         schema,
@@ -321,6 +326,7 @@ export function ConnectionDialog({
       };
     return {
       ...config,
+      encrypted: false,
       provider: parsed.provider,
       host: f.host ?? '',
       port: f.port ?? null,
@@ -377,6 +383,7 @@ export function ConnectionDialog({
       sid: from.provider === 'oracle' && !!f.sid,
       username: f.username || config.username,
       file: f.file ?? '',
+      encrypted: !!f.encrypted,
       integrated: from.provider === 'oracle' ? (f.integrated ?? config.integrated) : !!f.integrated,
       ...(f.privilege ? { privilege: f.privilege } : {}),
       ...(f.ssl ? { ssl: f.ssl } : {}),
@@ -474,6 +481,8 @@ export function ConnectionDialog({
       );
       setTest({ status: 'ok', ms: ms(), version: info.version, error: null });
     } catch (error) {
+      // Fichier chiffré que rien n'annonçait : la saisie de sa clé s'ouvre d'elle-même.
+      if (isEngineError(error) && error.code === 'databaseEncrypted') set({ encrypted: true });
       setTest({ status: 'failed', ms: ms(), version: null, error });
     }
   };
@@ -542,6 +551,25 @@ export function ConnectionDialog({
       }
     : {};
 
+  const passwordOptions = needsPassword && (
+    <div className="password-options">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={savePassword}
+          onChange={(e) => setSavePassword(e.target.checked)}
+        />
+        {t(encrypted ? 'connection.encrypted.save' : 'connection.savePassword')}
+      </label>
+      {connection?.hasPassword && !password && (
+        <label className="check">
+          <input type="checkbox" checked={forget} onChange={(e) => setForget(e.target.checked)} />
+          {t(encrypted ? 'connection.encrypted.forget' : 'connection.forgetPassword')}
+        </label>
+      )}
+    </div>
+  );
+
   const error = (field: keyof typeof missing) =>
     touched && missing[field] ? (
       <span className="field-error">{t('connection.required')}</span>
@@ -585,7 +613,11 @@ export function ConnectionDialog({
                     <AzureSignIn error={test.error} onSignedIn={() => void runTest()} />
                   )}
                   {test.status === 'missing-password' && (
-                    <div>{t('connection.testNeedsPassword')}</div>
+                    <div>
+                      {t(
+                        encrypted ? 'connection.encrypted.missing' : 'connection.testNeedsPassword',
+                      )}
+                    </div>
                   )}
                 </div>
                 {test.status !== 'running' && (
@@ -655,42 +687,97 @@ export function ConnectionDialog({
               </div>
 
               {isFile ? (
-                <Field
-                  label={t('connection.file')}
-                  help={
-                    config.provider === 'duckdb'
-                      ? t('connection.duckdbHelp')
-                      : t('connection.sqliteHelp')
-                  }
-                >
-                  <div className="input-row">
-                    <input
-                      className="input mono"
-                      value={config.file}
-                      placeholder={
-                        config.provider === 'duckdb'
-                          ? 'C:\\data\\ventes.duckdb'
-                          : 'C:\\data\\base.db'
-                      }
-                      onChange={(e) => set({ file: e.target.value })}
-                    />
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={async () => {
-                        const file = await backend.pickDatabaseFile(
-                          t('connection.pickFile'),
-                          config.provider,
-                        );
-                        if (file)
-                          set({ file, name: config.name || file.split(/[\\/]/).pop() || '' });
-                      }}
-                    >
-                      <FolderOpen size={15} /> {t('connection.browse')}
-                    </button>
-                  </div>
-                  {error('file')}
-                </Field>
+                <>
+                  <Field
+                    label={t('connection.file')}
+                    help={
+                      config.provider === 'duckdb'
+                        ? t('connection.duckdbHelp')
+                        : t('connection.sqliteHelp')
+                    }
+                  >
+                    <div className="input-row">
+                      <input
+                        className="input mono"
+                        value={config.file}
+                        placeholder={
+                          config.provider === 'duckdb'
+                            ? 'C:\\data\\ventes.duckdb'
+                            : 'C:\\data\\base.db'
+                        }
+                        onChange={(e) => set({ file: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={async () => {
+                          const file = await backend.pickDatabaseFile(
+                            t('connection.pickFile'),
+                            config.provider,
+                          );
+                          if (!file) return;
+                          // Chiffré ou non : reconnu au début du fichier.
+                          const locked =
+                            config.provider === 'sqlite' &&
+                            (await backend.sqliteEncrypted(file).catch(() => encrypted));
+                          set({
+                            file,
+                            encrypted: locked,
+                            name: config.name || file.split(/[\\/]/).pop() || '',
+                          });
+                        }}
+                      >
+                        <FolderOpen size={15} /> {t('connection.browse')}
+                      </button>
+                    </div>
+                    {error('file')}
+                  </Field>
+                  {config.provider === 'sqlite' && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={encrypted}
+                        onChange={(e) => set({ encrypted: e.target.checked })}
+                      />
+                      {t('connection.encrypted.label')}
+                    </label>
+                  )}
+                  {/* astuce React : AnimatePresence garde l'élément le temps de son animation de
+                      sortie, alors que la condition l'a déjà retiré de l'arbre. */}
+                  <AnimatePresence initial={false}>
+                    {encrypted && (
+                      <motion.div
+                        key="key"
+                        className="encrypted-key"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                      >
+                        <Field
+                          label={t('connection.encrypted.key')}
+                          help={
+                            hasPassword
+                              ? t('connection.encrypted.keep')
+                              : t('connection.encrypted.keyHelp')
+                          }
+                        >
+                          <input
+                            className="input"
+                            type="password"
+                            value={password}
+                            autoComplete="new-password"
+                            placeholder={hasPassword ? '••••••••' : ''}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              setTest(null);
+                            }}
+                          />
+                        </Field>
+                        {passwordOptions}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </>
               ) : isSalesforce ? (
                 <SalesforceFields
                   config={config}
@@ -977,28 +1064,7 @@ export function ConnectionDialog({
                       </Field>
                     </div>
                   )}
-                  {needsPassword && (
-                    <div className="password-options">
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={savePassword}
-                          onChange={(e) => setSavePassword(e.target.checked)}
-                        />
-                        {t('connection.savePassword')}
-                      </label>
-                      {connection?.hasPassword && !password && (
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={forget}
-                            onChange={(e) => setForget(e.target.checked)}
-                          />
-                          {t('connection.forgetPassword')}
-                        </label>
-                      )}
-                    </div>
-                  )}
+                  {passwordOptions}
                 </>
               )}
 

@@ -93,7 +93,7 @@ export const en: HelpContent = {
       title: 'Connections',
       summary: 'Create, organise, import and check your connections.',
       keywords:
-        'jump list dock taskbar pin database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion azure entra active directory',
+        'jump list dock taskbar pin database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion azure entra active directory encrypted sqlite sqlcipher passphrase key',
       blocks: [
         {
           type: 'p',
@@ -125,6 +125,11 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: 'For a database reachable only from a **jump server**: tick “Connect through an SSH tunnel” in the connection’s window, then the SSH server, its account and a **password** or a **private key** (OpenSSH or PEM, with its passphrase if any). The database host and port are then the ones the SSH server sees (“localhost”: the SSH server itself). The SSH secret goes to the keychain, like the database password. On the first connection, the **fingerprint** of the SSH server’s key is shown: approve it once checked; a key that changes later is refused. The tunnel needs the connection fields (no connection string) and, for a SQL Server named instance, its port.',
+        },
+        { type: 'h', text: 'Encrypted SQLite (SQLCipher)' },
+        {
+          type: 'p',
+          text: "Tick “**Encrypted database (SQLCipher)**” under the file (ticked by itself when the file chosen with “Browse…” is encrypted), then give its **passphrase**, or its **raw key** of 64 hexadecimal digits (`x'…'` and `0x…` accepted). It is stored in the system keychain, or asked for each time. Files of SQLCipher versions 1 to 4, with their default settings, are recognized without choosing anything; those with custom settings (page size, iterations…) do not open. DuckDB and `sqlite3` cannot read these files: they cannot be attached to a DuckDB tab and have no connected terminal.",
         },
         { type: 'h', text: 'Azure SQL and Microsoft Entra ID' },
         {

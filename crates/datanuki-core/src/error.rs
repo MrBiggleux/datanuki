@@ -21,6 +21,13 @@ pub enum ErrorCode {
     DatabaseNotFound,
     /// Fichier SQLite absent.
     FileNotFound,
+    /// Fichier SQLite chiffré (SQLCipher), ouvert sans sa clé, ou qui n'est pas une base SQLite
+    /// (`subject` : le fichier). Rien dans un fichier chiffré ne permet de trancher.
+    DatabaseEncrypted,
+    /// Clé ou phrase secrète refusée : aucune version de SQLCipher ne lit le fichier avec elle.
+    DatabaseKeyRejected,
+    /// Fichier déclaré chiffré alors qu'il est en clair (`subject` : le fichier).
+    DatabaseNotEncrypted,
     /// Client Oracle (Instant Client) introuvable sur ce poste.
     OracleClientMissing,
     /// Session fermée ou inconnue (application relancée, connexion perdue).
@@ -133,6 +140,8 @@ pub enum ErrorCode {
     TerminalReadOnly,
     /// Terminal connecté refusé : données masquées (l'outil les montrerait en clair).
     TerminalMasked,
+    /// Terminal connecté refusé : fichier SQLite chiffré, que `sqlite3` ne sait pas ouvrir.
+    TerminalEncrypted,
     /// Terminal connecté à une base de production sans confirmation de l'utilisateur.
     TerminalConfirm,
     /* Mises à jour (application : src-tauri/src/updates.rs) */
@@ -156,6 +165,8 @@ pub enum ErrorCode {
     /// Connexion aux données masquées : jamais attachée, DuckDB les lirait en clair
     /// (`subject` : la connexion).
     AttachMasked,
+    /// Fichier SQLite chiffré : DuckDB ne sait pas l'ouvrir (`subject` : la connexion).
+    AttachEncrypted,
     /* Génériques */
     Io,
     Export,

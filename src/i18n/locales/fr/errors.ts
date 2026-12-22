@@ -4,6 +4,12 @@ export const errors = {
   tls: 'Échec du chiffrement de la connexion',
   databaseNotFound: 'Base inconnue sur ce serveur',
   fileNotFound: 'Fichier introuvable : {subject}',
+  databaseEncrypted:
+    'Fichier chiffré (saisissez sa phrase secrète ou sa clé dans la connexion), ou qui n’est pas une base SQLite : {subject}',
+  databaseKeyRejected:
+    'Phrase secrète ou clé refusée, ou fichier qui n’est pas une base SQLCipher : {subject}',
+  databaseNotEncrypted:
+    'Ce fichier n’est pas chiffré : décochez « Base chiffrée » dans la connexion. {subject}',
   oracleClientMissing:
     'Client Oracle introuvable : installez Oracle Instant Client (64 bits) et ajoutez-le au PATH',
   sessionNotFound: 'Session fermée : reconnectez-vous',
@@ -92,9 +98,11 @@ export const errors = {
     'Ce mode d’authentification n’est pas encore proposé avec {subject} dans le terminal',
   terminalReadOnly: '« {subject} » est en lecture seule : pas de terminal connecté',
   terminalMasked: 'Les données de « {subject} » sont masquées : pas de terminal connecté',
+  terminalEncrypted: 'Le fichier de « {subject} » est chiffré : sqlite3 ne sait pas l’ouvrir',
   terminalConfirm: '« {subject} » est une base de production : ouverture du terminal à confirmer',
   extensionMissing: 'Extension DuckDB « {subject} » à télécharger',
   attachMasked: 'Les données de « {subject} » sont masquées : la base n’est pas attachée',
+  attachEncrypted: 'Le fichier de « {subject} » est chiffré : DuckDB ne sait pas l’ouvrir',
   updatesDisabled: 'Mises à jour automatiques désactivées sur ce poste (DATANUKI_UPDATES)',
   updateCheck: 'Recherche de mise à jour impossible ({subject} injoignable ?)',
   updateUnavailable:

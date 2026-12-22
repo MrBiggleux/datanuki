@@ -24,7 +24,7 @@ import { readAllRows } from './schemaFileActions';
 import { folderData, folderName, limitSnapshot, readSchemaFolder } from './schemaFiles';
 import { PROVIDER_DIALECTS } from './sql/dialect';
 import {
-  isFileProvider,
+  needsPassword,
   type ColumnMeta,
   type DataDiff,
   type Row,
@@ -67,7 +67,7 @@ export async function connectSide(tabId: string, side: Side): Promise<boolean> {
   if (current.connecting) return false;
   await closeSide(current);
   let password: string | undefined;
-  if (!isFileProvider(connection.provider) && !connection.integrated && !connection.hasPassword) {
+  if (needsPassword(connection) && !connection.hasPassword) {
     const answer = await askPassword(connection);
     if (!answer) return false;
     if (answer.remember) await useConnections.getState().save(connection, answer.password);

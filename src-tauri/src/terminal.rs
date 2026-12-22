@@ -210,6 +210,9 @@ pub fn check_connected(
     if datanuki_core::masking::Masker::for_config(config.masking.as_ref(), mask_forced).is_some() {
         return Err(err!(TerminalMasked).subject(&config.name));
     }
+    if config.is_encrypted_file() {
+        return Err(err!(TerminalEncrypted).subject(&config.name));
+    }
     if config.environment == Some(ConnectionEnvironment::Production) && !confirmed {
         return Err(err!(TerminalConfirm).subject(&config.name));
     }
@@ -1009,6 +1012,8 @@ mod tests {
         // Masquage désactivé, mais imposé sur le poste (`DATANUKI_MASK=force`).
         let plain = oracle(serde_json::json!({}));
         assert_eq!(code(&plain, true, true), ErrorCode::TerminalMasked);
+        let encrypted = oracle(serde_json::json!({ "provider": "sqlite", "encrypted": true }));
+        assert_eq!(code(&encrypted, true, false), ErrorCode::TerminalEncrypted);
         let production = oracle(serde_json::json!({ "environment": "production" }));
         assert_eq!(code(&production, false, false), ErrorCode::TerminalConfirm);
         assert!(check_connected(&production, true, false).is_ok());

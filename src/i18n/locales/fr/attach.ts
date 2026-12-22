@@ -19,6 +19,7 @@ export const attach = {
   refusals: {
     provider: 'Type de base que DuckDB ne lit pas',
     masked: 'Données masquées : jamais attachée',
+    encrypted: 'Fichier chiffré : DuckDB ne sait pas l’ouvrir',
     integrated: 'Authentification intégrée non prise en charge',
     memory: 'Base en mémoire',
   },

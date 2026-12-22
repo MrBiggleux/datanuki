@@ -38,13 +38,18 @@ export const isFileProvider = (provider: Provider) =>
  */
 export const IMPORT_SECRET = 'import-secret:';
 
+/** Fichier SQLite déclaré chiffré : sa clé tient lieu de mot de passe. */
+export const isEncryptedFile = (c: Pick<ConnectionConfig, 'provider' | 'encrypted'>) =>
+  c.provider === 'sqlite' && !!c.encrypted;
+
 /**
- * La connexion demande-t-elle un mot de passe ? Pas pour un fichier ni en authentification
- * Windows (champ ou chaîne de connexion). Même règle que `check::needs_password` du moteur.
+ * La connexion demande-t-elle un mot de passe ? Pas pour un fichier (sauf SQLite chiffré : sa
+ * clé) ni en authentification Windows (champ ou chaîne de connexion). Même règle que `check::needs_password` du moteur.
  */
 export function needsPassword(
-  c: Pick<ConnectionConfig, 'provider' | 'integrated' | 'connectionString' | 'entra'>,
+  c: Pick<ConnectionConfig, 'provider' | 'integrated' | 'connectionString' | 'entra' | 'encrypted'>,
 ) {
+  if (isEncryptedFile(c)) return true;
   if (isFileProvider(c.provider) || c.integrated) return false;
   // Entra ID par Azure CLI : la session du poste (le principal de service a un secret).
   if (c.entra?.method === 'azure-cli') return false;
@@ -130,6 +135,11 @@ export interface ConnectionConfig {
   username: string;
   /** Fichier de la base (SQLite). */
   file: string;
+  /**
+   * SQLite : fichier chiffré par SQLCipher ; sa phrase secrète ou sa clé est rangée au trousseau,
+   * comme un mot de passe.
+   */
+  encrypted?: boolean;
   ssl: SslMode;
   /**
    * SQL Server : authentification Windows ; Oracle : authentification par le système

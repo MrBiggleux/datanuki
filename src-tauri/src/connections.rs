@@ -206,6 +206,7 @@ mod tests {
             environment: None,
             read_only: false,
             diagnostics_pack: false,
+            encrypted: false,
             masking: None,
             ssh: None,
             entra: None,

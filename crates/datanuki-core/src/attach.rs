@@ -131,6 +131,9 @@ pub fn check(config: &ConnectionConfig, mask_forced: bool) -> Result<AttachKind>
     if crate::masking::Masker::for_config(config.masking.as_ref(), mask_forced).is_some() {
         return Err(err!(AttachMasked).subject(&config.name));
     }
+    if config.is_encrypted_file() {
+        return Err(err!(AttachEncrypted).subject(&config.name));
+    }
     if config.integrated {
         return Err(err!(Unsupported).subject("authentication"));
     }
@@ -450,5 +453,14 @@ mod tests {
         let integrated = config("postgres", serde_json::json!({ "integrated": true }));
         assert!(check(&integrated, false).is_err());
         assert_eq!(check(&plain, false).unwrap(), AttachKind::Postgres);
+        // SQLite chiffré : illisible pour l'extension de DuckDB.
+        let encrypted = config(
+            "sqlite",
+            serde_json::json!({ "file": "/data/a.db", "encrypted": true }),
+        );
+        assert_eq!(
+            check(&encrypted, false).unwrap_err().code,
+            crate::ErrorCode::AttachEncrypted
+        );
     }
 }

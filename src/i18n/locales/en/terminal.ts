@@ -37,6 +37,7 @@ export const terminal: Messages['terminal'] = {
   refused: {
     readOnly: '“{name}” is read-only: {tool} could change it, so it is not offered.',
     masked: 'The data of “{name}” is masked: {tool} would show it in clear, so it is not offered.',
+    encrypted: 'The file of “{name}” is encrypted: {tool} cannot open it.',
     missing:
       '{tool} was not found on this computer: install it (the database’s client), or add its folder to the PATH.',
   },

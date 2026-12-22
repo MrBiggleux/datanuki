@@ -118,9 +118,10 @@ export interface Backend {
   readonly kind: 'tauri' | 'demo';
 
   /* Fichiers */
-  /** Choisit un fichier de base SQLite. */
   /** Choisit le fichier d'une base locale (SQLite, DuckDB). */
   pickDatabaseFile(title: string, provider: Provider): Promise<string | null>;
+  /** Le fichier choisi est-il chiffré (son début n'est pas celui d'une base SQLite) ? */
+  sqliteEncrypted(path: string): Promise<boolean>;
   /** Choisit un dossier (code généré) ; `null` si l'utilisateur renonce. */
   pickDirectory(title: string): Promise<string | null>;
   /** Choisit une archive .zip (sources d'utPLSQL d'un environnement fermé). */

@@ -159,6 +159,17 @@ export const connection: Messages['connection'] = {
   },
   oracleHelp: 'Requires Oracle Instant Client on this machine (loaded on first connection).',
   saved: 'Connection saved',
+  encrypted: {
+    label: 'Encrypted database (SQLCipher)',
+    key: 'Passphrase or key',
+    keyHelp:
+      'Passphrase of the file, or raw key of 64 hexadecimal digits. The SQLCipher version is recognized by itself.',
+    missing: 'Enter the passphrase or key of the file to check the connection.',
+    keep: 'Leave empty to keep the saved key',
+    save: 'Save the key in the system keychain',
+    forget: 'Forget the saved key',
+    prompt: 'Passphrase or key of the file of “{name}”.',
+  },
   prompt: {
     title: 'Password',
     body: 'Password for {user} on “{name}”.',

@@ -2087,6 +2087,12 @@ button.compile-error:hover .compile-error-line {
   border-radius: 8px;
   background: var(--bg-elev);
 }
+.encrypted-key {
+  /* Repli animé : rien ne dépasse, sauf le contour du champ actif. */
+  overflow: hidden;
+  margin: 0 -4px;
+  padding: 10px 4px 0;
+}
 .password-options {
   display: flex;
   flex-direction: column;

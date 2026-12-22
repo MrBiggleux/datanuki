@@ -16,7 +16,7 @@
 - **Multi-database**: SQL Server (named instances, Azure SQL with automatic reconnection
   after a gateway drop, Windows authentication),
   PostgreSQL (and Aurora, Supabase, Neon, TimescaleDB…), Oracle (Instant Client), MySQL and
-  MariaDB (and Aurora MySQL, PlanetScale, TiDB…), SQLite and DuckDB (embedded, local files),
+  MariaDB (and Aurora MySQL, PlanetScale, TiDB…), SQLite (also encrypted by SQLCipher) and DuckDB (embedded, local files),
   and **read-only Salesforce** (SOQL queries through the REST API, OAuth authorization in the
   browser, see [docs/SALESFORCE.md](docs/SALESFORCE.md)), behind a single Rust engine.
 - **Connections** organized in **nested folders** (like SQL Developer or DataGrip:
@@ -494,7 +494,9 @@ Desktop application on a real PostgreSQL 16 server:
 ## Development
 
 Prerequisites: Node.js 22, stable Rust; on Linux, Tauri's dependencies
-(`libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev`). For Oracle: 64-bit Oracle Instant Client.
+(`libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev`); on Windows and Linux, Perl to build OpenSSL,
+used by SQLCipher (Windows: `winget install StrawberryPerl.StrawberryPerl`; the Perl of Git for
+Windows is not enough). For Oracle: 64-bit Oracle Instant Client.
 
 ```sh
 npm install
@@ -612,4 +614,6 @@ this change remains available under the MIT license it was published with. Contr
 Third-party code keeps its own license: the Bestiaire kit (`vendor/bestiaire`, MPL-2.0), whose
 Entity Framework T4 templates (`vendor/bestiaire/packages/ef/src/edmx/templates/`) come from
 [dotnet/ef6tools](https://github.com/dotnet/ef6tools) (MIT, © .NET Foundation and Contributors);
-database logos and icons (`src/assets/`, see their README).
+database logos and icons (`src/assets/`, see their README);
+[SQLCipher](https://github.com/sqlcipher/sqlcipher) (BSD-3-Clause, © ZETETIC LLC) and
+[OpenSSL](https://github.com/openssl/openssl) (Apache-2.0), compiled into the application.

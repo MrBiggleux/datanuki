@@ -317,6 +317,7 @@ pub fn run() {
             commands::find_import_sources,
             commands::read_import_source,
             commands::pick_files,
+            commands::sqlite_encrypted,
             commands::pick_folder,
             commands::pick_save_path,
             commands::forget_import_secrets,

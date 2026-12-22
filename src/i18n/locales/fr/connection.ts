@@ -159,6 +159,17 @@ export const connection = {
   },
   oracleHelp: 'Nécessite Oracle Instant Client sur ce poste (chargé à la première connexion).',
   saved: 'Connexion enregistrée',
+  encrypted: {
+    label: 'Base chiffrée (SQLCipher)',
+    key: 'Phrase secrète ou clé',
+    keyHelp:
+      'Phrase secrète du fichier, ou clé brute de 64 chiffres hexadécimaux. La version de SQLCipher est reconnue toute seule.',
+    missing: 'Saisissez la phrase secrète ou la clé du fichier pour vérifier la connexion.',
+    keep: 'Laisser vide pour garder la clé enregistrée',
+    save: 'Enregistrer la clé dans le trousseau du système',
+    forget: 'Oublier la clé enregistrée',
+    prompt: 'Phrase secrète ou clé du fichier de « {name} ».',
+  },
   prompt: {
     title: 'Mot de passe',
     body: 'Mot de passe de {user} pour « {name} ».',

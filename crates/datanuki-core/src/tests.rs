@@ -60,6 +60,7 @@ fn sqlite_config(file: &str) -> ConnectionConfig {
         environment: None,
         read_only: false,
         diagnostics_pack: false,
+        encrypted: false,
         masking: None,
         ssh: None,
         entra: None,
@@ -304,6 +305,7 @@ async fn check_read_only(config: &ConnectionConfig, password: Option<&str>, ddl:
     let read_only = ConnectionConfig {
         read_only: true,
         diagnostics_pack: false,
+        encrypted: false,
         masking: None,
         ..config.clone()
     };
@@ -851,6 +853,121 @@ async fn sqlite_missing_file() {
         .await
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::FileNotFound);
+}
+
+/// Fichier chiffré par SQLCipher, dans une version donnée du format.
+fn encrypted_file(dir: &tempfile::TempDir, name: &str, key: &str, format: u8) -> ConnectionConfig {
+    let file = dir.path().join(name);
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.pragma_update(None, "key", key).unwrap();
+    db.pragma_update(None, "cipher_compatibility", format)
+        .unwrap();
+    db.execute_batch(
+        "CREATE TABLE secrets (id INTEGER PRIMARY KEY, note TEXT);
+         INSERT INTO secrets VALUES (1, 'confidentiel')",
+    )
+    .unwrap();
+    let mut config = sqlite_config(file.to_str().unwrap());
+    config.encrypted = true;
+    config
+}
+
+#[tokio::test]
+async fn sqlite_encrypted() {
+    let sessions = Sessions::new();
+    let dir = tempfile::tempdir().unwrap();
+    let hex = "2DD29CA851E7B56E4697B0E1F08507293D761A05CE4D1B628663F411A8086D99";
+    let raw = format!("x'{hex}'");
+    // Clé du fichier, version du format, clé donnée à la connexion.
+    let cases = [
+        ("l'été ; \"--", 4, "l'été ; \"--"),
+        ("phrase", 3, "phrase"),
+        ("phrase", 2, "phrase"),
+        ("phrase", 1, "phrase"),
+        (raw.as_str(), 4, hex),
+        (raw.as_str(), 3, raw.as_str()),
+        // Phrase secrète qui a la forme d'une clé brute.
+        (hex, 4, hex),
+    ];
+    for (i, (key, format, given)) in cases.into_iter().enumerate() {
+        let config = encrypted_file(&dir, &format!("{i}.db"), key, format);
+        let bytes = std::fs::read(&config.file).unwrap();
+        assert!(!bytes.windows(12).any(|w| w == b"confidentiel"));
+        let info = sessions.open(&config, Some(given)).await.unwrap();
+        let version = &info.server.version;
+        assert!(version.contains("(SQLCipher 4."), "{version}");
+        let id = info.session_id;
+        let rows = sessions
+            .execute(&id, "SELECT note FROM secrets", 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.first_rows[0][0], Value::Text("confidentiel".into()));
+        // Catalogue : lu sur une autre connexion, ouverte elle aussi avec la clé.
+        let tables = sessions.completion(&id, "main").await.unwrap();
+        assert!(tables.iter().any(|t| t.table == "secrets"));
+        sessions
+            .execute(&id, "INSERT INTO secrets VALUES (2, 'autre')", 10)
+            .await
+            .unwrap();
+        sessions.close(&id);
+    }
+}
+
+#[tokio::test]
+async fn sqlite_encrypted_refusals() {
+    let sessions = Sessions::new();
+    let dir = tempfile::tempdir().unwrap();
+    let config = encrypted_file(&dir, "a.db", "phrase", 4);
+    let refusal = |config: ConnectionConfig, password: Option<&'static str>| {
+        let sessions = &sessions;
+        async move { sessions.open(&config, password).await.unwrap_err() }
+    };
+    let error = refusal(config.clone(), Some("mauvaise-cle")).await;
+    assert_eq!(error.code, ErrorCode::DatabaseKeyRejected);
+    assert!(!format!("{error:?}").contains("mauvaise-cle"));
+    for password in [None, Some("")] {
+        let error = refusal(config.clone(), password).await;
+        assert_eq!(error.code, ErrorCode::DatabaseEncrypted);
+    }
+    // Pas déclaré chiffré : dit aussi ; avec la clé, il s'ouvre.
+    let undeclared = sqlite_config(&config.file);
+    let error = refusal(undeclared.clone(), None).await;
+    assert_eq!(error.code, ErrorCode::DatabaseEncrypted);
+    sessions.open(&undeclared, Some("phrase")).await.unwrap();
+    // En clair, mais déclaré chiffré.
+    let plain = dir.path().join("clair.db");
+    rusqlite::Connection::open(&plain)
+        .unwrap()
+        .execute_batch("CREATE TABLE t (id INTEGER)")
+        .unwrap();
+    let mut declared = sqlite_config(plain.to_str().unwrap());
+    sessions.open(&declared, None).await.unwrap();
+    declared.encrypted = true;
+    let error = refusal(declared, Some("phrase")).await;
+    assert_eq!(error.code, ErrorCode::DatabaseNotEncrypted);
+}
+
+/// Fichier vide déclaré chiffré : ce qui y est écrit l'est.
+#[tokio::test]
+async fn sqlite_encrypted_from_empty() {
+    let sessions = Sessions::new();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("neuf.db");
+    std::fs::write(&file, b"").unwrap();
+    let mut config = sqlite_config(file.to_str().unwrap());
+    config.encrypted = true;
+    let id = sessions
+        .open(&config, Some("phrase"))
+        .await
+        .unwrap()
+        .session_id;
+    sessions
+        .execute(&id, "CREATE TABLE t (id INTEGER)", 10)
+        .await
+        .unwrap();
+    sessions.close(&id);
+    assert!(!std::fs::read(&file).unwrap().starts_with(b"SQLite format"));
+    sessions.open(&config, Some("phrase")).await.unwrap();
 }
 
 #[tokio::test]

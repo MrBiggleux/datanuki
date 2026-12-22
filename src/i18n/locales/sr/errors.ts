@@ -6,6 +6,11 @@ export const errors: Messages['errors'] = {
   tls: 'Šifrovanje veze nije uspelo',
   databaseNotFound: 'Nepoznata baza na ovom serveru',
   fileNotFound: 'Fajl nije pronađen: {subject}',
+  databaseEncrypted:
+    'Šifrovan fajl (unesite njegovu tajnu frazu ili ključ u prozoru veze) ili fajl koji nije SQLite baza: {subject}',
+  databaseKeyRejected: 'Tajna fraza ili ključ su odbijeni, ili fajl nije SQLCipher baza: {subject}',
+  databaseNotEncrypted:
+    'Ovaj fajl nije šifrovan: poništite „Šifrovana baza” u prozoru veze. {subject}',
   oracleClientMissing:
     'Oracle klijent nije pronađen: instalirajte Oracle Instant Client (64-bitni) i dodajte ga u PATH',
   sessionNotFound: 'Sesija je zatvorena: ponovo se povežite',
@@ -92,9 +97,11 @@ export const errors: Messages['errors'] = {
   terminalAuth: 'Ovaj način prijave još nije podržan za {subject} u terminalu',
   terminalReadOnly: '„{subject}” je samo za čitanje: nema povezanog terminala',
   terminalMasked: 'Podaci baze „{subject}” su maskirani: nema povezanog terminala',
+  terminalEncrypted: 'Fajl baze „{subject}” je šifrovan: sqlite3 ne ume da ga otvori',
   terminalConfirm: '„{subject}” je produkciona baza: otvaranje terminala mora da se potvrdi',
   extensionMissing: 'DuckDB proširenje „{subject}” treba preuzeti',
   attachMasked: 'Podaci baze „{subject}” su maskirani: baza nije priključena',
+  attachEncrypted: 'Fajl baze „{subject}” je šifrovan: DuckDB ne ume da ga otvori',
   updatesDisabled: 'Automatska ažuriranja su isključena na ovom računaru (DATANUKI_UPDATES)',
   updateCheck: 'Provera ažuriranja nije uspela ({subject} nedostupan?)',
   updateUnavailable:

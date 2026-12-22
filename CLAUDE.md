@@ -298,6 +298,12 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `lib/paramChoices.ts` (tested: compared column, key, readable column, query per database),
   `lib/paramChoiceActions.ts`, `hooks/useParamChoices.ts`, `ParamChoices.tsx`,
   `store/paramLabels.ts` (readable column chosen per table).
+- Encrypted SQLite (SQLCipher): `ConnectionConfig.encrypted` (`is_encrypted_file`, mirrored by `isEncryptedFile`),
+  its passphrase or raw key being the connection's password (`needs_password`); `drivers/sqlite.rs` (tested:
+  `content`, `keys`, `open_encrypted` tries the formats 4 to 1; never the key in an error), codes
+  `databaseEncrypted`, `databaseKeyRejected`, `databaseNotEncrypted`; command `sqlite_encrypted` for a chosen file;
+  no DuckDB attachment nor `sqlite3` terminal. rusqlite features per target in `Cargo.toml` (CommonCrypto on Apple,
+  else a static OpenSSL: Perl needed to build).
 - Data files as a database (issue #15): engine `datafile.rs` (tested: kind by extension,
   object names, views, workbook sheets typed from their cells through calamine),
   `Driver::attach_data_file` (DuckDB only: CSV / JSON / Parquet as views, workbooks as tables;

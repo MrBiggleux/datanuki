@@ -16,8 +16,9 @@ uuid.workspace = true
 log = "0.4"
 async-trait = "0.1"
 futures-util = "0.3"
-# SQLite compilé avec l'application : rien à installer.
-rusqlite = { version = "0.42", features = ["bundled", "column_decltype"] }
+# SQLite compilé avec l'application : rien à installer. C'est la version SQLCipher, qui ouvre
+# aussi les bases chiffrées ; son chiffrement vient d'OpenSSL ou du système (voir plus bas).
+rusqlite = { version = "0.42", features = ["column_decltype"] }
 # PostgreSQL et SQL Server en Rust pur, TLS par rustls (pas d'OpenSSL à installer).
 tokio-postgres = "0.7"
 tokio-postgres-rustls = { version = "0.14", features = ["ring"] }
@@ -70,6 +71,14 @@ encoding_rs = "0.8"
 # Excel en « mémoire constante » : export en flux de millions de lignes.
 rust_xlsxwriter = { version = "0.102", features = ["constant_memory"] }
 roxmltree = "0.21"
+
+# SQLCipher : CommonCrypto du système sur macOS et iPadOS ; ailleurs OpenSSL, compilé avec
+# l'application (Perl nécessaire à la compilation : Strawberry Perl sur Windows).
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rusqlite = { version = "0.42", features = ["bundled-sqlcipher"] }
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+rusqlite = { version = "0.42", features = ["bundled-sqlcipher-vendored-openssl"] }
 
 # Authentification Windows (compte de la session) pour SQL Server.
 [target.'cfg(windows)'.dependencies]

@@ -37,6 +37,7 @@ export const terminal: Messages['terminal'] = {
   refused: {
     readOnly: '„{name}” je samo za čitanje: {tool} bi mogao da je izmeni, pa se ne nudi.',
     masked: 'Podaci baze „{name}” su maskirani: {tool} bi ih prikazao otvoreno, pa se ne nudi.',
+    encrypted: 'Fajl baze „{name}” je šifrovan: {tool} ne ume da ga otvori.',
     missing:
       '{tool} nije pronađen na ovom računaru: instalirajte ga (klijent baze) ili dodajte njegovu fasciklu u PATH.',
   },
