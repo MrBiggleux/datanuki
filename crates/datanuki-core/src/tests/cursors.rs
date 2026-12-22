@@ -8,7 +8,7 @@ use super::*;
 /// Requête exécutée comme depuis une feuille, limitée à `max_rows` lignes.
 async fn paged(sessions: &Sessions, id: &str, sql: &str, max_rows: usize) -> ExecOutcome {
     sessions
-        .execute_paged(id, None, sql, max_rows, &[])
+        .execute_paged(id, None, sql, max_rows, &[], None)
         .await
         .unwrap()
 }
@@ -32,7 +32,7 @@ async fn check_pages(sessions: &Sessions, id: &str, query: &str) {
     assert_eq!((outcome.row_count, outcome.truncated), (1000, true));
     let result = outcome.result_id.clone().unwrap();
     // Gardé ailleurs (comparaison) : la suite ne le change pas.
-    let kept = sessions.retain_result(&result).unwrap();
+    let kept = sessions.retain_result(&result).await.unwrap();
     let next = more(sessions, &outcome, 1000)
         .await
         .expect("curseur ouvert");
@@ -77,7 +77,7 @@ async fn check_locks(sessions: &Sessions, id: &str, other: &str, query: &str, al
 
 /// Lecture longue arrêtée : la connexion reste utilisable.
 async fn check_cancel(sessions: &Sessions, id: &str, slow: &str, one: &str, after: u64) {
-    let run = sessions.execute_paged(id, Some("feuille"), slow, 1000, &[]);
+    let run = sessions.execute_paged(id, Some("feuille"), slow, 1000, &[], None);
     let stop = async {
         tokio::time::sleep(Duration::from_millis(after)).await;
         sessions.cancel_run(id, "feuille").await.unwrap();

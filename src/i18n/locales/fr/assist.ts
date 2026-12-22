@@ -118,7 +118,14 @@ export const assist = {
     loggedIn: 'GitHub Copilot CLI connectée',
     loginFailed: 'Connexion impossible : lancez « copilot login » dans un terminal',
     modelDesc:
-      '« auto » laisse Copilot choisir ; sinon, un modèle de votre abonnement (la commande /model de la CLI les liste).',
+      '« auto » laisse Copilot choisir ; sinon, choisissez un modèle de votre abonnement dans la liste, ou saisissez son nom.',
+    modelsLoading: 'Lecture des modèles de votre abonnement…',
+    modelsFailed:
+      'Liste des modèles illisible (une mise à jour de Copilot CLI peut suffire) : {error}',
+    models: {
+      one: '{count} modèle proposé par votre abonnement.',
+      other: '{count} modèles proposés par votre abonnement.',
+    },
     note: 'Chaque demande compte dans l’usage de votre abonnement Copilot. Le modèle n’a accès à aucun outil : il ne lit ni ne modifie rien sur votre machine.',
   },
   write: {

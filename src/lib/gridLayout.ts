@@ -63,7 +63,7 @@ export const isEmptyLayout = (layout: GridLayout | undefined) =>
   !layout?.order?.length && !Object.keys(layout?.widths ?? {}).length;
 
 /** Empreinte courte d'un texte (cyrb53) : la requête elle-même n'est pas écrite. */
-function digest(text: string): string {
+export function digest(text: string): string {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {

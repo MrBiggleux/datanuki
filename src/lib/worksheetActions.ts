@@ -112,6 +112,7 @@ export async function saveSheet(tabId: string, sheetId: string, as = false) {
   if (!tab || !sheet) return;
   // Diagramme : enregistré automatiquement.
   if (!isEditorSheet(sheet)) return;
+  useTabs.getState().pinSheet(tabId, sheetId);
   if (sheet.file) return saveSheetToFile(tabId, sheetId, as);
   // Onglet « Fichiers » : pas de connexion à laquelle rattacher une feuille enregistrée.
   const connectionId = tab.connectionId;

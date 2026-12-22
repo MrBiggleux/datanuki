@@ -48,7 +48,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (`src-tauri/src/commands.rs`) aligned. Rust types are serialized in camelCase (enums in
   kebab-case).
 - AI helpers (off by default, docs/AI.md): `src-tauri/src/ai.rs` (providers, streaming,
-  `sql_prompt` instructions), `copilot.rs`, `assist.rs` (commands, `DATANUKI_AI` policy, keys in
+  `sql_prompt` instructions), `copilot.rs` (models of the subscription asked to the CLI's ACP server,
+  `copilot_models`; real CLI: ignored test, `DATANUKI_TEST_COPILOT`), `assist.rs` (commands, `DATANUKI_AI` policy, keys in
   the keyring); UI `lib/assist.ts`, `store/assist.ts`, `lib/aiContext.ts` (structure read in
   the background by `lib/schemaIndex.ts`, batched snapshot from `compare.rs`),
   `lib/aiActions.ts`, answer history per connection (`src-tauri/src/answers.rs`,
@@ -210,6 +211,26 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   columns carrying a key of the query's tables, record query), `hooks/useResultLinks.ts`
   (relations read with autocompletion), card `workspace/LinkedRecord.tsx` (read on demand in the
   tab's session, step-by-step navigation).
+- Object definitions (Oracle spec / body, compile errors): `DbObject.parts` (`ObjectPart`, spec and body with
+  their own `invalid`, packages and types that have a body), `Driver::source_part` / `compile_state`
+  (`CompiledUnit`), `part` of the `object_source` command, command `compile_state`; tree rows `part`,
+  `openSource(tabId, object, { part, at, preview, into })` in `lib/actions.ts`: preview sheet
+  (`Sheet.preview`, one per tab, `pinSheet` on edit, run, save, rename), a sheet whose text differs
+  from `SheetSource.digest` is never overwritten. Errors placed in the text by `lib/sql/compileMarks.ts`
+  (tested: ALL_ERRORS lines count from the type keyword, a trigger's from DECLARE / BEGIN),
+  `lib/compileActions.ts` (read when a definition is shown, after a CREATE, after a recompile; never imports
+  `actions.ts`), `store/compile.ts`, `workspace/compileMarks.ts` (editor marks), `CompileErrors`; demo
+  `demoCompile.ts` (a unit reading `payroll_rules` does not compile).
+- Code folding: `lib/sql/folds.ts` (tested: sections of a text per dialect), `workspace/sqlFolding.ts`
+  (ranges mapped while typing, recomputed after a pause; `editorLanguage` of `lib/sql/codemirror.ts` drops
+  lang-sql's own folding, wrong in PL/SQL), keys `foldToggle` / `foldAll` / `unfoldAll`.
+- Object names in the editor (setting `objectNames`: `none` by default, `colors`, `icons`):
+  `lib/sql/objectNames.ts` (tested: names of the visible lines, schemas written before them, `localNames`:
+  aliases, cursors, variables and WITH queries left alone, no color when in doubt), `hooks/useObjectNames.ts`
+  (tested `lookupNames`: the object tree's own lists of `store/tree.ts`, no query of its own except a schema
+  cited for the first time), `workspace/objectMarks.ts` (editor extension, in its `Compartment` only when the
+  setting is on), colors and icons of `OBJECT_ICONS`.
+- Console: `hooks/useFollowEnd.ts` (scrolls to the last line unless the user scrolled up).
 - Structure panel (dock `structure`, outline of the worksheet): `lib/sql/outline.ts` (tested: own tokenizer,
   PL/SQL units / members / declarations / blocks / IF, loops, CASE / handlers / queries, query clauses,
   `outlinePath`, `filterOutline`; tolerant of code being typed), `StructurePanel` (deferred parse, click
@@ -243,6 +264,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   React elements, never injected HTML); image: zoom and rotation (`ImagePreview`); the cell's
   "Download" button and suggested name: `lib/blobActions.ts`, `blobFileName` in `lib/blob.ts`;
   demo: table `EMPLOYEE_DOCUMENTS` of the HR database (`demoDocuments.ts`).
+- Documents read on demand (tables of images): `lib/documentQuery.ts` (tested: a simple query on one table
+  split into its column list and the rest, `null` at the slightest doubt), sent as `documents` of `execute`, with `paged`, by
+  `runStatements` / `refetch`; engine `documents.rs` (tested, also on real servers: `probe` of the table's
+  columns, `plan` = rewritten list with the first `HEAD` bytes, the size and the primary key, `split`;
+  the rewritten query keeps its cursor and `Deferred::absorb` splits the rows of `fetch_more` too),
+  `Session::run_documents` (PostgreSQL savepoint; anything refused runs the query as written),
+  `Value::Partial`, content read by key in the result's session by `cell_bytes` (`DocumentGone` when the row
+  has changed), completed for an export or a retained result (`complete`). Not for DuckDB, nor a table without a
+  primary key. A new driver: `is_document` and `head_and_size`.
 - Long texts (CLOB, XML, JSON, (n)varchar(max)…): `lib/longText.ts` (tested: cells concerned,
   recognized language, XML / JSON formatting), `workspace/TextViewer.tsx` (loaded on demand;
   `CodeView`, CodeMirror with `@codemirror/lang-json` and `lang-xml`, also for the Text view of
@@ -561,7 +591,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   profile `sqlplus`, generic (`/nolog`) or connected to a saved connection (`connection` of `terminal_open`:
   the engine reads the connection and its keyring password itself); command line built by
   `datanuki_core::sqlplus` (tested: `-L user@"address"`, privilege, start script for the current schema,
-  `NLS_LANG` charset, never a password), password written at `Enter password:` by the kit's `Prompt`
+  `NLS_LANG` charset, `console_charset`: Instant Client Light refuses the OEM code pages of Windows consoles, ORA-12735, so the start script moves the console to 1252 or UTF-8 first; never a password), password written at `Enter password:` by the kit's `Prompt`
   once echo is off (real SQL*Plus checked by an ignored test, `DATANUKI_TEST_SQLPLUS`); refused for
   read-only or masked connections and under `DATANUKI_MASK=force`, production only with `confirmed`
   (`check_connected`, mirrored by `connectedRefusal` / `terminalChoices` in `lib/terminal.ts`, tested);
@@ -626,7 +656,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   PostgreSQL tests: `DATANUKI_TEST_PG=host:port:database:user:password cargo test -p datanuki-core`;
   MySQL / MariaDB: `DATANUKI_TEST_MYSQL=host:port:user:password`; Oracle (SID and service):
   `DATANUKI_TEST_ORACLE=host:port:user:password:SID:service`; SQL Server:
-  `DATANUKI_TEST_SQLSERVER=host:port:user:password`. Without its variable a test passes silently, unless
+  `DATANUKI_TEST_SQLSERVER=host:port:database:user:password`. Without its variable a test passes silently, unless
   `DATANUKI_TEST_REQUIRED=1` (CI). One end-to-end test per driver (types, errors, metadata, sources, plans,
   cancellation): `src/tests.rs`, `tests/sqlserver.rs`, `tests/oracle.rs`; paged reads: `tests/cursors.rs`.
 - Shortcuts: declared once in `src/lib/shortcuts.ts` (`SHORTCUTS`, macOS variant when a function

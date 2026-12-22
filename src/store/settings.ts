@@ -35,6 +35,10 @@ export const MAX_ROWS_CHOICES = [100, 500, 1000, 5000, 10_000, 50_000, 100_000];
 export const HEMISPHERES: readonly Hemisphere[] = ['north', 'south'];
 export const FEAST_CALENDARS: readonly FeastCalendar[] = ['western', 'orthodox'];
 
+/** Noms d'objets dans l'éditeur : sans distinction, en couleurs, en couleurs avec l'icône. */
+export const OBJECT_NAMES_MODES = ['none', 'colors', 'icons'] as const;
+export type ObjectNamesMode = (typeof OBJECT_NAMES_MODES)[number];
+
 export interface SettingsState {
   /** Langue de l'interface (par défaut : celle du système si disponible, sinon l'anglais). */
   language: Language;
@@ -141,6 +145,11 @@ export interface SettingsState {
   highlightStatement: boolean;
   /** Avec `highlightStatement` : toutes les instructions délimitées (fine bordure à gauche). */
   statementGuides: boolean;
+  /**
+   * Noms d'objets de la base dans l'éditeur (tables, vues, packages…) : comme le reste du texte,
+   * ou aux couleurs de l'arborescence, avec ou sans son icône (`hooks/useObjectNames.ts`).
+   */
+  objectNames: ObjectNamesMode;
   lineNumbers: boolean;
   /** Séparateur des exports CSV. */
   csvDelimiter: ';' | ',' | '\t';
@@ -236,8 +245,9 @@ export function migrateSettings(stored: unknown, version: number): SettingsState
 }
 
 /**
- * Valeurs gardées relues avec les réglages par défaut (option `merge` de `persist`) : une
- * valeur inconnue des saisons (version suivante, fichier modifié) reprend celle par défaut.
+ * Valeurs gardées relues avec les réglages par défaut (option `merge` de `persist`) : une valeur
+ * inconnue des saisons ou des noms d'objets (version suivante, fichier modifié) reprend celle
+ * par défaut.
  */
 export function mergeSettings(stored: unknown, current: SettingsState): SettingsState {
   const state = { ...current, ...(stored as Partial<SettingsState>) };
@@ -248,6 +258,7 @@ export function mergeSettings(stored: unknown, current: SettingsState): Settings
     seasonHemisphere: HEMISPHERES.includes(state.seasonHemisphere)
       ? state.seasonHemisphere
       : 'north',
+    objectNames: OBJECT_NAMES_MODES.includes(state.objectNames) ? state.objectNames : 'none',
     seasonCalendar: FEAST_CALENDARS.includes(state.seasonCalendar)
       ? state.seasonCalendar
       : 'western',
@@ -291,6 +302,7 @@ export const useSettings = create<SettingsState>()(
       blankLineSplit: true,
       highlightStatement: true,
       statementGuides: false,
+      objectNames: 'none',
       lineNumbers: true,
       csvDelimiter: systemLanguage() === 'en' ? ',' : ';',
       exportFormat: 'xlsx',

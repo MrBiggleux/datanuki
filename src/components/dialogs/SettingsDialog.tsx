@@ -36,7 +36,9 @@ import {
   CODE_FONTS,
   MAX_ROWS_CHOICES,
   useSettings,
+  OBJECT_NAMES_MODES,
   type AutoSaveMode,
+  type ObjectNamesMode,
   type CodeFont,
   type ContrastMode,
   type Density,
@@ -502,6 +504,21 @@ function EditorSettings() {
         desc={t('dialogs.settings.lineNumbersDesc')}
       >
         <Switch on={s.lineNumbers} onChange={(lineNumbers) => s.set({ lineNumbers })} />
+      </Setting>
+      <Setting
+        title={t('dialogs.settings.objectNames')}
+        desc={t('dialogs.settings.objectNamesDesc')}
+      >
+        <Select<ObjectNamesMode>
+          className="settings-select"
+          value={s.objectNames}
+          aria-label={t('dialogs.settings.objectNames')}
+          onChange={(objectNames) => s.set({ objectNames })}
+          options={OBJECT_NAMES_MODES.map((value) => ({
+            value,
+            label: t(`dialogs.settings.objectNamesModes.${value}`),
+          }))}
+        />
       </Setting>
       <h3>{t('dialogs.settings.groups.statements')}</h3>
       <Setting

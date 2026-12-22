@@ -31,6 +31,8 @@ export const palette: Messages['palette'] = {
     save: 'Sačuvaj radni list',
     saveAs: 'Sačuvaj radni list kao…',
     format: 'Formatiraj ceo SQL radnog lista',
+    foldAll: 'Skupi sav kod lista',
+    unfoldAll: 'Raširi sav kod lista',
     commit: 'Potvrdi transakciju',
     rollback: 'Poništi transakciju',
     autoCommit: 'Pređi na automatsku potvrdu',

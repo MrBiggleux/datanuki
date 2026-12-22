@@ -301,7 +301,7 @@ async fn sqlserver_end_to_end() {
         assert!(others.iter().any(|o| o == name), "{name} : {others:?}");
     }
     let resume = DbObject::new("ventes", "resume", ObjectKind::Procedure);
-    let source = sessions.source(&id, &resume).await.unwrap();
+    let source = sessions.source(&id, &resume, None).await.unwrap();
     assert!(
         source.starts_with("CREATE PROCEDURE ventes.resume"),
         "{source}"

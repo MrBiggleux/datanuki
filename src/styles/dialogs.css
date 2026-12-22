@@ -5713,3 +5713,20 @@ p.admin-file-path {
 .copy-script {
   margin-top: 12px;
 }
+.invalid-error {
+  display: block;
+  width: 100%;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+.invalid-error:hover {
+  background: var(--row-alt);
+  text-decoration: underline;
+}

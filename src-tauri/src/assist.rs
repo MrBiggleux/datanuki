@@ -319,6 +319,15 @@ pub async fn copilot_status() -> crate::copilot::CopilotStatus {
         .unwrap_or_default()
 }
 
+/// Modèles que l'abonnement Copilot propose, demandés à la CLI (aucune demande à un modèle).
+#[tauri::command]
+pub async fn copilot_models() -> CmdResult<Vec<String>> {
+    if !allowed(policy(), Provider::Copilot) {
+        return Err(err!(AiDisabled).subject("(DATANUKI_AI)"));
+    }
+    blocking(crate::copilot::models).await
+}
+
 /// Connecte GitHub Copilot CLI au compte GitHub : le code à saisir sur github.com arrive
 /// par `on_code` dès que la CLI l'affiche, la commande se termine une fois l'accès autorisé.
 #[tauri::command]

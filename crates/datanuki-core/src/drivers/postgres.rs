@@ -2231,6 +2231,45 @@ impl Driver for PostgresDriver {
                 }
                 Ok(super::table_ddl(&format!("{schema}.{name}"), &columns))
             }
+            ObjectKind::Sequence => {
+                let rows = self
+                    .rows(
+                        "SELECT format(E'CREATE SEQUENCE %I.%I\n    AS %s\n    INCREMENT BY %s\n    MINVALUE %s\n    MAXVALUE %s\n    START WITH %s\n    CACHE %s%s;\n',
+                                schemaname, sequencename, data_type::text, increment_by, min_value,
+                                max_value, start_value, cache_size,
+                                CASE WHEN cycle THEN E'\n    CYCLE' ELSE '' END)
+                         FROM pg_sequences WHERE schemaname = $1 AND sequencename = $2",
+                        &[&schema, &name],
+                    )
+                    .await?;
+                one(rows)
+            }
+            ObjectKind::Type => {
+                // Énumération, domaine, type composite ou intervalle : écrit d'après le
+                // catalogue (PostgreSQL n'a pas de pg_get_typedef).
+                let rows = self
+                    .rows(
+                        "SELECT format('CREATE %s %I.%I%s;', CASE t.typtype WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END,
+                                n.nspname, t.typname, CASE t.typtype
+                           WHEN 'e' THEN (SELECT E' AS ENUM (\n    ' || string_agg(quote_literal(e.enumlabel), E',\n    ' ORDER BY e.enumsortorder) || E'\n)'
+                                          FROM pg_enum e WHERE e.enumtypid = t.oid)
+                           WHEN 'd' THEN ' AS ' || format_type(t.typbasetype, t.typtypmod)
+                                || COALESCE(E'\n    DEFAULT ' || t.typdefault, '')
+                                || CASE WHEN t.typnotnull THEN E'\n    NOT NULL' ELSE '' END
+                                || COALESCE((SELECT string_agg(format(E'\n    CONSTRAINT %I %s', k.conname, pg_get_constraintdef(k.oid, true)), '' ORDER BY k.conname)
+                                             FROM pg_constraint k WHERE k.contypid = t.oid AND k.contype = 'c'), '')
+                           WHEN 'c' THEN E' AS (\n    ' || COALESCE((SELECT string_agg(format('%I %s', a.attname, format_type(a.atttypid, a.atttypmod)), E',\n    ' ORDER BY a.attnum)
+                                             FROM pg_attribute a WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped), '') || E'\n)'
+                           WHEN 'r' THEN (SELECT format(E' AS RANGE (\n    SUBTYPE = %s\n)', format_type(r.rngsubtype, NULL))
+                                          FROM pg_range r WHERE r.rngtypid = t.oid)
+                         END) || E'\n'
+                         FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+                         WHERE n.nspname = $1 AND t.typname = $2 AND t.typtype IN ('e', 'd', 'c', 'r')",
+                        &[&schema, &name],
+                    )
+                    .await?;
+                one(rows)
+            }
             _ => Err(err!(Unsupported).subject(name)),
         }
     }

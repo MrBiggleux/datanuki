@@ -12,6 +12,7 @@ pub mod copy;
 pub mod datafile;
 pub mod dbcli;
 mod dependencies;
+pub mod documents;
 pub mod driver;
 pub mod drivers;
 pub mod entra;

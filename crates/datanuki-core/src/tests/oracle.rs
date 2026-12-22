@@ -318,7 +318,7 @@ async fn oracle_end_to_end() {
         assert!(others.iter().any(|o| o == name), "{name} : {others:?}");
     }
     let package = DbObject::new("DNK_TEST", "OUTILS", ObjectKind::Package);
-    let source = sessions.source(&id, &package).await.unwrap();
+    let source = sessions.source(&id, &package, None).await.unwrap();
     assert!(source.contains("TAUX CONSTANT NUMBER"), "{source}");
     let triple = DbObject::new("DNK_TEST", "TRIPLE", ObjectKind::Function);
     let parameters = sessions.parameters(&id, &triple).await.unwrap();

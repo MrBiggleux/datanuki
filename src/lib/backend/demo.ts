@@ -47,7 +47,8 @@ import {
   demoLibrary,
   saveDemoLibrary,
 } from './demoSnippets';
-import { DEMO_DATABASES, type DemoDatabase } from './demoData';
+import { DEMO_DATABASES, type DemoDatabase, type DemoObject } from './demoData';
+import { demoCompiledUnits, demoCreate, demoPart, demoParts } from './demoCompile';
 import {
   attachRecords,
   dataFilesDatabase,
@@ -163,35 +164,41 @@ function hexPreview(bytes: Uint8Array): string {
   const kind = zipKind(bytes) ?? (ole && ole !== 'ole' ? ole : null);
   return `0x${head.join('')}… (${bytes.length} octets${kind ? `, ${kind}` : ''})`;
 }
-/** Objets invalides simulés par connexion (Oracle de démonstration), retirés une fois recompilés. */
-const invalidByConnection = new Map<string, InvalidObject[]>();
+/**
+ * Unités invalides sans erreur (une dépendance a changé), par connexion : valides une fois
+ * recompilées. Celles qui ont des erreurs se lisent dans leur code (`demoErrors`).
+ */
+const staleUnits = new Map<string, Set<string>>();
 
-function demoInvalid(connectionId: string): InvalidObject[] {
-  let list = invalidByConnection.get(connectionId);
-  if (!list) {
-    const payroll = { schema: 'HR', name: 'PAYROLL_PKG', kind: 'package' as const, invalid: true };
-    list = [
-      { object: payroll, objectType: 'PACKAGE', errors: [] },
-      {
-        object: payroll,
-        objectType: 'PACKAGE BODY',
-        errors: [
-          {
-            line: 4,
-            position: 5,
-            text: 'PL/SQL: SQL Statement ignored',
-          },
-          {
-            line: 5,
-            position: 19,
-            text: 'PL/SQL: ORA-00942: table or view "HR"."PAYROLL_RULES" does not exist',
-          },
-        ],
-      },
-    ];
-    invalidByConnection.set(connectionId, list);
-  }
-  return list;
+function staleOf(connectionId: string) {
+  let stale = staleUnits.get(connectionId);
+  if (!stale) staleUnits.set(connectionId, (stale = new Set(['PAYROLL_PKG|PACKAGE'])));
+  return stale;
+}
+
+/** État de compilation d'un objet de la démonstration Oracle. */
+function demoCompiled(demo: DemoDatabase, object: DemoObject) {
+  const stale = [...staleOf(demo.connection.id)]
+    .filter((key) => key.startsWith(`${object.name}|`))
+    .map((key) => key.slice(object.name.length + 1));
+  return demoCompiledUnits(object, stale);
+}
+
+/** Objets PL/SQL de la démonstration (ceux qui se compilent). */
+const COMPILED_KINDS: ObjectKind[] = ['package', 'type', 'procedure', 'function', 'trigger'];
+
+function demoInvalid(demo: DemoDatabase): InvalidObject[] {
+  return demo.extra
+    .filter((o) => COMPILED_KINDS.includes(o.kind))
+    .flatMap((o) =>
+      demoCompiled(demo, o)
+        .filter((unit) => !unit.valid)
+        .map((unit) => ({
+          object: { schema: o.schema, name: o.name, kind: o.kind, invalid: true },
+          objectType: unit.objectType,
+          errors: unit.errors,
+        })),
+    );
 }
 
 /** Comparaisons en cours (une comparaison retirée d'ici est annulée). */
@@ -2024,12 +2031,25 @@ export const demoBackend: Backend = {
     }
     // Bloc PL/SQL (sortie DBMS_OUTPUT simulée) ; USE de MySQL (base courante) : sans effet.
     const use = /^\s*use\s/i.test(sql) && (provider === 'mysql' || provider === 'mariadb');
-    // Création d'un objet PL/SQL : acceptée sans effet (SQLite ne compile pas le PL/SQL).
+    // Création d'un objet PL/SQL : acceptée (SQLite ne compile pas le PL/SQL).
     const plsqlUnit =
       provider === 'oracle' &&
       /^\s*create\s+(or\s+replace\s+)?((non)?editionable\s+)?(procedure|function|package|trigger|type)\b/i.test(
         sql,
       );
+    // Objet connu de la démonstration : son code est remplacé, ses erreurs de compilation
+    // signalées comme le fait le moteur (ORA-24344), et corrigées de même.
+    const created = plsqlUnit ? demoCreate(demo.extra, sql) : null;
+    if (created) {
+      staleOf(demo.connection.id).delete(`${created.object.name}|${created.objectType}`);
+      if (created.errors.length)
+        throw engineError(
+          'sql',
+          `ORA-24344: success with compilation error\n${created.errors
+            .map((e) => `${e.line}/${e.position} ${e.text}`)
+            .join('\n')}`,
+        );
+    }
     if (use || plsqlUnit || (provider === 'oracle' && /^\s*(begin|declare)\b/i.test(sql))) {
       return {
         resultId: null,
@@ -2402,7 +2422,13 @@ export const demoBackend: Backend = {
       : [];
     const extra = demo.extra
       .filter((o) => o.kind === kind)
-      .map(({ source: _source, ...object }) => object);
+      .map((o) => {
+        const { source: _source, ...object } = o;
+        if (provider !== 'oracle' || !COMPILED_KINDS.includes(kind)) return object;
+        const units = demoCompiled(demo, o);
+        const parts = demoParts(units);
+        return { ...object, invalid: units.some((u) => !u.valid), ...(parts ? { parts } : {}) };
+      });
     return [...objects, ...extra];
   },
   async columns(sessionId, _schema, table) {
@@ -2500,11 +2526,23 @@ export const demoBackend: Backend = {
     await latency(60);
     return routineNames(demo.extra.filter((o) => o.schema === schema));
   },
-  async objectSource(sessionId, object) {
+  async compileState(sessionId, object) {
+    const { demo } = session(sessionId);
+    await latency(30);
+    const extra = demo.extra.find((o) => o.name === object.name && o.kind === object.kind);
+    if (demo.connection.provider !== 'oracle' || !extra || !COMPILED_KINDS.includes(object.kind))
+      return [];
+    return demoCompiled(demo, extra);
+  },
+  async objectSource(sessionId, object, part) {
     const { db, demo } = session(sessionId);
     await latency(40);
     const extra = demo.extra.find((o) => o.name === object.name && o.kind === object.kind);
-    if (extra) return extra.source;
+    if (extra) {
+      const text = part ? demoPart(extra.source, part) : extra.source;
+      if (text === null) throw engineError('objectNotFound', undefined, object.name);
+      return text;
+    }
     const result = db.exec(
       `SELECT sql FROM sqlite_master WHERE lower(name) = lower('${object.name.replace(/'/g, "''")}')`,
     );
@@ -2871,26 +2909,17 @@ export const demoBackend: Backend = {
     await latency(60);
     if (demo.connection.provider !== 'oracle')
       throw engineError('unsupported', undefined, 'invalid-objects');
-    return demoInvalid(demo.connection.id).filter((o) => o.object.schema === schema);
+    return demoInvalid(demo).filter((o) => o.object.schema === schema);
   },
   async recompile(sessionId, schema, name, objectType) {
     const { demo } = session(sessionId);
     await latency(300);
-    const list = demoInvalid(demo.connection.id);
-    const found = list.find(
+    // La spécification se recompile ; le corps garde son erreur (table absente de la démo).
+    staleOf(demo.connection.id).delete(`${name}|${objectType}`);
+    const found = demoInvalid(demo).find(
       (o) => o.object.schema === schema && o.object.name === name && o.objectType === objectType,
     );
-    // La spécification se recompile ; le corps garde son erreur (table absente de la démo).
-    if (!found || objectType !== 'PACKAGE BODY') {
-      invalidByConnection.set(
-        demo.connection.id,
-        list.filter((o) => o !== found),
-      );
-      const extra = demo.extra.find((o) => o.name === name && o.schema === schema);
-      if (extra && objectType === 'PACKAGE') extra.invalid = false;
-      return { valid: true, errors: [] };
-    }
-    return { valid: false, errors: found.errors };
+    return { valid: !found, errors: found?.errors ?? [] };
   },
   async activity(sessionId) {
     const { demo } = session(sessionId);

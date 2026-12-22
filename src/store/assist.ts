@@ -20,9 +20,22 @@ interface AssistState {
   policy: AiPolicy;
   status: AiStatus | null;
   copilot: CopilotStatus | null;
+  /** Modèles de l'abonnement Copilot, et le compte pour lequel ils ont été lus. */
+  copilotModels: CopilotModels | null;
   loadPolicy: () => Promise<void>;
   load: () => Promise<void>;
   loadCopilot: () => Promise<void>;
+  /**
+   * Lit les modèles de `account`, une fois par lancement : chaque lecture ouvre une session de
+   * la CLI. `again` : relus quand même (« Rechercher ») ; un échec se retente toujours.
+   */
+  loadCopilotModels: (account: string, again?: boolean) => Promise<void>;
+}
+
+interface CopilotModels {
+  account: string;
+  models?: string[];
+  error?: unknown;
 }
 
 const NO_KEYS: AiStatus = {
@@ -32,10 +45,11 @@ const NO_KEYS: AiStatus = {
   compatibleKey: false,
 };
 
-export const useAssist = create<AssistState>()((set) => ({
+export const useAssist = create<AssistState>()((set, get) => ({
   policy: { disabled: false, localOnly: false, noData: false },
   status: null,
   copilot: null,
+  copilotModels: null,
   async loadPolicy() {
     const policy = await backend
       .aiPolicy()
@@ -45,6 +59,19 @@ export const useAssist = create<AssistState>()((set) => ({
   async load() {
     const status = await backend.aiStatus().catch(() => NO_KEYS);
     set({ status });
+  },
+  async loadCopilotModels(account, again = false) {
+    const known = get().copilotModels;
+    const loading = known && !known.models && known.error === undefined;
+    if (!again && known?.account === account && (known.models || loading)) return;
+    const asked: CopilotModels = { account };
+    set({ copilotModels: asked });
+    const read = await backend.copilotModels().then(
+      (models): CopilotModels => ({ account, models }),
+      (error: unknown): CopilotModels => ({ account, error }),
+    );
+    // Autre compte, ou nouvelle lecture demandée entre-temps : cette réponse est ignorée.
+    if (get().copilotModels === asked) set({ copilotModels: read });
   },
   async loadCopilot() {
     const copilot = await backend

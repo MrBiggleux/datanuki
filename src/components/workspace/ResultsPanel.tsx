@@ -53,7 +53,7 @@ import { openCopy, resultName } from '../../lib/tableCopyActions';
 import { withShortcut } from '../../lib/shortcuts';
 import { requestGridSearch } from '../../store/gridSearch';
 import { useHistory } from '../../store/history';
-import { EMPTY_RESULTS, useResults, type Run } from '../../store/results';
+import { EMPTY_RESULTS, useResults, type ConsoleLine, type Run } from '../../store/results';
 import { useSessions } from '../../store/sessions';
 import { useSettings } from '../../store/settings';
 import { errorText, notify } from '../../store/toasts';
@@ -68,6 +68,7 @@ import {
   useResultLinks,
   type LinkTarget,
 } from '../../hooks/useResultLinks';
+import { useFollowEnd } from '../../hooks/useFollowEnd';
 import type { ResultLink } from '../../lib/foreignKeys';
 import type { CellValue, Row } from '../../lib/types';
 import { addValueFilter, sortData } from '../../lib/dataViewActions';
@@ -927,8 +928,17 @@ export function ConsoleView({ sheetId }: { sheetId: string }) {
   const lines = useResults((s) => s.bySheet[sheetId]?.console ?? EMPTY_RESULTS.console);
   if (lines.length === 0)
     return <Empty icon={<SquareTerminal size={26} />} title={t('workspace.console.empty')} />;
+  // Clé : chaque feuille suit sa propre console, depuis sa dernière ligne.
+  return <ConsoleLines key={sheetId} sheetId={sheetId} lines={lines} />;
+}
+
+/** Lignes de la console, défilées jusqu'à la dernière au fil de l'exécution. */
+function ConsoleLines({ sheetId, lines }: { sheetId: string; lines: ConsoleLine[] }) {
+  const t = useT();
+  const running = useResults((s) => !!s.bySheet[sheetId]?.running);
+  const follow = useFollowEnd<HTMLDivElement>(lines, running);
   return (
-    <div className="console">
+    <div className="console" {...follow}>
       <button
         type="button"
         className="icon-btn small console-clear"

@@ -120,7 +120,13 @@ export const assist: Messages['assist'] = {
     loggedIn: 'GitHub Copilot CLI signed in',
     loginFailed: 'Could not sign in: run “copilot login” in a terminal',
     modelDesc:
-      '“auto” lets Copilot choose; otherwise, a model of your subscription (the CLI’s /model command lists them).',
+      '“auto” lets Copilot choose; otherwise pick a model of your subscription in the list, or type its name.',
+    modelsLoading: 'Reading the models of your subscription…',
+    modelsFailed: 'Cannot read the list of models (updating Copilot CLI may be enough): {error}',
+    models: {
+      one: '{count} model offered by your subscription.',
+      other: '{count} models offered by your subscription.',
+    },
     note: 'Each request counts in the usage of your Copilot subscription. The model has no tools: it neither reads nor changes anything on your machine.',
   },
   write: {

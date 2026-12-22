@@ -40,6 +40,8 @@ import {
   Pi,
   Hammer,
   Link2,
+  Braces,
+  ScrollText,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
@@ -76,9 +78,11 @@ import {
   type ColumnInfo,
   type DbObject,
   type ObjectKind,
+  type ObjectPart,
   type Provider,
   type SchemaFilter,
   type SchemaInfo,
+  type SourcePart,
 } from '../../lib/types';
 import { useAiEnabled } from '../../store/assist';
 import { setSchemaFilter, useConnections } from '../../store/connections';
@@ -149,6 +153,8 @@ type TreeRow =
       kind: ObjectKind;
       count?: number;
     }
+  /** Spécification ou corps d'un package ou d'un type (Oracle), sous lui. */
+  | { type: 'part'; key: string; depth: number; object: DbObject; part: ObjectPart }
   | { type: 'column'; key: string; depth: number; column: ColumnInfo; table: DbObject }
   | {
       type: 'status';
@@ -161,6 +167,10 @@ type TreeRow =
 /** Objets qui se déposent sur un diagramme. */
 const DIAGRAM_KINDS: ObjectKind[] = ['table', 'view'];
 const EXPANDABLE: ObjectKind[] = ['table', 'view', 'materialized-view'];
+
+/** Objets sans données, dont un clic montre la définition (les autres ont un sous-dossier). */
+const hasDefinition = (kind: ObjectKind) =>
+  !EXPANDABLE.includes(kind) && !['column', 'foreign-key', 'constraint'].includes(kind);
 
 /** Aplatis les nœuds dépliés en lignes, avec le filtre sur les noms d'objets. */
 function flatten(
@@ -240,6 +250,13 @@ function flatten(
     }
   };
 
+  /** Sous-niveaux d'un objet déplié : « Spec » et « Body », ou ceux d'une table. */
+  const children = (key: string, object: DbObject, depth: number, prefix = '') => {
+    if (!object.parts) return tableChildren(object, depth, prefix);
+    for (const part of object.parts)
+      rows.push({ type: 'part', key: `p|${key}|${part.part}`, depth, object, part });
+  };
+
   const schemaRows = (schema: SchemaInfo, depth: number) => {
     const key = `s|${schema.name}`;
     rows.push({ type: 'schema', key, depth, schema });
@@ -262,9 +279,9 @@ function flatten(
       if (!status(catKey, depth + 2, loaded, items.length === 0)) continue;
       for (const object of items) {
         const objectKey = `x|${schema.name}|${kind}|${object.name}`;
-        const expandable = EXPANDABLE.includes(kind);
+        const expandable = EXPANDABLE.includes(kind) || !!object.parts;
         rows.push({ type: 'object', key: objectKey, depth: depth + 2, object, expandable });
-        if (expandable && tree.expanded[objectKey]) tableChildren(object, depth + 3);
+        if (expandable && tree.expanded[objectKey]) children(objectKey, object, depth + 3);
       }
     }
   };
@@ -277,12 +294,17 @@ function flatten(
   if (bookmarks.length) {
     rows.push({ type: 'bookmarks', key: 'bm-closed', depth: 0, count: bookmarks.length });
     if (!tree.expanded['bm-closed'])
-      for (const object of bookmarks) {
-        if (filter && !object.name.toLowerCase().includes(filter)) continue;
+      for (const marked of bookmarks) {
+        if (filter && !marked.name.toLowerCase().includes(filter)) continue;
+        // Signet gardé d'une session à l'autre : état et parties de l'objet lu, s'il l'est.
+        const known = tree.objects[objectsKey(marked.schema, marked.kind)]?.items.find(
+          (o) => o.name === marked.name,
+        );
+        const object: DbObject = { ...marked, invalid: known?.invalid, parts: known?.parts };
         const key = `bx|${object.schema}|${object.kind}|${object.name}|${object.parent ?? ''}`;
-        const expandable = EXPANDABLE.includes(object.kind);
+        const expandable = EXPANDABLE.includes(object.kind) || !!object.parts;
         rows.push({ type: 'object', key, depth: 1, object, expandable, bookmark: true });
-        if (expandable && tree.expanded[key]) tableChildren(object, 2, 'b');
+        if (expandable && tree.expanded[key]) children(key, object, 2, 'b');
       }
   }
   const shown = schemas.items.filter((s) => isShown(s, schemaFilter));
@@ -393,7 +415,8 @@ export function ObjectTree({
       if (type === 'k') objects(schema, a as ObjectKind);
       // x|schéma|sorte|nom : table ou vue dépliée (colonnes, et sous-dossiers d'une table) ;
       // bx|schéma|sorte|nom|parent : la même, sous les signets.
-      if (type === 'x' || type === 'bx') {
+      // Un package déplié (Spec, Body) n'a rien d'autre à lire.
+      if ((type === 'x' || type === 'bx') && EXPANDABLE.includes(a as ObjectKind)) {
         const name = type === 'bx' ? rest[0] : b;
         columns(schema, name);
         if (a === 'table') for (const kind of TABLE_CHILDREN.slice(1)) children(schema, name, kind);
@@ -425,7 +448,7 @@ export function ObjectTree({
       if (row.kind === 'column') void store.loadColumns(tabId, row.schema, row.table);
       else void store.loadTableObjects(tabId, row.schema, row.table, row.kind);
     }
-    if (row.type === 'object' && row.expandable) {
+    if (row.type === 'object' && EXPANDABLE.includes(row.object.kind)) {
       // Colonnes et sous-dossiers chargés d'avance : leur nombre s'affiche.
       const { schema, name } = row.object;
       void store.loadColumns(tabId, schema, name);
@@ -838,6 +861,45 @@ function TreeRowView({
         </div>
       );
     }
+    case 'part': {
+      const { object, part } = row;
+      const open = (preview: boolean | 'keep') =>
+        void openSource(tabId, object, { part: part.part, preview });
+      return (
+        <div
+          {...common}
+          className={`tree-row tree-part${part.invalid ? ' invalid' : ''}`}
+          title={
+            part.invalid
+              ? t('workspace.tree.invalidPart')
+              : t(`workspace.tree.partHint.${part.part}`)
+          }
+          onClick={(e) => e.detail === 1 && open(true)}
+          onDoubleClick={() => open('keep')}
+          onContextMenu={(e) =>
+            openMenu(e, [
+              {
+                label: t(`workspace.tree.partHint.${part.part}`),
+                icon: <FileCode2 size={15} />,
+                onClick: () => open(false),
+              },
+              {
+                label: t('invalid.recompile'),
+                icon: <Hammer size={15} />,
+                onClick: () => void recompileObject(tabId, object, part.part),
+              },
+              '-',
+              copyItem(t, object.name),
+            ])
+          }
+        >
+          <span className="tree-chevron-space" />
+          <PartIcon part={part.part} size={14} />
+          <span className="ellipsis">{t(`workspace.tree.parts.${part.part}`)}</span>
+          {part.invalid && <CircleAlert size={12} className="tree-invalid" />}
+        </div>
+      );
+    }
     case 'object': {
       const object = row.object;
       const qualified = qualifiedName(provider, object);
@@ -896,6 +958,11 @@ function TreeRowView({
           icon: <FileCode2 size={15} />,
           onClick: () => void openSource(tabId, object),
         },
+        ...(object.parts ?? []).map(({ part }) => ({
+          label: t(`workspace.tree.partHint.${part}`),
+          icon: <PartIcon part={part} size={15} />,
+          onClick: () => void openSource(tabId, object, { part }),
+        })),
         // Recompiler : aussi un objet valide (après un changement de ce dont il dépend).
         provider === 'oracle' &&
           COMPILE_TYPES[object.kind] && {
@@ -989,7 +1056,7 @@ function TreeRowView({
         '-',
         insertItem(t, tabId, qualified),
         copyItem(t, object.name),
-        row.expandable && {
+        isData && {
           label: t('workspace.tree.menu.refresh'),
           icon: <RefreshCw size={15} />,
           onClick: () => {
@@ -1019,15 +1086,40 @@ function TreeRowView({
             if (DIAGRAM_KINDS.includes(object.kind))
               startObjectDrag(e, { tabId, object, text: qualified });
           }}
-          onClick={row.expandable ? onToggle : undefined}
+          // Table, vue : dépliée. Autre objet : sa définition en aperçu (la spécification d'un
+          // package ou d'un type, déplié au passage) ; un double-clic la garde ouverte. Second
+          // clic d'un double-clic ignoré (`detail`) : la définition n'est pas relue pour rien.
+          onClick={(e) => {
+            if (!hasDefinition(object.kind)) return row.expandable ? onToggle() : undefined;
+            if (e.detail > 1) return;
+            if (row.expandable && !expanded) onToggle();
+            void openSource(tabId, object, { part: object.parts && 'spec', preview: true });
+          }}
           onDoubleClick={() => {
             if (isData) void showData(tabId, object);
-            else if (hasSource) void openSource(tabId, object);
+            else if (hasSource)
+              void openSource(tabId, object, { part: object.parts && 'spec', preview: 'keep' });
           }}
           onContextMenu={(e) => openMenu(e, menu)}
           title={`${object.name}${object.detail ? ` ${object.detail}` : ''}${object.comment ? `\n${object.comment}` : ''}`}
         >
-          {row.expandable ? chevron : <span className="tree-chevron-space" />}
+          {!row.expandable ? (
+            <span className="tree-chevron-space" />
+          ) : object.parts ? (
+            // Le chevron replie ou déplie seulement, sans ouvrir la définition.
+            <span
+              className="tree-chevron-hit"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle();
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              {chevron}
+            </span>
+          ) : (
+            chevron
+          )}
           <ObjectIcon kind={object.kind} />
           <span className="ellipsis">{object.name}</span>
           {constants && (
@@ -1065,6 +1157,12 @@ function TreeRowView({
       );
     }
   }
+}
+
+/** Icône d'une partie : la spécification (ce que l'objet déclare) ou le corps (son code). */
+function PartIcon({ part, size }: { part: SourcePart; size: number }) {
+  const Icon = part === 'spec' ? ScrollText : Braces;
+  return <Icon size={size} className="object-icon tree-part-icon" />;
 }
 
 /**

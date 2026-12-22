@@ -287,7 +287,9 @@ fn canonical(value: &Value, number: bool, out: &mut String) {
         Value::Text(t) if number => out.push_str(&decimal(t)),
         Value::Text(t) => out.push_str(t),
         // Contenu binaire : comparé octet par octet (en hexadécimal).
-        Value::Bytes(_) => out.push_str(&value.as_text().unwrap_or_default()),
+        Value::Bytes(_) | Value::Partial { .. } => {
+            out.push_str(&value.as_text().unwrap_or_default())
+        }
     }
 }
 

@@ -17,6 +17,7 @@ use std::time::Instant;
 
 use crate::compare::{self, DataDiff, DataRequest, SchemaSnapshot, SnapshotOptions, SnapshotStep};
 use crate::copy;
+use crate::documents::{self, Deferred, DocumentQuery};
 use crate::driver::{self, Canceller, Driver};
 use crate::export;
 use crate::import;
@@ -49,6 +50,9 @@ fn retain_blobs(rows: &mut [Row], kept: &mut usize) {
     }
 }
 
+/// Durée pendant laquelle une table reste connue de la lecture différée des documents.
+const DOCUMENTS_KNOWN: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// Connexions de lecture du catalogue au plus par session, en plus de celle de la feuille et
 /// de celle réservée à l'éditeur (`Catalog::editor`).
 const CATALOG_CONNECTIONS: usize = 3;
@@ -75,6 +79,9 @@ struct Execution {
     abort: tokio::sync::Notify,
 }
 
+/// Table vue par la lecture différée des documents : quand, et sa clé primaire si elle sert.
+type KnownTable = (Instant, Option<Vec<String>>);
+
 struct Session {
     provider: Provider,
     driver: tokio::sync::Mutex<Box<dyn Driver>>,
@@ -100,6 +107,10 @@ struct Session {
     read_only: bool,
     /// Masquage des données de la connexion (`masking.rs`) : appliqué à tout résultat.
     masker: Option<crate::masking::Masker>,
+    /// Tables déjà lues par la lecture différée des documents, par leur écriture : clé primaire,
+    /// ou `None` si la table n'a rien à différer. Oubliées après `DOCUMENTS_KNOWN`, et à chaque
+    /// instruction qui n'est pas une lecture.
+    documents: Mutex<HashMap<String, KnownTable>>,
     /// Lecture seule levée pour cette session (`Sessions::set_writable`) : la connexion de la
     /// feuille et les connexions de plus ouvertes ensuite acceptent les modifications.
     writable: AtomicBool,
@@ -493,7 +504,7 @@ impl Session {
         max_rows: usize,
         binds: &[BindVariable],
         execution: Option<&Execution>,
-        paged: bool,
+        paged: Option<Paged<'_>>,
     ) -> Result<Ran> {
         // Sur le tas : l'ouverture d'une connexion (tous les pilotes) ferait déborder la pile.
         let worker = Box::pin(self.worker(sql));
@@ -512,13 +523,19 @@ impl Session {
         };
         begin(execution, canceller)?;
         let started = Instant::now();
+        let max_rows = max_rows.max(1);
         let driver = worker.driver();
-        let result = if paged && binds.is_empty() {
-            driver.execute_paged(sql, max_rows.max(1)).await
-        } else {
-            driver.execute_binds(sql, max_rows.max(1), binds).await
+        let result = match paged.filter(|_| binds.is_empty()) {
+            Some(Paged {
+                documents: Some(query),
+            }) => Box::pin(self.run_documents(driver, sql, max_rows, query)).await,
+            Some(_) => driver.execute_paged(sql, max_rows).await.map(whole),
+            None => driver.execute_binds(sql, max_rows, binds).await.map(whole),
         };
         let cursor_idle = driver.cursor_idle();
+        if !read_only(sql) {
+            lock(&self.documents).clear();
+        }
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         if main && self.manual.load(Ordering::Relaxed) && !read_only(sql) {
             self.pending_changes.store(true, Ordering::Relaxed);
@@ -532,12 +549,105 @@ impl Session {
         if let (Worker::Extra { broken, .. }, Err(error)) = (&mut worker, &result) {
             *broken = error.code == crate::ErrorCode::ConnectionLost;
         }
+        let (result, deferred) = result?;
         Ok(Ran {
-            result: result?,
+            result,
+            deferred,
             elapsed_ms,
             main,
             cursor_idle,
         })
+    }
+
+    /// Exécute une requête sans lire le contenu de ses documents quand c'est possible
+    /// (`documents.rs`), telle quelle sinon. Une réécriture refusée ne se voit pas : la requête
+    /// d'origine est exécutée à sa place, avec ses propres erreurs.
+    async fn run_documents(
+        &self,
+        driver: &mut dyn Driver,
+        sql: &str,
+        max_rows: usize,
+        query: &DocumentQuery,
+    ) -> Result<(StatementResult, Option<Deferred>)> {
+        let name = format!("{}\n{}", query.schema, query.source);
+        let known = lock(&self.documents)
+            .get(&name)
+            .filter(|(at, _)| at.elapsed() < DOCUMENTS_KNOWN)
+            .map(|(_, key)| key.clone());
+        if !matches!(known, Some(None)) {
+            // PostgreSQL : une erreur condamnerait la transaction ouverte.
+            let savepoint = self.provider == Provider::Postgres
+                && driver.in_transaction().await.unwrap_or(false)
+                && driver
+                    .execute("SAVEPOINT datanuki_documents", 1)
+                    .await
+                    .is_ok();
+            let known = known.flatten();
+            let read = self.deferred(driver, max_rows, query, &name, known).await;
+            if savepoint {
+                if !matches!(read, Ok(Some(_))) {
+                    let back = "ROLLBACK TO SAVEPOINT datanuki_documents";
+                    let _ = driver.execute(back, 1).await;
+                }
+                let release = "RELEASE SAVEPOINT datanuki_documents";
+                let _ = driver.execute(release, 1).await;
+            }
+            match read {
+                Ok(Some((result, deferred))) => return Ok((result, Some(deferred))),
+                Err(error)
+                    if matches!(
+                        error.code,
+                        crate::ErrorCode::Cancelled | crate::ErrorCode::ConnectionLost
+                    ) =>
+                {
+                    return Err(error);
+                }
+                Ok(None) | Err(_) => {}
+            }
+        }
+        Ok((driver.execute_paged(sql, max_rows).await?, None))
+    }
+
+    /// Lecture différée proprement dite ; `None` si la requête n'a rien à différer.
+    async fn deferred(
+        &self,
+        driver: &mut dyn Driver,
+        max_rows: usize,
+        query: &DocumentQuery,
+        name: &str,
+        known: Option<Vec<String>>,
+    ) -> Result<Option<(StatementResult, Deferred)>> {
+        let remember = |key: Option<Vec<String>>| {
+            lock(&self.documents).insert(name.to_string(), (Instant::now(), key));
+        };
+        let table = driver.execute(&documents::probe(query), 1).await?.columns;
+        if !table
+            .iter()
+            .any(|c| documents::is_document(self.provider, c))
+        {
+            remember(None);
+            return Ok(None);
+        }
+        let key = match known {
+            Some(key) => key,
+            None => {
+                let key: Vec<String> = driver
+                    .columns(&query.schema, &query.table)
+                    .await?
+                    .into_iter()
+                    .filter(|c| c.primary_key)
+                    .map(|c| c.name)
+                    .collect();
+                remember((!key.is_empty()).then(|| key.clone()));
+                key
+            }
+        };
+        let Some(plan) = documents::plan(self.provider, query, &table, &key) else {
+            return Ok(None);
+        };
+        // Le curseur de la requête réécrite sert la suite (`fetch_more`), documents compris.
+        let result = driver.execute_paged(&plan.sql, max_rows).await?;
+        Ok(plan.split(self.provider, &query.source, result))
     }
 
     /// Connexion pour lire le catalogue : une connexion de lecture libre, ouverte au besoin ;
@@ -599,9 +709,22 @@ impl Session {
     }
 }
 
+/// Façon de lire un résultat limité dont la suite pourra être demandée (`Sessions::fetch_more`).
+#[derive(Clone, Copy)]
+struct Paged<'a> {
+    documents: Option<&'a DocumentQuery>,
+}
+
+/// Résultat dont rien n'est différé.
+fn whole(result: StatementResult) -> (StatementResult, Option<Deferred>) {
+    (result, None)
+}
+
 /// Instruction exécutée par `Session::run`.
 struct Ran {
     result: StatementResult,
+    /// Documents lus en partie.
+    deferred: Option<Deferred>,
     elapsed_ms: f64,
     /// Sur la connexion de la feuille.
     main: bool,
@@ -613,6 +736,8 @@ struct StoredResult {
     session_id: String,
     columns: Vec<ColumnMeta>,
     rows: Vec<Row>,
+    /// Documents lus en partie : de quoi lire leur contenu (`Sessions::cell_bytes`).
+    deferred: Option<Arc<Deferred>>,
     /// Masquage de chaque colonne, décidé sur les premières lignes : le même pour la suite.
     mask: Vec<Option<MaskMethod>>,
     /// Octets binaires gardés (`BLOB_BUDGET`).
@@ -712,6 +837,7 @@ impl Sessions {
                 config.masking.as_ref(),
                 crate::masking::forced(),
             ),
+            documents: Mutex::new(HashMap::new()),
             writable: AtomicBool::new(false),
             cursors: Mutex::new(HashMap::new()),
         });
@@ -786,12 +912,13 @@ impl Sessions {
         max_rows: usize,
         binds: &[BindVariable],
     ) -> Result<ExecOutcome> {
-        self.execute_with(session_id, run, sql, max_rows, binds, false)
+        self.execute_with(session_id, run, sql, max_rows, binds, None)
             .await
     }
 
     /// `execute_run` dont la suite d'un résultat limité pourra être lue par `fetch_more` : le
-    /// curseur reste ouvert un moment, quand la base et la requête s'y prêtent.
+    /// curseur reste ouvert un moment, quand la base et la requête s'y prêtent. `documents` : la
+    /// même requête découpée, pour ne lire que le début de ses documents.
     pub async fn execute_paged(
         &self,
         session_id: &str,
@@ -799,9 +926,17 @@ impl Sessions {
         sql: &str,
         max_rows: usize,
         binds: &[BindVariable],
+        documents: Option<&DocumentQuery>,
     ) -> Result<ExecOutcome> {
-        self.execute_with(session_id, run, sql, max_rows, binds, true)
-            .await
+        self.execute_with(
+            session_id,
+            run,
+            sql,
+            max_rows,
+            binds,
+            Some(Paged { documents }),
+        )
+        .await
     }
 
     /// Lit au plus `max_rows` lignes de plus d'un résultat limité, à la suite des siennes, sans
@@ -840,6 +975,10 @@ impl Sessions {
                 .ok_or_else(|| err!(ResultNotFound).subject(result_id))?;
             // Copié s'il est aussi gardé ailleurs (comparaison, export en cours).
             let stored = Arc::make_mut(stored);
+            // Même requête réécrite : tailles et clés de ces lignes, à la suite des premières.
+            if let Some(deferred) = &mut stored.deferred {
+                Arc::make_mut(deferred).absorb(&mut rows);
+            }
             crate::masking::apply_plan(&stored.mask, &mut [], &mut rows);
             retain_blobs(&mut rows, &mut stored.blob_bytes);
             stored.rows.append(&mut rows);
@@ -871,7 +1010,7 @@ impl Sessions {
         sql: &str,
         max_rows: usize,
         binds: &[BindVariable],
-        paged: bool,
+        paged: Option<Paged<'_>>,
     ) -> Result<ExecOutcome> {
         let session = self.session(session_id)?;
         let named = session.named(run);
@@ -880,6 +1019,7 @@ impl Sessions {
         }
         let Ran {
             result,
+            deferred,
             elapsed_ms,
             main,
             cursor_idle,
@@ -894,7 +1034,14 @@ impl Sessions {
                 name: bound.name,
                 value: bound.value,
                 cursor: bound.cursor.map(|set| {
-                    Box::new(self.outcome(session_id, set.columns, set.rows, set.truncated, 0.0))
+                    Box::new(self.outcome(
+                        session_id,
+                        set.columns,
+                        set.rows,
+                        set.truncated,
+                        0.0,
+                        None,
+                    ))
                 }),
             })
             .collect();
@@ -904,7 +1051,14 @@ impl Sessions {
             .map(|set| ExecOutcome {
                 messages: Vec::new(),
                 affected: None,
-                ..self.outcome(session_id, set.columns, set.rows, set.truncated, elapsed_ms)
+                ..self.outcome(
+                    session_id,
+                    set.columns,
+                    set.rows,
+                    set.truncated,
+                    elapsed_ms,
+                    None,
+                )
             })
             .collect();
         let outcome = ExecOutcome {
@@ -919,6 +1073,7 @@ impl Sessions {
                 result.rows,
                 result.truncated,
                 elapsed_ms,
+                deferred,
             )
         };
         if let (Some(cursor), Some(result_id)) = (result.cursor, &outcome.result_id) {
@@ -935,6 +1090,7 @@ impl Sessions {
         mut rows: Vec<Row>,
         truncated: bool,
         elapsed_ms: f64,
+        deferred: Option<Deferred>,
     ) -> ExecOutcome {
         // Masquage avant tout le reste : rien de ce qui est gardé ou renvoyé n'est en clair.
         let masker = lock(&self.sessions)
@@ -951,6 +1107,7 @@ impl Sessions {
                 session_id: session_id.to_string(),
                 columns: columns.clone(),
                 rows,
+                deferred: deferred.map(Arc::new),
                 mask,
                 blob_bytes,
             };
@@ -984,21 +1141,82 @@ impl Sessions {
             .collect())
     }
 
-    /// Contenu binaire complet d'une cellule (visionneuse) ; une valeur qui n'est pas binaire,
-    /// ou dont seul l'aperçu a été gardé (résultat trop lourd) : `Unsupported`.
-    pub fn cell_bytes(&self, result_id: &str, row: usize, column: usize) -> Result<Vec<u8>> {
+    /// Contenu binaire complet d'une cellule (visionneuse), lu dans la base s'il ne l'a pas
+    /// encore été (`documents.rs`) ; une valeur qui n'est pas binaire, ou dont seul l'aperçu a
+    /// été gardé (résultat trop lourd) : `Unsupported`.
+    pub async fn cell_bytes(&self, result_id: &str, row: usize, column: usize) -> Result<Vec<u8>> {
         let result = self.result(result_id)?;
         match result.rows.get(row).and_then(|r| r.get(column)) {
             Some(Value::Bytes(bytes)) => Ok(bytes.clone()),
             Some(Value::Null) => Ok(Vec::new()),
+            // Colonne masquée : ses valeurs sont déjà du texte, jamais relues ici.
+            Some(Value::Partial { .. }) => self.document(&result, row, column).await,
             _ => Err(err!(Unsupported).subject("bytes")),
         }
     }
 
+    /// Lit un document dans la session de son résultat, par la clé de sa ligne : une ligne
+    /// exactement, sinon elle a changé depuis (`DocumentGone`).
+    async fn document(&self, result: &StoredResult, row: usize, column: usize) -> Result<Vec<u8>> {
+        let sql = result
+            .deferred
+            .as_ref()
+            .and_then(|d| d.statement(row, column))
+            .ok_or_else(|| err!(Unsupported).subject("bytes"))?;
+        let session = self.session(&result.session_id)?;
+        let Ran {
+            result: mut read, ..
+        } = session.run(&sql, 2, &[], None, None).await?;
+        match (read.rows.len(), read.rows.pop().and_then(|mut r| r.pop())) {
+            (1, Some(Value::Bytes(bytes))) => Ok(bytes),
+            (1, Some(Value::Null)) => Ok(Vec::new()),
+            _ => Err(err!(DocumentGone)),
+        }
+    }
+
+    /// Résultat avec le contenu de ses documents, pour l'export et la comparaison : lus un par
+    /// un, dans la limite de `BLOB_BUDGET` comme un résultat ordinaire. `strict` : un document
+    /// qui ne se lit plus est une erreur, sinon il reste en partie.
+    async fn complete(&self, result: Arc<StoredResult>, strict: bool) -> Result<Arc<StoredResult>> {
+        if result.deferred.is_none() {
+            return Ok(result);
+        }
+        let mut rows = result.rows.clone();
+        let mut kept = 0usize;
+        for (i, row) in rows.iter_mut().enumerate() {
+            for (j, value) in row.iter_mut().enumerate() {
+                let Value::Partial { head, size } = value else {
+                    continue;
+                };
+                kept += *size;
+                if kept > BLOB_BUDGET {
+                    *value = Value::Text(crate::blob::partial_preview(head, *size));
+                    continue;
+                }
+                match self.document(&result, i, j).await {
+                    Ok(bytes) => *value = Value::Bytes(bytes),
+                    Err(error) if strict || error.code != crate::ErrorCode::DocumentGone => {
+                        return Err(error);
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+        Ok(Arc::new(StoredResult {
+            session_id: result.session_id.clone(),
+            columns: result.columns.clone(),
+            rows,
+            deferred: result.deferred.clone(),
+            mask: result.mask.clone(),
+            blob_bytes: kept,
+        }))
+    }
+
     /// Garde un résultat sous un autre identifiant (comparaison « avant / après ») : il
-    /// survit à la réexécution de sa requête, qui libère l'original.
-    pub fn retain_result(&self, result_id: &str) -> Result<String> {
-        let result = self.result(result_id)?;
+    /// survit à la réexécution de sa requête, qui libère l'original. Ses documents sont lus
+    /// maintenant : plus tard, ce ne seraient plus ceux d'« avant ».
+    pub async fn retain_result(&self, result_id: &str) -> Result<String> {
+        let result = self.complete(self.result(result_id)?, false).await?;
         let id = uuid::Uuid::new_v4().to_string();
         lock(&self.results).insert(id.clone(), result);
         Ok(id)
@@ -1012,8 +1230,8 @@ impl Sessions {
         key: Vec<String>,
         max_differences: usize,
     ) -> Result<compare::ResultDiff> {
-        let a = self.result(result_a)?;
-        let b = self.result(result_b)?;
+        let a = self.complete(self.result(result_a)?, false).await?;
+        let b = self.complete(self.result(result_b)?, false).await?;
         tokio::task::spawn_blocking(move || {
             compare::compare_result_rows(
                 (&a.columns, &a.rows),
@@ -1040,9 +1258,24 @@ impl Sessions {
         }
     }
 
-    pub fn export(&self, result_id: &str, path: &Path, options: &ExportOptions) -> Result<usize> {
-        let result = self.result(result_id)?;
-        export::write(path, &result.columns, &result.rows, options)
+    /// Écrit un résultat dans un fichier, sur un fil dédié : un gros classeur prend du temps.
+    pub async fn export(
+        &self,
+        result_id: &str,
+        path: &Path,
+        options: &ExportOptions,
+    ) -> Result<usize> {
+        let mut result = self.result(result_id)?;
+        // Excel ne reçoit que l'aperçu des documents : rien de plus à lire.
+        if options.format != ExportFormat::Xlsx {
+            result = self.complete(result, true).await?;
+        }
+        let (path, options) = (path.to_path_buf(), options.clone());
+        tokio::task::spawn_blocking(move || {
+            export::write(&path, &result.columns, &result.rows, &options)
+        })
+        .await
+        .map_err(|e| err!(Task).detail(e))?
     }
 
     /// Annule l'exécution `run` : arrêtée par la base si elle est commencée, abandonnée si elle
@@ -1263,10 +1496,31 @@ impl Sessions {
         reader.done(result)
     }
 
-    pub async fn source(&self, session_id: &str, object: &DbObject) -> Result<String> {
+    /// Code ou définition d'un objet ; `part` : spécification ou corps seulement (Oracle).
+    pub async fn source(
+        &self,
+        session_id: &str,
+        object: &DbObject,
+        part: Option<SourcePart>,
+    ) -> Result<String> {
         let session = self.session(session_id)?;
         let mut reader = session.reader().await;
-        let result = reader.driver().source(object).await;
+        let result = match part {
+            Some(part) => reader.driver().source_part(object, part).await,
+            None => reader.driver().source(object).await,
+        };
+        reader.done(result)
+    }
+
+    /// État de compilation d'un objet et ses erreurs (Oracle), pour les montrer dans son code.
+    pub async fn compile_state(
+        &self,
+        session_id: &str,
+        object: &DbObject,
+    ) -> Result<Vec<CompiledUnit>> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().compile_state(object).await;
         reader.done(result)
     }
 

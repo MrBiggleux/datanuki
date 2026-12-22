@@ -121,7 +121,14 @@ export const assist: Messages['assist'] = {
     loggedIn: 'GitHub Copilot CLI je prijavljen',
     loginFailed: 'Prijava nije uspela: pokrenite „copilot login” u terminalu',
     modelDesc:
-      '„auto” prepušta izbor Copilotu; inače, model vaše pretplate (komanda /model u CLI-ju ih navodi).',
+      '„auto” prepušta izbor Copilotu; inače izaberite model svoje pretplate sa liste ili upišite njegovo ime.',
+    modelsLoading: 'Čitanje modela vaše pretplate…',
+    modelsFailed: 'Lista modela nije pročitana (možda je dovoljno ažurirati Copilot CLI): {error}',
+    models: {
+      one: '{count} model u vašoj pretplati.',
+      few: '{count} modela u vašoj pretplati.',
+      other: '{count} modela u vašoj pretplati.',
+    },
     note: 'Svaki zahtev se računa u potrošnju vaše Copilot pretplate. Model nema pristup nijednom alatu: ništa ne čita niti menja na vašem računaru.',
   },
   write: {

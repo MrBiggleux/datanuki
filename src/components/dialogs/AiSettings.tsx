@@ -304,6 +304,7 @@ function CopilotSettings() {
   const detect = async () => {
     setDetecting(true);
     await loadCopilot();
+    if (account) void loadModels(account, true);
     setDetecting(false);
   };
   // Recherche de la CLI à l'ouverture de la section (installée entre-temps ?).
@@ -338,6 +339,25 @@ function CopilotSettings() {
       setLogging(false);
     }
   };
+  // Modèles de l'abonnement, demandés à la CLI une fois connectée. Astuce React : la liste vit
+  // dans le store, avec le compte qui l'a donnée ; celle d'un autre compte ne s'affiche jamais,
+  // sans état à remettre à zéro dans l'effet.
+  const account = copilot?.installed && copilot.auth ? JSON.stringify(copilot.auth) : null;
+  const read = useAssist((s) => s.copilotModels);
+  const loadModels = useAssist((s) => s.loadCopilotModels);
+  useEffect(() => {
+    if (account) void loadModels(account);
+  }, [account, loadModels]);
+  const current = read?.account === account ? read : null;
+  const models = current?.models ?? [COPILOT_AUTO];
+  const modelsState = !account
+    ? null
+    : current?.models
+      ? t('assist.copilot.models', { count: models.filter((m) => m !== COPILOT_AUTO).length })
+      : current?.error !== undefined
+        ? t('assist.copilot.modelsFailed', { error: errorText(current.error) })
+        : t('assist.copilot.modelsLoading');
+
   const cancelLogin = () => {
     cancelled.current = true;
     void backend.copilotLoginCancel();
@@ -439,12 +459,15 @@ function CopilotSettings() {
           </button>
         </div>
       )}
-      <Setting title={t('assist.model')} desc={t('assist.copilot.modelDesc')}>
+      <Setting
+        title={t('assist.model')}
+        desc={`${t('assist.copilot.modelDesc')}${modelsState ? ` ${modelsState}` : ''}`}
+      >
         <Combobox
           className="mono"
           style={MODEL_INPUT}
           value={model}
-          suggestions={[COPILOT_AUTO]}
+          suggestions={models}
           placeholder={COPILOT_AUTO}
           spellCheck={false}
           aria-label={t('assist.model')}

@@ -605,6 +605,27 @@ pub struct DbObject {
     /// Commentaire d'une table ou d'une vue (infobulle de l'arborescence).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// Package ou type (Oracle) qui a un corps : sa spécification et son corps, avec l'état de
+    /// chacun ; vide pour un objet dont le code est d'un seul tenant.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<ObjectPart>,
+}
+
+/// Partie du code d'un package ou d'un type : spécification (en-tête) ou corps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourcePart {
+    Spec,
+    Body,
+}
+
+/// État d'une partie d'un objet (sous-niveaux « Spec » et « Body » de l'arborescence).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectPart {
+    pub part: SourcePart,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub invalid: bool,
 }
 
 impl DbObject {
@@ -617,6 +638,7 @@ impl DbObject {
             detail: None,
             invalid: false,
             comment: None,
+            parts: Vec::new(),
         }
     }
 
@@ -818,6 +840,17 @@ pub struct InvalidObject {
     pub errors: Vec<CompileError>,
 }
 
+/// Unité compilée d'un objet (la spécification et le corps d'un package en sont deux) : son
+/// état et ses erreurs, pour les montrer dans le code affiché.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompiledUnit {
+    /// Type de la base (« PACKAGE BODY », « VIEW »…).
+    pub object_type: String,
+    pub valid: bool,
+    pub errors: Vec<CompileError>,
+}
+
 /// Résultat d'une recompilation : l'objet est-il valide, et sinon ses erreurs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -876,6 +909,13 @@ pub enum Value {
     /// visionneuse (`Sessions::cell_bytes`) ; l'interface n'en reçoit que l'aperçu (`0x…`).
     #[serde(skip_deserializing)]
     Bytes(Vec<u8>),
+    /// Document dont seuls le début et la taille sont lus (`documents.rs`) : le reste l'est à
+    /// l'ouverture, au téléchargement ou à l'export.
+    #[serde(skip_deserializing)]
+    Partial {
+        head: Vec<u8>,
+        size: usize,
+    },
 }
 
 impl Serialize for Value {
@@ -891,20 +931,28 @@ impl Serialize for Value {
             Value::Text(s) => serializer.serialize_str(s),
             // Jamais le contenu lui-même vers l'interface : l'aperçu hexadécimal.
             Value::Bytes(b) => serializer.serialize_str(&crate::blob::blob_preview(b)),
+            Value::Partial { head, size } => {
+                serializer.serialize_str(&crate::blob::partial_preview(head, *size))
+            }
         }
     }
 }
 
 /// Aperçu hexadécimal d'une valeur binaire (les 64 premiers octets).
 pub fn hex_preview(bytes: &[u8]) -> String {
+    sized_preview(bytes, bytes.len())
+}
+
+/// `hex_preview` d'une valeur de `size` octets dont `bytes` est le début.
+pub(crate) fn sized_preview(bytes: &[u8], size: usize) -> String {
     const MAX: usize = 64;
     let mut text = String::with_capacity(2 + bytes.len().min(MAX) * 2);
     text.push_str("0x");
     for b in bytes.iter().take(MAX) {
         text.push_str(&format!("{b:02X}"));
     }
-    if bytes.len() > MAX {
-        text.push_str(&format!("… ({} octets)", bytes.len()));
+    if size > MAX {
+        text.push_str(&format!("… ({size} octets)"));
     }
     text
 }
@@ -918,6 +966,7 @@ impl Value {
             Value::Int(i) => Some(i.to_string()),
             Value::Float(f) => Some(f.to_string()),
             Value::Text(s) => Some(s.clone()),
+            Value::Partial { head, size } => Some(sized_preview(head, *size)),
             Value::Bytes(b) => {
                 let mut text = String::with_capacity(2 + b.len() * 2);
                 text.push_str("0x");

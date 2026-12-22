@@ -50,6 +50,12 @@ import {
   Stethoscope,
   Server,
   SquareTerminal,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CircleAlert,
+  FoldVertical,
+  ListCollapse,
+  Pin,
 } from 'lucide-react';
 import {
   lazy,
@@ -61,7 +67,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { currentLocale, useT } from '../../i18n';
+import type { EditorView } from '@codemirror/view';
+import { currentLocale, useT, type Translate } from '../../i18n';
 import {
   cancelRun,
   explain,
@@ -69,6 +76,8 @@ import {
   runStatements,
   switchSchema,
   unwrapSheet,
+  openSource,
+  reloadSource,
 } from '../../lib/actions';
 import { isWrapped } from '../../lib/sql/unwrap';
 import { directoryOf } from '../../lib/sql/sqlplus';
@@ -96,7 +105,10 @@ import { shortcutText, withShortcut } from '../../lib/shortcuts';
 import { applyRename, closeSheet, newRunbookSheet, saveSheet } from '../../lib/worksheetActions';
 import { confirmCommit, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
 import { allowChanges, restoreReadOnly, untilText } from '../../lib/safeguards';
-import type { Provider, Relation, SavedConnection } from '../../lib/types';
+import { isCompiledKind, loadCompileState } from '../../lib/compileActions';
+import { normalizeLineEndings } from '../../lib/lineEndings';
+import type { ObjectKind, Provider, Relation, SavedConnection } from '../../lib/types';
+import { compiledOf, useCompile } from '../../store/compile';
 import { connectionById, useConnections } from '../../store/connections';
 import { SQL_PANELS } from '../../lib/docking';
 import { PANELS } from '../../store/layout';
@@ -116,6 +128,7 @@ import { errorText, notify } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
 import { isEngineError } from '../../i18n/errors';
 import type { ValueTarget } from '../../lib/sql/values';
+import { useObjectNames } from '../../hooks/useObjectNames';
 import { loadColumnValues } from '../../lib/valueCompletionActions';
 import { useUi } from '../../store/ui';
 import { useWorksheets } from '../../store/worksheets';
@@ -155,6 +168,9 @@ import {
 } from '../../lib/aiActions';
 import { setAiWritePanel, useAiWritePanel, useAiWriting } from '../../store/aiAnswers';
 import { useAiEnabled } from '../../store/assist';
+import { partOf } from '../../lib/sql/compileMarks';
+import { CompileErrors } from './CompileErrors';
+import { foldEverything, toggleFoldAt, unfoldEverything } from './sqlFolding';
 import { SqlEditor, type EditorActions } from './SqlEditor';
 import { WorksheetList } from './WorksheetList';
 import { SnippetList } from './SnippetList';
@@ -346,7 +362,9 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                   </div>
                 ) : (
                   <SheetEditor
-                    key={s.id}
+                    // Astuce React : la clé change avec l'objet montré ; la feuille d'aperçu
+                    // passe à un autre objet avec un éditeur neuf (annulation, repli, curseur).
+                    key={sourceKey(s)}
                     tab={tab}
                     sheet={s}
                     dialect={PROVIDER_DIALECTS[connection.provider]}
@@ -583,14 +601,26 @@ function SheetTabs({ tab }: { tab: TabShape }) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.14 }}
-              className={`sheet-tab${selected ? ' active' : ''}`}
+              className={`sheet-tab${selected ? ' active' : ''}${s.preview ? ' preview' : ''}`}
               role="tab"
               aria-selected={selected}
               onClick={() => store.activateSheet(tab.id, s.id)}
               onAuxClick={(e) => e.button === 1 && closeSheet(tab.id, s.id)}
-              onDoubleClick={() => setRenaming(s.id)}
+              // Aperçu : le double-clic le garde ; ensuite, comme partout, il renomme.
+              onDoubleClick={() => (s.preview ? store.pinSheet(tab.id, s.id) : setRenaming(s.id))}
               onContextMenu={(e) =>
                 openMenu(e, [
+                  s.preview && {
+                    label: t('workspace.sheets.keep'),
+                    icon: <Pin size={15} />,
+                    onClick: () => store.pinSheet(tab.id, s.id),
+                  },
+                  s.source && {
+                    label: t('workspace.sheets.reloadSource'),
+                    icon: <RefreshCw size={15} />,
+                    onClick: () => reloadSource(tab.id, s.id),
+                  },
+                  !!s.source && '-',
                   // Diagramme : enregistré automatiquement, sans SQL à copier ni à détacher.
                   isEditorSheet(s) && {
                     label: tab.connectionId ? t('worksheets.save') : t('common.save'),
@@ -661,7 +691,9 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                       path: s.file.path,
                       encoding: t(`files.encodings.${s.file.encoding}`),
                     })
-                  : title
+                  : s.preview
+                    ? t('workspace.sheets.preview', { name: title })
+                    : title
               }
             >
               {s.source ? (
@@ -692,7 +724,7 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                   onBlur={(e) => {
                     const value = e.target.value.trim();
                     if (value && value !== title) {
-                      store.updateSheet(tab.id, s.id, { title: value });
+                      store.updateSheet(tab.id, s.id, { title: value, preview: false });
                       // Feuille enregistrée : le nouveau nom est enregistré aussi.
                       const saved = useWorksheets.getState().list.find((w) => w.id === s.savedId);
                       if (saved) void applyRename(saved, value);
@@ -973,6 +1005,16 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
             >
               <TextAlignStart size={16} />
             </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-haspopup="menu"
+              title={t('workspace.toolbar.folding')}
+              aria-label={t('workspace.toolbar.folding')}
+              onClick={(e) => openMenuBelow(e.currentTarget, foldMenu(t, sheet.id))}
+            >
+              <ListCollapse size={16} />
+            </button>
             {connection.provider === 'oracle' && sheet.source?.kind === 'package' && (
               <button
                 type="button"
@@ -1082,6 +1124,91 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
         >
           <PanelsTopLeft size={16} />
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Clé de l'éditeur d'une feuille : la feuille, et l'objet qu'elle montre. */
+const sourceKey = ({ id, source }: SheetShape) =>
+  source ? `${id}|${source.schema}|${source.name}|${source.kind}|${source.part ?? ''}` : id;
+
+/** Menu du repli : section sous le curseur, tout replier, tout déplier. */
+const foldMenu = (t: Translate, sheetId: string): MenuItem[] => {
+  const command = (run: (view: EditorView) => boolean) => () => {
+    const view = editorOf(sheetId);
+    if (!view) return;
+    run(view);
+    view.focus();
+  };
+  return [
+    {
+      label: t('workspace.toolbar.foldToggle'),
+      icon: <FoldVertical size={15} />,
+      shortcut: shortcutText('foldToggle', t),
+      onClick: command(toggleFoldAt),
+    },
+    {
+      label: t('workspace.toolbar.foldAll'),
+      icon: <ChevronsDownUp size={15} />,
+      shortcut: shortcutText('foldAll', t),
+      onClick: command(foldEverything),
+    },
+    {
+      label: t('workspace.toolbar.unfoldAll'),
+      icon: <ChevronsUpDown size={15} />,
+      shortcut: shortcutText('unfoldAll', t),
+      onClick: command(unfoldEverything),
+    },
+  ];
+};
+
+/**
+ * Package ou type d'Oracle qui a un corps : sa spécification, son corps, ou les deux, dans la
+ * même feuille (une autre si son texte a été modifié). Une partie invalide est signalée.
+ */
+function PartSwitch({ tabId, sheet }: { tabId: string; sheet: SheetShape }) {
+  const t = useT();
+  const { source } = sheet;
+  const units = useCompile((s) => compiledOf(s, sheet.id)).find(
+    (c) => source && c.object.name === source.name && c.object.schema === source.schema,
+  )?.units;
+  // Ouvert par une partie : il a les deux, la barre ne surgit pas une fois l'état lu.
+  if (!source || !(source.part || (units && units.length > 1 && partOf(units[0].objectType))))
+    return null;
+  const parts = (['spec', 'body', undefined] as const).map((part) => ({
+    part,
+    valid: !part || (units?.find((u) => partOf(u.objectType) === part)?.valid ?? true),
+  }));
+  return (
+    <div className="part-switch">
+      <div className="segmented" role="group" aria-label={t('workspace.toolbar.parts')}>
+        {parts.map(({ part, valid }) => (
+          <button
+            key={part ?? 'all'}
+            type="button"
+            className={source.part === part ? 'active' : ''}
+            aria-pressed={source.part === part}
+            title={
+              valid
+                ? t(part ? `workspace.tree.partHint.${part}` : 'workspace.toolbar.partAll')
+                : t('workspace.tree.invalidPart')
+            }
+            onClick={() =>
+              source.part !== part &&
+              void openSource(
+                tabId,
+                { schema: source.schema, name: source.name, kind: source.kind as ObjectKind },
+                { part, into: sheet.id },
+              )
+            }
+          >
+            {part
+              ? t(`workspace.tree.parts.${part}`)
+              : `${t('workspace.tree.parts.spec')} + ${t('workspace.tree.parts.body')}`}
+            {!valid && <CircleAlert size={11} className="tree-invalid" />}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -1348,6 +1475,8 @@ function SheetEditor({
   const allSnippets = useSnippets((s) => s.list);
   const teamSnippets = useSnippets((s) => s.team);
   const provider = tab.connectionId ? (connectionById(tab.connectionId)?.provider ?? null) : null;
+  // Noms d'objets en couleurs (réglage) : ceux que l'arborescence a chargés.
+  const objects = useObjectNames(tab.id, provider, tab.schema, tables, !!sessionId);
   const snippets = useMemo(
     () =>
       completionSnippets([...allSnippets, ...teamSnippets], {
@@ -1383,16 +1512,30 @@ function SheetEditor({
       }
     : { run: attach, explain: attach, cancel: () => undefined };
 
-  // Une feuille qui redevient visible : CodeMirror remesure et reprend le focus.
+  // Code d'un objet Oracle : ses erreurs de compilation, relues avec lui.
+  const { source } = sheet;
+  const compiles = !!source && isCompiledKind(tab.id, source.kind);
+  useEffect(() => {
+    if (sessionId && source && compiles) void loadCompileState(tab.id, sheet.id, source);
+  }, [sessionId, tab.id, sheet.id, source, compiles]);
+  const compiled = useCompile((s) => compiledOf(s, sheet.id));
+  const errors = useMemo(
+    () => compiled.flatMap((c) => c.units.flatMap((u) => (u.shown ? u.errors : []))),
+    [compiled],
+  );
+
+  // Une feuille qui redevient visible : CodeMirror remesure et reprend le focus. Pas un aperçu :
+  // on parcourt l'arborescence, une frappe ne doit pas modifier le code au passage.
   useEffect(() => {
     if (!visible) return;
     const view = editorOf(sheet.id);
     view?.requestMeasure();
-    view?.focus();
-  }, [visible, sheet.id]);
+    if (!tabById(tab.id)?.sheets.find((x) => x.id === sheet.id)?.preview) view?.focus();
+  }, [visible, tab.id, sheet.id]);
 
   return (
     <div className="sheet-editor" hidden={!visible}>
+      <PartSwitch tabId={tab.id} sheet={sheet} />
       <SqlEditor
         sheetId={sheet.id}
         sql={text}
@@ -1408,12 +1551,19 @@ function SheetEditor({
         loadSchema={loadSchema}
         reloadTables={reloadTables}
         loadValues={loadValues}
+        objects={objects}
         readOnly={writing}
+        errors={errors}
         actions={actions}
-        onChange={(sql, selection) =>
-          useTabs.getState().updateSheet(tab.id, sheet.id, { sql, selection })
-        }
+        onChange={(sql, selection) => {
+          const store = useTabs.getState();
+          // Aperçu modifié : la feuille est gardée.
+          if (sheet.preview && sql !== normalizeLineEndings(sheetText(tab.id, sheet.id)))
+            store.pinSheet(tab.id, sheet.id);
+          store.updateSheet(tab.id, sheet.id, { sql, selection });
+        }}
       />
+      <CompileErrors tabId={tab.id} sheetId={sheet.id} />
     </div>
   );
 }

@@ -80,6 +80,78 @@ export const sqlTheme = EditorView.theme({
   // Coins arrondis à droite : chaque instruction se lit comme un bloc.
   '.cm-statement-current.cm-statement-start': { borderTopRightRadius: '6px' },
   '.cm-statement-current.cm-statement-end': { borderBottomRightRadius: '6px' },
+  // Repli : flèches discrètes, montrées au survol de la marge ; celle d'une section repliée
+  // reste visible. Chevron dessiné par deux bordures.
+  '.cm-foldGutter .cm-gutterElement': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '16px',
+    cursor: 'pointer',
+  },
+  '.cm-fold-marker': {
+    width: '6px',
+    height: '6px',
+    borderRight: '1.5px solid currentColor',
+    borderBottom: '1.5px solid currentColor',
+    transform: 'translateX(-1px) rotate(-45deg)',
+    transition: 'opacity 0.15s, transform 0.15s, color 0.15s',
+  },
+  '.cm-fold-marker.open': { transform: 'translateY(-1px) rotate(45deg)', opacity: '0.35' },
+  '.cm-gutters:hover .cm-fold-marker.open': { opacity: '1' },
+  '.cm-foldGutter .cm-gutterElement:hover .cm-fold-marker': { color: 'var(--accent)' },
+  '.cm-foldPlaceholder': {
+    margin: '0 4px',
+    padding: '0 7px',
+    border: '1px solid var(--border-strong)',
+    borderRadius: '5px',
+    backgroundColor: 'var(--bg-elev-2)',
+    color: 'var(--text-muted)',
+    cursor: 'pointer',
+  },
+  '.cm-foldPlaceholder:hover': { borderColor: 'var(--accent)', color: 'var(--text)' },
+  // Erreurs de compilation : la cause soulignée, sa ligne teintée ; l'instruction qu'Oracle a
+  // laissée de côté à cause d'elle, à peine.
+  '.cm-compile-error': {
+    textDecoration: 'underline wavy var(--error) 1px',
+    textUnderlineOffset: '3px',
+    textDecorationSkipInk: 'none',
+  },
+  '.cm-compile-warning': {
+    textDecoration: 'underline wavy var(--warn) 1px',
+    textUnderlineOffset: '3px',
+    textDecorationSkipInk: 'none',
+  },
+  '.cm-compile-line-error': {
+    backgroundColor: 'color-mix(in srgb, var(--error) 14%, transparent)',
+  },
+  '.cm-compile-line-warning': {
+    backgroundColor: 'color-mix(in srgb, var(--warn) 12%, transparent)',
+  },
+  '.cm-compile-line-ignored': {
+    backgroundColor: 'color-mix(in srgb, var(--error) 5%, transparent)',
+  },
+  '.cm-compile-gutter': { width: '12px' },
+  '.cm-compile-gutter .cm-gutterElement': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  '.cm-compile-marker': {
+    width: '8px',
+    height: '8px',
+    borderRadius: '50%',
+    backgroundColor: 'var(--error)',
+  },
+  '.cm-compile-marker.warning': { backgroundColor: 'var(--warn)' },
+  '.cm-compile-tooltip': {
+    maxWidth: '520px',
+    padding: '6px 10px',
+    fontSize: '12.5px',
+    whiteSpace: 'pre-wrap',
+    borderLeft: '3px solid var(--error)',
+  },
+  '.cm-compile-tooltip .ignored': { color: 'var(--text-muted)' },
   '.cm-placeholder': { color: 'var(--text-faint)' },
   '.cm-tooltip': {
     backgroundColor: 'var(--bg-elev)',

@@ -422,6 +422,24 @@ fn quote(name: &str) -> String {
     format!("`{}`", name.replace('`', "``"))
 }
 
+/// Ligne d'un index ou de la clé primaire dans le SHOW CREATE TABLE de sa table.
+fn key_definition<'a>(ddl: &'a str, object: &DbObject) -> Option<&'a str> {
+    let key = format!("KEY {} ", quote(&object.name));
+    ddl.lines()
+        .map(|line| line.trim().trim_end_matches(','))
+        .find(|line| {
+            if object.kind == ObjectKind::PrimaryKey {
+                line.starts_with("PRIMARY KEY ")
+            } else {
+                // KEY, UNIQUE KEY, FULLTEXT KEY, SPATIAL KEY ; jamais une clé étrangère.
+                line.strip_prefix(&key).is_some()
+                    || ["UNIQUE ", "FULLTEXT ", "SPATIAL "]
+                        .iter()
+                        .any(|p| line.strip_prefix(p).is_some_and(|l| l.starts_with(&key)))
+            }
+        })
+}
+
 /// Nature d'un objet telle qu'écrite dans les lignes de dépendances.
 fn mysql_kind(kind: ObjectKind) -> &'static str {
     match kind {
@@ -1401,6 +1419,19 @@ impl Driver for MySqlDriver {
     }
 
     async fn source(&mut self, object: &DbObject) -> Result<String> {
+        // Index et clé primaire : pas de SHOW CREATE à eux, leur ligne de celui de la table.
+        if let (ObjectKind::Index | ObjectKind::PrimaryKey, Some(parent)) =
+            (object.kind, &object.parent)
+        {
+            let table = DbObject::new(&object.schema, parent, ObjectKind::Table);
+            let ddl = self.source(&table).await?;
+            return key_definition(&ddl, object)
+                .map(|key| {
+                    let table = format!("{}.{}", quote(&object.schema), quote(parent));
+                    format!("ALTER TABLE {table}\n    ADD {key};\n")
+                })
+                .ok_or_else(|| err!(ObjectNotFound).subject(&object.name));
+        }
         let name = format!("{}.{}", quote(&object.schema), quote(&object.name));
         // SHOW CREATE … : colonne du texte selon le type d'objet.
         let (sql, column) = match object.kind {
@@ -1503,5 +1534,29 @@ mod tests {
     fn quoting() {
         assert_eq!(quote("ventes"), "`ventes`");
         assert_eq!(quote("a`b"), "`a``b`");
+    }
+
+    /// Index et clé primaire : lus dans le SHOW CREATE TABLE de leur table.
+    #[test]
+    fn keys_of_a_table() {
+        let ddl = "CREATE TABLE `t` (\n  `id` int NOT NULL,\n  `nom` varchar(9) DEFAULT 'KEY `nom` ',\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `nom` (`nom`),\n  KEY `nom_2` (`nom`,`id`),\n  FULLTEXT KEY `texte` (`nom`),\n  CONSTRAINT `fk` FOREIGN KEY (`id`) REFERENCES `u` (`id`)\n) ENGINE=InnoDB";
+        let key = |name: &str, kind| key_definition(ddl, &DbObject::new("s", name, kind));
+        assert_eq!(
+            key("PRIMARY", ObjectKind::PrimaryKey),
+            Some("PRIMARY KEY (`id`)")
+        );
+        assert_eq!(
+            key("nom", ObjectKind::Index),
+            Some("UNIQUE KEY `nom` (`nom`)")
+        );
+        assert_eq!(
+            key("nom_2", ObjectKind::Index),
+            Some("KEY `nom_2` (`nom`,`id`)")
+        );
+        assert_eq!(
+            key("texte", ObjectKind::Index),
+            Some("FULLTEXT KEY `texte` (`nom`)")
+        );
+        assert_eq!(key("fk", ObjectKind::Index), None);
     }
 }

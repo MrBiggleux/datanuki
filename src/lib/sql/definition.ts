@@ -35,7 +35,7 @@ export interface Candidate {
   name: NamePart;
 }
 
-function unquote(raw: string): { text: string; quoted: boolean } {
+export function unquote(raw: string): { text: string; quoted: boolean } {
   if (raw.startsWith('"')) return { text: raw.slice(1, -1).replace(/""/g, '"'), quoted: true };
   if (raw.startsWith('[')) return { text: raw.slice(1, -1).replace(/\]\]/g, ']'), quoted: true };
   if (raw.startsWith('`')) return { text: raw.slice(1, -1), quoted: true };

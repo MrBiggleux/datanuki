@@ -726,7 +726,10 @@ async fn sqlite_end_to_end() {
         table: None,
         provider: None,
     };
-    assert_eq!(sessions.export(&result_id, &csv, &options).unwrap(), 300);
+    assert_eq!(
+        sessions.export(&result_id, &csv, &options).await.unwrap(),
+        300
+    );
     let text = std::fs::read_to_string(&csv).unwrap();
     assert!(text.starts_with("\u{feff}id,name,born,ratio\n1,Client 1,1990-01-01,1.5\n"));
     let xlsx = dir.path().join("r.xlsx");
@@ -734,7 +737,7 @@ async fn sqlite_end_to_end() {
         format: ExportFormat::Xlsx,
         ..options
     };
-    sessions.export(&result_id, &xlsx, &options).unwrap();
+    sessions.export(&result_id, &xlsx, &options).await.unwrap();
     assert!(xlsx.exists());
 
     // Export complet relu en flux : les 500 lignes, sans la limite de la grille.
@@ -830,7 +833,7 @@ async fn sqlite_end_to_end() {
     assert_eq!(completion[0].table, "big_orders");
     assert_eq!(completion[0].kind, ObjectKind::View);
     assert_eq!(completion[1].columns, ["id", "name", "born"]);
-    let source = sessions.source(&id, &views[0]).await.unwrap();
+    let source = sessions.source(&id, &views[0], None).await.unwrap();
     assert!(source.starts_with("CREATE VIEW big_orders"));
 
     sessions.close(&id);
@@ -899,8 +902,7 @@ async fn sqlite_cancel_waiting_run() {
             Some("feuille-1"),
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
             1,
-            &[],
-        )
+            &[])
         .await
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -1325,7 +1327,7 @@ async fn postgres_end_to_end() {
         .await
         .unwrap();
     assert_eq!(functions[0].detail.as_deref(), Some("(x integer)"));
-    let source = sessions.source(&id, &functions[0]).await.unwrap();
+    let source = sessions.source(&id, &functions[0], None).await.unwrap();
     assert!(source.contains("CREATE OR REPLACE FUNCTION dnk_test.twice"));
     let parameters = sessions.parameters(&id, &functions[0]).await.unwrap();
     assert_eq!(
@@ -1755,13 +1757,13 @@ async fn mysql_end_to_end() {
         .unwrap();
     assert_eq!(events[0].name, "purge_paniers");
     assert_eq!(events[0].detail.as_deref(), Some("EVERY 1 DAY · DISABLED"));
-    let source = sessions.source(&id, &events[0]).await.unwrap();
+    let source = sessions.source(&id, &events[0], None).await.unwrap();
     assert!(source.contains("EVENT `purge_paniers`"), "{source}");
     let functions = sessions
         .objects(&id, "dnk_test", ObjectKind::Function)
         .await
         .unwrap();
-    let source = sessions.source(&id, &functions[0]).await.unwrap();
+    let source = sessions.source(&id, &functions[0], None).await.unwrap();
     assert!(source.contains("FUNCTION `double_total`"), "{source}");
     let indexes = sessions
         .table_objects(&id, "dnk_test", "commandes", ObjectKind::Index)
@@ -1830,6 +1832,7 @@ async fn mysql_end_to_end() {
         .source(
             &id,
             &DbObject::new("dnk_test", "clients", ObjectKind::Table),
+            None,
         )
         .await
         .unwrap();
@@ -2058,7 +2061,11 @@ async fn postgres_compare() {
         view.source.as_deref(),
         Some(
             sessions
-                .source(&a, &DbObject::new("dnk_cmp_a", "cheap", ObjectKind::View))
+                .source(
+                    &a,
+                    &DbObject::new("dnk_cmp_a", "cheap", ObjectKind::View),
+                    None
+                )
                 .await
                 .unwrap()
                 .as_str()
@@ -2081,7 +2088,7 @@ async fn postgres_compare() {
             .unwrap_or_else(|| panic!("{object:?}"));
         assert_eq!(
             found.source.as_deref(),
-            Some(sessions.source(&a, object).await.unwrap().as_str()),
+            Some(sessions.source(&a, object, None).await.unwrap().as_str()),
             "{object:?}"
         );
     }
@@ -2451,7 +2458,7 @@ async fn sqlite_comparer_resultats() {
         .unwrap()
         .result_id
         .unwrap();
-    let kept = sessions.retain_result(&before).unwrap();
+    let kept = sessions.retain_result(&before).await.unwrap();
     sessions.release(&before);
     for sql in [
         "UPDATE stock SET qte = 6 WHERE id = 2",
@@ -2562,10 +2569,10 @@ async fn sqlite_blob_bytes() {
     let preview = json[0][1].as_str().unwrap();
     assert!(preview.starts_with("0x000102") && preview.ends_with("(200 octets)"));
     let result = outcome.result_id.unwrap();
-    assert_eq!(sessions.cell_bytes(&result, 0, 1).unwrap(), blob);
-    assert!(sessions.cell_bytes(&result, 1, 1).unwrap().is_empty());
+    assert_eq!(sessions.cell_bytes(&result, 0, 1).await.unwrap(), blob);
+    assert!(sessions.cell_bytes(&result, 1, 1).await.unwrap().is_empty());
     assert_eq!(
-        sessions.cell_bytes(&result, 0, 0).unwrap_err().code,
+        sessions.cell_bytes(&result, 0, 0).await.unwrap_err().code,
         crate::ErrorCode::Unsupported
     );
 }
@@ -3471,4 +3478,471 @@ async fn mysql_copie() {
         .execute(&id, "DROP DATABASE dn_copies", 1)
         .await
         .unwrap();
+}
+
+/// Définition lue, exécutée de nouveau après la suppression de l'objet, puis relue : la même.
+async fn definition_replayed(
+    sessions: &Sessions,
+    id: &str,
+    object: DbObject,
+    drop: &str,
+) -> String {
+    let ddl = sessions.source(id, &object, None).await.unwrap();
+    sessions.execute(id, drop, 10).await.unwrap();
+    let statement = ddl.trim_end().trim_end_matches("GO").trim_end();
+    sessions
+        .execute(id, statement, 10)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}\n{ddl}"));
+    assert_eq!(sessions.source(id, &object, None).await.unwrap(), ddl);
+    ddl
+}
+
+/// Séquences et types : définitions écrites d'après le catalogue.
+#[tokio::test]
+async fn postgres_definitions() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "DROP SCHEMA IF EXISTS dn_def CASCADE",
+        "CREATE SCHEMA dn_def",
+        "CREATE SEQUENCE dn_def.\"Suite\" AS integer INCREMENT BY 5 MINVALUE 10 MAXVALUE 900 START WITH 20 CACHE 3 CYCLE",
+        "CREATE TYPE dn_def.etat AS ENUM ('ouvert', 'l''autre')",
+        "CREATE DOMAIN dn_def.code AS varchar(5) DEFAULT 'A' NOT NULL CONSTRAINT court CHECK (length(VALUE) > 0)",
+        "CREATE TYPE dn_def.adresse AS (rue text, cp varchar(5))",
+        "CREATE TYPE dn_def.periode AS RANGE (subtype = date)",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    for (name, kind, drop) in [
+        (
+            "Suite",
+            ObjectKind::Sequence,
+            "DROP SEQUENCE dn_def.\"Suite\"",
+        ),
+        ("etat", ObjectKind::Type, "DROP TYPE dn_def.etat"),
+        ("code", ObjectKind::Type, "DROP DOMAIN dn_def.code"),
+        ("adresse", ObjectKind::Type, "DROP TYPE dn_def.adresse"),
+        ("periode", ObjectKind::Type, "DROP TYPE dn_def.periode"),
+    ] {
+        let ddl =
+            definition_replayed(&sessions, &id, DbObject::new("dn_def", name, kind), drop).await;
+        assert!(ddl.starts_with("CREATE "), "{ddl}");
+    }
+    sessions
+        .execute(&id, "DROP SCHEMA dn_def CASCADE", 10)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn sqlserver_definitions() {
+    let Some((config, password)) = sqlserver::sqlserver_config() else {
+        eprintln!("DATANUKI_TEST_SQLSERVER absent : test SQL Server ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "DROP TABLE IF EXISTS dbo.dn_t; DROP SEQUENCE IF EXISTS dbo.dn_s; DROP SYNONYM IF EXISTS dbo.dn_y; DROP TYPE IF EXISTS dbo.dn_a; DROP TYPE IF EXISTS dbo.dn_l",
+        "CREATE TABLE dbo.dn_t (id int NOT NULL CONSTRAINT dn_pk PRIMARY KEY, a nvarchar(20), b int, c int CONSTRAINT dn_u UNIQUE)",
+        "CREATE UNIQUE INDEX dn_i ON dbo.dn_t (a DESC, b) INCLUDE (c) WHERE b > 0",
+        "CREATE SEQUENCE dbo.dn_s AS int START WITH 5 INCREMENT BY 2 MINVALUE 1 MAXVALUE 99 CYCLE CACHE 10",
+        "CREATE SYNONYM dbo.dn_y FOR dbo.dn_t",
+        "CREATE TYPE dbo.dn_a FROM nvarchar(30) NOT NULL",
+        "CREATE TYPE dbo.dn_l AS TABLE (id int NOT NULL PRIMARY KEY, n decimal(9, 2) DEFAULT 0, t varchar(max))",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    let child = |name: &str, kind| DbObject {
+        parent: Some("dn_t".into()),
+        ..DbObject::new("dbo", name, kind)
+    };
+    for (object, drop) in [
+        (
+            child("dn_i", ObjectKind::Index),
+            "DROP INDEX dn_i ON dbo.dn_t",
+        ),
+        (
+            child("dn_u", ObjectKind::Index),
+            "ALTER TABLE dbo.dn_t DROP CONSTRAINT dn_u",
+        ),
+        (
+            child("dn_pk", ObjectKind::PrimaryKey),
+            "ALTER TABLE dbo.dn_t DROP CONSTRAINT dn_pk",
+        ),
+        (
+            DbObject::new("dbo", "dn_s", ObjectKind::Sequence),
+            "DROP SEQUENCE dbo.dn_s",
+        ),
+        (
+            DbObject::new("dbo", "dn_y", ObjectKind::Synonym),
+            "DROP SYNONYM dbo.dn_y",
+        ),
+        (
+            DbObject::new("dbo", "dn_a", ObjectKind::Type),
+            "DROP TYPE dbo.dn_a",
+        ),
+        (
+            DbObject::new("dbo", "dn_l", ObjectKind::Type),
+            "DROP TYPE dbo.dn_l",
+        ),
+    ] {
+        let ddl = definition_replayed(&sessions, &id, object, drop).await;
+        println!("{ddl}");
+    }
+    sessions
+        .execute(&id, "DROP TABLE dbo.dn_t; DROP SEQUENCE dbo.dn_s; DROP SYNONYM dbo.dn_y; DROP TYPE dbo.dn_a; DROP TYPE dbo.dn_l", 10)
+        .await
+        .unwrap();
+}
+
+/// Package d'Oracle : spécification et corps séparés, avec l'état et les erreurs de chacun.
+#[tokio::test]
+async fn oracle_spec_and_body() {
+    let Some((config, password, _, service)) = oracle_config() else {
+        eprintln!("DATANUKI_TEST_ORACLE absent : test Oracle ignoré");
+        return;
+    };
+    let config = ConnectionConfig {
+        database: service,
+        ..config
+    };
+    let sessions = Sessions::new();
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    let (id, schema) = (info.session_id, info.server.default_schema);
+    for sql in [
+        "CREATE OR REPLACE PACKAGE dnk_pkg AS\n  PROCEDURE a;\nEND;",
+        "CREATE OR REPLACE PACKAGE dnk_seul AS\n  c CONSTANT NUMBER := 1;\nEND;",
+    ] {
+        sessions.execute(&id, sql, 10).await.unwrap();
+    }
+    // Erreur de compilation : objet créé, invalide (ORA-24344, selon la version du client).
+    let _ = sessions
+        .execute(&id, "CREATE OR REPLACE PACKAGE BODY dnk_pkg AS\n  PROCEDURE a IS\n  BEGIN\n    DELETE FROM dnk_absente;\n  END;\nEND;", 10)
+        .await;
+    let list = sessions
+        .objects(&id, &schema, ObjectKind::Package)
+        .await
+        .unwrap();
+    let find = |name: &str| list.iter().find(|o| o.name == name).unwrap();
+    let parts: Vec<_> = find("DNK_PKG")
+        .parts
+        .iter()
+        .map(|p| (p.part, p.invalid))
+        .collect();
+    assert_eq!(parts, [(SourcePart::Spec, false), (SourcePart::Body, true)]);
+    assert!(find("DNK_SEUL").parts.is_empty());
+
+    let object = find("DNK_PKG");
+    let spec = sessions
+        .source(&id, object, Some(SourcePart::Spec))
+        .await
+        .unwrap();
+    let body = sessions
+        .source(&id, object, Some(SourcePart::Body))
+        .await
+        .unwrap();
+    assert!(
+        spec.contains("PROCEDURE a;") && !spec.to_uppercase().contains("PACKAGE BODY"),
+        "{spec}"
+    );
+    assert!(
+        body.to_uppercase().contains("PACKAGE BODY") && !body.contains("PROCEDURE a;"),
+        "{body}"
+    );
+    let both = sessions.source(&id, object, None).await.unwrap();
+    assert!(both.contains("PROCEDURE a;") && both.contains("dnk_absente"));
+
+    let units = sessions.compile_state(&id, object).await.unwrap();
+    assert_eq!(units.len(), 2);
+    assert!(units[0].valid && units[0].errors.is_empty());
+    assert!(!units[1].valid);
+    assert!(
+        units[1]
+            .errors
+            .iter()
+            .any(|e| e.line == 4 && e.text.contains("ORA-00942")),
+        "{:?}",
+        units[1]
+    );
+    for name in ["dnk_pkg", "dnk_seul"] {
+        sessions
+            .execute(&id, &format!("DROP PACKAGE {name}"), 10)
+            .await
+            .unwrap();
+    }
+}
+
+/// Documents d'une table lus en partie, puis entiers à la demande (`documents.rs`). `big` : une
+/// expression SQL de 100 000 octets ; `tables` : création et lignes 1 (grand), 2 (petit),
+/// 3 (NULL), 4 (vide) et 5 (grand) de `dn_docs (id, name, body)`.
+async fn check_documents(config: &ConnectionConfig, password: Option<&str>, setup: &[&str]) {
+    use crate::documents::{DocumentItem, DocumentQuery};
+    let sessions = Sessions::new();
+    let info = sessions.open(config, password).await.unwrap();
+    let id = info.session_id;
+    for sql in setup {
+        let done = sessions.execute(&id, sql, 10).await;
+        // DROP d'une table absente (Oracle avant 23ai) : sans importance.
+        if !sql.starts_with("DROP") {
+            done.unwrap_or_else(|e| panic!("{sql} : {e:?}"));
+        }
+    }
+    let upper = config.provider == Provider::Oracle;
+    let query = |after: &str| DocumentQuery {
+        schema: info.server.default_schema.clone(),
+        table: if upper { "DN_DOCS" } else { "dn_docs" }.into(),
+        source: "dn_docs".into(),
+        before: "SELECT ".into(),
+        items: vec![DocumentItem {
+            text: "*".into(),
+            star: true,
+            ..DocumentItem::default()
+        }],
+        after: after.into(),
+        order_by: Some("ORDER BY id".into()),
+    };
+    let limited = async |after: &str, limit: usize| {
+        let sql = format!("SELECT * {after}");
+        let query = query(after);
+        sessions
+            .execute_paged(&id, None, &sql, limit, &[], Some(&query))
+            .await
+    };
+    let read = async |after: &str| limited(after, 100).await;
+    let from = "FROM dn_docs WHERE id < 10 ORDER BY id";
+    let whole = sessions
+        .execute(&id, &format!("SELECT * {from}"), 100)
+        .await
+        .unwrap();
+    let whole_id = whole.result_id.clone().unwrap();
+    let outcome = read(from).await.unwrap();
+    // Mêmes colonnes et mêmes aperçus que la lecture ordinaire.
+    assert_eq!(outcome.columns, whole.columns);
+    assert_eq!(outcome.row_count, 5);
+    assert!(
+        matches!(&outcome.first_rows[0][2], Value::Partial { size: 100_000, head } if head.len() == 2000)
+    );
+    assert!(matches!(&outcome.first_rows[1][2], Value::Bytes(b) if b.len() == 4));
+    // Le client Oracle rend un BLOB vide comme NULL ; sa taille le distingue ici.
+    assert_eq!(outcome.first_rows[3][2], Value::Bytes(Vec::new()));
+    let mut expected = whole.first_rows.clone();
+    expected[3][2] = Value::Bytes(Vec::new());
+    assert_eq!(
+        serde_json::to_value(&outcome.first_rows).unwrap(),
+        serde_json::to_value(&expected).unwrap()
+    );
+    let result = outcome.result_id.unwrap();
+    for row in 0..5 {
+        let content = sessions.cell_bytes(&result, row, 2).await.unwrap();
+        assert_eq!(
+            content,
+            sessions.cell_bytes(&whole_id, row, 2).await.unwrap()
+        );
+    }
+    // Suite d'un résultat limité : ses documents sont lus en partie aussi, et par la bonne clé.
+    let first = limited(from, 2).await.unwrap();
+    assert_eq!((first.row_count, first.truncated), (2, true));
+    let first_id = first.result_id.clone().unwrap();
+    let next = sessions.fetch_more(&first_id, None, 100).await.unwrap();
+    let cursor = matches!(
+        config.provider,
+        Provider::Postgres | Provider::SqlServer | Provider::Oracle
+    );
+    assert_eq!(next.is_some(), cursor);
+    if let Some(next) = next {
+        assert_eq!((next.row_count, next.truncated), (5, false));
+        assert_eq!(
+            sessions.page(&first_id, 0, 10).unwrap(),
+            sessions.page(&result, 0, 10).unwrap()
+        );
+        for row in 0..5 {
+            assert_eq!(
+                sessions.cell_bytes(&first_id, row, 2).await.unwrap(),
+                sessions.cell_bytes(&whole_id, row, 2).await.unwrap()
+            );
+        }
+    }
+    // Export : contenu entier.
+    let dir = tempfile::tempdir().unwrap();
+    let export = async |result: &str, name: &str| {
+        let path = dir.path().join(name);
+        let options = serde_json::from_value(serde_json::json!({ "format": "csv" })).unwrap();
+        sessions.export(result, &path, &options).await.unwrap();
+        std::fs::read(path).unwrap()
+    };
+    let exported = String::from_utf8(export(&result, "a.csv").await).unwrap();
+    let ordinary = String::from_utf8(export(&whole_id, "b.csv").await).unwrap();
+    assert_eq!(
+        exported.replace(";0x\n", ";\n"),
+        ordinary.replace(";0x\n", ";\n")
+    );
+    // Erreur de l'utilisateur : celle de sa requête, pas de la réécriture.
+    let wrong = "FROM dn_docs WHERE inconnue = 1 ORDER BY id";
+    let expected = sessions
+        .execute(&id, &format!("SELECT * {wrong}"), 10)
+        .await;
+    assert_eq!(
+        read(wrong).await.unwrap_err().detail,
+        expected.unwrap_err().detail
+    );
+    // Validation manuelle : la transaction ouverte et ses lignes restent.
+    sessions.set_auto_commit(&id, false).await.unwrap();
+    let gone = "DELETE FROM dn_docs WHERE id = 5";
+    sessions.execute(&id, gone, 10).await.unwrap();
+    assert_eq!(read(from).await.unwrap().row_count, 4);
+    // Curseur ouvert dans cette transaction (point de reprise relâché depuis, PostgreSQL) ; SQL
+    // Server n'en ouvre pas.
+    let first = limited(from, 2).await.unwrap().result_id.unwrap();
+    let next = sessions.fetch_more(&first, None, 100).await.unwrap();
+    assert_eq!(
+        next.map(|n| n.row_count),
+        (cursor && config.provider != Provider::SqlServer).then_some(4)
+    );
+    // Ligne supprimée depuis la lecture.
+    let error = sessions.cell_bytes(&result, 4, 2).await.unwrap_err();
+    assert_eq!(error.code, crate::ErrorCode::DocumentGone);
+    sessions.rollback(&id).await.unwrap();
+    assert_eq!(read(from).await.unwrap().row_count, 5);
+    sessions.set_auto_commit(&id, true).await.unwrap();
+    sessions
+        .execute(&id, "DROP TABLE dn_docs", 10)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn sqlite_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("docs.db");
+    std::fs::write(&file, b"").unwrap();
+    let big = "CAST(replace(hex(zeroblob(25000)), '00', 'abcd') AS BLOB)";
+    check_documents(
+        &sqlite_config(file.to_str().unwrap()),
+        None,
+        &[
+            "CREATE TABLE dn_docs (id INTEGER PRIMARY KEY, name TEXT, body BLOB)",
+            &format!("INSERT INTO dn_docs VALUES (1, 'a', {big}), (2, 'b', X'89504E47'), (3, NULL, NULL), (4, 'd', X''), (5, 'e', {big})"),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn postgres_documents() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let big = "decode(repeat('AB01', 50000), 'hex')";
+    check_documents(
+        &config,
+        Some(&password),
+        &[
+            "DROP TABLE IF EXISTS dn_docs",
+            "CREATE TABLE dn_docs (id int PRIMARY KEY, name text, body bytea)",
+            &format!("INSERT INTO dn_docs VALUES (1, 'a', {big}), (2, 'b', '\\x89504E47'), (3, NULL, NULL), (4, 'd', ''), (5, 'e', {big})"),
+            "INSERT INTO dn_docs SELECT 10 + n, 'x', (SELECT string_agg(sha256((n::text || i)::bytea), ''::bytea) FROM generate_series(1, 32000) i) FROM generate_series(1, 40) n",
+            "ANALYZE dn_docs",
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn mysql_documents() {
+    let Some((mut config, password)) = mysql_config() else {
+        eprintln!("DATANUKI_TEST_MYSQL absent : test MySQL / MariaDB ignoré");
+        return;
+    };
+    // Base du test : un serveur neuf n'en a pas d'autre que celles du système.
+    let sessions = Sessions::new();
+    let admin = sessions.open(&config, Some(&password)).await.unwrap();
+    let admin = admin.session_id;
+    let create = "CREATE DATABASE IF NOT EXISTS dn_documents";
+    sessions.execute(&admin, create, 1).await.unwrap();
+    config.database = "dn_documents".into();
+    let big = "REPEAT(X'AB01', 50000)";
+    check_documents(
+        &config,
+        Some(&password),
+        &[
+            "DROP TABLE IF EXISTS dn_docs",
+            "CREATE TABLE dn_docs (id int PRIMARY KEY, name varchar(20), body longblob)",
+            &format!("INSERT INTO dn_docs VALUES (1, 'a', {big}), (2, 'b', X'89504E47'), (3, NULL, NULL), (4, 'd', ''), (5, 'e', {big})"),
+            "INSERT INTO dn_docs WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 40) SELECT 10 + n, 'x', REPEAT(X'AB01', 500000) FROM s",
+        ],
+    )
+    .await;
+    let drop = "DROP DATABASE dn_documents";
+    sessions.execute(&admin, drop, 1).await.unwrap();
+}
+
+#[tokio::test]
+async fn sqlserver_documents() {
+    let Some((config, password)) = sqlserver::sqlserver_config() else {
+        eprintln!("DATANUKI_TEST_SQLSERVER absent : test SQL Server ignoré");
+        return;
+    };
+    let big = "CAST(REPLICATE(CAST('ab' AS varchar(max)), 50000) AS varbinary(max))";
+    check_documents(
+        &config,
+        Some(&password),
+        &[
+            "DROP TABLE IF EXISTS dn_docs",
+            "CREATE TABLE dn_docs (id int PRIMARY KEY, name nvarchar(20), body varbinary(max))",
+            &format!("INSERT INTO dn_docs VALUES (1, 'a', {big}), (2, 'b', 0x89504E47), (3, NULL, NULL), (4, 'd', 0x), (5, 'e', {big})"),
+            "INSERT INTO dn_docs SELECT TOP 40 10 + ROW_NUMBER() OVER (ORDER BY object_id), 'x', CAST(REPLICATE(CAST('ab' AS varchar(max)), 500000) AS varbinary(max)) FROM sys.all_objects",
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn oracle_documents() {
+    let Some((config, password, _, service)) = oracle_config() else {
+        eprintln!("DATANUKI_TEST_ORACLE absent : test Oracle ignoré");
+        return;
+    };
+    let config = ConnectionConfig {
+        database: service,
+        ..config
+    };
+    check_documents(
+        &config,
+        Some(&password),
+        &[
+            "DROP TABLE dn_docs",
+            "CREATE TABLE dn_docs (id number PRIMARY KEY, name varchar2(20), body blob)",
+            "DECLARE
+               b BLOB;
+               PROCEDURE doc(p NUMBER, n NUMBER) IS BEGIN
+                 INSERT INTO dn_docs VALUES (p, 'a', EMPTY_BLOB()) RETURNING body INTO b;
+                 FOR i IN 1 .. n LOOP
+                   DBMS_LOB.WRITEAPPEND(b, 2000, UTL_RAW.COPIES(HEXTORAW('AB01'), 1000));
+                 END LOOP;
+               END;
+             BEGIN
+               doc(1, 50); doc(5, 50); doc(4, 0);
+               INSERT INTO dn_docs VALUES (2, 'b', HEXTORAW('89504E47'));
+               INSERT INTO dn_docs VALUES (3, NULL, NULL);
+               FOR i IN 11 .. 50 LOOP doc(i, 500); END LOOP;
+               COMMIT;
+             END;",
+        ],
+    )
+    .await;
 }

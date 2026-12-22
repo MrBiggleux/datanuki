@@ -276,7 +276,7 @@ export function openTest(tabId: string, item: UtItem) {
   void openSource(
     tabId,
     { schema: item.owner, name: item.object, kind: 'package' },
-    item.kind === 'test' ? (sql) => procedureOffset(sql, item.name) : undefined,
+    item.kind === 'test' ? { at: (sql) => procedureOffset(sql, item.name) } : {},
   );
 }
 

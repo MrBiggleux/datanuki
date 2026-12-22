@@ -963,6 +963,7 @@ pub async fn close_session(state: State<'_, AppState>, session_id: String) -> Cm
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn execute(
     state: State<'_, AppState>,
@@ -972,12 +973,13 @@ pub async fn execute(
     binds: Option<Vec<BindVariable>>,
     run: Option<String>,
     paged: Option<bool>,
+    documents: Option<datanuki_core::documents::DocumentQuery>,
 ) -> CmdResult<ExecOutcome> {
     let (run, binds) = (run.as_deref(), binds.unwrap_or_default());
     let sessions = &state.sessions;
     if paged.unwrap_or(false) {
         sessions
-            .execute_paged(&session_id, run, &sql, max_rows, &binds)
+            .execute_paged(&session_id, run, &sql, max_rows, &binds, documents.as_ref())
             .await
     } else {
         sessions
@@ -1012,7 +1014,7 @@ pub async fn result_page(
 }
 
 /// Contenu binaire complet d'une cellule (visionneuse) : les octets bruts, sans JSON
-/// (`ArrayBuffer` côté interface), lus dans le résultat gardé par le moteur.
+/// (`ArrayBuffer` côté interface), lus dans le résultat gardé par le moteur, sinon dans la base.
 #[tauri::command]
 pub async fn cell_bytes(
     state: State<'_, AppState>,
@@ -1020,7 +1022,7 @@ pub async fn cell_bytes(
     row: usize,
     column: usize,
 ) -> CmdResult<tauri::ipc::Response> {
-    let bytes = state.sessions.cell_bytes(&result_id, row, column)?;
+    let bytes = state.sessions.cell_bytes(&result_id, row, column).await?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -1038,7 +1040,7 @@ const OPENABLE: &[&str] = &[
 /// Sous Windows, le fichier est marqué comme venant d'Internet : Office l'ouvre en mode
 /// protégé, sans macros, comme une pièce jointe (il vient d'une base, pas de l'utilisateur).
 #[tauri::command]
-pub fn open_cell_file(
+pub async fn open_cell_file(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     result_id: String,
@@ -1050,7 +1052,7 @@ pub fn open_cell_file(
     if !OPENABLE.contains(&extension.as_str()) {
         return Err(Error::new(datanuki_core::ErrorCode::Unsupported).subject(extension));
     }
-    let bytes = state.sessions.cell_bytes(&result_id, row, column)?;
+    let bytes = state.sessions.cell_bytes(&result_id, row, column).await?;
     let io = |e: std::io::Error| Error::new(datanuki_core::ErrorCode::Io).detail(e);
     let dir = app
         .path()
@@ -1083,8 +1085,8 @@ pub fn open_cell_file(
 }
 
 #[tauri::command]
-pub fn retain_result(state: State<'_, AppState>, result_id: String) -> CmdResult<String> {
-    state.sessions.retain_result(&result_id)
+pub async fn retain_result(state: State<'_, AppState>, result_id: String) -> CmdResult<String> {
+    state.sessions.retain_result(&result_id).await
 }
 
 #[tauri::command]
@@ -1192,11 +1194,7 @@ pub async fn export_result(
     options: ExportOptions,
 ) -> CmdResult<usize> {
     state.file_access.check_write_chosen(&path)?;
-    // L'écriture d'un gros classeur prend du temps : sur un fil dédié.
-    let sessions = state.sessions.clone();
-    tauri::async_runtime::spawn_blocking(move || sessions.export(&result_id, &path, &options))
-        .await
-        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+    state.sessions.export(&result_id, &path, &options).await
 }
 
 /* ── Métadonnées ─────────────────────────────────────────────────────────── */
@@ -1762,8 +1760,18 @@ pub async fn object_source(
     state: State<'_, AppState>,
     session_id: String,
     object: DbObject,
+    part: Option<SourcePart>,
 ) -> CmdResult<String> {
-    state.sessions.source(&session_id, &object).await
+    state.sessions.source(&session_id, &object, part).await
+}
+
+#[tauri::command]
+pub async fn compile_state(
+    state: State<'_, AppState>,
+    session_id: String,
+    object: DbObject,
+) -> CmdResult<Vec<CompiledUnit>> {
+    state.sessions.compile_state(&session_id, &object).await
 }
 
 #[tauri::command]

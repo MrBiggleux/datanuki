@@ -525,6 +525,19 @@ export interface DbObject {
   invalid?: boolean;
   /** Commentaire d'une table ou d'une vue (infobulle de l'arborescence). */
   comment?: string | null;
+  /**
+   * Package ou type (Oracle) qui a un corps : sa spécification et son corps, avec l'état de
+   * chacun ; absent quand le code est d'un seul tenant.
+   */
+  parts?: ObjectPart[];
+}
+
+/** Partie du code d'un package ou d'un type : spécification (en-tête) ou corps. */
+export type SourcePart = 'spec' | 'body';
+
+export interface ObjectPart {
+  part: SourcePart;
+  invalid?: boolean;
 }
 
 /** Clé étrangère : colonnes d'une table qui référencent celles d'une autre. */
@@ -824,6 +837,35 @@ export interface ColumnInfo {
   comment?: string | null;
   /** Valeur reprise à chaque modification de la ligne (ON UPDATE de MySQL et MariaDB). */
   onUpdate?: string | null;
+}
+
+/**
+ * Requête simple sur une table, découpée pour ne lire d'abord que le début de ses documents
+ * (`lib/documentQuery.ts`, moteur `documents.rs`).
+ */
+export interface DocumentQuery {
+  schema: string;
+  table: string;
+  /** Table telle qu'elle est écrite dans la requête. */
+  source: string;
+  /** Texte avant la liste des colonnes (`SELECT TOP 10 `), puis à partir de FROM. */
+  before: string;
+  items: DocumentItem[];
+  after: string;
+  /** À partir de ORDER BY. */
+  orderBy?: string;
+}
+
+/** Élément de la liste d'un SELECT : `*`, une colonne (et son alias), ou une expression. */
+export interface DocumentItem {
+  text: string;
+  /** Alias de la table devant la colonne, point compris (`d.`), ou vide. */
+  qualifier: string;
+  star?: boolean;
+  /** Nom de la colonne dans le catalogue. */
+  column?: string;
+  expression?: string;
+  alias?: string;
 }
 
 /** Colonnes détaillées d'une table ou d'une vue (`schemaColumns` : tout un schéma). */
@@ -1439,6 +1481,17 @@ export interface InvalidObject {
   object: DbObject;
   /** Type de la base (« PACKAGE BODY », « VIEW »…), celui que `recompile` attend. */
   objectType: string;
+  errors: CompileError[];
+}
+
+/**
+ * Unité compilée d'un objet (la spécification et le corps d'un package en sont deux) : son état
+ * et ses erreurs, montrées dans le code affiché.
+ */
+export interface CompiledUnit {
+  /** Type de la base (« PACKAGE BODY », « VIEW »…). */
+  objectType: string;
+  valid: boolean;
   errors: CompileError[];
 }
 

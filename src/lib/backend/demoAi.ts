@@ -437,6 +437,11 @@ export const demoAi = {
         : null,
     };
   },
+  async copilotModels() {
+    await sleep(700);
+    if (!copilotLogged) fail('copilotLogin');
+    return ['auto', 'claude-sonnet-5.6', 'claude-haiku-5.5', 'gpt-5.6', 'gemini-3.8-flash'];
+  },
   async copilotLogin(onCode: (code: CopilotDeviceCode) => void) {
     loginCancelled = false;
     await sleep(600);
