@@ -6,7 +6,7 @@
   prikazuje se na engleskom.
 -->
 
-## 0.8.3
+## 0.8.3 (2026-12-22)
 
 ### ✨ Novosti
 
@@ -48,6 +48,7 @@
 * Planovi izvršavanja: sortiranja i heširanja koja se prelivaju na disk prijavljuju se na Oracle-u, i u više slučajeva na SQL Serveru i PostgreSQL-u; na PostgreSQL-u kolona „Čitanja” broji sve pročitane blokove, a ne više samo one koji su već u memoriji, kao na ostalim bazama
 * PostgreSQL: otkazivanje upita u samom trenutku pokretanja uvek ga zaustavlja
 * PostgreSQL i SQL Server, ručna potvrda: stablo i automatsko dovršavanje više ne čekaju dug upit iz radnog lista kada nema izmena za potvrdu
+* MySQL i MariaDB: povezivanje više ne propada kada se neka baza na serveru obriše baš u tom trenutku
 
 ### ⚡ Performanse
 

@@ -6,7 +6,7 @@ and by `npm run publication` (GitHub releases, Bestiaire site). One section per 
 one line per visible change. Translated in `src/help/changelog/fr.md` and `sr.md`: same
 versions, sections and items in the same order (checked by `src/lib/releaseNotes.test.ts`).
 
-## 0.8.3
+## 0.8.3 (2026-12-22)
 
 ### ✨ New features
 
@@ -48,6 +48,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Execution plans: sorts and hashes that spill to disk are reported on Oracle, and in more cases on SQL Server and PostgreSQL; on PostgreSQL the “Reads” column counts every block read, no longer only those already in memory, as on the other databases
 * PostgreSQL: cancelling a query at the very moment it starts always stops it
 * PostgreSQL and SQL Server, manual commit: the tree and autocompletion no longer wait for a long query of the worksheet when no change is pending
+* MySQL and MariaDB: connecting no longer fails when a database of the server is dropped at that very moment
 
 ### ⚡ Performance
 
