@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { isEngineError } from '../i18n/errors';
 import { connectionById } from '../store/connections';
 import { useHistory, type HistoryEntry } from '../store/history';
+import { editKey, useGridEdits } from '../store/gridEdits';
 import { useLayout } from '../store/layout';
 import {
   keptRuns,
@@ -26,6 +27,7 @@ import { errorText, notify, record } from '../store/toasts';
 import { backend } from './backend';
 import { withConstants } from './constantActions';
 import { useConstants } from '../store/constants';
+import { changeCount } from './gridEdit';
 import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
 import { EditorView } from '@codemirror/view';
@@ -101,18 +103,32 @@ export function isQuery(sql: string) {
 
 const isCancelled = (error: unknown) => isEngineError(error) && error.code === 'cancelled';
 
-/** Lit la suite d'un résultat, page par page, sans bloquer l'affichage. */
-async function loadRemaining(sheetId: string, run: Run) {
+/** Lectures en cours (`loadRemaining`), par résultat. */
+const loading = new Map<string, Promise<void>>();
+
+/**
+ * Lit les lignes d'un résultat après les `from` premières, page par page, sans bloquer
+ * l'affichage ; à la suite d'une lecture du même résultat encore en cours.
+ */
+function loadRemaining(sheetId: string, run: Run, from = run.outcome?.firstRows.length ?? 0) {
   const outcome = run.outcome;
-  if (!outcome?.resultId) return;
-  let offset = outcome.firstRows.length;
-  while (offset < outcome.rowCount) {
-    const rows = await backend.resultPage(outcome.resultId, offset, PAGE).catch(() => null);
-    // Résultat libéré entre-temps (nouvelle exécution) : on s'arrête.
-    if (!rows || rows.length === 0) return;
-    useResults.getState().appendRows(sheetId, run.id, rows);
-    offset += rows.length;
-  }
+  const resultId = outcome?.resultId;
+  if (!outcome || !resultId) return Promise.resolve();
+  const read = async () => {
+    let offset = from;
+    while (offset < outcome.rowCount) {
+      const rows = await backend.resultPage(resultId, offset, PAGE).catch(() => null);
+      // Résultat libéré entre-temps (nouvelle exécution) : on s'arrête.
+      if (!rows || rows.length === 0) return;
+      useResults.getState().appendRows(sheetId, run.id, rows);
+      offset += rows.length;
+    }
+  };
+  const done = (loading.get(resultId) ?? Promise.resolve()).then(read).finally(() => {
+    if (loading.get(resultId) === done) loading.delete(resultId);
+  });
+  loading.set(resultId, done);
+  return done;
 }
 
 /** Instruction tronquée pour le détail d'une notification. */
@@ -937,6 +953,7 @@ async function executeStatements(
         maxRows,
         declared.length ? declared : undefined,
         runName(sheetId),
+        true,
       );
       const object = oracle ? compiledObject(executed) : null;
       if (object) compiled.set(info.sessionId, object);
@@ -1140,6 +1157,7 @@ async function executeAll(
     limit,
     declared.length ? declared : undefined,
     sheetId && runName(sheetId),
+    true,
   );
   const sets = [outcome, ...(outcome.more ?? [])];
   const wanted = sets[set - 1] ?? outcome;
@@ -1149,35 +1167,74 @@ async function executeAll(
   return wanted;
 }
 
-/**
- * Toutes les lignes d'un résultat limité par les réglages : la requête est exécutée de
- * nouveau sans limite, son onglet reçoit le nouveau résultat (lignes lues en arrière-plan).
- */
+/** Toutes les lignes d'un résultat limité par les réglages (lues en arrière-plan). */
 export function fetchAllRows(tabId: string, sheetId: string, runId: number) {
-  return refetch(tabId, sheetId, runId, ALL_ROWS);
+  return fetchRows(tabId, sheetId, runId, ALL_ROWS);
+}
+
+/** Lignes suivantes d'un résultat limité : autant que la limite des réglages. */
+export function fetchMoreRows(tabId: string, sheetId: string, runId: number) {
+  return fetchRows(tabId, sheetId, runId, useSettings.getState().maxRows);
 }
 
 /**
- * Lignes suivantes d'un résultat limité : la requête est exécutée de nouveau avec une limite
- * relevée du nombre de lignes des réglages (le moteur ne garde pas le curseur d'une lecture
- * limitée). L'onglet garde sa place ; l'ordre des lignes est celui de la base à chaque lecture.
+ * Suite d'un résultat, là où sa lecture s'était arrêtée dans la base ; `false` : elle n'y est plus
+ * ouverte, la requête est à relancer.
  */
-export function fetchMoreRows(tabId: string, sheetId: string, runId: number) {
-  const run = resultsOf(sheetId).runs.find((r) => r.id === runId);
-  if (!run?.outcome) return Promise.resolve();
-  return refetch(tabId, sheetId, runId, run.outcome.rowCount + useSettings.getState().maxRows);
+async function continueRun(sheetId: string, run: Run, count: number) {
+  const { outcome } = run;
+  if (!outcome?.resultId) return false;
+  const more = await backend
+    .fetchMore(outcome.resultId, count, runName(sheetId))
+    .catch((error: unknown) => {
+      // Session rouverte depuis : ses résultats ne sont plus dans le moteur.
+      if (isEngineError(error) && /^(result|session)NotFound$/.test(error.code)) return null;
+      throw error;
+    });
+  if (!more) return false;
+  const current = resultsOf(sheetId).runs.find((r) => r.id === run.id);
+  if (!current?.outcome) return true;
+  const { rowCount, truncated, elapsedMs } = more;
+  // Même résultat, complété : la grille garde sa position, son tri et ses modifications.
+  const done: Run = { ...current, outcome: { ...current.outcome, rowCount, truncated } };
+  useResults.getState().patchRun(sheetId, run.id, { outcome: done.outcome, fetching: false });
+  logRows(sheetId, run, count, rowCount, elapsedMs);
+  void loadRemaining(sheetId, done, outcome.rowCount);
+  return true;
 }
 
-async function refetch(tabId: string, sheetId: string, runId: number, limit: number) {
+const logRows = (sheetId: string, run: Run, asked: number, count: number, ms: number) =>
+  useResults.getState().log(sheetId, {
+    level: 'ok',
+    text: `${t(asked === ALL_ROWS ? 'workspace.console.allRows' : 'workspace.console.moreRows', { count })} · ${formatDuration(ms)}`,
+    sql: run.query,
+  });
+
+/**
+ * Lit `count` lignes de plus : la suite de la lecture si la base la garde ouverte, sinon la requête
+ * exécutée de nouveau avec une limite relevée (l'ordre des lignes est alors celui de cette
+ * nouvelle lecture).
+ */
+async function fetchRows(tabId: string, sheetId: string, runId: number, count: number) {
   const run = resultsOf(sheetId).runs.find((r) => r.id === runId);
-  if (!run?.query || run.fetching || resultsOf(sheetId).running) return;
+  if (!run?.query || !run.outcome || run.fetching || resultsOf(sheetId).running) return;
   const info = await useSessions.getState().ensure(tabId);
   if (!info) return;
-  const all = limit === ALL_ROWS;
+  const all = count === ALL_ROWS;
+  const limit = all ? ALL_ROWS : run.outcome.rowCount + count;
   const store = useResults.getState();
   store.patch(sheetId, { running: true });
   store.patchRun(sheetId, runId, { fetching: true, fetchStartedAt: Date.now() });
   try {
+    if (await continueRun(sheetId, run, count)) return;
+    // Une nouvelle lecture peut changer l'ordre des lignes : les modifications en attente, repérées
+    // par leur place, porteraient sur d'autres.
+    const edits = useGridEdits.getState().byRun[editKey(sheetId, runId)];
+    if (edits && changeCount(edits.changes) > 0) {
+      store.patchRun(sheetId, runId, { fetching: false });
+      notify.warning(t('workspace.results.fetchEdits'), t('workspace.results.fetchEditsHelp'));
+      return;
+    }
     const outcome = await executeAll(info.sessionId, sheetId, run.query, run.set, limit);
     const current = resultsOf(sheetId).runs.find((r) => r.id === runId);
     if (!current) {
@@ -1193,11 +1250,7 @@ async function refetch(tabId: string, sheetId: string, runId: number, limit: num
       fetching: false,
     };
     store.patchRun(sheetId, runId, done);
-    store.log(sheetId, {
-      level: 'ok',
-      text: `${t(all ? 'workspace.console.allRows' : 'workspace.console.moreRows', { count: outcome.rowCount })} · ${formatDuration(outcome.elapsedMs)}`,
-      sql: run.query,
-    });
+    logRows(sheetId, run, count, outcome.rowCount, outcome.elapsedMs);
     void loadRemaining(sheetId, done);
   } catch (error) {
     store.patchRun(sheetId, runId, { fetching: false });

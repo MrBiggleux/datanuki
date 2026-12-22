@@ -31,6 +31,14 @@
 * Sécurité : une valeur binaire ou une instruction EXEC commençant par de nombreux commentaires répétés ne fige plus l’interface ; le mot de passe du compte utPLSQL créé par « Préparer les tests… » est tiré uniformément parmi tous ses caractères
 * Export et import : l’export SQL d’une table DuckDB écrit des valeurs binaires que DuckDB accepte ; l’import d’un fichier dans une large table Oracle ne dépasse plus sa limite de 999 valeurs par instruction
 * Résultats : coller plusieurs lignes dans une grille triée remplit les lignes telles qu’affichées, et non plus dans l’ordre de la requête
+* SQL Server : `CREATE` ou `ALTER` d’une vue, d’une procédure, d’une fonction, d’un déclencheur ou d’un schéma fonctionne depuis une feuille (toujours refusé jusqu’ici, « doit être la première instruction d’un traitement par lots »), une table `#temporaire` reste après l’instruction qui la crée, et un `COMMIT` ou un `ROLLBACK` saisi ne signale plus d’erreur de nombre de transactions
+* Oracle : les index descendants et sur expression montrent leur colonne ou leur expression au lieu de `SYS_NC00011$`, dans la conception de table, l’arborescence et la comparaison ; la clé primaire vient en premier parmi les index d’une table
+* PostgreSQL : annuler une requête à l’instant même où elle démarre l’arrête toujours
+* PostgreSQL et SQL Server, validation manuelle : l’arborescence et l’auto-complétion n’attendent plus une longue requête de la feuille quand aucune modification n’est à valider
+
+### ⚡ Performances
+
+* « +N lignes » et « Toutes les lignes » ne relancent plus la requête avec PostgreSQL, SQL Server et Oracle : la lecture reprend où elle s’était arrêtée, et la grille garde sa position, son tri et ses modifications. SQL Server et PostgreSQL cessent aussi d’envoyer le reste d’une très grande table une fois la limite atteinte. La lecture en attente est fermée au bout d’un moment (30 secondes pour SQL Server, une minute pour PostgreSQL, un quart d’heure pour Oracle), ou avant toute modification faite depuis Datanuki, pour ne pas garder de verrou longtemps ; « +N lignes » relance alors la requête, comme avant
 
 ## 0.8.2 (2026-12-18)
 

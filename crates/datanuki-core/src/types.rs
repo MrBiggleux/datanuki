@@ -952,6 +952,29 @@ pub struct StatementResult {
     /// Connexion trouvée coupée et rouverte, l'instruction relancée dessus (elle n'avait pas
     /// atteint le serveur, ou ne modifiait rien).
     pub reconnected: bool,
+    /// Curseur gardé ouvert par le pilote pour lire la suite (`Driver::execute_paged`).
+    pub cursor: Option<CursorId>,
+}
+
+/// Curseur ouvert, unique dans l'application (`driver::next_cursor`).
+pub type CursorId = u64;
+
+/// Lignes suivantes d'un curseur (`Driver::fetch_cursor`) ; `more` : il en reste, le curseur est
+/// toujours ouvert.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CursorRows {
+    pub rows: Vec<Row>,
+    pub more: bool,
+}
+
+/// Résultat complété par la suite de son curseur (`Sessions::fetch_more`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoreRows {
+    /// Lignes du résultat, celles-ci comprises.
+    pub row_count: usize,
+    pub truncated: bool,
+    pub elapsed_ms: f64,
 }
 
 /// Session vérifiée (`Sessions::check`) : connexion rouverte parce qu'elle était coupée, et

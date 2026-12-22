@@ -1,8 +1,32 @@
-//! Tests de bout en bout du moteur : SQLite (toujours), PostgreSQL si la variable
-//! `DATANUKI_TEST_PG` donne un serveur (`hôte:port:base:utilisateur:mot de passe`).
+//! Tests de bout en bout du moteur : SQLite (toujours), et les serveurs donnés par une variable
+//! d'environnement (test ignoré sans elle) : PostgreSQL `DATANUKI_TEST_PG`
+//! (`hôte:port:base:utilisateur:mot de passe`), MySQL / MariaDB `DATANUKI_TEST_MYSQL`
+//! (`hôte:port:utilisateur:mot de passe`), SQL Server `DATANUKI_TEST_SQLSERVER` (comme
+//! PostgreSQL), Oracle `DATANUKI_TEST_ORACLE` (`hôte:port:utilisateur:mot de passe:SID:service`).
+//! `DATANUKI_TEST_REQUIRED=1` (CI) : une variable absente est un échec.
 
 use crate::types::*;
 use crate::{ErrorCode, Sessions};
+
+mod cursors;
+mod oracle;
+mod sqlserver;
+
+/// CI : aucun serveur oublié. Sans cette garde, une variable mal écrite laisserait passer des
+/// tests qui n'ont rien vérifié.
+#[test]
+fn serveurs_exiges() {
+    if std::env::var_os("DATANUKI_TEST_REQUIRED").is_none() {
+        return;
+    }
+    assert!(postgres_config().is_some(), "DATANUKI_TEST_PG");
+    assert!(mysql_config().is_some(), "DATANUKI_TEST_MYSQL");
+    assert!(
+        sqlserver::sqlserver_config().is_some(),
+        "DATANUKI_TEST_SQLSERVER"
+    );
+    assert!(oracle_config().is_some(), "DATANUKI_TEST_ORACLE");
+}
 
 fn sqlite_config(file: &str) -> ConnectionConfig {
     ConnectionConfig {
@@ -316,7 +340,20 @@ async fn mysql_read_only() {
         return;
     };
     // Données seulement : le DDL n'est pas vérifié ici (l'interface le refuse dans tous les cas).
+    // Sa propre base : un serveur neuf n'en a aucune.
+    let sessions = Sessions::new();
+    let admin = sessions.open(&config, Some(&password)).await.unwrap();
+    let run = |sql: &'static str| {
+        let (sessions, id) = (&sessions, admin.session_id.clone());
+        async move { sessions.execute(&id, sql, 1).await.unwrap() }
+    };
+    run("CREATE DATABASE IF NOT EXISTS dn_lecture").await;
+    let config = ConnectionConfig {
+        database: "dn_lecture".into(),
+        ..config
+    };
     check_read_only(&config, Some(&password), false).await;
+    run("DROP DATABASE dn_lecture").await;
 }
 
 /// Tunnel SSH réel : `DATANUKI_TEST_SSH=hôte:port:utilisateur:mot de passe` (serveur SSH),
@@ -3072,7 +3109,9 @@ async fn check_copy(sessions: &Sessions, target: &str, types: [&str; 5]) {
         .await
         .unwrap();
     assert_eq!(done.rows, 4500);
-    assert_eq!((steps[0], *steps.last().unwrap()), (500, 4500));
+    // Lignes par instruction : 500, moins pour Oracle.
+    let lot = |columns| crate::import::batch_size(sessions.provider(target).unwrap(), columns);
+    assert_eq!((steps[0], *steps.last().unwrap()), (lot(5), 4500));
     assert_eq!(
         texts(sessions, target, "SELECT count(*), sum(prix) FROM dn_copie").await[0]
             .iter()
@@ -3111,7 +3150,8 @@ async fn check_copy(sessions: &Sessions, target: &str, types: [&str; 5]) {
         .copy_table(&append, &stop, &mut |_| {})
         .await
         .unwrap_err();
-    assert_eq!(error.subject.as_deref(), Some("501-601"));
+    let first = 600 / lot(2) * lot(2) + 1;
+    assert_eq!(error.subject, Some(format!("{first}-601")));
     assert_eq!(
         texts(sessions, target, count).await[0][0].as_deref(),
         Some("4500")
@@ -3158,6 +3198,67 @@ async fn check_copy(sessions: &Sessions, target: &str, types: [&str; 5]) {
     // La session cible est revenue en validation automatique.
     assert!(!sessions.in_transaction(target).await.unwrap());
     sessions.execute(target, &drop, 1).await.unwrap();
+}
+
+/// Instantané d'un schéma (comparaison, santé) : lu en quelques requêtes, il dit la même chose
+/// que la lecture table par table. Rend le nom de ses objets hors tables.
+async fn check_snapshot(sessions: &Sessions, id: &str, schema: &str) -> Vec<String> {
+    let snapshot = sessions
+        .snapshot(id, schema, &FULL, &AtomicBool::new(false), &mut |_| {})
+        .await
+        .unwrap();
+    for table in &snapshot.tables {
+        let columns = sessions.columns(id, schema, &table.name).await.unwrap();
+        assert_eq!(table.columns, columns, "{}", table.name);
+        if table.kind == ObjectKind::Table {
+            let design = sessions
+                .table_design(id, schema, &table.name)
+                .await
+                .unwrap();
+            assert_eq!(table.design.as_ref(), Some(&design), "{}", table.name);
+        }
+    }
+    snapshot.objects.into_iter().map(|o| o.name).collect()
+}
+
+/// Copie d'une requête (identifiant, nom, prix, envoi, image) d'une base serveur vers SQLite :
+/// lignes, somme des prix, plus petit et plus grand envoi, image en hexadécimal, dernier nom.
+async fn copied_to_sqlite(sessions: &Sessions, source: &str, query: &str) -> Vec<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("cible.db");
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE cible (id INTEGER, nom TEXT, prix NUMERIC, envoi TEXT, image BLOB)",
+        )
+        .unwrap();
+    let target = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    let columns = [
+        ("id", "number"),
+        ("nom", "text"),
+        ("prix", "number"),
+        ("envoi", "text"),
+        ("image", "binary"),
+    ];
+    let request = copy_request(source, &target, query, "cible", &columns);
+    sessions
+        .copy_table(&request, &AtomicBool::new(false), &mut |_| {})
+        .await
+        .unwrap();
+    texts(
+        sessions,
+        &target,
+        "SELECT count(*), sum(prix), min(envoi), max(envoi), min(hex(image)), max(nom) FROM cible",
+    )
+    .await
+    .remove(0)
+    .into_iter()
+    .map(Option::unwrap)
+    .collect()
 }
 
 #[tokio::test]

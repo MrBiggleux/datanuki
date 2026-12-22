@@ -1,8 +1,9 @@
 //! Contrat commun des pilotes : une connexion ouverte sait exécuter une instruction, donner
 //! son plan d'exécution et décrire la base (schémas, objets, colonnes, sources).
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc::{Sender, UnboundedSender};
@@ -35,6 +36,41 @@ pub trait Driver: Send {
         } else {
             Err(err!(Unsupported))
         }
+    }
+
+    /// `execute`, mais une requête limitée par `max_rows` garde son curseur ouvert quand le
+    /// pilote sait le faire (`StatementResult::cursor`) : la suite est lue par `fetch_cursor`,
+    /// sans relancer la requête. Par défaut `execute`, sans curseur.
+    async fn execute_paged(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
+        self.execute(sql, max_rows).await
+    }
+
+    /// Ce curseur est-il ouvert sur cette connexion ?
+    fn has_cursor(&self, _id: CursorId) -> bool {
+        false
+    }
+
+    /// Au plus `max_rows` lignes de plus d'un curseur ; `None` : il n'est plus ouvert, ou ne peut
+    /// plus être lu (la requête est alors à relancer).
+    async fn fetch_cursor(
+        &mut self,
+        _id: CursorId,
+        _max_rows: usize,
+    ) -> Result<Option<CursorRows>> {
+        Ok(None)
+    }
+
+    /// Ferme un curseur (sans effet s'il ne l'est pas déjà).
+    async fn close_cursor(&mut self, _id: CursorId) {}
+
+    /// Ferme les curseurs qui gênent les autres : ceux qui occupent la connexion (SQL Server) ou
+    /// sa transaction (PostgreSQL), et gardent des verrous dans la base. Avant tout autre
+    /// emploi de la connexion, et avant une modification faite sur une autre.
+    async fn make_way(&mut self) {}
+
+    /// Temps pendant lequel un curseur inutilisé reste ouvert.
+    fn cursor_idle(&self) -> Duration {
+        CURSOR_IDLE
     }
 
     /// Lit toutes les lignes d'une requête et les envoie au fil de l'eau (comparaison des
@@ -309,6 +345,15 @@ pub trait Driver: Send {
     async fn rollback(&mut self) -> Result<()>;
 }
 
+/// Curseur inutilisé fermé après ce délai, court : pendant ce temps, il garde des verrous de
+/// lecture (ALTER TABLE attendrait, et avec lui tout ce qui suit sur la table).
+pub const CURSOR_IDLE: Duration = Duration::from_secs(60);
+
+pub fn next_cursor() -> CursorId {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// Lignes envoyées ensemble par `scan`.
 pub const SCAN_BATCH: usize = 2000;
 
@@ -510,6 +555,110 @@ pub fn returns_rows(sql: &str) -> bool {
     )
 }
 
+/// Une seule requête qui ne fait que lire, dont la suite peut être lue plus tard par un curseur :
+/// un SELECT ou un WITH sans INTO, sans verrou (FOR UPDATE, FOR SHARE) ni modification, et sans
+/// une deuxième instruction derrière (SQL Server accepte un lot sans `;`).
+pub fn pageable(sql: &str) -> bool {
+    if !matches!(first_keyword(sql).as_str(), "select" | "with") {
+        return false;
+    }
+    let words = words(sql);
+    let has = |w: &str| words.iter().any(|(word, _)| word == w);
+    let forbidden = [
+        "into", "insert", "update", "delete", "merge", "exec", "execute", "declare", "begin", "set",
+    ];
+    if forbidden.iter().any(|w| has(w)) {
+        return false;
+    }
+    if words
+        .windows(2)
+        .any(|w| w[0].0 == "for" && matches!(w[1].0.as_str(), "share" | "key" | "no"))
+    {
+        return false;
+    }
+    // SELECT de premier niveau : un, plus un par UNION, EXCEPT, INTERSECT ou MINUS.
+    let top = |names: &[&str]| {
+        words
+            .iter()
+            .filter(|(word, depth)| *depth == 0 && names.contains(&word.as_str()))
+            .count()
+    };
+    let sets = top(&["union", "except", "intersect", "minus"]);
+    top(&["select"]) <= sets + 1
+}
+
+/// Mots de `sql` en minuscules et leur profondeur de parenthèses, hors textes, noms entre
+/// guillemets ou crochets et commentaires.
+fn words(sql: &str) -> Vec<(String, usize)> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut chars = sql.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' | '"' | '`' => {
+                chars.by_ref().find(|n| *n == c);
+            }
+            '[' => {
+                chars.by_ref().find(|n| *n == ']');
+            }
+            '-' if chars.peek() == Some(&'-') => {
+                chars.by_ref().find(|n| *n == '\n');
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut last = ' ';
+                for n in chars.by_ref() {
+                    if last == '*' && n == '/' {
+                        break;
+                    }
+                    last = n;
+                }
+            }
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            c if c.is_alphanumeric() || matches!(c, '_' | '@' | '#' | '$') => {
+                let mut word = c.to_lowercase().to_string();
+                while let Some(n) = chars.peek() {
+                    if !(n.is_alphanumeric() || matches!(n, '_' | '@' | '#' | '$')) {
+                        break;
+                    }
+                    word.extend(n.to_lowercase());
+                    chars.next();
+                }
+                out.push((word, depth));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Noms de `sql` suivis d'une parenthèse : les fonctions appelées, entre autres.
+pub(crate) fn called_names(sql: &str) -> Vec<String> {
+    let mut names: Vec<String> = sql
+        .match_indices('(')
+        .filter_map(|(at, _)| {
+            let before = sql[..at].trim_end();
+            let name = before
+                .rsplit(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '$')))
+                .next()
+                .unwrap_or_default();
+            // Nom entre guillemets : tel qu'il est écrit.
+            let quoted = before.ends_with('"').then(|| {
+                before[..before.len() - 1]
+                    .rsplit('"')
+                    .next()
+                    .unwrap_or_default()
+            });
+            let name = quoted.map_or_else(|| name.to_lowercase(), str::to_string);
+            (!name.is_empty()).then_some(name)
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// Erreur de session perdue ou de paramètre manquant, avec le nom du paramètre.
 pub(crate) fn missing(parameter: &str) -> crate::Error {
     err!(MissingParameter).subject(parameter)
@@ -529,6 +678,37 @@ mod tests {
         assert_eq!(first_keyword("update t set a = 1"), "update");
         assert!(returns_rows("WITH x AS (SELECT 1) SELECT * FROM x"));
         assert!(!returns_rows("insert into t values (1)"));
+    }
+
+    #[test]
+    fn requetes_a_curseur() {
+        for sql in [
+            "SELECT * FROM t",
+            "-- update\nselect 'insert into' as \"delete\" from [into]",
+            "WITH x AS (SELECT 1) SELECT * FROM x",
+            "SELECT a FROM t UNION ALL SELECT b FROM u",
+            "SELECT (SELECT 1), * FROM t WHERE EXISTS (SELECT 1 FROM u) /* ; exec p */",
+            "SELECT updated_at, for_update FROM t",
+        ] {
+            assert!(pageable(sql), "{sql}");
+        }
+        for sql in [
+            "UPDATE t SET a = 1",
+            "SELECT * INTO copie FROM t",
+            "SELECT * FROM t FOR UPDATE",
+            "SELECT * FROM t FOR NO KEY UPDATE",
+            "SELECT * FROM t FOR SHARE",
+            "WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x",
+            "SELECT 1 SELECT 2",
+            "SELECT 1; EXEC dbo.p",
+            "SHOW search_path",
+        ] {
+            assert!(!pageable(sql), "{sql}");
+        }
+        assert_eq!(
+            called_names("SELECT Lower(a), s.\"Ma Fonction\" (1), count (*) FROM t WHERE x IN (1)"),
+            ["Ma Fonction", "count", "in", "lower"]
+        );
     }
 
     #[test]

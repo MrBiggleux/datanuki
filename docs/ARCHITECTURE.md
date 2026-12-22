@@ -33,6 +33,23 @@
 
 ## Engine
 
+- **Paged reads**: a worksheet's limited result keeps its read open in the database, so that
+  "+N rows" resumes it instead of running the query again. `Sessions::execute_paged` asks the driver
+  (`Driver::execute_paged`) for a `StatementResult.cursor`; `Sessions::fetch_more` reads the next rows
+  through it, applies the result's mask and appends them to the same result. It returns nothing when
+  the cursor is gone (closed, expired, stale snapshot): the UI then runs the query again. Only a single
+  read-only SELECT is eligible (`pageable`).
+
+  | Database                                   | Read kept open by                                                                                                                    | Closed after | Also closed by                             |
+  | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ------------------------------------------ |
+  | PostgreSQL                                 | a cursor in its own read-only transaction (in the user's one if already open); only when the plan announces more rows than the limit | 60 s         | the tab's next statement (own transaction) |
+  | SQL Server                                 | the TDS stream, owned by a task with the connection; never inside a transaction or with `XACT_ABORT`                                 | 30 s         | the tab's next statement                   |
+  | Oracle                                     | an open result set (10 at most)                                                                                                      | 15 min       | the end of the session                     |
+  | MySQL, MariaDB, SQLite, DuckDB, Salesforce | none: the query runs again                                                                                                           |              |                                            |
+
+  A pending read can hold locks (SQL Server, PostgreSQL): every change made from Datanuki first closes
+  the cursors of all sessions (`release_locks`).
+
 - **One driver per database** (`drivers/`), behind the `Driver` trait: running a statement (at
   most N rows kept), execution plan, metadata (schemas, objects by category, columns, indexes,
   keys, triggers, MySQL events), autocompletion, source code, a schema's foreign keys
@@ -442,8 +459,9 @@
   (`store/results.ts`, tested): when a run starts, the previous result sets stay (`keptRuns`),
   the same query from a previous run is replaced in place (`withRun`), up to `MAX_RUNS`;
   removed results are released in the engine. A plain read (`isQuery`) keeps its query
-  (`query`): "All rows" (`fetchAllRows`) and the full export run it again with `ALL_ROWS` as
-  the limit. MySQL: mysql_async's `next` reads the current set, then moves to the next one,
+  (`query`): "+N rows" and "All rows" (`fetchMoreRows`, `fetchAllRows`) continue its read (see
+  "Paged reads" under Engine) or, when the database no longer holds it, run it again with a higher
+  limit, like the full export. MySQL: mysql_async's `next` reads the current set, then moves to the next one,
   until `is_empty`; with no set, the affected rows from the last OK packet. SQL Server: a batch
   that starts with DECLARE, BEGIN, IF, WHILE or SET is read as a query (`simple_query`) so that
   no set is lost, without the affected-row count that tiberius only gives through `execute`.
