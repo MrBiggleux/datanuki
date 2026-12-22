@@ -3,6 +3,7 @@
 // modifiable), filtres ajoutés depuis une cellule, frise temporelle (requêtes de comptage
 // dans une exécution nommée, sans toucher aux résultats de la feuille).
 
+import { mayDropEdits } from './pendingEdits';
 import { backend } from './backend';
 import {
   bucketFor,
@@ -71,12 +72,16 @@ export async function openDataEditor(tabId: string, object: DbObject) {
   if (sheetId) await refreshData(tabId, sheetId);
 }
 
-/** Relit la table avec les filtres et le tri de la feuille. */
-export async function refreshData(tabId: string, sheetId: string) {
+/**
+ * Relit la table avec les filtres et le tri de la feuille ; s'il y a des modifications en attente
+ * dans la grille, demande avant de les abandonner (`confirmed` : déjà demandé).
+ */
+export async function refreshData(tabId: string, sheetId: string, confirmed = false) {
   const view = viewOf(tabId, sheetId);
   const tab = tabById(tabId);
   const provider = tab?.connectionId ? connectionById(tab.connectionId)?.provider : undefined;
   if (!view || !provider) return;
+  if (!confirmed && !(await mayDropEdits(sheetId, resultsOf(sheetId).runs))) return;
   const kinds = kindsOf(await tableColumns(tabId, view.object));
   const limit = Math.min(useSettings.getState().maxRows, 1000);
   const sql = dataQuery(provider, view, kinds, provider === 'salesforce' ? undefined : limit);
@@ -94,17 +99,21 @@ export async function refreshData(tabId: string, sheetId: string) {
     });
 }
 
-/** Change les réglages de la feuille, puis la relit (sauf `refresh` à false). */
-export function updateDataView(
+/**
+ * Change les réglages de la feuille, puis la relit (sauf `refresh` à false). Renoncer à perdre les
+ * modifications en attente laisse les réglages comme ils étaient.
+ */
+export async function updateDataView(
   tabId: string,
   sheetId: string,
   patch: Partial<DataView>,
   refresh = true,
 ) {
+  if (refresh && !(await mayDropEdits(sheetId, resultsOf(sheetId).runs))) return;
   const sheet = tabById(tabId)?.sheets.find((s) => s.id === sheetId);
   if (!sheet?.data) return;
   useTabs.getState().updateSheet(tabId, sheetId, { data: { ...sheet.data, ...patch } });
-  if (refresh) void refreshData(tabId, sheetId);
+  if (refresh) await refreshData(tabId, sheetId, true);
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -123,7 +132,7 @@ export function addValueFilter(
     value === null
       ? { id: newId(), column, op: exclude ? 'not-null' : 'null' }
       : { id: newId(), column, op: exclude ? '<>' : '=', value: String(value) };
-  updateDataView(tabId, sheetId, { filters: [...view.filters, filter] });
+  void updateDataView(tabId, sheetId, { filters: [...view.filters, filter] });
 }
 
 export const newFilter = (column: string): DataFilter => ({
@@ -141,7 +150,7 @@ export function sortData(
   dir?: DataOrder['dir'] | null,
 ) {
   const view = viewOf(tabId, sheetId);
-  if (view) updateDataView(tabId, sheetId, { order: nextOrder(view.order, column, dir) });
+  if (view) void updateDataView(tabId, sheetId, { order: nextOrder(view.order, column, dir) });
 }
 
 export interface Timeline {

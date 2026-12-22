@@ -670,9 +670,20 @@ function ViewedRun({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: 
   const view = useResultViews((s) => s.byRun[`${sheetId}:${run.id}`] ?? 'grid');
   const columns = run.outcome!.columns;
   // Astuce React : grille et fiche sont le même composant, au même endroit ; il garde son état
-  // (sélection, tri, filtres) quand on passe de l'une à l'autre.
+  // (sélection, tri, filtres) quand on passe de l'une à l'autre. Ailleurs (autre feuille,
+  // console, graphique), la grille est démontée et `store/gridStates.ts` le garde.
   if (view === 'grid' || view === 'record')
-    return <EditableGrid run={run} tabId={tabId} sheetId={sheetId} record={view === 'record'} />;
+    return (
+      <EditableGrid
+        // Astuce React : sans clé, la même grille servirait au résultat d'une autre feuille et
+        // garderait l'état du précédent ; chaque résultat a la sienne.
+        key={`${sheetId}:${run.id}`}
+        run={run}
+        tabId={tabId}
+        sheetId={sheetId}
+        record={view === 'record'}
+      />
+    );
   return (
     <Suspense
       fallback={
@@ -811,7 +822,7 @@ function EditableGrid({
         columns={outcome.columns}
         rows={run.rows}
         tableName={tableOf(run.sql)}
-        searchKey={`${sheetId}:${run.id}`}
+        stateKey={key}
         edit={edit}
         connectionId={tabById(tabId)?.connectionId ?? null}
         links={links}

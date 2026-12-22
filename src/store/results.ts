@@ -47,6 +47,10 @@ export function keptRuns(runs: Run[]): { runs: Run[]; removed: Run[] } {
 const sameSql = (a: string, b: string) =>
   a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
+/** Même requête (au même jeu de résultats) : `run` prend l'onglet de `old`. */
+export const sameQuery = (old: Run, run: Run) =>
+  (old.set ?? 1) === (run.set ?? 1) && sameSql(old.sql, run.sql);
+
 /** Même instruction d'une même exécution (ses jeux de résultats). */
 const sameStatement = (a: Run, b: Run) => a.batch === b.batch && a.index === b.index;
 
@@ -60,9 +64,7 @@ const sameStatement = (a: Run, b: Run) => a.batch === b.batch && a.index === b.i
 export function withRun(runs: Run[], run: Run, max = MAX_RUNS): { runs: Run[]; removed: Run[] } {
   const removed: Run[] = [];
   const replaceable = (r: Run) => r.batch !== run.batch && !r.pinned;
-  const at = runs.findIndex(
-    (r) => replaceable(r) && (r.set ?? 1) === (run.set ?? 1) && sameSql(r.sql, run.sql),
-  );
+  const at = runs.findIndex((r) => replaceable(r) && sameQuery(r, run));
   let next: Run[];
   if (at >= 0) {
     removed.push(runs[at]);
@@ -79,6 +81,27 @@ export function withRun(runs: Run[], run: Run, max = MAX_RUNS): { runs: Run[]; r
     next = next.filter((_, i) => i !== oldest);
   }
   return { runs: next, removed };
+}
+
+/** Onglets que l'exécution de ces instructions remplacera ou fermera faute de place. */
+export function replacedRuns(runs: Run[], statements: readonly string[], max = MAX_RUNS): Run[] {
+  const out: Run[] = [];
+  let next = keptRuns(runs).runs;
+  statements.forEach((sql, index) => {
+    const run: Run = {
+      id: -1 - index,
+      batch: -1,
+      index,
+      sql,
+      status: 'running',
+      rows: [],
+      startedAt: 0,
+    };
+    const step = withRun(next, run, max);
+    next = step.runs;
+    out.push(...step.removed);
+  });
+  return out;
 }
 
 export interface ConsoleLine {

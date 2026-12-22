@@ -44,7 +44,7 @@ export const untilText = (until: number) =>
   new Date(until).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
 
 /** Confirmation attendue : `true` si l'utilisateur accepte. */
-const ask = (confirmation: Omit<Confirmation, 'onConfirm' | 'onCancel'>) =>
+export const ask = (confirmation: Omit<Confirmation, 'onConfirm' | 'onCancel'>) =>
   new Promise<boolean>((resolve) =>
     confirm({ ...confirmation, onConfirm: () => resolve(true), onCancel: () => resolve(false) }),
   );

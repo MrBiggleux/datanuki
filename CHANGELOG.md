@@ -6,6 +6,14 @@ and by `npm run publication` (GitHub releases, Bestiaire site). One section per 
 one line per visible change. Translated in `src/help/changelog/fr.md` and `sr.md`: same
 versions, sections and items in the same order (checked by `src/lib/releaseNotes.test.ts`).
 
+## 0.8.4
+
+### 🐛 Fixes
+
+* Results, several rows selected: the menu of the selection deletes, restores, duplicates or copies (also as INSERT) all the selected rows, no longer only the one under the pointer; the same menu opens on the row numbers
+* Results: sorting, filters, sections, selection and scroll position are kept when you go to another worksheet, result, Console or chart and come back; sorting, filters and sections also survive running the same query again
+* Results: running the query again, or filtering and sorting “Edit data”, asks before discarding the grid’s changes that are not applied yet, instead of losing them silently
+
 ## 0.8.3 (2026-12-22)
 
 ### ✨ New features

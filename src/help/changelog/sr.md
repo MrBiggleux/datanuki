@@ -6,6 +6,14 @@
   prikazuje se na engleskom.
 -->
 
+## 0.8.4
+
+### 🐛 Ispravke
+
+* Rezultati, više izabranih redova: meni izbora briše, vraća, duplira ili kopira (i kao INSERT) sve izabrane redove, a ne više samo onaj ispod pokazivača; isti meni se otvara i na brojevima redova
+* Rezultati: sortiranje, filteri, odeljci, izbor i položaj pomeranja ostaju sačuvani kada pređete na drugi list, drugi rezultat, Konzolu ili grafikon i vratite se; sortiranje, filteri i odeljci ostaju i kada se isti upit ponovo izvrši
+* Rezultati: ponovno izvršavanje upita, kao i filtriranje i sortiranje u „Izmeni podatke”, pita pre odbacivanja izmena u mreži koje još nisu primenjene, umesto da se izgube bez upozorenja
+
 ## 0.8.3 (2026-12-22)
 
 ### ✨ Novosti

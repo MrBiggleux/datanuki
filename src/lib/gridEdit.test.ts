@@ -6,7 +6,7 @@ import {
   NO_CHANGES,
   shownValue,
   singleTable,
-  toggleDeleted,
+  withDeleted,
   withEdit,
   withInserted,
   type EditTarget,
@@ -83,10 +83,10 @@ describe('modifier les données de la grille', () => {
     let changes = withEdit(NO_CHANGES, rows, 0, 1, "A'1");
     changes = withEdit(changes, rows, 0, 2, null);
     changes = withEdit(changes, rows, 2, 1, 'C2');
-    changes = toggleDeleted(changes, rows, 1);
+    changes = withDeleted(changes, rows, [1], true);
     changes = withInserted(changes, target);
     changes = withEdit(changes, rows, 3, 1, 'D');
-    changes = withInserted(changes, target, rows[2]);
+    changes = withInserted(changes, target, [rows[2]]);
     expect(changeStatements('postgres', target, result, rows, changes)).toEqual([
       'DELETE FROM ventes.commandes WHERE id = 2',
       "UPDATE ventes.commandes SET nom = 'A''1', total = NULL WHERE id = 1",
@@ -100,7 +100,34 @@ describe('modifier les données de la grille', () => {
     // Valeur remise comme elle était : plus de changement.
     expect(withEdit(withEdit(NO_CHANGES, rows, 0, 1, 'X'), rows, 0, 1, 'A').edits).toEqual({});
     // Ligne ajoutée puis supprimée : retirée.
-    expect(toggleDeleted(changes, rows, 3).inserted).toHaveLength(1);
+    expect(withDeleted(changes, rows, [3], true).inserted).toHaveLength(1);
+  });
+
+  it('plusieurs lignes supprimées, rétablies ou dupliquées en une fois', () => {
+    const result = [meta('ID'), meta('NOM', 'text')];
+    const columns = [col('ID', true), col('NOM', false, 'varchar(20)')];
+    const target = editTarget('HR', 'T', columns, result) as EditTarget;
+    const rows: Row[] = [
+      [1, 'A'],
+      [2, 'B'],
+      [3, 'C'],
+    ];
+    // Deux copies (lignes 3 et 4), dans l'ordre, sans leur clé.
+    const copied = withInserted(NO_CHANGES, target, [rows[0], rows[2]]);
+    expect(copied.inserted).toEqual([
+      [undefined, 'A'],
+      [undefined, 'C'],
+    ]);
+    // Lignes lues marquées, lignes ajoutées retirées (les deux, malgré le décalage).
+    const changes = withDeleted(copied, rows, [1, 2, 3, 4], true);
+    expect(changes).toEqual({ edits: {}, deleted: [1, 2], inserted: [] });
+    expect(changeStatements('oracle', target, result, rows, changes)).toEqual([
+      'DELETE FROM HR.T WHERE ID = 2',
+      'DELETE FROM HR.T WHERE ID = 3',
+    ]);
+    // Déjà supprimée : une seule fois ; rétablir ne touche pas aux autres.
+    expect(withDeleted(changes, rows, [0, 1], true).deleted.sort()).toEqual([0, 1, 2]);
+    expect(withDeleted(changes, rows, [1], false).deleted).toEqual([2]);
   });
 
   it('ligne vide ajoutée : valeurs par défaut', () => {

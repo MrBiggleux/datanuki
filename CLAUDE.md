@@ -283,7 +283,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   shows them in the grid in the local time (setting `localTimes`, stored value in a tooltip).
 - Editing data in the grid: `lib/gridEdit.ts` (tested: table of a simple query, literals per
   database, UPDATE / INSERT / DELETE by primary key), `lib/gridEditActions.ts`,
-  `store/gridEdits.ts`, `ResultGrid` (`edit`); editor by column type (`lib/cellEditors.ts`,
+  `store/gridEdits.ts`, `ResultGrid` (`edit`); pending edits lost when their result is replaced:
+  `mayDropEdits` in `lib/pendingEdits.ts` (tested) asks first, over `replacedRuns` of `store/results.ts`; editor by column type (`lib/cellEditors.ts`,
   tested: checkbox, date, datetime, time, number); paste from a spreadsheet (`lib/gridPaste.ts`,
   tested: clipboard parsing, header mapping, values, overwrite then extra rows inserted; `onPaste`
   of `ResultGrid`); edit journal (`lib/editJournal.ts`, tested: undo steps computed before applying,
@@ -454,7 +455,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `FilterBar`); `lib/gridLayout.ts` (tested: unique column keys, displayed order, `queryKey` / `tableKey`:
   digests, never the query itself), `store/gridLayouts.ts` (persisted, 300 at most), `layoutKey` of
   `ResultGrid`. In `ResultGrid`, `col` is the index in the result, but the selection, its bounds and the search
-  matches count in displayed positions (`cols[position]`, `positions[col]`). Record view: `record` / `onRecord`
+  matches count in displayed positions (`cols[position]`, `positions[col]`). Display state per result (sort, filters,
+  sections, selection, cell being typed, scroll) kept by `store/gridStates.ts` (tested), since only the displayed
+  result's grid is mounted (`key` = `stateKey` = sheet:run): a new state of the grid that must survive a
+  sheet change goes there; carried to the new run of the same query by `addRun`. Record view: `record` / `onRecord`
   (view `record` of `store/resultViews.ts`, same component so its state is kept), `RecordBar`, `cellOf` shared
   with the grid.
 - Result sections on one or more columns: `lib/gridGroups.ts` (tested: `order` reordered,

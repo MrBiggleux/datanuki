@@ -8,11 +8,14 @@ import { connectionById } from '../store/connections';
 import { useHistory, type HistoryEntry } from '../store/history';
 import { editKey, useGridEdits } from '../store/gridEdits';
 import { useLayout } from '../store/layout';
+import { carryGridState } from '../store/gridStates';
 import {
   keptRuns,
   MAX_PLANS,
   nextId,
+  replacedRuns,
   resultsOf,
+  sameQuery,
   useResults,
   type ConsoleLine,
   type PlanRecord,
@@ -31,6 +34,7 @@ import { useConstants } from '../store/constants';
 import { afterCompile } from './compileActions';
 import { digest } from './gridLayout';
 import { changeCount } from './gridEdit';
+import { mayDropEdits } from './pendingEdits';
 import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
 import { EditorView } from '@codemirror/view';
@@ -90,9 +94,14 @@ function release(runs: Run[]) {
 
 /**
  * Ajoute l'onglet de résultats d'une instruction (la même requête reprend le sien, voir
- * `withRun`) ; les onglets remplacés sont libérés.
+ * `withRun`, avec son tri et ses filtres) ; les onglets remplacés sont libérés.
  */
-const addRun = (sheetId: string, run: Run) => release(useResults.getState().addRun(sheetId, run));
+function addRun(sheetId: string, run: Run) {
+  const removed = useResults.getState().addRun(sheetId, run);
+  const replaced = removed.find((r) => sameQuery(r, run));
+  if (replaced) carryGridState(editKey(sheetId, replaced.id), editKey(sheetId, run.id));
+  release(removed);
+}
 
 /**
  * Simple lecture, qu'on peut exécuter de nouveau pour lire toutes ses lignes (SELECT, WITH
@@ -397,6 +406,9 @@ export async function runStatements(
     notify.flash(t('workspace.results.stillRunning', { keys: shortcutText('cancel', t) }));
     return null;
   }
+  // Modifications en attente dans la grille d'un résultat que cette exécution remplace.
+  if (!(await mayDropEdits(sheetId, replacedRuns(resultsOf(sheetId).runs, statements))))
+    return null;
   // Garde-fous de la connexion : lecture seule, instructions risquées en production.
   if (!(await allowStatements(tabId, statements))) {
     useResults.getState().log(sheetId, { level: 'info', text: t('safeguards.cancelled') });
