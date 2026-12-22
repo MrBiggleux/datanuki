@@ -206,6 +206,15 @@ ORDER BY chiffre DESC;`);
   await page.keyboard.press('F6');
   await page.locator('.page:not([hidden]) .plan-row:not(.plan-head)').first().waitFor();
   await shot('03-sqlserver-plan');
+  // Même plan en graphe, panneau agrandi, l'opération la plus coûteuse détaillée.
+  const panel = await page.locator('.page:not([hidden]) .plan-view').boundingBox();
+  await page.mouse.move(700, panel.y - 37);
+  await page.mouse.down();
+  await page.mouse.move(700, 330, { steps: 6 });
+  await page.mouse.up();
+  await page.getByRole('tab', { name: 'Graphe' }).click();
+  await page.locator('.page:not([hidden]) .plan-node.hot').first().click();
+  await shot('35-plan-graphe');
 }
 
 async function postgres({ page, shot, typeSql, open }) {

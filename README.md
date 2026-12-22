@@ -363,8 +363,9 @@
   matching rows only).
 - **Execution plans** (F10) and **actual plans** (F6, query run then rolled back): tree of
   operations with costs, estimated and actual rows, times, and explained **points of attention**
-  (full scans, hot spots, wrong estimates, spills to disk); for
-  Salesforce, the _Query Plan_ (candidate plans, chosen plan, non-selective queries).
+  (full scans, hot spots, wrong estimates, spills to disk), as a table or as a **graph** whose
+  links follow the number of rows; **statistics** of the run (logical and physical reads, redo /
+  WAL, memory, CPU, reads per table); for Salesforce, the _Query Plan_ (candidate plans, chosen plan, non-selective queries).
 - **Themes** Datanuki (the icon's blue accent), Darcula, One Dark, Nord, Solarized, GitHub,
   IntelliJ, and **Seasons**, whose colors follow the occasion of the day (Christmas, New Year,
   Easter, otherwise the season) with a discreet animated sky; the logo wears the occasion's
@@ -423,6 +424,10 @@ On Linux:
 | Analyzed actual plan (SQL Server)               | Script and console (PostgreSQL)                      |
 | ----------------------------------------------- | ---------------------------------------------------- |
 | ![Plan](docs/screenshots/03-sqlserver-plan.png) | ![Console](docs/screenshots/04-postgres-console.png) |
+
+| Execution plan as a graph                     |
+| --------------------------------------------- |
+| ![Graph](docs/screenshots/35-plan-graphe.png) |
 
 | File dropped onto the window                       | PL/SQL package opened without a connection   |
 | -------------------------------------------------- | -------------------------------------------- |

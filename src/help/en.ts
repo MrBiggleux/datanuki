@@ -826,7 +826,8 @@ export const en: HelpContent = {
     plans: {
       title: 'Execution plans',
       summary: 'Understand how the database runs a query.',
-      keywords: 'explain plan cost index full scan analyze query plan',
+      keywords:
+        'explain plan cost index full scan analyze query plan graph tree statistics autotrace consistent gets redo wal statistics io reads memory sort',
       blocks: [
         {
           type: 'list',
@@ -835,7 +836,9 @@ export const en: HelpContent = {
             'Tree of operations with costs, estimated and actual rows, time and the share of each operation.',
             '**Warnings explained**: full scans, hot spots, estimates far from reality, spills to disk.',
             '“Raw plan”: the plan as the database returned it, ready to copy.',
-            '**Reads** (actual plan): blocks read from memory by each operation and those below it (PostgreSQL BUFFERS, SQL Server logical reads, Oracle buffer gets), disk reads in the tooltip. Oracle: the actual plan runs the query with `STATISTICS_LEVEL = ALL` and reads `V$SQL_PLAN_STATISTICS_ALL`, like SQL Developer’s autotrace (read access to these views, otherwise an estimated plan).',
+            '**Statistics** (actual plan): what the query consumed, each figure explained in a tooltip — logical and physical reads, redo or WAL, work memory and granted memory, temporary space, CPU, parallelism; on MySQL and MariaDB, rows scanned, read through an index or sorted, temporary tables; on DuckDB, memory and volume read. In orange, a work memory that was not enough. **Reads by object** (PostgreSQL, SQL Server, Oracle): the blocks read per table, like `STATISTICS IO`. Oracle: difference of the session’s counters (`V$MYSTAT`), like autotrace; without read access to these views, the plan shows without statistics.',
+            '**Graph**: the plan as a tree, the result on the left, the tables on the right; the thicker a link, the more rows it carries. Click an operation: its details; button on the edge of a card: collapse the branch; drag to move around, Ctrl (⌘) + wheel to zoom; arrow keys to go from one operation to another, Space to collapse.',
+            '**Reads** (actual plan): blocks read by each operation and those below it, already in memory or not (PostgreSQL BUFFERS, SQL Server logical reads, Oracle buffer gets), disk reads in the tooltip. Oracle: the actual plan runs the query with `STATISTICS_LEVEL = ALL` and reads `V$SQL_PLAN_STATISTICS_ALL`, like SQL Developer’s autotrace (read access to these views, otherwise an estimated plan); INSERT, UPDATE and DELETE are not run there, their plan stays estimated.',
             '**Compare** two plans of the worksheet (before / after an index, a rewrite, refreshed statistics): time, cost, reads, full scans, verdict, and the operations that appeared, disappeared or changed. The worksheet’s last 10 plans are kept.',
             '**Suggested indexes**: reported by the database (SQL Server missing indexes, with their estimated gain) or inferred from the filter of a full scan; “Index script” opens the CREATE INDEX statements in a worksheet, to review before running them.',
           ],

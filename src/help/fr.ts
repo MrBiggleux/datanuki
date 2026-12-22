@@ -829,7 +829,8 @@ export const fr: HelpContent = {
     plans: {
       title: 'Plans d’exécution',
       summary: 'Comprendre comment la base exécute une requête.',
-      keywords: 'explain plan coût index parcours complet analyze query plan',
+      keywords:
+        'explain plan coût index parcours complet analyze query plan graphe graphique arbre statistiques autotrace consistent gets redo wal statistics io lectures mémoire tri',
       blocks: [
         {
           type: 'list',
@@ -838,7 +839,9 @@ export const fr: HelpContent = {
             'Arbre des opérations avec coûts, lignes estimées et réelles, temps et part de chaque opération.',
             '**Points d’attention expliqués** : parcours complets, points chauds, estimations très éloignées de la réalité, débords sur disque.',
             '« Plan brut » : le plan tel que la base l’a renvoyé, à copier.',
-            '**Lectures** (plan réel) : blocs lus en mémoire par chaque opération et celles en dessous (PostgreSQL BUFFERS, SQL Server lectures logiques, Oracle buffer gets), lectures sur disque en infobulle. Oracle : le plan réel exécute la requête avec `STATISTICS_LEVEL = ALL` et lit `V$SQL_PLAN_STATISTICS_ALL`, comme l’autotrace de SQL Developer (droit de lecture sur ces vues, sinon plan estimé).',
+            '**Statistiques** (plan réel) : ce que la requête a consommé, chaque chiffre expliqué en infobulle — lectures logiques et physiques, redo ou WAL, mémoire de travail et mémoire accordée, espace temporaire, processeur, parallélisme ; sous MySQL et MariaDB, lignes parcourues, lues par un index ou triées, tables temporaires ; sous DuckDB, mémoire et volume lu. En orange, une mémoire de travail insuffisante. **Lectures par objet** (PostgreSQL, SQL Server, Oracle) : les blocs lus par table, comme `STATISTICS IO`. Oracle : écart des compteurs de la session (`V$MYSTAT`), comme l’autotrace ; sans droit de lecture sur ces vues, le plan s’affiche sans statistiques.',
+            '**Graphe** : le plan en arbre, le résultat à gauche, les tables à droite ; plus un lien est épais, plus il transmet de lignes. Clic sur une opération : son détail ; bouton au bord d’une carte : replier la branche ; glisser pour se déplacer, Ctrl (⌘) + molette pour zoomer ; flèches pour passer d’une opération à l’autre, Espace pour replier.',
+            '**Lectures** (plan réel) : blocs lus par chaque opération et celles en dessous, déjà en mémoire ou non (PostgreSQL BUFFERS, SQL Server lectures logiques, Oracle buffer gets), lectures sur disque en infobulle. Oracle : le plan réel exécute la requête avec `STATISTICS_LEVEL = ALL` et lit `V$SQL_PLAN_STATISTICS_ALL`, comme l’autotrace de SQL Developer (droit de lecture sur ces vues, sinon plan estimé) ; INSERT, UPDATE et DELETE n’y sont pas exécutés, leur plan reste estimé.',
             '**Comparer** deux plans de la feuille (avant / après un index, une réécriture, des statistiques recalculées) : temps, coût, lectures, parcours complets, verdict, et les opérations apparues, disparues ou changées. Les 10 derniers plans de la feuille sont gardés.',
             '**Index suggérés** : signalés par la base (index manquants de SQL Server, avec leur gain estimé) ou déduits du filtre d’un parcours complet ; « Script des index » ouvre les CREATE INDEX dans une feuille, à relire avant de les exécuter.',
           ],

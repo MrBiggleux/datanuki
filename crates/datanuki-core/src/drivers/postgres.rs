@@ -597,6 +597,12 @@ impl PostgresDriver {
         }))
     }
 
+    /// EXPLAIN (WAL) : PostgreSQL 13 et suivants.
+    async fn has_wal_option(&self) -> bool {
+        let version = self.scalar("SHOW server_version_num").await;
+        matches!(version, Ok(Some(v)) if v.parse::<u32>().is_ok_and(|v| v >= 130_000))
+    }
+
     async fn rows(
         &self,
         sql: &str,
@@ -1242,10 +1248,12 @@ impl Driver for PostgresDriver {
     }
 
     async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
-        let options = if analyze {
-            "ANALYZE, BUFFERS, FORMAT JSON"
-        } else {
+        let options = if !analyze {
             "FORMAT JSON"
+        } else if self.has_wal_option().await {
+            "ANALYZE, BUFFERS, WAL, FORMAT JSON"
+        } else {
+            "ANALYZE, BUFFERS, FORMAT JSON"
         };
         let query = format!("EXPLAIN ({options}) {sql}");
         if !analyze {

@@ -181,6 +181,8 @@ async fn sqlserver_end_to_end() {
     assert!(!plan.analyzed);
     let plan = sessions.explain(&id, query, true).await.unwrap();
     assert!(plan.analyzed);
+    assert!(measure(&plan, StatKind::LogicalReads) > 0.0);
+    assert!(plan.execution_ms.is_some());
     sessions
         .explain(&id, "DELETE FROM ventes.commandes", true)
         .await

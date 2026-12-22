@@ -114,7 +114,15 @@
   MariaDB JSON (`ANALYZE FORMAT=JSON`) and DuckDB JSON, mapped to a common tree; the analysis
   computes each node's own share (actual time, otherwise cost) and flags full scans, hot spots,
   wrong estimates and spills. With ANALYZE, the query's effects are rolled back (transaction or
-  savepoint).
+  savepoint). An actual plan also carries `Plan.statistics` (`StatKind`), read where each database
+  gives them: BUFFERS and WAL (13+) and the sort / hash nodes of the JSON (PostgreSQL), the
+  counters, memory grant and time of the XML (SQL Server; the driver does not expose the
+  STATISTICS IO messages), the difference of V$MYSTAT before and after the query plus the memory
+  and temporary segment of each operation (Oracle; no access, no statistics), the difference of
+  the session status counters (MySQL, MariaDB), the profiling metrics (DuckDB). `PlanBuffers` has
+  one meaning everywhere: blocks requested (`logical`), blocks read from disk (`physical`). UI:
+  `lib/planStats.ts` (units, reads per table), graph view laid out by `lib/planGraph.ts` (pure:
+  tree, link widths, fit, zoom, keyboard).
 - **Copy between connections** (`copy.rs`, tested on real PostgreSQL and MariaDB servers, issue #16):
   `Sessions::copy_table` streams a query of one session (`Driver::scan`) into batched INSERTs on
   another one, in one transaction per table: `prepare` (CREATE TABLE), optional DELETE, rows,

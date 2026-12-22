@@ -1329,7 +1329,11 @@ fn real_plan(conn: &Connection, sql: &str) -> Option<Plan> {
     drop(stmt);
     conn.execute("ALTER SESSION SET STATISTICS_LEVEL = ALL", &[])
         .ok()?;
-    let run = || -> std::result::Result<(String, i64), oracle::Error> {
+    // Relevé deux fois : le premier paie l'analyse de cette requête, qui compterait sinon.
+    let _ = session_counters(conn);
+    let before = session_counters(conn);
+    let mut after = None;
+    let mut run = || -> std::result::Result<(String, i64), oracle::Error> {
         let mut stmt = conn.statement(sql).fetch_array_size(1000).build()?;
         for row in stmt.query(&[])? {
             row?;
@@ -1339,7 +1343,9 @@ fn real_plan(conn: &Connection, sql: &str) -> Option<Plan> {
              WHERE sid = SYS_CONTEXT('USERENV', 'SID')",
             &[],
         )?;
-        Ok((row.get(0)?, row.get(1)?))
+        let cursor = (row.get(0)?, row.get(1)?);
+        after = session_counters(conn);
+        Ok(cursor)
     };
     let cursor = run();
     let _ = conn.execute("ALTER SESSION SET STATISTICS_LEVEL = TYPICAL", &[]);
@@ -1349,7 +1355,8 @@ fn real_plan(conn: &Connection, sql: &str) -> Option<Plan> {
             "SELECT id, parent_id, operation, options, object_owner, object_name, cost,
                     cardinality, access_predicates, filter_predicates, last_starts,
                     last_output_rows, last_elapsed_time,
-                    NVL(last_cr_buffer_gets, 0) + NVL(last_cu_buffer_gets, 0), last_disk_reads
+                    NVL(last_cr_buffer_gets, 0) + NVL(last_cu_buffer_gets, 0), last_disk_reads,
+                    last_memory_used, last_tempseg_size
              FROM v$sql_plan_statistics_all
              WHERE sql_id = :1 AND child_number = :2 ORDER BY id",
             &[&sql_id, &child],
@@ -1374,6 +1381,8 @@ fn real_plan(conn: &Connection, sql: &str) -> Option<Plan> {
             elapsed_us: row.get(12).ok()?,
             buffer_gets: row.get(13).ok()?,
             disk_reads: row.get(14).ok()?,
+            memory_used: row.get(15).ok()?,
+            temp_space: row.get(16).ok()?,
         });
     }
     if plan_rows.is_empty() {
@@ -1390,7 +1399,34 @@ fn real_plan(conn: &Connection, sql: &str) -> Option<Plan> {
                 .join("\n")
         })
         .unwrap_or_default();
-    plan::from_oracle_rows(&plan_rows, raw).ok()
+    let mut plan = plan::from_oracle_rows(&plan_rows, raw).ok()?;
+    if let (Some(before), Some(after)) = (before, after) {
+        plan.statistics = plan::oracle_statistics(&before, &after, &plan_rows);
+    }
+    Some(plan)
+}
+
+/// Compteurs de la session (autotrace) ; `None` sans droit de lecture sur V$MYSTAT.
+fn session_counters(conn: &Connection) -> Option<HashMap<String, f64>> {
+    let names: Vec<String> = plan::ORACLE_COUNTERS
+        .iter()
+        .map(|(name, _)| format!("'{name}'"))
+        .collect();
+    let rows = conn
+        .query(
+            &format!(
+                "SELECT n.name, s.value FROM v$mystat s JOIN v$statname n \
+                 ON n.statistic# = s.statistic# WHERE n.name IN ({})",
+                names.join(", ")
+            ),
+            &[],
+        )
+        .ok()?;
+    rows.map(|row| {
+        let row = row.ok()?;
+        Some((row.get(0).ok()?, row.get(1).ok()?))
+    })
+    .collect()
 }
 
 fn normalize(sql: &str) -> String {

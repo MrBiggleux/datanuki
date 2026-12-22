@@ -3,7 +3,7 @@
 // des temps vraisemblables. L'analyse (parts, alertes) reprend celle du moteur
 // (crates/datanuki-core/src/plan.rs).
 
-import type { Plan, PlanNode, PlanWarning, Provider } from '../types';
+import type { Plan, PlanBuffers, PlanNode, PlanStat, PlanWarning, Provider } from '../types';
 
 export type QueryPlanRow = [number, number, string];
 
@@ -123,6 +123,7 @@ export function demoPlan(
     const table = tableOf(m[3] ?? m[2]);
     const total = Math.max(1, tableRows(table));
     const label = provider === 'oracle' ? table.toUpperCase() : table;
+    const owner = provider === 'sql-server' ? 'dbo.' : '';
     if (m[1] === 'SCAN') {
       const node: PlanNode = {
         id: 0,
@@ -139,7 +140,7 @@ export function demoPlan(
     const node: PlanNode = {
       id: 0,
       operation: pk ? ops.pk : ops.index,
-      object: `${label} · ${provider === 'oracle' ? index.toUpperCase() : index}`,
+      object: `${owner}${label} · ${provider === 'oracle' ? index.toUpperCase() : index}`,
       details: m[6] ? [`Index Cond: (${m[6].replace(/=\?/g, ' = $1')})`] : undefined,
       cost: (Math.log2(total) * 0.4 + perLoop * 0.01) * Math.max(1, outer),
       rows: perLoop,
@@ -212,6 +213,7 @@ export function demoPlan(
       return node.actualMs;
     };
     executionMs = measure(top);
+    if (provider in STATISTICS) readBlocks(top);
     planningMs = Math.round((0.1 + rand() * 0.6) * 1000) / 1000;
   }
   const format =
@@ -220,7 +222,62 @@ export function demoPlan(
       : provider === 'oracle' || provider === 'mysql'
         ? 'text'
         : 'json';
-  return finish({ root: top, raw, format, analyzed: analyze, planningMs, executionMs });
+  return finish({
+    root: top,
+    raw,
+    format,
+    analyzed: analyze,
+    planningMs,
+    executionMs,
+    statistics: analyze ? STATISTICS[provider]?.(top) : undefined,
+  });
+}
+
+/** Lectures simulées : une dizaine de lignes par bloc, cumulées jusqu'à la racine. */
+function readBlocks(node: PlanNode): PlanBuffers {
+  const own = node.object ? Math.ceil(((node.actualRows ?? 1) * (node.loops ?? 1)) / 12) + 2 : 0;
+  const sum = { logical: own, physical: node.loops ? 0 : Math.floor(own / 9) };
+  for (const child of node.children ?? []) {
+    const below = readBlocks(child);
+    sum.logical += below.logical;
+    sum.physical += below.physical;
+  }
+  node.buffers = sum;
+  return sum;
+}
+
+/** Mesures simulées, celles que le moteur relève sur chaque base (`plan.rs`). */
+const STATISTICS: Partial<Record<Provider, (root: PlanNode) => PlanStat[]>> = {
+  postgres: (root) => [
+    { kind: 'logical-reads', value: root.buffers!.logical },
+    { kind: 'physical-reads', value: root.buffers!.physical },
+    ...sortMemory(root),
+  ],
+  'sql-server': (root) => [
+    { kind: 'logical-reads', value: root.buffers!.logical },
+    { kind: 'physical-reads', value: root.buffers!.physical },
+    ...sortMemory(root),
+    ...sortMemory(root).map((s) => ({ kind: 'granted-memory' as const, value: s.value * 8 })),
+    { kind: 'cpu-time', value: (root.actualMs ?? 0) * 0.9 },
+  ],
+  oracle: (root) => [
+    { kind: 'consistent-gets', value: root.buffers!.logical },
+    { kind: 'physical-reads', value: root.buffers!.physical },
+    { kind: 'recursive-calls', value: 6 },
+    ...sortMemory(root),
+  ],
+};
+
+/** Mémoire des tris et regroupements : une centaine d'octets par ligne reçue. */
+function sortMemory(root: PlanNode): PlanStat[] {
+  const rows = (node: PlanNode): number =>
+    (node.children ?? []).reduce(
+      (sum, child) =>
+        sum + rows(child) + (/sort|group|aggregat/i.test(node.operation) ? (child.rows ?? 0) : 0),
+      0,
+    );
+  const value = rows(root) * 96;
+  return value ? [{ kind: 'work-memory', value }] : [];
 }
 
 function splitSqlite(detail: string): [string, string | undefined] {

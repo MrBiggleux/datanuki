@@ -18,7 +18,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `Catalog` / `reader()`: every new catalog-reading method goes through it), normalized and
   analyzed execution plans (`plan.rs`; reads `PlanBuffers`, SQL Server `MissingIndex`, Oracle real plan
   `real_plan` through V$SQL_PLAN_STATISTICS_ALL; UI `lib/planCompare.ts`, `lib/indexAdvice.ts` tested,
-  `PlanCompare`, plan history `plans` of `store/results.ts`), CSV / Excel / Parquet export (`export.rs`, `parquet.rs`). Tauri commands, saved
+  `PlanCompare`, plan history `plans` of `store/results.ts`; statistics of an actual plan
+  `Plan.statistics` / `StatKind` read per database (`V$MYSTAT`, showplan XML, BUFFERS / WAL, session status),
+  `lib/planStats.ts` tested (units, reads per table), `PlanStatistics`; graph view `lib/planGraph.ts` tested,
+  `PlanGraph`, choice kept by `store/planDisplay.ts`; a new `StatKind`: `types.ts`, unit, `plan.statistics`
+  names and hints), CSV / Excel / Parquet export (`export.rs`, `parquet.rs`). Tauri commands, saved
   connections and keyring: `src-tauri/src/`.
 - iPad version (experimental, docs/IOS.md): Tauri iOS target, Xcode project in
   `src-tauri/gen/apple` (team in `bundle.iOS` of `tauri.conf.json`), `npm run ios:build`;
