@@ -149,6 +149,13 @@ pub enum ErrorCode {
     UpdateCancelled,
     /// Téléchargement ou installation impossible.
     UpdateInstall,
+    /* Bases attachées à DuckDB (`attach.rs`) */
+    /// Extension DuckDB absente du poste : téléchargée seulement avec l'accord de
+    /// l'utilisateur (`subject` : l'extension, `postgres`, `mysql` ou `sqlite`).
+    ExtensionMissing,
+    /// Connexion aux données masquées : jamais attachée, DuckDB les lirait en clair
+    /// (`subject` : la connexion).
+    AttachMasked,
     /* Génériques */
     Io,
     Export,

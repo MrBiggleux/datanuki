@@ -90,6 +90,8 @@ export const errors: Messages['errors'] = {
   terminalReadOnly: '“{subject}” is read-only: no connected terminal',
   terminalMasked: 'The data of “{subject}” is masked: no connected terminal',
   terminalConfirm: '“{subject}” is a production database: opening the terminal must be confirmed',
+  extensionMissing: 'DuckDB extension “{subject}” to download',
+  attachMasked: 'The data of “{subject}” is masked: the database is not attached',
   updatesDisabled: 'Automatic updates are disabled on this computer (DATANUKI_UPDATES)',
   updateCheck: 'Could not check for updates ({subject} unreachable?)',
   updateUnavailable:

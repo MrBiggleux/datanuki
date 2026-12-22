@@ -2,7 +2,7 @@
 //! Comme pour SQLite, les appels sont bloquants : ils tournent sur un fil dédié. Les valeurs
 //! imbriquées (listes, structures, maps) sont affichées dans la syntaxe de DuckDB.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -11,6 +11,7 @@ use duckdb::arrow::datatypes::DataType;
 use duckdb::types::{TimeUnit, Value as Duck};
 use duckdb::{Connection, InterruptHandle};
 
+use crate::attach::{self, AttachTarget, WORKBENCH_FILE};
 use crate::datafile::{self, AttachedFile, DataFileKind};
 use crate::driver::{
     first_keyword, missing, opens_transaction, returns_rows, transaction_keyword, Canceller, Driver,
@@ -19,14 +20,86 @@ use crate::plan::{self, Plan};
 use crate::types::*;
 use crate::{err, Error, Result};
 
+/// Schémas système, ceux de DuckDB et ceux des bases attachées (PostgreSQL, MySQL).
+macro_rules! system_schemas {
+    () => {
+        "('information_schema', 'pg_catalog', 'pg_toast', 'mysql', 'sys', 'performance_schema')"
+    };
+}
+
+/// Fichier de l'atelier « Données locales » (`attach::WORKBENCH_FILE`), réglé au démarrage de
+/// l'application (dossier de ses données).
+static WORKBENCH: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub fn set_workbench_file(path: PathBuf) {
+    *WORKBENCH.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+}
+
+pub fn workbench_file() -> Option<PathBuf> {
+    WORKBENCH.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 pub struct DuckDbDriver {
-    conn: Arc<Mutex<Connection>>,
+    conn: Arc<Mutex<OpenBase>>,
     interrupt: Arc<InterruptHandle>,
     /// Validation manuelle : une modification ouvre une transaction (`opens_transaction`).
     manual: bool,
     /// Transaction ouverte, suivie d'après les instructions exécutées (`is_autocommit` de
     /// duckdb-rs répond toujours oui).
     open: bool,
+}
+
+/// Connexion et, pour un fichier, sa part dans le registre `SHARED`. L'ordre des champs compte :
+/// la connexion se ferme avant que sa part soit rendue, même quand une requête encore en cours
+/// survit au pilote ; le fichier ne peut donc pas être rouvert à côté d'une instance vivante.
+struct OpenBase {
+    conn: Connection,
+    _lease: Option<Lease>,
+}
+
+/// Part d'une session dans un fichier ouvert (chemin réel), rendue à sa destruction.
+struct Lease(PathBuf);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = shared.iter().position(|(path, ..)| *path == self.0) {
+            shared[i].2 -= 1;
+            if shared[i].2 == 0 {
+                shared.remove(i);
+            }
+        }
+    }
+}
+
+/// Fichiers DuckDB ouverts : une seule instance de base par fichier dans l'application (deux
+/// instances écriraient le même fichier sans se voir, et l'abîmeraient). Une connexion de
+/// plus (autre onglet, atelier ouvert deux fois) est un clone de la première ; l'instance est
+/// fermée avec la dernière.
+static SHARED: Mutex<Vec<(PathBuf, Connection, usize)>> = Mutex::new(Vec::new());
+
+fn open_shared(file: &Path) -> Result<OpenBase> {
+    let real = || file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
+    let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    let key = real();
+    if let Some(entry) = shared.iter_mut().find(|(path, ..)| *path == key) {
+        let conn = entry.1.try_clone().map_err(sql_error)?;
+        entry.2 += 1;
+        return Ok(OpenBase {
+            conn,
+            _lease: Some(Lease(key)),
+        });
+    }
+    let conn = Connection::open(file).map_err(sql_error)?;
+    let root = conn.try_clone().map_err(sql_error)?;
+    // Chemin réel relu : il n'existe qu'une fois le fichier créé (lien `/var` de macOS, préfixe
+    // `\\?\` de Windows), et c'est lui que trouvera la prochaine ouverture.
+    let key = real();
+    shared.push((key.clone(), root, 1));
+    Ok(OpenBase {
+        conn,
+        _lease: Some(Lease(key)),
+    })
 }
 
 impl DuckDbDriver {
@@ -36,20 +109,34 @@ impl DuckDbDriver {
             return Err(missing("file"));
         }
         let path = file.to_string();
-        let conn = blocking(move || {
+        let base = blocking(move || {
             if path == ":memory:" {
-                return Connection::open_in_memory().map_err(sql_error);
+                return Ok(OpenBase {
+                    conn: Connection::open_in_memory().map_err(sql_error)?,
+                    _lease: None,
+                });
             }
-            // Fichier existant seulement (pas de base vide créée par une faute de frappe).
-            if !Path::new(&path).exists() {
-                return Err(err!(FileNotFound).subject(path));
-            }
-            Connection::open(&path).map_err(sql_error)
+            // Atelier « Données locales » : fichier du dossier de l'application, créé au
+            // premier usage.
+            let file = if path == WORKBENCH_FILE {
+                let file = workbench_file().ok_or_else(|| err!(FileNotFound).subject(&path))?;
+                if let Some(dir) = file.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                file
+            } else {
+                // Fichier existant seulement (pas de base vide créée par une faute de frappe).
+                if !Path::new(&path).exists() {
+                    return Err(err!(FileNotFound).subject(path));
+                }
+                PathBuf::from(&path)
+            };
+            open_shared(&file)
         })
         .await?;
-        let interrupt = conn.interrupt_handle();
+        let interrupt = base.conn.interrupt_handle();
         Ok(Self {
-            conn: Arc::new(Mutex::new(conn)),
+            conn: Arc::new(Mutex::new(base)),
             interrupt,
             manual: false,
             open: false,
@@ -64,10 +151,10 @@ impl DuckDbDriver {
     {
         let conn = self.conn.clone();
         blocking(move || {
-            let conn = conn
+            let base = conn
                 .lock()
                 .map_err(|_| err!(Task).detail("connexion verrouillée"))?;
-            work(&conn)
+            work(&base.conn)
         })
         .await
     }
@@ -150,6 +237,44 @@ impl DuckDbDriver {
             done?;
         }
         Ok(())
+    }
+
+    /// Base et schéma DuckDB d'un schéma nommé par l'interface (paramètres des requêtes du
+    /// catalogue) : un schéma de la base courante (`main`), sinon `base.schéma` d'une base
+    /// attachée, ou le nom seul d'une base attachée (son schéma par défaut, comme
+    /// `base.table` dans une requête).
+    async fn scope(&self, schema: &str) -> Result<Vec<String>> {
+        let rows = self
+            .strings(
+                concat!(
+                    "SELECT database_name, schema_name FROM duckdb_schemas() \
+                     WHERE (database_name = current_database() AND schema_name = $1) \
+                     OR (database_name <> current_database() \
+                       AND (database_name || '.' || schema_name = $1 OR database_name = $1)) \
+                     ORDER BY database_name = current_database() DESC, \
+                     database_name || '.' || schema_name = $1 DESC, \
+                     schema_name IN ('main', 'public') DESC, \
+                     internal OR schema_name IN ",
+                    system_schemas!(),
+                    ", schema_name LIMIT 1"
+                ),
+                vec![schema.to_string()],
+            )
+            .await?;
+        match rows.into_iter().next() {
+            Some(found) => Ok(found),
+            // Schéma inconnu : cherché dans la base courante (réponses vides).
+            None => {
+                let current = self
+                    .strings("SELECT current_database()", Vec::new())
+                    .await?
+                    .into_iter()
+                    .flatten()
+                    .next()
+                    .unwrap_or_default();
+                Ok(vec![current, schema.to_string()])
+            }
+        }
     }
 
     /// Lignes d'une requête du catalogue, en texte.
@@ -479,18 +604,27 @@ impl Driver for DuckDbDriver {
     }
 
     async fn schemas(&mut self) -> Result<Vec<SchemaInfo>> {
+        // Schémas de la base courante, puis ceux des bases attachées (`base.schéma`).
         let rows = self
             .strings(
-                "SELECT schema_name, internal, schema_name = current_schema() \
-                 FROM duckdb_schemas() WHERE database_name = current_database() \
-                 ORDER BY schema_name",
+                concat!(
+                    "SELECT CASE WHEN database_name = current_database() THEN schema_name \
+                     ELSE database_name || '.' || schema_name END, \
+                     (internal AND schema_name <> 'main') OR schema_name IN ",
+                    system_schemas!(),
+                    ", database_name = current_database() AND schema_name = current_schema() \
+                     FROM duckdb_schemas() WHERE database_name = current_database() \
+                     OR database_name IN (SELECT database_name FROM duckdb_databases() \
+                       WHERE NOT internal) \
+                     ORDER BY database_name <> current_database(), database_name, schema_name"
+                ),
                 Vec::new(),
             )
             .await?;
         Ok(rows
             .into_iter()
             .map(|r| SchemaInfo {
-                is_system: r[1] == "true" || r[0] == "information_schema" || r[0] == "pg_catalog",
+                is_system: r[1] == "true",
                 is_default: r[2] == "true",
                 name: r[0].clone(),
             })
@@ -501,36 +635,36 @@ impl Driver for DuckDbDriver {
         let sql = match kind {
             ObjectKind::Table => {
                 "SELECT table_name, NULL, comment FROM duckdb_tables() \
-                 WHERE database_name = current_database() AND schema_name = ? ORDER BY table_name"
+                 WHERE database_name = ? AND schema_name = ? ORDER BY table_name"
             }
             ObjectKind::View => {
                 "SELECT view_name, NULL, comment FROM duckdb_views() \
-                 WHERE NOT internal AND database_name = current_database() AND schema_name = ? \
+                 WHERE NOT internal AND database_name = ? AND schema_name = ? \
                  ORDER BY view_name"
             }
             ObjectKind::Function => {
                 "SELECT DISTINCT function_name, NULL, function_type FROM duckdb_functions() \
-                 WHERE NOT internal AND database_name = current_database() AND schema_name = ? \
+                 WHERE NOT internal AND database_name = ? AND schema_name = ? \
                  AND function_type IN ('macro', 'table_macro') ORDER BY function_name"
             }
             ObjectKind::Sequence => {
                 "SELECT sequence_name, NULL, NULL FROM duckdb_sequences() \
-                 WHERE database_name = current_database() AND schema_name = ? \
+                 WHERE database_name = ? AND schema_name = ? \
                  ORDER BY sequence_name"
             }
             ObjectKind::Type => {
                 "SELECT type_name, NULL, logical_type FROM duckdb_types() \
-                 WHERE NOT internal AND database_name = current_database() AND schema_name = ? \
+                 WHERE NOT internal AND database_name = ? AND schema_name = ? \
                  ORDER BY type_name"
             }
             ObjectKind::Index => {
                 "SELECT index_name, table_name, CASE WHEN is_unique THEN 'UNIQUE' END \
                  FROM duckdb_indexes() \
-                 WHERE database_name = current_database() AND schema_name = ? ORDER BY index_name"
+                 WHERE database_name = ? AND schema_name = ? ORDER BY index_name"
             }
             _ => return Ok(Vec::new()),
         };
-        let rows = self.strings(sql, vec![schema.to_string()]).await?;
+        let rows = self.strings(sql, self.scope(schema).await?).await?;
         Ok(rows
             .into_iter()
             .map(|r| {
@@ -559,9 +693,9 @@ impl Driver for DuckDbDriver {
                    AND list_contains(k.constraint_column_names, c.column_name)), \
                  c.column_default IS NULL, coalesce(c.comment, '') \
                  FROM duckdb_columns() c \
-                 WHERE c.database_name = current_database() AND c.schema_name = ? \
+                 WHERE c.database_name = ? AND c.schema_name = ? \
                  AND c.table_name = ? ORDER BY c.column_index",
-                vec![schema.to_string(), table.to_string()],
+                [self.scope(schema).await?, vec![table.to_string()]].concat(),
             )
             .await?;
         Ok(rows
@@ -594,9 +728,9 @@ impl Driver for DuckDbDriver {
                    UNION ALL SELECT database_name, schema_name, view_name, comment FROM duckdb_views()) t \
                    ON t.database_name = c.database_name AND t.schema_name = c.schema_name \
                    AND t.table_name = c.table_name \
-                 WHERE c.database_name = current_database() AND c.schema_name = ? \
+                 WHERE c.database_name = ? AND c.schema_name = ? \
                  ORDER BY c.table_name, c.column_index",
-                vec![schema.to_string()],
+                self.scope(schema).await?,
             )
             .await?;
         Ok(super::group_table_columns(rows.into_iter().map(|r| {
@@ -623,17 +757,17 @@ impl Driver for DuckDbDriver {
         table: &str,
         kind: ObjectKind,
     ) -> Result<Vec<DbObject>> {
-        let params = vec![schema.to_string(), table.to_string()];
+        let params = [self.scope(schema).await?, vec![table.to_string()]].concat();
         let rows = match kind {
             ObjectKind::Index => {
                 self.strings(
                     "SELECT index_name, CASE WHEN is_unique THEN 'UNIQUE ' ELSE '' END || expressions, \
                      'index' FROM duckdb_indexes() \
-                     WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                     WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                      UNION ALL \
                      SELECT constraint_name, '(' || array_to_string(constraint_column_names, ', ') || ')', \
                      'primary-key' FROM duckdb_constraints() \
-                     WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                     WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                      AND constraint_type = 'PRIMARY KEY'",
                     [params.clone(), params].concat(),
                 )
@@ -642,7 +776,7 @@ impl Driver for DuckDbDriver {
             ObjectKind::ForeignKey => {
                 self.strings(
                     "SELECT constraint_name, constraint_text, 'foreign-key' FROM duckdb_constraints() \
-                     WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                     WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                      AND constraint_type = 'FOREIGN KEY' ORDER BY constraint_index",
                     params,
                 )
@@ -651,7 +785,7 @@ impl Driver for DuckDbDriver {
             ObjectKind::Constraint => {
                 self.strings(
                     "SELECT constraint_name, constraint_text, 'constraint' FROM duckdb_constraints() \
-                     WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                     WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                      AND constraint_type IN ('UNIQUE', 'CHECK') ORDER BY constraint_index",
                     params,
                 )
@@ -682,9 +816,9 @@ impl Driver for DuckDbDriver {
                  FROM duckdb_columns() c LEFT JOIN duckdb_views() v \
                    ON v.database_name = c.database_name AND v.schema_name = c.schema_name \
                    AND v.view_name = c.table_name \
-                 WHERE c.database_name = current_database() AND c.schema_name = ? \
+                 WHERE c.database_name = ? AND c.schema_name = ? \
                  ORDER BY c.table_name, c.column_index",
-                vec![schema.to_string()],
+                self.scope(schema).await?,
             )
             .await?;
         Ok(super::group_columns(rows.into_iter().map(|r| {
@@ -701,16 +835,19 @@ impl Driver for DuckDbDriver {
         let sql = match object.kind {
             ObjectKind::Table => {
                 "SELECT coalesce(comment, '') FROM duckdb_tables() \
-                 WHERE database_name = current_database() AND schema_name = ? AND table_name = ?"
+                 WHERE database_name = ? AND schema_name = ? AND table_name = ?"
             }
             ObjectKind::View => {
                 "SELECT coalesce(comment, '') FROM duckdb_views() \
-                 WHERE database_name = current_database() AND schema_name = ? AND view_name = ?"
+                 WHERE database_name = ? AND schema_name = ? AND view_name = ?"
             }
             _ => return Ok(None),
         };
         let rows = self
-            .strings(sql, vec![object.schema.clone(), object.name.clone()])
+            .strings(
+                sql,
+                [self.scope(&object.schema).await?, vec![object.name.clone()]].concat(),
+            )
             .await?;
         Ok(super::comment(
             rows.into_iter().next().and_then(|r| r.into_iter().next()),
@@ -718,17 +855,17 @@ impl Driver for DuckDbDriver {
     }
 
     async fn table_design(&mut self, schema: &str, table: &str) -> Result<TableDesign> {
-        let params = vec![schema.to_string(), table.to_string()];
+        let params = [self.scope(schema).await?, vec![table.to_string()]].concat();
         // Index créés par CREATE INDEX (« [ville, pays] »), puis contraintes UNIQUE.
         let rows = self
             .strings(
                 "SELECT index_name, expressions::VARCHAR, is_unique::VARCHAR, 'false' \
                  FROM duckdb_indexes() \
-                 WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                 WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                  UNION ALL \
                  SELECT constraint_name, constraint_column_names::VARCHAR, 'true', 'true' \
                  FROM duckdb_constraints() \
-                 WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                 WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                  AND constraint_type = 'UNIQUE' ORDER BY 1",
                 [params.clone(), params.clone()].concat(),
             )
@@ -755,19 +892,21 @@ impl Driver for DuckDbDriver {
                 "SELECT constraint_name, unnest(constraint_column_names), schema_name, \
                    referenced_table, unnest(referenced_column_names), 'NO ACTION', 'NO ACTION' \
                  FROM duckdb_constraints() \
-                 WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                 WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                  AND constraint_type = 'FOREIGN KEY' ORDER BY constraint_index",
                 params.clone(),
             )
             .await?;
-        let foreign_keys = super::group_foreign_keys(
-            rows.into_iter()
-                .map(|r| std::array::from_fn(|i| r.get(i).cloned().unwrap_or_default())),
-        );
+        let foreign_keys = super::group_foreign_keys(rows.into_iter().map(|mut r| {
+            if let Some(cell) = r.get_mut(2) {
+                *cell = schema.to_string();
+            }
+            std::array::from_fn(|i| r.get(i).cloned().unwrap_or_default())
+        }));
         let rows = self
             .strings(
                 "SELECT constraint_name, expression FROM duckdb_constraints() \
-                 WHERE database_name = current_database() AND schema_name = ? AND table_name = ? \
+                 WHERE database_name = ? AND schema_name = ? AND table_name = ? \
                  AND constraint_type = 'CHECK' ORDER BY constraint_index",
                 params,
             )
@@ -794,12 +933,18 @@ impl Driver for DuckDbDriver {
                    unnest(constraint_column_names), schema_name, referenced_table, \
                    unnest(referenced_column_names) \
                  FROM duckdb_constraints() \
-                 WHERE database_name = current_database() AND schema_name = ? \
+                 WHERE database_name = ? AND schema_name = ? \
                  AND constraint_type = 'FOREIGN KEY' ORDER BY table_name, constraint_index",
-                vec![schema.to_string()],
+                self.scope(schema).await?,
             )
             .await?;
-        Ok(super::group_relations(rows.into_iter().map(|r| {
+        // Schéma tel que l'interface le nomme (`base.schéma` pour une base attachée).
+        Ok(super::group_relations(rows.into_iter().map(|mut r| {
+            for i in [1, 4] {
+                if let Some(cell) = r.get_mut(i) {
+                    *cell = schema.to_string();
+                }
+            }
             std::array::from_fn(|i| r.get(i).cloned().unwrap_or_default())
         })))
     }
@@ -809,9 +954,9 @@ impl Driver for DuckDbDriver {
         let rows = self
             .strings(
                 "SELECT unnest(parameters) FROM (SELECT parameters FROM duckdb_functions() \
-                 WHERE database_name = current_database() AND schema_name = ? \
+                 WHERE database_name = ? AND schema_name = ? \
                  AND function_name = ? AND NOT internal LIMIT 1)",
-                vec![object.schema.clone(), object.name.clone()],
+                [self.scope(&object.schema).await?, vec![object.name.clone()]].concat(),
             )
             .await?;
         Ok(rows
@@ -825,34 +970,34 @@ impl Driver for DuckDbDriver {
     }
 
     async fn source(&mut self, object: &DbObject) -> Result<String> {
-        let params = vec![object.schema.clone(), object.name.clone()];
+        let params = [self.scope(&object.schema).await?, vec![object.name.clone()]].concat();
         let sql: &'static str = match object.kind {
             ObjectKind::Table => {
-                "SELECT sql FROM duckdb_tables() WHERE database_name = current_database() \
+                "SELECT sql FROM duckdb_tables() WHERE database_name = ? \
                  AND schema_name = ? AND table_name = ?"
             }
             ObjectKind::View => {
-                "SELECT sql FROM duckdb_views() WHERE database_name = current_database() \
+                "SELECT sql FROM duckdb_views() WHERE database_name = ? \
                  AND schema_name = ? AND view_name = ?"
             }
             ObjectKind::Index => {
-                "SELECT sql FROM duckdb_indexes() WHERE database_name = current_database() \
+                "SELECT sql FROM duckdb_indexes() WHERE database_name = ? \
                  AND schema_name = ? AND index_name = ?"
             }
             ObjectKind::Sequence => {
-                "SELECT sql FROM duckdb_sequences() WHERE database_name = current_database() \
+                "SELECT sql FROM duckdb_sequences() WHERE database_name = ? \
                  AND schema_name = ? AND sequence_name = ?"
             }
             ObjectKind::Type => {
                 "SELECT 'CREATE TYPE ' || type_name || ' AS ' || logical_type || ';' \
-                 FROM duckdb_types() WHERE database_name = current_database() \
+                 FROM duckdb_types() WHERE database_name = ? \
                  AND schema_name = ? AND type_name = ?"
             }
             ObjectKind::Function => {
                 "SELECT 'CREATE MACRO ' || function_name || '(' || array_to_string(parameters, ', ') \
                  || ') AS ' || CASE WHEN function_type = 'table_macro' THEN 'TABLE ' ELSE '' END \
                  || macro_definition || ';' \
-                 FROM duckdb_functions() WHERE database_name = current_database() \
+                 FROM duckdb_functions() WHERE database_name = ? \
                  AND schema_name = ? AND function_name = ?"
             }
             _ => return Err(err!(Unsupported).subject(&object.name)),
@@ -945,6 +1090,72 @@ impl Driver for DuckDbDriver {
             })
         })
         .await
+    }
+
+    async fn attach_database(
+        &mut self,
+        base: &str,
+        target: &AttachTarget,
+        install: bool,
+    ) -> Result<String> {
+        let base = base.to_string();
+        let target = target.clone();
+        self.with(move |conn| {
+            if let (Some(extension), Some(id)) =
+                (target.kind.extension(), target.kind.extension_id())
+            {
+                let installed: bool = conn
+                    .query_row(
+                        "SELECT coalesce(bool_or(installed), false) FROM duckdb_extensions() \
+                         WHERE extension_name = ?",
+                        [id],
+                        |row| row.get(0),
+                    )
+                    .map_err(sql_error)?;
+                if !installed {
+                    // Téléchargement (extensions.duckdb.org) seulement avec l'accord donné.
+                    if !install {
+                        return Err(err!(ExtensionMissing).subject(extension));
+                    }
+                    conn.execute_batch(&format!("INSTALL {extension}"))
+                        .map_err(|e| sql_error(e).subject(extension))?;
+                }
+                conn.execute_batch(&format!("LOAD {extension}"))
+                    .map_err(|e| sql_error(e).subject(extension))?;
+            }
+            let mut taken = Vec::new();
+            {
+                let mut stmt = conn
+                    .prepare("SELECT database_name FROM duckdb_databases()")
+                    .map_err(sql_error)?;
+                let mut rows = stmt.query([]).map_err(sql_error)?;
+                while let Some(row) = rows.next().map_err(sql_error)? {
+                    taken.push(row.get::<_, String>(0).map_err(sql_error)?);
+                }
+            }
+            let alias = datafile::object_name(&base, &mut taken);
+            let (secret, sql) = attach::attach_sql(&alias, &target);
+            let attached = match &secret {
+                Some(secret) => conn
+                    .execute_batch(secret)
+                    .and_then(|()| conn.execute_batch(&sql)),
+                None => conn.execute_batch(&sql),
+            };
+            // Secret supprimé quoi qu'il arrive : l'extension garde la connexion ouverte.
+            if secret.is_some() {
+                conn.execute_batch(&attach::drop_secret_sql())
+                    .map_err(sql_error)?;
+            }
+            attached.map_err(|e| sql_error(e).subject(&base))?;
+            Ok(alias)
+        })
+        .await
+    }
+
+    async fn detach_database(&mut self, alias: &str) -> Result<()> {
+        let sql = format!("DETACH DATABASE IF EXISTS {}", datafile::quote_ident(alias));
+        self.with(move |conn| conn.execute_batch(&sql).map_err(sql_error))
+            .await
     }
 
     async fn set_auto_commit(&mut self, on: bool) -> Result<()> {

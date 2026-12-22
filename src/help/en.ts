@@ -255,7 +255,7 @@ export const en: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Each query has its own **result tab**: another query, or the same one edited, opens a new one; the **same query** run again (white space aside) **updates its tab** instead of opening one more. **Pin** a result (pin next to Replay, or the tab menu) to keep it: the same query then opens another tab, to compare before and after. The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported (**Export** button) to **Excel**, **CSV**, **JSON**, **SQL** (one INSERT statement per row, for a table of your choice) or **Markdown**. When the grid has not read everything, **All rows** reads the query again and writes it as it comes, with no limit and without going through the grid (progress shown, Stop button; Excel stops at 1,048,575 rows). A whole table or view is exported from the tree menu (**Export…**).',
+          text: 'Each query has its own **result tab**: another query, or the same one edited, opens a new one; the **same query** run again (white space aside) **updates its tab** instead of opening one more. **Pin** a result (pin next to Replay, or the tab menu) to keep it: the same query then opens another tab, to compare before and after. The grid can be sorted, resized, copied (value, row, column, as INSERT) and exported (**Export** button) to **Excel**, **CSV**, **JSON**, **Parquet** (typed columns, compressed), **SQL** (one INSERT statement per row, for a table of your choice) or **Markdown**. When the grid has not read everything, **All rows** reads the query again and writes it as it comes, with no limit and without going through the grid (progress shown, Stop button; Excel stops at 1,048,575 rows). A whole table or view is exported from the tree menu (**Export…**).',
         },
         {
           type: 'list',
@@ -289,7 +289,7 @@ export const en: HelpContent = {
       title: 'Data files',
       summary: 'Query CSV, JSON, Parquet or Excel files in SQL, without importing them.',
       keywords:
-        'csv tsv json jsonl parquet excel xlsx ods workbook file data duckdb drag drop join',
+        'csv tsv json jsonl parquet excel xlsx ods workbook file data duckdb drag drop join workbench attach postgres mysql sqlite',
       blocks: [
         {
           type: 'p',
@@ -307,7 +307,27 @@ export const en: HelpContent = {
         },
         {
           type: 'tip',
-          text: "Nothing is downloaded: DuckDB’s CSV, JSON and Parquet readers are built into Datanuki (workbooks are read by Datanuki itself). `COPY (SELECT …) TO 'result.parquet' (FORMAT parquet)` writes a result as Parquet.",
+          text: 'Files need no download: DuckDB’s CSV, JSON and Parquet readers are built into Datanuki (workbooks are read by Datanuki itself). A result is exported as **Parquet** from the Export button.',
+        },
+        { type: 'h', text: '“Local data” workbench' },
+        {
+          type: 'p',
+          text: '“Open the “Local data” workbench” (Home’s File menu, the application menu, the palette) opens a DuckDB database **kept on this computer**, in Datanuki’s data folder: files dropped there stay as views, and `CREATE TABLE sales_2024 AS SELECT …` keeps a result from one session to the next.',
+        },
+        { type: 'h', text: 'Attached databases' },
+        {
+          type: 'p',
+          text: 'In a “Data files” tab or in the workbench, the tree’s **Attach a database…** button (or the palette) attaches a saved **PostgreSQL, MySQL, MariaDB, SQLite or DuckDB** connection, always **read-only**: a single query then joins a production table with a CSV, or two databases together.',
+        },
+        {
+          type: 'list',
+          items: [
+            'The database is read under a name taken from the connection: `SELECT … FROM sales.public.orders o JOIN customers_csv c ON …`; its default schema can also be written `sales.orders`. The tree shows its schemas as `sales.public`.',
+            'The password is read from the keychain by Datanuki and handed to DuckDB through a temporary secret, removed right away: it appears neither in queries nor in `duckdb_secrets()`. The connection’s SSH tunnel is used.',
+            'PostgreSQL, MySQL / MariaDB and SQLite need a **DuckDB extension**, which does not ship with Datanuki: it is downloaded once (extensions.duckdb.org), **after you agree**, then kept on this computer.',
+            'A connection with **masked** data is never attached (DuckDB would read it in clear); Oracle and SQL Server cannot be attached (no DuckDB extension).',
+            'The tab keeps its attached databases and attaches them again the next time it opens.',
+          ],
         },
       ],
     },

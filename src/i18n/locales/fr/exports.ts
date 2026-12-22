@@ -7,6 +7,7 @@ export const exports = {
     xlsx: 'Excel (.xlsx)',
     csv: 'CSV',
     json: 'JSON (tableau d’objets)',
+    parquet: 'Parquet (typé, compressé)',
     sql: 'SQL (une instruction INSERT par ligne)',
     markdown: 'Markdown (tableau)',
   },

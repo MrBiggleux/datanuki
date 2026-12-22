@@ -23,6 +23,7 @@ import {
   X,
   ListChecks,
   FileSpreadsheet,
+  DatabaseZap,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -39,7 +40,7 @@ import {
   type ConnectionUsage,
   type FolderNode,
 } from '../../lib/connectionList';
-import { chooseDataFiles } from '../../lib/dataFileActions';
+import { chooseDataFiles, openWorkbench } from '../../lib/dataFileActions';
 import { openSqlFiles } from '../../lib/fileActions';
 import { displayOrder } from '../../lib/homeSelection';
 import { extractShare } from '../../lib/share';
@@ -77,6 +78,12 @@ const fileMenu = (t: Translate): MenuItem[] => [
     title: t('dataFiles.openHint'),
     icon: <FileSpreadsheet size={15} />,
     onClick: () => void chooseDataFiles(),
+  },
+  {
+    label: t('dataFiles.workbenchOpen'),
+    title: t('dataFiles.workbenchHint'),
+    icon: <DatabaseZap size={15} />,
+    onClick: () => void openWorkbench(),
   },
   '-',
   {

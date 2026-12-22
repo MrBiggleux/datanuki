@@ -1,6 +1,6 @@
 //! Export d'un jeu de résultats : CSV (UTF-8 avec BOM, lisible par Excel), classeur Excel
 //! (.xlsx : nombres en nombres, en-tête en gras, première ligne figée, filtres), JSON (tableau
-//! d'objets), SQL (`INSERT` par ligne) ou Markdown.
+//! d'objets), SQL (`INSERT` par ligne), Markdown ou Parquet (`parquet.rs`).
 //!
 //! Écrit au fil de l'eau (`ExportWriter`) : les lignes lues de la grille (`write`), ou toute
 //! la requête relue en flux par le moteur (`Sessions::export_query`), sans jamais la garder
@@ -124,6 +124,7 @@ enum Output {
         prefix: String,
     },
     Markdown(BufWriter<File>),
+    Parquet(Box<crate::parquet::ParquetWriter>),
 }
 
 struct XlsxOutput {
@@ -210,6 +211,9 @@ impl ExportWriter {
                 writeln!(file, "| {} |", rule.join(" | "))?;
                 Output::Markdown(file)
             }
+            ExportFormat::Parquet => Output::Parquet(Box::new(
+                crate::parquet::ParquetWriter::create(path, columns)?,
+            )),
         };
         Ok(Self {
             columns: columns.to_vec(),
@@ -283,6 +287,7 @@ impl ExportWriter {
                     writeln!(file, "{prefix}{});", values.join(", "))?;
                 }
             }
+            Output::Parquet(writer) => writer.write(rows)?,
             Output::Markdown(file) => {
                 for row in rows {
                     let cells: Vec<String> = row
@@ -324,6 +329,7 @@ impl ExportWriter {
                 file.flush()?;
             }
             Output::Sql { mut file, .. } | Output::Markdown(mut file) => file.flush()?,
+            Output::Parquet(writer) => writer.finish()?,
         }
         Ok(summary)
     }

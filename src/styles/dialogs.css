@@ -5545,3 +5545,59 @@ p.admin-file-path {
 .schema-export-filter {
   width: 200px;
 }
+
+/* Bases attachées à un onglet de données (DuckDB, issue #15). */
+.attach-filter {
+  margin: 10px 0 8px;
+}
+.attach-list {
+  min-height: 140px;
+  max-height: min(52vh, 440px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.attach-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  transition: background 0.12s;
+}
+.attach-row + .attach-row {
+  border-top: 1px solid var(--border);
+}
+.attach-row:hover {
+  background: var(--bg-hover);
+}
+.attach-row.attached {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.attach-row.refused {
+  opacity: 0.6;
+}
+.attach-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.attach-row-text .mono {
+  font-size: 11.5px;
+}
+.attach-row-state {
+  font-size: 12px;
+  min-width: 0;
+  text-align: right;
+}
+.attach-alias {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.attach-empty {
+  padding: 16px;
+  text-align: center;
+}

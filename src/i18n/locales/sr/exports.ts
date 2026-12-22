@@ -9,6 +9,7 @@ export const exports: Messages['exports'] = {
     xlsx: 'Excel (.xlsx)',
     csv: 'CSV',
     json: 'JSON (niz objekata)',
+    parquet: 'Parquet (tipizovan, komprimovan)',
     sql: 'SQL (jedna INSERT naredba po redu)',
     markdown: 'Markdown (tabela)',
   },

@@ -1,5 +1,6 @@
 import type { ImportFile, ImportSource } from '../connectionImport';
 import type {
+  AttachedDatabase,
   SchemaFile,
   SchemaFolderContent,
   SchemaFolderSummary,
@@ -540,6 +541,18 @@ export interface Backend {
    * données ») : une vue, ou une table par feuille d'un classeur.
    */
   attachDataFile(sessionId: string, path: string): Promise<AttachedFile>;
+  /**
+   * Attache une connexion enregistrée à la session DuckDB, en lecture seule ; mot de passe lu
+   * du trousseau par le moteur. Extension à télécharger : erreur `extensionMissing`, sauf avec
+   * `install` (accord de l'utilisateur).
+   */
+  attachConnection(
+    sessionId: string,
+    connectionId: string,
+    install: boolean,
+  ): Promise<AttachedDatabase>;
+  /** Détache une base attachée par `attachConnection`. */
+  detachDatabase(sessionId: string, alias: string): Promise<void>;
   /** Colonnes et premières lignes d'un fichier à importer. */
   previewDataFile(options: ReadOptions): Promise<DataPreview>;
   /**
@@ -661,6 +674,12 @@ export interface Backend {
 }
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/**
+ * Moteur de l'application (pas la démonstration du navigateur) : ce que la démonstration ne
+ * sait pas faire (bases attachées, export Parquet) n'est proposé qu'avec lui.
+ */
+export const realEngine = isTauri;
 
 /** Moteur actif (astuce React : un module partagé plutôt qu'un contexte, qui ne change pas). */
 export const backend: Backend = isTauri

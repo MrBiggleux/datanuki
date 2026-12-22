@@ -200,6 +200,8 @@ function downloadExport(
   rows: CellValue[][],
   options: ExportOptions,
 ) {
+  // Parquet : moteur seulement (choix caché dans la démonstration).
+  if (options.format === 'parquet') throw engineError('unsupported', undefined, 'parquet');
   const csv = options.format === 'xlsx' || options.format === 'csv';
   const type = {
     csv: 'text/csv',
@@ -2952,6 +2954,13 @@ export const demoBackend: Backend = {
       if (error && typeof error === 'object' && 'code' in error) throw error;
       throw engineError('sql', error instanceof Error ? error.message : String(error));
     }
+  },
+  // Démonstration : pas d'ATTACH (sql.js n'atteint pas les autres bases), entrée cachée.
+  async attachConnection() {
+    throw engineError('unsupported', undefined, 'attach');
+  },
+  async detachDatabase() {
+    throw engineError('unsupported', undefined, 'attach');
   },
   async previewDataFile(options) {
     const { columns, rows, delimiter } = await readDataFile(options);

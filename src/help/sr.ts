@@ -255,7 +255,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Svaki upit ima svoju **karticu rezultata**: drugi upit, ili isti izmenjen, otvara novu; **isti upit** izvršen ponovo (razmaci se ne računaju) **ažurira svoju karticu** umesto da otvori još jednu. **Zakačite** rezultat (čioda pored dugmeta Ponovi, ili meni kartice) da biste ga zadržali: isti upit tada otvara drugu karticu, za poređenje pre i posle. Mreža se sortira, menja joj se veličina, kopira se (vrednost, red, kolona, kao INSERT) i izvozi (dugme **Izvoz**) u **Excel**, **CSV**, **JSON**, **SQL** (jedna INSERT naredba po redu, za tabelu po izboru) ili **Markdown**. Kada mreža nije pročitala sve, **Svi redovi** ponovo čita upit i upisuje ga kako stiže, bez ograničenja i bez prolaska kroz mrežu (prikazan napredak, dugme Zaustavi; Excel staje na 1.048.575 redova). Cela tabela ili pogled se izvozi iz menija stabla (**Izvezi…**).',
+          text: 'Svaki upit ima svoju **karticu rezultata**: drugi upit, ili isti izmenjen, otvara novu; **isti upit** izvršen ponovo (razmaci se ne računaju) **ažurira svoju karticu** umesto da otvori još jednu. **Zakačite** rezultat (čioda pored dugmeta Ponovi, ili meni kartice) da biste ga zadržali: isti upit tada otvara drugu karticu, za poređenje pre i posle. Mreža se sortira, menja joj se veličina, kopira se (vrednost, red, kolona, kao INSERT) i izvozi (dugme **Izvoz**) u **Excel**, **CSV**, **JSON**, **Parquet** (tipizovane kolone, komprimovano), **SQL** (jedna INSERT naredba po redu, za tabelu po izboru) ili **Markdown**. Kada mreža nije pročitala sve, **Svi redovi** ponovo čita upit i upisuje ga kako stiže, bez ograničenja i bez prolaska kroz mrežu (prikazan napredak, dugme Zaustavi; Excel staje na 1.048.575 redova). Cela tabela ili pogled se izvozi iz menija stabla (**Izvezi…**).',
         },
         {
           type: 'list',
@@ -289,7 +289,7 @@ export const sr: HelpContent = {
       title: 'Datoteke sa podacima',
       summary: 'Upiti u SQL-u nad CSV, JSON, Parquet ili Excel datotekama, bez uvoza.',
       keywords:
-        'csv tsv json jsonl parquet excel xlsx ods radna sveska datoteka podaci duckdb prevuci spajanje',
+        'csv tsv json jsonl parquet excel xlsx ods radna sveska datoteka podaci duckdb prevuci spajanje radionica priključi attach postgres mysql sqlite',
       blocks: [
         {
           type: 'p',
@@ -307,7 +307,27 @@ export const sr: HelpContent = {
         },
         {
           type: 'tip',
-          text: "Ništa se ne preuzima: DuckDB čitači za CSV, JSON i Parquet ugrađeni su u Datanuki (radne sveske čita sam Datanuki). `COPY (SELECT …) TO 'rezultat.parquet' (FORMAT parquet)` upisuje rezultat u Parquet.",
+          text: 'Datoteke ne traže nikakvo preuzimanje: DuckDB čitači za CSV, JSON i Parquet ugrađeni su u Datanuki (radne sveske čita sam Datanuki). Rezultat se izvozi u **Parquet** dugmetom Izvezi.',
+        },
+        { type: 'h', text: 'Radionica „Lokalni podaci”' },
+        {
+          type: 'p',
+          text: '„Otvori radionicu „Lokalni podaci”” (meni Fajl na početnoj strani, meni aplikacije, paleta) otvara DuckDB bazu **sačuvanu na ovom računaru**, u fascikli podataka Datanukija: datoteke prevučene u nju ostaju kao pogledi, a `CREATE TABLE prodaja_2024 AS SELECT …` čuva rezultat od jedne sesije do druge.',
+        },
+        { type: 'h', text: 'Priključene baze' },
+        {
+          type: 'p',
+          text: 'U kartici „Datoteke sa podacima” ili u radionici, dugme stabla **Priključi bazu…** (ili paleta) priključuje sačuvanu **PostgreSQL, MySQL, MariaDB, SQLite ili DuckDB** konekciju, uvek **samo za čitanje**: jedan upit tada spaja produkcionu tabelu sa CSV-om, ili dve baze međusobno.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Baza se čita pod imenom izvedenim iz konekcije: `SELECT … FROM prodaja.public.porudzbine p JOIN kupci_csv k ON …`; njena podrazumevana šema piše se i `prodaja.porudzbine`. Stablo prikazuje njene šeme kao `prodaja.public`.',
+            'Lozinku Datanuki čita iz priveska ključeva i predaje je DuckDB-u kroz privremenu tajnu, odmah obrisanu: ne pojavljuje se ni u upitima ni u `duckdb_secrets()`. Koristi se SSH tunel konekcije.',
+            'PostgreSQL, MySQL / MariaDB i SQLite traže **DuckDB proširenje**, koje ne dolazi uz Datanuki: preuzima se jednom (extensions.duckdb.org), **uz vašu saglasnost**, pa čuva na računaru.',
+            'Konekcija sa **maskiranim** podacima nikad se ne priključuje (DuckDB bi ih čitao nemaskirane); Oracle i SQL Server se ne priključuju (nema DuckDB proširenja).',
+            'Kartica čuva svoje priključene baze i ponovo ih priključuje pri sledećem otvaranju.',
+          ],
         },
       ],
     },

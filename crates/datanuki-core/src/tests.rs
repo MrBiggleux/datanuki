@@ -158,6 +158,7 @@ async fn check_export_query(sessions: &Sessions, id: &str, sql: &str, expected: 
         ExportFormat::Csv,
         ExportFormat::Markdown,
         ExportFormat::Xlsx,
+        ExportFormat::Parquet,
     ] {
         let path = dir.path().join(format!("all-{format:?}"));
         let mut last = 0;
@@ -198,6 +199,21 @@ async fn check_export_query(sessions: &Sessions, id: &str, sql: &str, expected: 
                 );
             }
             ExportFormat::Xlsx => assert_eq!(&bytes[..2], b"PK"),
+            ExportFormat::Parquet => {
+                assert_eq!(&bytes[..4], b"PAR1");
+                let check = duckdb::Connection::open_in_memory().unwrap();
+                let count: i64 = check
+                    .query_row(
+                        &format!(
+                            "SELECT count(*) FROM read_parquet('{}')",
+                            path.to_str().unwrap().replace('\'', "''")
+                        ),
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(count as usize, expected);
+            }
         }
     }
     // Annulé : erreur dite, fichier commencé supprimé.
@@ -2714,4 +2730,248 @@ async fn fermeture_d_une_session() {
         .await
         .unwrap();
     sessions.close(&again.session_id);
+}
+
+fn duckdb_config(file: &str) -> ConnectionConfig {
+    ConnectionConfig {
+        provider: Provider::Duckdb,
+        ..sqlite_config(file)
+    }
+}
+
+/// Base attachée à un onglet DuckDB (issue #15, phase 2) : un fichier DuckDB (sans
+/// extension, donc sans réseau), en lecture seule ; ses schémas nommés `base.schéma` dans
+/// l'arborescence, son schéma par défaut par le nom seul de la base ; extension absente
+/// refusée sans accord ; détachée.
+#[tokio::test]
+async fn duckdb_attaches_databases() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("stock.duckdb");
+    {
+        let other = duckdb::Connection::open(&file).unwrap();
+        other
+            .execute_batch(
+                "CREATE TABLE articles (id INTEGER PRIMARY KEY, libelle VARCHAR); \
+                 INSERT INTO articles VALUES (1, 'Vis'), (2, 'Écrou'); \
+                 CREATE SCHEMA ventes; \
+                 CREATE TABLE ventes.lignes (article_id INTEGER, quantite INTEGER); \
+                 INSERT INTO ventes.lignes VALUES (1, 10), (2, 5), (1, 3);",
+            )
+            .unwrap();
+    }
+    let sessions = Sessions::new();
+    let info = sessions
+        .open(&duckdb_config(":memory:"), None)
+        .await
+        .unwrap();
+    let id = info.session_id.clone();
+    let target = crate::attach::target(&duckdb_config(file.to_str().unwrap()), None).unwrap();
+    let alias = sessions
+        .attach_database(&id, "Stock", &target, false)
+        .await
+        .unwrap();
+    assert_eq!(alias, "Stock");
+    // Même nom une seconde fois : un autre alias.
+    let again = sessions.attach_database(&id, "stock", &target, false).await;
+    // Le même fichier ne s'attache pas deux fois (DuckDB le refuse) : erreur claire.
+    if let Ok(second) = &again {
+        assert_ne!(second, "Stock");
+        sessions.detach_database(&id, second).await.unwrap();
+    }
+
+    let schemas: Vec<String> = sessions
+        .schemas(&id)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|s| !s.is_system)
+        .map(|s| s.name)
+        .collect();
+    assert_eq!(schemas, ["main", "Stock.main", "Stock.ventes"]);
+    let tables = sessions
+        .objects(&id, "Stock.ventes", ObjectKind::Table)
+        .await
+        .unwrap();
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].name, "lignes");
+    assert_eq!(tables[0].schema, "Stock.ventes");
+    // Le nom seul de la base : son schéma par défaut.
+    let columns = sessions.columns(&id, "Stock", "articles").await.unwrap();
+    assert_eq!(
+        columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+        ["id", "libelle"]
+    );
+    assert!(columns[0].primary_key);
+    let completion = sessions.completion(&id, "Stock.ventes").await.unwrap();
+    assert_eq!(completion[0].table, "lignes");
+    // Rien de la base attachée dans le schéma de la base courante.
+    assert!(sessions.completion(&id, "main").await.unwrap().is_empty());
+
+    let joined = sessions
+        .execute(
+            &id,
+            "SELECT a.libelle, sum(l.quantite)::INTEGER AS total FROM \"Stock\".articles a \
+             JOIN \"Stock\".ventes.lignes l ON l.article_id = a.id GROUP BY ALL ORDER BY 1",
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        joined.first_rows,
+        vec![
+            vec![Value::Text("Vis".into()), Value::Int(13)],
+            vec![Value::Text("Écrou".into()), Value::Int(5)],
+        ]
+    );
+    // Lecture seule.
+    assert!(sessions
+        .execute(&id, "INSERT INTO \"Stock\".articles VALUES (3, 'Clou')", 1)
+        .await
+        .is_err());
+
+    // Extension absente (dossier d'extensions vide) : refus sans accord, rien téléchargé.
+    let empty = tempfile::tempdir().unwrap();
+    sessions
+        .execute(
+            &id,
+            &format!(
+                "SET extension_directory = '{}'",
+                empty.path().to_str().unwrap().replace('\'', "''")
+            ),
+            1,
+        )
+        .await
+        .unwrap();
+    let lite = crate::attach::target(&sqlite_config("/nonexistent/x.db"), None).unwrap();
+    let error = sessions
+        .attach_database(&id, "x", &lite, false)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::ExtensionMissing);
+    assert_eq!(error.subject.as_deref(), Some("sqlite"));
+
+    sessions.detach_database(&id, "Stock").await.unwrap();
+    let schemas = sessions.schemas(&id).await.unwrap();
+    assert!(!schemas.iter().any(|s| s.name.starts_with("Stock")));
+    sessions.close(&id);
+}
+
+/// Atelier « Données locales » : fichier DuckDB créé au premier usage, gardé d'une session à
+/// l'autre.
+#[tokio::test]
+async fn duckdb_workbench_is_created_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    // Dossier atteint par un lien (`/var` de macOS) : le chemin réel, connu une fois le fichier
+    // créé, diffère de celui de la première ouverture.
+    #[cfg(unix)]
+    let root = {
+        let link = root.join("lien");
+        std::fs::create_dir(root.join("reel")).unwrap();
+        std::os::unix::fs::symlink(root.join("reel"), &link).unwrap();
+        link
+    };
+    let file = root.join("données").join("workbench.duckdb");
+    crate::drivers::duckdb::set_workbench_file(file.clone());
+    let sessions = Sessions::new();
+    let config = duckdb_config(crate::attach::WORKBENCH_FILE);
+    let info = sessions.open(&config, None).await.unwrap();
+    assert!(file.exists());
+    // Deux onglets sur l'atelier : une seule base, chacun voit ce que l'autre valide.
+    let other = sessions.open(&config, None).await.unwrap();
+    sessions
+        .execute(
+            &info.session_id,
+            "CREATE TABLE gardee AS SELECT 42 AS reponse",
+            1,
+        )
+        .await
+        .unwrap();
+    let seen = sessions
+        .execute(&other.session_id, "SELECT reponse FROM gardee", 1)
+        .await
+        .unwrap();
+    assert_eq!(seen.first_rows, vec![vec![Value::Int(42)]]);
+    sessions.close(&other.session_id);
+    sessions.close(&info.session_id);
+    let info = sessions.open(&config, None).await.unwrap();
+    let kept = sessions
+        .execute(&info.session_id, "SELECT reponse FROM gardee", 1)
+        .await
+        .unwrap();
+    assert_eq!(kept.first_rows, vec![vec![Value::Int(42)]]);
+    sessions.close(&info.session_id);
+}
+
+/// Base PostgreSQL attachée à un onglet DuckDB : mot de passe par un secret temporaire,
+/// supprimé aussitôt (jamais dans `duckdb_secrets()` ni dans le chemin), jointure avec une
+/// table DuckDB. Télécharge l'extension `postgres` si besoin.
+#[tokio::test]
+async fn postgres_attached_to_duckdb() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let pg = sessions.open(&config, Some(&password)).await.unwrap();
+    for sql in [
+        "DROP TABLE IF EXISTS attach_test",
+        "CREATE TABLE attach_test (id INTEGER PRIMARY KEY, nom TEXT)",
+        "INSERT INTO attach_test VALUES (1, 'Alice'), (2, 'Bob')",
+    ] {
+        sessions.execute(&pg.session_id, sql, 1).await.unwrap();
+    }
+    let duck = sessions
+        .open(&duckdb_config(":memory:"), None)
+        .await
+        .unwrap();
+    let id = duck.session_id.clone();
+    let target = crate::attach::target(&config, Some(&password)).unwrap();
+    let alias = sessions
+        .attach_database(&id, "Base PG", &target, true)
+        .await
+        .unwrap();
+    assert_eq!(alias, "Base_PG");
+    let secrets = sessions
+        .execute(&id, "SELECT count(*) FROM duckdb_secrets()", 1)
+        .await
+        .unwrap();
+    assert_eq!(secrets.first_rows, vec![vec![Value::Int(0)]]);
+    let paths = sessions
+        .execute(
+            &id,
+            "SELECT path FROM duckdb_databases() WHERE database_name = 'Base_PG'",
+            1,
+        )
+        .await
+        .unwrap();
+    assert!(!format!("{:?}", paths.first_rows).contains(&password));
+    sessions
+        .execute(&id, "CREATE TABLE notes AS SELECT 2 AS id, 'vu' AS note", 1)
+        .await
+        .unwrap();
+    let joined = sessions
+        .execute(
+            &id,
+            "SELECT t.nom, n.note FROM Base_PG.attach_test t JOIN notes n ON n.id = t.id",
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        joined.first_rows,
+        vec![vec![Value::Text("Bob".into()), Value::Text("vu".into())]]
+    );
+    assert!(sessions
+        .objects(&id, "Base_PG.public", ObjectKind::Table)
+        .await
+        .unwrap()
+        .iter()
+        .any(|t| t.name == "attach_test"));
+    sessions.close(&id);
+    sessions
+        .execute(&pg.session_id, "DROP TABLE attach_test", 1)
+        .await
+        .unwrap();
+    sessions.close(&pg.session_id);
 }

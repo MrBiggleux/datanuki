@@ -1050,6 +1050,8 @@ pub enum ExportFormat {
     Sql,
     /// Tableau Markdown (documentation, tickets).
     Markdown,
+    /// Fichier Parquet typé, écrit par DuckDB (`parquet.rs`).
+    Parquet,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

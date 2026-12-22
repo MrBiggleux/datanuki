@@ -255,7 +255,7 @@ export const fr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Chaque requête a son **onglet de résultat** : une autre requête, ou la même modifiée, en ouvre un nouveau ; la **même requête** exécutée de nouveau (aux blancs près) **met à jour son onglet** au lieu d’en ouvrir un de plus. **Épinglez** un résultat (punaise à côté de Rejouer, ou menu de l’onglet) pour le garder : la même requête ouvre alors un autre onglet, pour comparer avant et après. La grille se trie, se redimensionne, se copie (valeur, ligne, colonne, en INSERT) et s’exporte (bouton **Exporter**) en **Excel**, **CSV**, **JSON**, **SQL** (une instruction INSERT par ligne, pour une table au choix) ou **Markdown**. Quand la grille n’a pas tout lu, **Toutes les lignes** relit la requête et l’écrit au fil de l’eau, sans limite ni passage par la grille (progression affichée, bouton Arrêter ; Excel s’arrête à 1 048 575 lignes). Une table ou une vue s’exporte entière depuis le menu de l’arborescence (**Exporter…**).',
+          text: 'Chaque requête a son **onglet de résultat** : une autre requête, ou la même modifiée, en ouvre un nouveau ; la **même requête** exécutée de nouveau (aux blancs près) **met à jour son onglet** au lieu d’en ouvrir un de plus. **Épinglez** un résultat (punaise à côté de Rejouer, ou menu de l’onglet) pour le garder : la même requête ouvre alors un autre onglet, pour comparer avant et après. La grille se trie, se redimensionne, se copie (valeur, ligne, colonne, en INSERT) et s’exporte (bouton **Exporter**) en **Excel**, **CSV**, **JSON**, **Parquet** (colonnes typées, compressé), **SQL** (une instruction INSERT par ligne, pour une table au choix) ou **Markdown**. Quand la grille n’a pas tout lu, **Toutes les lignes** relit la requête et l’écrit au fil de l’eau, sans limite ni passage par la grille (progression affichée, bouton Arrêter ; Excel s’arrête à 1 048 575 lignes). Une table ou une vue s’exporte entière depuis le menu de l’arborescence (**Exporter…**).',
         },
         {
           type: 'list',
@@ -289,7 +289,7 @@ export const fr: HelpContent = {
       title: 'Fichiers de données',
       summary: 'Interroger en SQL des fichiers CSV, JSON, Parquet ou Excel, sans les importer.',
       keywords:
-        'csv tsv json jsonl parquet excel xlsx ods classeur fichier données duckdb glisser déposer jointure',
+        'csv tsv json jsonl parquet excel xlsx ods classeur fichier données duckdb glisser déposer jointure atelier attacher attach postgres mysql sqlite',
       blocks: [
         {
           type: 'p',
@@ -307,7 +307,27 @@ export const fr: HelpContent = {
         },
         {
           type: 'tip',
-          text: "Rien n’est téléchargé : les lecteurs CSV, JSON et Parquet de DuckDB sont intégrés à Datanuki (les classeurs sont lus par Datanuki lui-même). `COPY (SELECT …) TO 'resultat.parquet' (FORMAT parquet)` écrit un résultat en Parquet.",
+          text: 'Les fichiers ne demandent aucun téléchargement : les lecteurs CSV, JSON et Parquet de DuckDB sont intégrés à Datanuki (les classeurs sont lus par Datanuki lui-même). Un résultat s’exporte en **Parquet** depuis le bouton Exporter.',
+        },
+        { type: 'h', text: 'Atelier « Données locales »' },
+        {
+          type: 'p',
+          text: '« Ouvrir l’atelier « Données locales » » (menu Fichier de l’accueil, menu de l’application, palette) ouvre une base DuckDB **gardée sur ce poste**, dans le dossier des données de Datanuki : les fichiers qu’on y dépose y restent en vues, et `CREATE TABLE ventes_2024 AS SELECT …` y garde un résultat d’une session à l’autre.',
+        },
+        { type: 'h', text: 'Bases attachées' },
+        {
+          type: 'p',
+          text: 'Dans un onglet « Fichiers de données » ou dans l’atelier, le bouton **Attacher une base…** de l’arborescence (ou la palette) attache une connexion enregistrée **PostgreSQL, MySQL, MariaDB, SQLite ou DuckDB**, toujours en **lecture seule** : une seule requête joint alors une table de production à un CSV, ou deux bases entre elles.',
+        },
+        {
+          type: 'list',
+          items: [
+            'La base se lit sous un nom tiré de la connexion : `SELECT … FROM ventes.public.commandes c JOIN clients_csv k ON …` ; son schéma par défaut s’écrit aussi `ventes.commandes`. L’arborescence montre ses schémas sous la forme `ventes.public`.',
+            'Le mot de passe est lu dans le trousseau par Datanuki et passé à DuckDB par un secret temporaire, supprimé aussitôt : il n’apparaît ni dans les requêtes ni dans `duckdb_secrets()`. Le tunnel SSH de la connexion est utilisé.',
+            'PostgreSQL, MySQL / MariaDB et SQLite demandent une **extension DuckDB**, qui n’est pas fournie avec Datanuki : elle est téléchargée une fois (extensions.duckdb.org), **après votre accord**, puis gardée sur le poste.',
+            'Une connexion aux données **masquées** n’est jamais attachée (DuckDB les lirait en clair) ; Oracle et SQL Server ne s’attachent pas (pas d’extension DuckDB).',
+            'L’onglet garde ses bases attachées et les attache de nouveau à sa prochaine ouverture.',
+          ],
         },
       ],
     },

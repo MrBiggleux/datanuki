@@ -5,6 +5,10 @@ export const dataFiles: Messages['dataFiles'] = {
   openHint: 'CSV, JSON, Parquet ili Excel, upiti u SQL-u preko DuckDB-a',
   pickTitle: 'Otvori datoteke sa podacima',
   connectionName: 'Datoteke sa podacima',
+  workbenchName: 'Lokalni podaci',
+  workbenchOpen: 'Otvori radionicu „Lokalni podaci”',
+  workbenchHint:
+    'DuckDB baza sačuvana na ovom računaru: vaše datoteke, tabele i upiti od jedne sesije do druge',
   connectionFailed: 'Konekcija „Datoteke sa podacima“ ne može da se napravi',
   opened: {
     one: 'Otvorena je {count} datoteka',

@@ -73,6 +73,15 @@
     batched INSERT); names from the file name, without collision. UI: the "Data files"
     connection (any in-memory DuckDB, created on first use), `SessionTab.dataFiles` attached
     again whenever the tab's session opens (`onSessionOpened` in `store/sessions.ts`).
+    "Local data" workbench: `:workbench:` resolved to `workbench.duckdb` in the application's
+    data folder (created on first use). A DuckDB file is opened once per process (`open_shared`):
+    every other connection to it is a clone on the same instance, since two instances writing
+    the same file would damage it. Attached databases (`attach.rs`): a saved PostgreSQL,
+    MySQL / MariaDB, SQLite or DuckDB connection attached `READ_ONLY` by `ATTACH`, its password
+    (read from the keyring by the engine) passed through a temporary DuckDB secret dropped right
+    after; the scanner extensions are not compiled in, DuckDB downloads them only once the user
+    has agreed (`ExtensionMissing`, then `install`); masked connections are refused. Their
+    schemas appear as `base.schema` in the catalog.
 - **Sessions** (`session.rs`): one session per tab, one statement at a time (lock), but
   cancellable while running. Rows stay in the engine: the UI receives the first page, fetches
   the rest page by page and exports without moving everything across. The catalog (schemas,

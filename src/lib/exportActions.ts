@@ -15,6 +15,7 @@ export const EXPORT_EXTENSIONS: Record<ExportFormat, string> = {
   json: 'json',
   sql: 'sql',
   markdown: 'md',
+  parquet: 'parquet',
 };
 
 /** Ce qui est exporté : un résultat de la grille, une requête, ou les deux. */

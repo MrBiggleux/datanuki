@@ -91,6 +91,8 @@ export const errors = {
   terminalReadOnly: '« {subject} » est en lecture seule : pas de terminal connecté',
   terminalMasked: 'Les données de « {subject} » sont masquées : pas de terminal connecté',
   terminalConfirm: '« {subject} » est une base de production : ouverture du terminal à confirmer',
+  extensionMissing: 'Extension DuckDB « {subject} » à télécharger',
+  attachMasked: 'Les données de « {subject} » sont masquées : la base n’est pas attachée',
   updatesDisabled: 'Mises à jour automatiques désactivées sur ce poste (DATANUKI_UPDATES)',
   updateCheck: 'Recherche de mise à jour impossible ({subject} injoignable ?)',
   updateUnavailable:

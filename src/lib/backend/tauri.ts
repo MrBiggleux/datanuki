@@ -306,6 +306,9 @@ export const tauriBackend: Backend = {
       true,
     ),
   attachDataFile: (sessionId, path) => call<never>('attach_data_file')({ sessionId, path }),
+  attachConnection: (sessionId, connectionId, install) =>
+    call<never>('attach_connection')({ sessionId, connectionId, install }),
+  detachDatabase: (sessionId, alias) => call<never>('detach_database')({ sessionId, alias }),
   dependencies: (sessionId, object) => call<never>('dependencies')({ sessionId, object }),
   dependenciesPart: (sessionId, object, direction) =>
     call<never>('dependencies_part')({ sessionId, object, direction }),
