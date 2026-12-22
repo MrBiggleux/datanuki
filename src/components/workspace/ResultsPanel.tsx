@@ -279,13 +279,22 @@ function RunInfo({
   const outcome = run.outcome;
   if (run.status === 'running' || run.fetching)
     return (
-      <button
-        type="button"
-        className="btn small ghost danger-text"
-        onClick={() => void cancelRun(tabId, sheetId)}
-      >
-        <CircleStop size={14} /> {t('workspace.toolbar.cancel')}
-      </button>
+      <div className="run-info">
+        {run.fetching && (
+          <>
+            <Spinner size={13} />
+            <span className="faint">{t('workspace.results.fetching')}</span>
+            <Elapsed run={run} after={1000} />
+          </>
+        )}
+        <button
+          type="button"
+          className="btn small ghost danger-text"
+          onClick={() => void cancelRun(tabId, sheetId)}
+        >
+          <CircleStop size={14} /> {t('workspace.toolbar.cancel')}
+        </button>
+      </div>
     );
   if (!outcome) return null;
   const name = sheetTitle.startsWith('#') ? tableOf(run.sql) : sheetTitle;
@@ -308,10 +317,7 @@ function RunInfo({
         <button
           type="button"
           className="btn small ghost"
-          title={t('workspace.results.fetchMoreHint', {
-            count: maxRows,
-            total: outcome.rowCount + maxRows,
-          })}
+          title={t('workspace.results.fetchMoreHint', { count: maxRows })}
           onClick={() => void fetchMoreRows(tabId, sheetId, run.id)}
         >
           <ChevronDown size={14} /> {t('workspace.results.fetchMore', { count: maxRows })}
@@ -599,14 +605,13 @@ function RunView({ run, tabId, sheetId }: { run?: Run; tabId: string; sheetId: s
   const t = useT();
   const ai = useAiEnabled();
   if (!run) return <Empty icon={<Play size={26} />} title={t('workspace.results.empty')} />;
-  if (run.status === 'running' || run.fetching)
+  // Lignes suivantes en cours de lecture (`fetching`) : la grille reste affichée. Astuce React :
+  // remplacée par un écran d'attente, elle serait démontée et perdrait sa position et son tri.
+  if (run.status === 'running')
     return (
-      <Empty
-        icon={<Spinner size={22} />}
-        title={t(run.fetching ? 'workspace.results.fetching' : 'workspace.results.running')}
-      >
+      <Empty icon={<Spinner size={22} />} title={t('workspace.results.running')}>
         <Elapsed run={run} className="run-elapsed" />
-        {!run.fetching && <WaitingNote tabId={tabId} sheetId={sheetId} />}
+        <WaitingNote tabId={tabId} sheetId={sheetId} />
         <button type="button" className="btn small" onClick={() => void cancelRun(tabId, sheetId)}>
           <CircleStop size={14} /> {t('workspace.toolbar.cancel')}
         </button>

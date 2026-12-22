@@ -12,7 +12,9 @@ use oracle::sql_type::OracleType;
 use oracle::{Connection, Connector, Privilege, SqlValue};
 use tokio::sync::mpsc::{Sender, UnboundedSender};
 
-use crate::driver::{first_keyword, missing, Canceller, Driver, ScanItem, SCAN_BATCH};
+use crate::driver::{
+    first_keyword, missing, next_cursor, pageable, Canceller, Driver, ScanItem, SCAN_BATCH,
+};
 use crate::notifications::{ListenRequest, Notification, NotifyMessage};
 use crate::plan::{self, OraclePlanRow, Plan};
 use crate::types::*;
@@ -61,6 +63,47 @@ struct Link {
     /// Transaction perdue à la réouverture, pas encore signalée (l'appel qui a rouvert a pu
     /// être abandonné en route : délai de `Sessions::in_transaction`).
     lost: AtomicBool,
+    /// Curseurs gardés ouverts, du plus ancien au plus récent (`MAX_CURSORS` au plus).
+    cursors: Mutex<Vec<OracleCursor>>,
+}
+
+/// Requête dont la suite n'a pas encore été lue : un curseur Oracle n'occupe pas la connexion et
+/// ne garde aucun verrou, il survit aux instructions suivantes.
+struct OracleCursor {
+    id: CursorId,
+    rows: oracle::ResultSet<'static, oracle::Row>,
+    types: Vec<OracleType>,
+    /// Ligne lue en trop pour savoir s'il en restait.
+    pending: Option<Row>,
+}
+
+impl OracleCursor {
+    fn read(&mut self, max_rows: usize) -> std::result::Result<CursorRows, oracle::Error> {
+        let mut rows: Vec<Row> = self.pending.take().into_iter().collect();
+        while rows.len() <= max_rows {
+            let Some(row) = self.rows.next() else {
+                return Ok(CursorRows { rows, more: false });
+            };
+            rows.push(
+                row?.sql_values()
+                    .iter()
+                    .zip(&self.types)
+                    .map(|(v, ty)| value(ty, v))
+                    .collect(),
+            );
+        }
+        self.pending = rows.pop();
+        Ok(CursorRows { rows, more: true })
+    }
+}
+
+/// Curseurs gardés au plus par connexion (`OPEN_CURSORS` est souvent limité à 300 par session).
+const MAX_CURSORS: usize = 10;
+
+/// Curseur qui ne peut plus être lu, sans que la requête soit en cause : trop ancien (ORA-01555),
+/// invalidé (ORA-01002), table changée (ORA-08103), heure avec fuseau (ORA-01805, voir `query`).
+fn stale_cursor(e: &oracle::Error) -> bool {
+    matches!(e.oci_code(), Some(1555 | 1002 | 8103 | 1805))
 }
 
 /// Fermeture de la connexion hors du fil qui relâche le pilote (fermeture de la feuille,
@@ -74,8 +117,9 @@ impl Drop for Link {
             .get_mut()
             .unwrap_or_else(|e| e.into_inner())
             .take();
+        let cursors = std::mem::take(self.cursors.get_mut().unwrap_or_else(|e| e.into_inner()));
         if let Some(conn) = conn {
-            crate::session::release_later(conn);
+            crate::session::release_later((cursors, conn));
         }
     }
 }
@@ -114,7 +158,8 @@ impl Link {
                     .map_err(sql_error)?;
             }
             let old = lock(&link.conn).replace(Arc::new(conn));
-            drop(old);
+            let cursors = std::mem::take(&mut *lock(&link.cursors));
+            drop((cursors, old));
             if link.in_tx.swap(false, Ordering::Relaxed) {
                 link.lost.store(true, Ordering::Relaxed);
             }
@@ -411,10 +456,13 @@ impl OracleDriver {
                     "SELECT i.index_name, ic.column_name, i.uniqueness,
                    CASE WHEN EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner
                      AND k.table_name = i.table_name AND k.index_name = i.index_name
-                     AND k.constraint_type = 'U') THEN 'Y' ELSE 'N' END, ic.descend
+                     AND k.constraint_type = 'U') THEN 'Y' ELSE 'N' END, ic.descend,
+                   ie.column_expression
                  FROM all_indexes i
                  JOIN all_ind_columns ic ON ic.index_owner = i.owner
                    AND ic.index_name = i.index_name
+                 LEFT JOIN all_ind_expressions ie ON ie.index_owner = i.owner
+                   AND ie.index_name = i.index_name AND ie.column_position = ic.column_position
                  WHERE i.table_owner = :1 AND i.table_name = :2 AND i.index_type <> 'LOB'
                    AND NOT EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner
                      AND k.table_name = i.table_name AND k.index_name = i.index_name
@@ -424,11 +472,7 @@ impl OracleDriver {
                 )
                 .await?;
             super::group_indexes(rows.iter().map(|r| {
-                let column = if text(r, 4) == "DESC" {
-                    format!("{} DESC", text(r, 1))
-                } else {
-                    text(r, 1)
-                };
+                let column = index_column(&text(r, 1), &text(r, 5), &text(r, 4));
                 (
                     text(r, 0),
                     column,
@@ -514,6 +558,7 @@ impl OracleDriver {
                 broken: AtomicBool::new(false),
                 in_tx: AtomicBool::new(false),
                 lost: AtomicBool::new(false),
+                cursors: Mutex::new(Vec::new()),
             }),
             identity_columns,
             virtual_columns,
@@ -620,6 +665,32 @@ impl OracleDriver {
             }
             other => other,
         }
+    }
+
+    /// `execute`, avec un curseur gardé ouvert si `paged` et si la requête s'y prête.
+    async fn execute_with(
+        &mut self,
+        sql: &str,
+        max_rows: usize,
+        paged: bool,
+    ) -> Result<StatementResult> {
+        let sql = match sqlplus(sql) {
+            Some(SqlPlus::Prompt(text)) => {
+                return Ok(StatementResult {
+                    messages: vec![text],
+                    ..StatementResult::default()
+                })
+            }
+            Some(SqlPlus::Ignored) => return Ok(StatementResult::default()),
+            Some(SqlPlus::Exec(block)) => block,
+            None => normalize(sql),
+        };
+        let auto = !self.manual;
+        let link = (paged && pageable(&sql)).then(|| self.link.clone());
+        self.retrying(&sql.clone(), move |conn| {
+            run_statement(conn, &sql, max_rows, auto, link.as_deref())
+        })
+        .await
     }
 
     /// Lignes d'une requête de métadonnées, chaque colonne en texte.
@@ -1005,6 +1076,7 @@ fn run_statement(
     sql: &str,
     max_rows: usize,
     auto: bool,
+    keep: Option<&Link>,
 ) -> Result<StatementResult> {
     let mut stmt = conn
         .statement(sql)
@@ -1017,7 +1089,7 @@ fn run_statement(
     let commit = auto && (!stmt.is_query() || sql.to_ascii_lowercase().contains(" for update"));
     if stmt.is_query() {
         drop(stmt);
-        query(conn, sql, max_rows, &mut result)?;
+        query(conn, sql, max_rows, &mut result, keep)?;
     } else {
         stmt.execute(&[]).map_err(sql_error)?;
         if stmt.is_dml() {
@@ -1381,9 +1453,10 @@ fn query(
     sql: &str,
     max_rows: usize,
     result: &mut StatementResult,
+    keep: Option<&Link>,
 ) -> Result<()> {
     let mut columns = Columns::new();
-    match run_query(conn, sql, max_rows, result, &mut columns) {
+    match run_query(conn, sql, max_rows, result, &mut columns, keep) {
         Err(e) if e.oci_code() == Some(1805) => {
             // Erreur dès l'exécution : colonnes décrites sans ramener de ligne.
             if columns.is_empty() {
@@ -1398,7 +1471,8 @@ fn query(
             };
             result.rows.clear();
             result.truncated = false;
-            run_query(conn, &retry, max_rows, result, &mut Columns::new()).map_err(sql_error)?;
+            run_query(conn, &retry, max_rows, result, &mut Columns::new(), keep)
+                .map_err(sql_error)?;
             // Types d'origine affichés (TIMESTAMP WITH TIME ZONE…), valeurs en texte.
             result.columns = column_metas(&columns);
             Ok(())
@@ -1415,19 +1489,37 @@ fn statement(conn: &Connection, sql: &str) -> Result<oracle::Statement> {
         .map_err(sql_error)
 }
 
+/// `keep` : lien où garder le curseur s'il reste des lignes à lire.
 fn run_query(
     conn: &Connection,
     sql: &str,
     max_rows: usize,
     result: &mut StatementResult,
     columns: &mut Columns,
+    keep: Option<&Link>,
 ) -> std::result::Result<(), oracle::Error> {
-    let mut stmt = conn.statement(sql).fetch_array_size(500).build()?;
-    let rows = stmt.query(&[])?;
+    let stmt = conn.statement(sql).fetch_array_size(500).build()?;
+    let rows = stmt.into_result_set::<oracle::Row>(&[])?;
     *columns = columns_of(&rows);
     result.columns = column_metas(columns);
-    let types: Vec<OracleType> = columns.iter().map(|(_, ty)| ty.clone()).collect();
-    fetch(rows, &types, max_rows, result)
+    let mut cursor = OracleCursor {
+        id: next_cursor(),
+        rows,
+        types: columns.iter().map(|(_, ty)| ty.clone()).collect(),
+        pending: None,
+    };
+    let page = cursor.read(max_rows)?;
+    result.rows = page.rows;
+    result.truncated = page.more;
+    if let (true, Some(link)) = (page.more, keep) {
+        result.cursor = Some(cursor.id);
+        let mut cursors = lock(&link.cursors);
+        if cursors.len() >= MAX_CURSORS {
+            cursors.remove(0);
+        }
+        cursors.push(cursor);
+    }
+    Ok(())
 }
 
 /// Lignes d'une requête, au plus `max_rows` (au-delà : `truncated`).
@@ -1536,6 +1628,24 @@ fn column_default(data_default: Option<&str>, virtual_column: bool) -> Option<St
         .then(|| text.to_string())
 }
 
+/// Colonne d'un index telle qu'elle s'écrit dans CREATE INDEX. Descendante ou calculée, Oracle
+/// l'indexe par une colonne cachée (`SYS_NC00011$`) : son expression (ALL_IND_EXPRESSIONS) la
+/// remplace, sans les guillemets d'une simple colonne (`"TOTAL"`).
+fn index_column(column: &str, expression: &str, descend: &str) -> String {
+    let expression = expression.trim();
+    let name = expression
+        .strip_prefix('"')
+        .and_then(|e| e.strip_suffix('"'))
+        .filter(|e| !e.contains('"'))
+        .unwrap_or(expression);
+    let shown = if name.is_empty() { column } else { name };
+    if descend == "DESC" {
+        format!("{shown} DESC")
+    } else {
+        shown.to_string()
+    }
+}
+
 fn object_type(kind: ObjectKind) -> Option<&'static str> {
     OBJECT_TYPES
         .iter()
@@ -1568,22 +1678,62 @@ impl Driver for OracleDriver {
     }
 
     async fn execute(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
-        let sql = match sqlplus(sql) {
-            Some(SqlPlus::Prompt(text)) => {
-                return Ok(StatementResult {
-                    messages: vec![text],
-                    ..StatementResult::default()
-                })
+        self.execute_with(sql, max_rows, false).await
+    }
+
+    async fn execute_paged(&mut self, sql: &str, max_rows: usize) -> Result<StatementResult> {
+        self.execute_with(sql, max_rows, true).await
+    }
+
+    fn has_cursor(&self, id: CursorId) -> bool {
+        lock(&self.link.cursors).iter().any(|c| c.id == id)
+    }
+
+    async fn fetch_cursor(&mut self, id: CursorId, max_rows: usize) -> Result<Option<CursorRows>> {
+        // Connexion trouvée coupée : rouverte, ses curseurs sont perdus.
+        let link = self.link.clone();
+        self.with(move |_| {
+            let mut cursor = {
+                let mut cursors = lock(&link.cursors);
+                let Some(at) = cursors.iter().position(|c| c.id == id) else {
+                    return Ok(None);
+                };
+                cursors.remove(at)
+            };
+            match cursor.read(max_rows) {
+                Ok(page) => {
+                    if page.more {
+                        lock(&link.cursors).push(cursor);
+                    }
+                    Ok(Some(page))
+                }
+                Err(e) if stale_cursor(&e) => Ok(None),
+                Err(e) => match sql_error(e) {
+                    e if e.code == ErrorCode::ConnectionLost => {
+                        link.broken.store(true, Ordering::Relaxed);
+                        Ok(None)
+                    }
+                    e => Err(e),
+                },
             }
-            Some(SqlPlus::Ignored) => return Ok(StatementResult::default()),
-            Some(SqlPlus::Exec(block)) => block,
-            None => normalize(sql),
-        };
-        let auto = !self.manual;
-        self.retrying(&sql.clone(), move |conn| {
-            run_statement(conn, &sql, max_rows, auto)
         })
         .await
+    }
+
+    async fn close_cursor(&mut self, id: CursorId) {
+        let cursor = {
+            let mut cursors = lock(&self.link.cursors);
+            let at = cursors.iter().position(|c| c.id == id);
+            at.map(|at| cursors.remove(at))
+        };
+        if let Some(cursor) = cursor {
+            crate::session::release_later(cursor);
+        }
+    }
+
+    /// Aucun verrou, connexion libre : le curseur peut attendre longtemps.
+    fn cursor_idle(&self) -> Duration {
+        Duration::from_secs(15 * 60)
     }
 
     /// Requête lue par lots de `SCAN_BATCH` lignes, envoyés au fil de l'eau : une grande table
@@ -2123,12 +2273,36 @@ impl Driver for OracleDriver {
             }
             _ => return Ok(Vec::new()),
         };
-        let rows = self.rows(sql, vec![schema.into(), table.into()]).await?;
+        let mut rows = self.rows(sql, vec![schema.into(), table.into()]).await?;
+        // Clé primaire d'abord.
+        if kind == ObjectKind::Index {
+            rows.sort_by_key(|r| r[1].as_deref() != Some("P"));
+        }
+        // Index sur une expression : LISTAGG ne sait pas lire ALL_IND_EXPRESSIONS (un LONG).
+        let hidden = kind == ObjectKind::Index
+            && rows
+                .iter()
+                .any(|r| r[2].as_deref().is_some_and(|c| c.contains("SYS_NC")));
+        let expressions: HashMap<String, String> = if hidden {
+            self.design(schema, table, &[DesignPart::Indexes])
+                .await?
+                .indexes
+                .into_iter()
+                .map(|i| (i.name, i.columns.join(", ")))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         Ok(rows
             .into_iter()
             .map(|r| {
                 let flag = r[1].clone().unwrap_or_default();
-                let extra = r[2].clone().unwrap_or_default();
+                let extra = r[0]
+                    .as_ref()
+                    .and_then(|name| expressions.get(name))
+                    .or(r[2].as_ref())
+                    .cloned()
+                    .unwrap_or_default();
                 let object_kind = if kind == ObjectKind::Index && flag == "P" {
                     ObjectKind::PrimaryKey
                 } else {
@@ -2405,10 +2579,13 @@ impl Driver for OracleDriver {
                 "SELECT i.table_name, i.index_name, ic.column_name, i.uniqueness,
                    CASE WHEN EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner
                      AND k.table_name = i.table_name AND k.index_name = i.index_name
-                     AND k.constraint_type = 'U') THEN 'Y' ELSE 'N' END, ic.descend
+                     AND k.constraint_type = 'U') THEN 'Y' ELSE 'N' END, ic.descend,
+                   ie.column_expression
                  FROM all_indexes i
                  JOIN all_ind_columns ic ON ic.index_owner = i.owner
                    AND ic.index_name = i.index_name
+                 LEFT JOIN all_ind_expressions ie ON ie.index_owner = i.owner
+                   AND ie.index_name = i.index_name AND ie.column_position = ic.column_position
                  WHERE i.table_owner = :1 AND i.index_type <> 'LOB'
                    AND NOT EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner
                      AND k.table_name = i.table_name AND k.index_name = i.index_name
@@ -2418,11 +2595,7 @@ impl Driver for OracleDriver {
             )
             .await?;
         let indexes = super::by_table(rows.iter().map(|r| {
-            let column = if text(r, 5) == "DESC" {
-                format!("{} DESC", text(r, 2))
-            } else {
-                text(r, 2)
-            };
+            let column = index_column(&text(r, 2), &text(r, 6), &text(r, 5));
             (
                 text(r, 0),
                 (
@@ -2776,6 +2949,23 @@ fn routine_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colonnes_d_index() {
+        assert_eq!(index_column("NOM", "", "ASC"), "NOM");
+        assert_eq!(
+            index_column("SYS_NC00011$", "\"TOTAL\"", "DESC"),
+            "TOTAL DESC"
+        );
+        assert_eq!(
+            index_column("SYS_NC00012$", "LOWER(\"NOM\")", "ASC"),
+            "LOWER(\"NOM\")"
+        );
+        assert_eq!(
+            index_column("SYS_NC00013$", "\"A\"||\"B\"", "ASC"),
+            "\"A\"||\"B\""
+        );
+    }
 
     #[test]
     fn column_defaults() {

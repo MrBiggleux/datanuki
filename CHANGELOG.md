@@ -31,6 +31,14 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Security: a binary value or an EXEC statement starting with many repeated comments no longer freezes the interface; the password of the utPLSQL account prepared by “Prepare tests…” is drawn evenly over all its characters
 * Export and import: SQL export of a DuckDB table writes binary values that DuckDB accepts; importing a file into a wide Oracle table no longer exceeds its limit of 999 values per statement
 * Results: pasting several rows into a sorted grid fills the rows as displayed, no longer in the order of the query
+* SQL Server: `CREATE` or `ALTER` of a view, procedure, function, trigger or schema works from a worksheet (it always failed, “must be the first statement in a query batch”), a `#temporary` table stays after the statement that creates it, and a typed `COMMIT` or `ROLLBACK` no longer reports a transaction count error
+* Oracle: descending and function-based indexes show their column or expression instead of `SYS_NC00011$`, in the table designer, the tree and the comparison; the primary key comes first among a table’s indexes
+* PostgreSQL: cancelling a query at the very moment it starts always stops it
+* PostgreSQL and SQL Server, manual commit: the tree and autocompletion no longer wait for a long query of the worksheet when no change is pending
+
+### ⚡ Performance
+
+* “+N rows” and “All rows” no longer run the query again on PostgreSQL, SQL Server and Oracle: the read resumes where it stopped, and the grid keeps its position, its sort and its edits. SQL Server and PostgreSQL also stop sending the rest of a huge table once the limit is reached. The pending read is closed after a while (30 seconds on SQL Server, one minute on PostgreSQL, a quarter of an hour on Oracle), or before any change made from Datanuki, so that it holds no lock for long; “+N rows” then runs the query again, as before
 
 ## 0.8.2 (2026-12-18)
 

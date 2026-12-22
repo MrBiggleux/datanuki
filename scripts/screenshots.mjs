@@ -9,100 +9,166 @@ const url = process.env.DATANUKI_URL ?? 'http://localhost:1420';
 const out = process.argv[2] ?? 'screenshots';
 const theme = process.env.DATANUKI_THEME ?? 'dark';
 const language = process.env.DATANUKI_LANG ?? 'fr';
-// `DATANUKI_SHOTS=saisons` : seulement les captures des thèmes « Saisons » (fin du script).
-const only = process.env.DATANUKI_SHOTS;
+// `DATANUKI_SHOTS=saisons`, `mysql,duckdb`… : seulement ces scènes.
+const only = process.env.DATANUKI_SHOTS?.split(',');
+// Scènes indépendantes : chacune a sa page (réglages et connexions à elle), l'échec de l'une
+// n'empêche pas les autres.
+const SCENES = {
+  accueil,
+  oracle,
+  sqlserver,
+  postgres,
+  fichier,
+  mysql,
+  duckdb,
+  conception,
+  diagramme,
+  comparaison,
+};
 mkdirSync(out, { recursive: true });
 
 // CHROMIUM_PATH : navigateur déjà installé (sinon celui de Playwright, `npx playwright install`).
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-const page = await browser.newPage({
-  viewport: { width: 1440, height: 900 },
-  deviceScaleFactor: 1,
-});
-page.on('pageerror', (e) => console.error('Erreur de la page :', e.message));
-await page.addInitScript(
-  ([theme, language]) => {
-    if (localStorage.getItem('datanuki.screens')) return;
-    localStorage.clear();
-    localStorage.setItem('datanuki.screens', '1');
-    localStorage.setItem(
-      'datanuki.settings',
-      JSON.stringify({ state: { language, theme }, version: 1 }),
-    );
-    localStorage.setItem(
-      'datanuki.connections',
-      JSON.stringify({
-        state: {
-          lastUsed: {
-            'demo-sqlserver': Date.now() - 3 * 3600_000,
-            'demo-postgres': Date.now() - 26 * 3600_000,
-            'demo-oracle': Date.now() - 12 * 60_000,
-          },
-          opens: { 'demo-sqlserver': 42, 'demo-postgres': 5, 'demo-oracle': 17 },
-        },
-        version: 1,
-      }),
-    );
-    // Compteurs d'exécution (statistiques de la vue liste de l'accueil).
-    localStorage.setItem(
-      'datanuki.history',
-      JSON.stringify({
-        state: {
-          byConnection: {},
-          stats: {
-            'demo-sqlserver': { queries: 1284, errors: 37, totalMs: 1284 * 182 },
-            'demo-oracle': { queries: 412, errors: 3, totalMs: 412 * 640 },
-            'demo-postgres': { queries: 88, errors: 0, totalMs: 88 * 35 },
-          },
-        },
-        version: 1,
-      }),
-    );
-  },
-  [theme, language],
-);
-
-const shot = async (name) => {
-  await page.waitForTimeout(450);
-  await page.screenshot({ path: `${out}/${name}.png` });
-  console.log(`${out}/${name}.png`);
+const failed = [];
+const run = async (name, scene) => {
+  const started = Date.now();
+  try {
+    await scene();
+    console.log(`${name} : ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  } catch (error) {
+    failed.push(name);
+    console.error(`${name} : ${error.message}`);
+  }
 };
 
-/** Tape une requête dans l'éditeur visible (remplace son contenu). */
-const typeSql = async (sql) => {
-  const editor = page.locator('.sheet-editor:not([hidden]) .cm-content');
-  await editor.click();
-  await page.keyboard.press('Control+a');
-  await page.keyboard.press('Delete');
-  await page.keyboard.insertText(sql);
+const scenes = [
+  ...Object.entries(SCENES).map(([name, scene]) => [name, () => withPage(name, scene)]),
+  ['saisons', seasonShots],
+];
+const queue = scenes.filter(([name]) => !only || only.includes(name));
+// Quatre scènes à la fois au plus : au-delà, les délais d'un petit poste seraient dépassés.
+const worker = async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) await run(...next);
 };
-
-try {
-  if (only !== 'saisons') await mainShots();
-  await seasonShots();
-} catch (error) {
-  // En cas d'échec : capture de l'état de la page pour comprendre.
-  console.error(error.message);
-  await page.screenshot({ path: `${out}/erreur.png` }).catch(() => undefined);
+await Promise.all(Array.from({ length: 4 }, worker));
+await browser.close();
+if (failed.length) {
+  console.error(`Scènes en échec : ${failed.join(', ')}`);
   process.exitCode = 1;
-} finally {
-  await browser.close();
 }
 
-/** Captures de l'application, dans l'ordre du README. */
-async function mainShots() {
-  await page.goto(url);
-  await page.waitForSelector('.connection-card');
+/** Page neuve pour une scène, avec ses outils ; en cas d'échec, l'état de la page est gardé. */
+async function withPage(name, scene) {
+  // Un contexte par page : stockage local à part.
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => console.error(`Erreur de la page (${name}) :`, e.message));
+  await page.addInitScript(
+    ([theme, language]) => {
+      if (localStorage.getItem('datanuki.screens')) return;
+      localStorage.clear();
+      localStorage.setItem('datanuki.screens', '1');
+      localStorage.setItem(
+        'datanuki.settings',
+        JSON.stringify({ state: { language, theme }, version: 1 }),
+      );
+      localStorage.setItem(
+        'datanuki.connections',
+        JSON.stringify({
+          state: {
+            lastUsed: {
+              'demo-sqlserver': Date.now() - 3 * 3600_000,
+              'demo-postgres': Date.now() - 26 * 3600_000,
+              'demo-oracle': Date.now() - 12 * 60_000,
+            },
+            opens: { 'demo-sqlserver': 42, 'demo-postgres': 5, 'demo-oracle': 17 },
+          },
+          version: 1,
+        }),
+      );
+      // Compteurs d'exécution (statistiques de la vue liste de l'accueil).
+      localStorage.setItem(
+        'datanuki.history',
+        JSON.stringify({
+          state: {
+            byConnection: {},
+            stats: {
+              'demo-sqlserver': { queries: 1284, errors: 37, totalMs: 1284 * 182 },
+              'demo-oracle': { queries: 412, errors: 3, totalMs: 412 * 640 },
+              'demo-postgres': { queries: 88, errors: 0, totalMs: 88 * 35 },
+            },
+          },
+          version: 1,
+        }),
+      );
+    },
+    [theme, language],
+  );
+
+  const shot = async (file) => {
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `${out}/${file}.png` });
+    console.log(`${out}/${file}.png`);
+  };
+
+  /** Ouvre une connexion de l'accueil (mot de passe demandé : n'importe lequel en démo). */
+  const open = async (connection) => {
+    await page.locator('.connection-card', { hasText: connection }).click();
+    const tree = page.locator('.page:not([hidden]) .tree-object').first();
+    const password = page.locator('.modal input[type="password"]');
+    // Tunnel SSH : empreinte du serveur approuvée à la première connexion.
+    const trust = page.locator('.modal').getByRole('button', { name: 'Approuver et se connecter' });
+    await tree.or(password).or(trust).first().waitFor();
+    if (await trust.count()) await trust.click();
+    if (await password.count()) {
+      await password.fill('demo');
+      await page.keyboard.press('Enter');
+    }
+    await tree.waitFor();
+  };
+
+  /** Choisit une option dans une liste déroulante de l'application (`Select`). */
+  const choose = async (list, option) => {
+    await list.click();
+    await page.getByRole('option', { name: option }).first().click();
+  };
+
+  /** Tape une requête dans l'éditeur visible (remplace son contenu). */
+  const typeSql = async (sql) => {
+    const editor = page.locator('.sheet-editor:not([hidden]) .cm-content');
+    await editor.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
+    await page.keyboard.insertText(sql);
+  };
+
+  try {
+    await page.goto(url);
+    await page.waitForSelector('.connection-card');
+    await scene({ page, shot, typeSql, open, choose });
+  } catch (error) {
+    await page.screenshot({ path: `${out}/erreur-${name}.png` }).catch(() => undefined);
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
+async function accueil({ page, shot }) {
   await shot('01-accueil');
 
   // Accueil en liste : statistiques, dossiers, étiquettes, tri.
   await page.locator('.home-toolbar .segmented button').nth(1).click();
   await shot('31-accueil-liste');
   await page.locator('.home-toolbar .segmented button').nth(0).click();
+}
 
+async function oracle({ page, shot, typeSql, open }) {
   // Oracle RH : arborescence colorée (packages, procédures, déclencheurs…).
-  await page.locator('.connection-card', { hasText: 'RH' }).click();
-  await page.locator('.page:not([hidden]) .tree-object').first().waitFor();
+  await open('RH');
   for (const folder of ['Packages', 'Procédures', 'Déclencheurs', 'Séquences']) {
     const row = page.locator('.tree-category', { hasText: folder }).first();
     if (await row.count()) await row.click();
@@ -126,11 +192,11 @@ SELECT * FROM employees WHERE last_name LIKE 'M%';`);
   await page.keyboard.press('Control+Enter');
   await page.locator('.page:not([hidden]) .grid-row').first().waitFor();
   await shot('02-oracle-resultats');
+}
 
+async function sqlserver({ page, shot, typeSql, open }) {
   // SQL Server : plan réel avec analyse.
-  await page.locator('.tab-home').click();
-  await page.locator('.connection-card', { hasText: 'Ventes — production' }).click();
-  await page.locator('.page:not([hidden]) .tree-object').first().waitFor();
+  await open('Ventes — production');
   await typeSql(`SELECT c.city, COUNT(*) AS commandes, SUM(o.total) AS chiffre
 FROM orders o
 JOIN customers c ON c.id = o.customer_id
@@ -140,11 +206,11 @@ ORDER BY chiffre DESC;`);
   await page.keyboard.press('F6');
   await page.locator('.page:not([hidden]) .plan-row:not(.plan-head)').first().waitFor();
   await shot('03-sqlserver-plan');
+}
 
+async function postgres({ page, shot, typeSql, open }) {
   // PostgreSQL : script, console et auto-complétion.
-  await page.locator('.tab-home').click();
-  await page.locator('.connection-card', { hasText: 'Boutique — recette' }).click();
-  await page.locator('.page:not([hidden]) .tree-object').first().waitFor();
+  await open('Boutique — recette');
   await typeSql(`UPDATE products SET stock = stock + 10 WHERE stock < 20;
 SELECT name, price, stock FROM products ORDER BY price DESC;
 SELECT * FROM monthly_sales;
@@ -166,10 +232,11 @@ SELECT * FROM missing_table;
   await page.keyboard.press('Control+,');
   await page.waitForSelector('.theme-card');
   await shot('06-reglages-themes');
+}
 
+async function fichier({ page, shot }) {
   // Package PL/SQL déposé sur la fenêtre : survol, puis onglet « Fichiers » (sans connexion),
   // coloration PL/SQL devinée par l'extension.
-  await page.keyboard.press('Escape');
   const dropFile = (type) =>
     page.evaluate((type) => {
       const data = new DataTransfer();
@@ -201,11 +268,11 @@ END paie;
   await dropFile('drop');
   await page.locator('.page:not([hidden]) .sheet-tab.active', { hasText: 'paie.pkb' }).waitFor();
   await shot('12-fichier-sql');
+}
 
+async function mysql({ page, shot, typeSql, open }) {
   // MySQL : plan réel dans le vocabulaire de MySQL.
-  await page.locator('.tab-home').click();
-  await page.locator('.connection-card', { hasText: 'Boutique en ligne' }).click();
-  await page.locator('.page:not([hidden]) .tree-object').first().waitFor();
+  await open('Boutique en ligne');
   await typeSql(`SELECT c.city, COUNT(*) AS commandes, SUM(o.total) AS chiffre
 FROM orders o
 JOIN customers c ON c.id = o.customer_id
@@ -214,11 +281,11 @@ ORDER BY chiffre DESC;`);
   await page.keyboard.press('Control+Enter');
   await page.locator('.page:not([hidden]) .grid-row').first().waitFor();
   await shot('13-mysql-resultats');
+}
 
+async function duckdb({ page, shot, typeSql, open }) {
   // DuckDB : base analytique locale.
-  await page.locator('.tab-home').click();
-  await page.locator('.connection-card', { hasText: 'Analyses des ventes' }).click();
-  await page.locator('.page:not([hidden]) .tree-object').first().waitFor();
+  await open('Analyses des ventes');
   await page
     .locator('.page:not([hidden]) .tree-category', { hasText: 'Fonctions' })
     .first()
@@ -231,11 +298,11 @@ ORDER BY prix_moyen DESC;`);
   await page.keyboard.press('F6');
   await page.locator('.page:not([hidden]) .plan-row:not(.plan-head)').first().waitFor();
   await shot('14-duckdb-plan');
+}
 
+async function conception({ page, shot, open, choose }) {
   // Fenêtres de conception (PostgreSQL) : modification d'une table, exécution d'une fonction.
-  await page.locator('.tab-home').click();
-  await page.locator('.connection-card', { hasText: 'Boutique — recette' }).click();
-  await page.locator('.page:not([hidden]) .tree-object').first().waitFor();
+  await open('Boutique — recette');
   await page
     .locator('.page:not([hidden]) .tree-object', { hasText: /^orders/ })
     .first()
@@ -248,7 +315,7 @@ ORDER BY prix_moyen DESC;`);
   await rows.last().locator('input').nth(1).fill('date');
   await shot('15-conception-table');
   await page.locator('.designer .segmented button', { hasText: 'Clés étrangères' }).click();
-  await page.locator('.designer .fk-card select').first().selectOption('cascade');
+  await choose(page.locator('.designer .fk-card .select-trigger').first(), 'En cascade');
   await shot('19-conception-cles-etrangeres');
   await page.keyboard.press('Escape');
   await page
@@ -263,7 +330,10 @@ ORDER BY prix_moyen DESC;`);
   await page.locator('.routine-param input.input').first().fill('12');
   await shot('16-execution-fonction');
   await page.keyboard.press('Escape');
+}
 
+async function diagramme({ page, shot, open }) {
+  await open('Boutique — recette');
   // Diagramme du schéma, puis modèle Entity Framework.
   await page
     .locator('.page:not([hidden]) .tree-schema', { hasText: 'public' })
@@ -323,7 +393,8 @@ ORDER BY prix_moyen DESC;`);
   await page.mouse.up();
   await page.locator('.designer .fk-card').first().waitFor();
   await shot('24-relation-cle-etrangere');
-  await page.keyboard.press('Escape');
+  // Le concepteur s'ouvre dans une feuille : refermé, le diagramme revient.
+  await page.locator('.designer').getByRole('button', { name: 'Fermer' }).click();
 
   // Relation sélectionnée d'un clic (milieu de sa liaison), puis son menu.
   const middle = await page.evaluate(() => {
@@ -367,16 +438,19 @@ ORDER BY prix_moyen DESC;`);
   await shot('27-selection-multiple');
   await page.mouse.up();
   await page.keyboard.up('Shift');
+}
 
+async function comparaison({ page, shot, open, choose }) {
   // Comparaison de schémas : recette et production (structure, définitions, données).
+  await open('Boutique — production');
   await page.locator('.tab-new').click();
   await page.getByRole('menuitem', { name: 'Comparer des schémas…' }).click();
   const compare = page.locator('.page:not([hidden]) .compare');
   await compare.waitFor();
-  const sides = compare.locator('.compare-select.connection select');
-  await sides.nth(0).selectOption({ label: 'Boutique — recette' });
-  await sides.nth(1).selectOption({ label: 'Boutique — production' });
-  await compare.locator('.compare-select.schema select:not([disabled])').nth(1).waitFor();
+  const sides = compare.locator('.compare-select.connection');
+  await choose(sides.nth(0), 'Boutique — recette');
+  await choose(sides.nth(1), 'Boutique — production');
+  await compare.locator('.compare-select.schema:not([disabled])').nth(1).waitFor();
   await compare.locator('.compare-head .btn.primary').click();
   await compare.locator('.compare-summary').waitFor({ timeout: 20000 });
   await compare.locator('.compare-row', { hasText: 'order_total' }).click();

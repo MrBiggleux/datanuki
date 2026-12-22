@@ -891,6 +891,14 @@ export interface ExecOutcome {
   reconnected?: boolean;
 }
 
+/** Résultat limité complété par la suite de sa lecture (`backend.fetchMore`). */
+export interface MoreRows {
+  /** Lignes du résultat, celles-ci comprises. */
+  rowCount: number;
+  truncated: boolean;
+  elapsedMs: number;
+}
+
 /** Prérequis du poste (`src-tauri/src/prerequisites.rs`). */
 export interface Prerequisites {
   os: 'windows' | 'macos' | 'linux';

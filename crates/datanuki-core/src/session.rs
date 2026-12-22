@@ -20,6 +20,7 @@ use crate::copy;
 use crate::driver::{self, Canceller, Driver};
 use crate::export;
 use crate::import;
+use crate::masking::MaskMethod;
 use crate::notifications::{ListenKind, ListenRequest, Notification, NotifyMessage};
 use crate::plan::Plan;
 use crate::types::*;
@@ -36,13 +37,12 @@ pub const FIRST_PAGE: usize = 200;
 const BLOB_BUDGET: usize = 256 * 1024 * 1024;
 
 /// Garde le contenu binaire des premières valeurs dans la limite de `BLOB_BUDGET`, l'aperçu
-/// seul pour les autres.
-fn retain_blobs(rows: &mut [Row]) {
-    let mut kept = 0usize;
+/// seul pour les autres ; `kept` : octets déjà gardés par le résultat.
+fn retain_blobs(rows: &mut [Row], kept: &mut usize) {
     for value in rows.iter_mut().flatten() {
         if let Value::Bytes(bytes) = value {
-            kept += bytes.len();
-            if kept > BLOB_BUDGET {
+            *kept += bytes.len();
+            if *kept > BLOB_BUDGET {
                 *value = Value::Text(crate::blob::blob_preview(bytes));
             }
         }
@@ -103,6 +103,17 @@ struct Session {
     /// Lecture seule levée pour cette session (`Sessions::set_writable`) : la connexion de la
     /// feuille et les connexions de plus ouvertes ensuite acceptent les modifications.
     writable: AtomicBool,
+    /// Curseurs ouverts pour lire la suite d'un résultat limité, par identifiant de résultat.
+    cursors: Mutex<HashMap<String, OpenCursor>>,
+}
+
+/// Curseur gardé ouvert (`Driver::execute_paged`).
+#[derive(Clone, Copy)]
+struct OpenCursor {
+    id: CursorId,
+    /// Sur la connexion de la feuille, sinon sur une de plus.
+    main: bool,
+    used: Instant,
 }
 
 /// L'instruction ne fait-elle que lire ? (SELECT sans FOR UPDATE, WITH sans modification,
@@ -251,7 +262,144 @@ impl Catalog {
     }
 }
 
+/// Exécution nommée, inscrite dans la session tant qu'elle dure.
+struct Named<'s> {
+    session: &'s Session,
+    run: Option<(&'s str, Arc<Execution>)>,
+}
+
+impl Named<'_> {
+    fn execution(&self) -> Option<&Execution> {
+        self.run.as_ref().map(|(_, execution)| execution.as_ref())
+    }
+}
+
+impl Drop for Named<'_> {
+    fn drop(&mut self) {
+        let Some((run, execution)) = &self.run else {
+            return;
+        };
+        let mut running = lock(&self.session.running);
+        // Le même nom repris par une exécution plus récente : la sienne reste.
+        if running.get(*run).is_some_and(|e| Arc::ptr_eq(e, execution)) {
+            running.remove(*run);
+        }
+    }
+}
+
+/// Exécution commencée sur `canceller`, sauf si elle a été annulée pendant l'attente.
+fn begin(execution: Option<&Execution>, canceller: Option<Arc<dyn Canceller>>) -> Result<()> {
+    if let Some(execution) = execution {
+        let mut state = lock(&execution.state);
+        if matches!(*state, RunState::Cancelled) {
+            return Err(err!(Cancelled));
+        }
+        *state = RunState::Started(canceller);
+    }
+    Ok(())
+}
+
 impl Session {
+    fn named<'s>(&'s self, run: Option<&'s str>) -> Named<'s> {
+        let run = run.map(|run| {
+            let execution = Arc::new(Execution {
+                state: Mutex::new(RunState::Waiting),
+                abort: tokio::sync::Notify::new(),
+            });
+            lock(&self.running).insert(run.to_string(), execution.clone());
+            (run, execution)
+        });
+        Named { session: self, run }
+    }
+
+    /// Connexion de la feuille pour autre chose qu'une exécution : un curseur qui la gêne est
+    /// fermé (`Driver::make_way`).
+    async fn main(&self) -> tokio::sync::MutexGuard<'_, Box<dyn Driver>> {
+        let mut driver = self.driver.lock().await;
+        driver.make_way().await;
+        driver
+    }
+
+    /// Connexion libre qui porte ce curseur, prêtée ; `None` : curseur fermé, ou connexion
+    /// employée par une autre instruction.
+    fn cursor_worker(&self, cursor: OpenCursor) -> Option<Worker<'_>> {
+        if cursor.main {
+            let guard = self.driver.try_lock().ok()?;
+            return guard.has_cursor(cursor.id).then_some(Worker::Main(guard));
+        }
+        let catalog = self.catalog.as_ref()?;
+        let slot = catalog.extra_slots.try_acquire().ok()?;
+        let (_, schema, writable, driver) = {
+            let mut idle = lock(&catalog.extra);
+            let at = idle
+                .iter()
+                .position(|(.., driver)| driver.has_cursor(cursor.id))?;
+            idle.remove(at)
+        };
+        Some(Worker::Extra {
+            driver: Some(driver),
+            schema,
+            writable,
+            catalog,
+            _slot: slot,
+            broken: false,
+        })
+    }
+
+    /// Ferme les curseurs qui gardent des verrous dans la base (connexions occupées à part : leur
+    /// instruction en cours l'a déjà fait).
+    async fn release_locks(&self) {
+        if lock(&self.cursors).is_empty() {
+            return;
+        }
+        if let Ok(mut driver) = self.driver.try_lock() {
+            driver.make_way().await;
+        }
+        if let Some(catalog) = &self.catalog {
+            let mut idle = std::mem::take(&mut *lock(&catalog.extra));
+            for (.., driver) in &mut idle {
+                driver.make_way().await;
+            }
+            lock(&catalog.extra).append(&mut idle);
+        }
+    }
+
+    /// Retient le curseur d'un résultat, fermé s'il ne sert plus (`Driver::cursor_idle`).
+    fn keep_cursor(
+        self: &Arc<Self>,
+        result_id: &str,
+        id: CursorId,
+        main: bool,
+        idle: std::time::Duration,
+    ) {
+        let used = Instant::now();
+        lock(&self.cursors).insert(result_id.to_string(), OpenCursor { id, main, used });
+        let (session, result_id) = (Arc::downgrade(self), result_id.to_string());
+        tokio::spawn(async move {
+            tokio::time::sleep(idle).await;
+            let Some(session) = session.upgrade() else {
+                return;
+            };
+            // Servi depuis : un autre délai court.
+            let unused = lock(&session.cursors)
+                .get(&result_id)
+                .is_some_and(|c| c.used == used);
+            if unused {
+                session.close_cursor(&result_id).await;
+            }
+        });
+    }
+
+    async fn close_cursor(&self, result_id: &str) {
+        let Some(cursor) = lock(&self.cursors).remove(result_id) else {
+            return;
+        };
+        // Connexion occupée : elle en ferme un gênant d'elle-même, un autre part avec elle.
+        if let Some(mut worker) = self.cursor_worker(cursor) {
+            worker.driver().close_cursor(cursor.id).await;
+        }
+    }
+
     /// Connexion pour exécuter `sql` : celle de la feuille si elle est libre ; sinon une de
     /// plus (base réseau, validation automatique, instruction qui ne change pas le schéma de
     /// la session), ou celle de la feuille quand elle se libère.
@@ -345,7 +493,8 @@ impl Session {
         max_rows: usize,
         binds: &[BindVariable],
         execution: Option<&Execution>,
-    ) -> Result<(StatementResult, f64)> {
+        paged: bool,
+    ) -> Result<Ran> {
         // Sur le tas : l'ouverture d'une connexion (tous les pilotes) ferait déborder la pile.
         let worker = Box::pin(self.worker(sql));
         let mut worker = match execution {
@@ -356,23 +505,20 @@ impl Session {
             None => worker.await,
         };
         let main = matches!(worker, Worker::Main(_));
-        if let Some(execution) = execution {
-            let canceller = if main {
-                self.canceller.clone()
-            } else {
-                worker.driver().canceller()
-            };
-            let mut state = lock(&execution.state);
-            if matches!(*state, RunState::Cancelled) {
-                return Err(err!(Cancelled));
-            }
-            *state = RunState::Started(canceller);
-        }
+        let canceller = if main {
+            self.canceller.clone()
+        } else {
+            worker.driver().canceller()
+        };
+        begin(execution, canceller)?;
         let started = Instant::now();
-        let result = worker
-            .driver()
-            .execute_binds(sql, max_rows.max(1), binds)
-            .await;
+        let driver = worker.driver();
+        let result = if paged && binds.is_empty() {
+            driver.execute_paged(sql, max_rows.max(1)).await
+        } else {
+            driver.execute_binds(sql, max_rows.max(1), binds).await
+        };
+        let cursor_idle = driver.cursor_idle();
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         if main && self.manual.load(Ordering::Relaxed) && !read_only(sql) {
             self.pending_changes.store(true, Ordering::Relaxed);
@@ -386,7 +532,12 @@ impl Session {
         if let (Worker::Extra { broken, .. }, Err(error)) = (&mut worker, &result) {
             *broken = error.code == crate::ErrorCode::ConnectionLost;
         }
-        Ok((result?, elapsed_ms))
+        Ok(Ran {
+            result: result?,
+            elapsed_ms,
+            main,
+            cursor_idle,
+        })
     }
 
     /// Connexion pour lire le catalogue : une connexion de lecture libre, ouverte au besoin ;
@@ -403,12 +554,15 @@ impl Session {
 
     async fn reader_for(&self, editor: bool) -> Reader<'_> {
         let Some(catalog) = &self.catalog else {
-            return Reader::Main(self.driver.lock().await);
+            return Reader::Main(self.main().await);
         };
         // Oracle, MySQL et MariaDB valident d'eux-mêmes le DDL : rien d'invisible ailleurs.
         let transactional_ddl = matches!(self.provider, Provider::Postgres | Provider::SqlServer);
-        if transactional_ddl && self.manual.load(Ordering::Relaxed) {
-            return Reader::Main(self.driver.lock().await);
+        if transactional_ddl
+            && self.manual.load(Ordering::Relaxed)
+            && self.pending_changes.load(Ordering::Relaxed)
+        {
+            return Reader::Main(self.main().await);
         }
         if !catalog.refused.load(Ordering::Relaxed) {
             let slot = if editor {
@@ -441,14 +595,28 @@ impl Session {
                 };
             }
         }
-        Reader::Main(self.driver.lock().await)
+        Reader::Main(self.main().await)
     }
 }
 
+/// Instruction exécutée par `Session::run`.
+struct Ran {
+    result: StatementResult,
+    elapsed_ms: f64,
+    /// Sur la connexion de la feuille.
+    main: bool,
+    cursor_idle: std::time::Duration,
+}
+
+#[derive(Clone)]
 struct StoredResult {
     session_id: String,
     columns: Vec<ColumnMeta>,
     rows: Vec<Row>,
+    /// Masquage de chaque colonne, décidé sur les premières lignes : le même pour la suite.
+    mask: Vec<Option<MaskMethod>>,
+    /// Octets binaires gardés (`BLOB_BUDGET`).
+    blob_bytes: usize,
 }
 
 #[derive(Default)]
@@ -545,6 +713,7 @@ impl Sessions {
                 crate::masking::forced(),
             ),
             writable: AtomicBool::new(false),
+            cursors: Mutex::new(HashMap::new()),
         });
         lock(&self.sessions).insert(session_id.clone(), session.clone());
         // Première connexion de lecture ouverte tout de suite, en arrière-plan : l'arborescence
@@ -617,26 +786,107 @@ impl Sessions {
         max_rows: usize,
         binds: &[BindVariable],
     ) -> Result<ExecOutcome> {
-        let session = self.session(session_id)?;
-        let execution = run.map(|run| {
-            let execution = Arc::new(Execution {
-                state: Mutex::new(RunState::Waiting),
-                abort: tokio::sync::Notify::new(),
-            });
-            lock(&session.running).insert(run.to_string(), execution.clone());
-            execution
-        });
-        let result = session
-            .run(sql, max_rows, binds, execution.as_deref())
-            .await;
-        if let (Some(run), Some(execution)) = (run, &execution) {
-            let mut running = lock(&session.running);
-            // Le même nom repris par une exécution plus récente : la sienne reste.
-            if running.get(run).is_some_and(|e| Arc::ptr_eq(e, execution)) {
-                running.remove(run);
-            }
+        self.execute_with(session_id, run, sql, max_rows, binds, false)
+            .await
+    }
+
+    /// `execute_run` dont la suite d'un résultat limité pourra être lue par `fetch_more` : le
+    /// curseur reste ouvert un moment, quand la base et la requête s'y prêtent.
+    pub async fn execute_paged(
+        &self,
+        session_id: &str,
+        run: Option<&str>,
+        sql: &str,
+        max_rows: usize,
+        binds: &[BindVariable],
+    ) -> Result<ExecOutcome> {
+        self.execute_with(session_id, run, sql, max_rows, binds, true)
+            .await
+    }
+
+    /// Lit au plus `max_rows` lignes de plus d'un résultat limité, à la suite des siennes, sans
+    /// relancer sa requête. `None` : son curseur n'est plus ouvert (délai passé, connexion
+    /// employée depuis…), la requête est à relancer.
+    pub async fn fetch_more(
+        &self,
+        result_id: &str,
+        run: Option<&str>,
+        max_rows: usize,
+    ) -> Result<Option<MoreRows>> {
+        let session_id = self.result(result_id)?.session_id.clone();
+        let session = self.session(&session_id)?;
+        let Some(cursor) = lock(&session.cursors).remove(result_id) else {
+            return Ok(None);
+        };
+        let named = session.named(run);
+        let started = Instant::now();
+        let (page, idle) = {
+            let Some(mut worker) = session.cursor_worker(cursor) else {
+                return Ok(None);
+            };
+            let driver = worker.driver();
+            begin(named.execution(), driver.canceller())?;
+            let page = driver.fetch_cursor(cursor.id, max_rows.max(1)).await?;
+            (page, driver.cursor_idle())
+        };
+        let Some(CursorRows { mut rows, more }) = page else {
+            return Ok(None);
+        };
+        let row_count = {
+            let mut results = lock(&self.results);
+            // Résultat libéré pendant la lecture.
+            let stored = results
+                .get_mut(result_id)
+                .ok_or_else(|| err!(ResultNotFound).subject(result_id))?;
+            // Copié s'il est aussi gardé ailleurs (comparaison, export en cours).
+            let stored = Arc::make_mut(stored);
+            crate::masking::apply_plan(&stored.mask, &mut [], &mut rows);
+            retain_blobs(&mut rows, &mut stored.blob_bytes);
+            stored.rows.append(&mut rows);
+            stored.rows.len()
+        };
+        if more {
+            session.keep_cursor(result_id, cursor.id, cursor.main, idle);
         }
-        let (result, elapsed_ms) = result?;
+        Ok(Some(MoreRows {
+            row_count,
+            truncated: more,
+            elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
+        }))
+    }
+
+    /// Ferme les curseurs de toutes les sessions qui gardent des verrous : avant une
+    /// modification, qui pourrait les attendre.
+    async fn release_locks(&self) {
+        let sessions: Vec<Arc<Session>> = lock(&self.sessions).values().cloned().collect();
+        for session in sessions {
+            session.release_locks().await;
+        }
+    }
+
+    async fn execute_with(
+        &self,
+        session_id: &str,
+        run: Option<&str>,
+        sql: &str,
+        max_rows: usize,
+        binds: &[BindVariable],
+        paged: bool,
+    ) -> Result<ExecOutcome> {
+        let session = self.session(session_id)?;
+        let named = session.named(run);
+        if !read_only(sql) {
+            self.release_locks().await;
+        }
+        let Ran {
+            result,
+            elapsed_ms,
+            main,
+            cursor_idle,
+        } = session
+            .run(sql, max_rows, binds, named.execution(), paged)
+            .await?;
+        drop(named);
         let binds = result
             .binds
             .into_iter()
@@ -657,7 +907,7 @@ impl Sessions {
                 ..self.outcome(session_id, set.columns, set.rows, set.truncated, elapsed_ms)
             })
             .collect();
-        Ok(ExecOutcome {
+        let outcome = ExecOutcome {
             affected: result.affected,
             messages: result.messages,
             more,
@@ -670,7 +920,11 @@ impl Sessions {
                 result.truncated,
                 elapsed_ms,
             )
-        })
+        };
+        if let (Some(cursor), Some(result_id)) = (result.cursor, &outcome.result_id) {
+            session.keep_cursor(result_id, cursor, main, cursor_idle);
+        }
+        Ok(outcome)
     }
 
     /// Jeu de résultats gardé par le moteur (s'il a des colonnes) et sa première page.
@@ -686,10 +940,9 @@ impl Sessions {
         let masker = lock(&self.sessions)
             .get(session_id)
             .and_then(|s| s.masker.clone());
-        if let Some(masker) = masker {
-            masker.apply(&mut columns, &mut rows);
-        }
-        retain_blobs(&mut rows);
+        let mask = masker.map_or_else(Vec::new, |masker| masker.apply(&mut columns, &mut rows));
+        let mut blob_bytes = 0;
+        retain_blobs(&mut rows, &mut blob_bytes);
         let row_count = rows.len();
         let first_rows = rows.iter().take(FIRST_PAGE).cloned().collect();
         let result_id = (!columns.is_empty()).then(|| {
@@ -698,6 +951,8 @@ impl Sessions {
                 session_id: session_id.to_string(),
                 columns: columns.clone(),
                 rows,
+                mask,
+                blob_bytes,
             };
             lock(&self.results).insert(id.clone(), Arc::new(stored));
             id
@@ -772,7 +1027,17 @@ impl Sessions {
     }
 
     pub fn release(&self, result_id: &str) {
-        lock(&self.results).remove(result_id);
+        let Some(result) = lock(&self.results).remove(result_id) else {
+            return;
+        };
+        let session = lock(&self.sessions).get(&result.session_id).cloned();
+        // Curseur fermé en arrière-plan ; hors d'un runtime, par son délai.
+        if let (Some(session), Ok(runtime)) = (session, tokio::runtime::Handle::try_current()) {
+            if lock(&session.cursors).contains_key(result_id) {
+                let result_id = result_id.to_string();
+                runtime.spawn(async move { session.close_cursor(&result_id).await });
+            }
+        }
     }
 
     pub fn export(&self, result_id: &str, path: &Path, options: &ExportOptions) -> Result<usize> {
@@ -816,14 +1081,14 @@ impl Sessions {
 
     pub async fn explain(&self, session_id: &str, sql: &str, analyze: bool) -> Result<Plan> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         driver.explain(sql, analyze).await
     }
 
     /// Validation automatique (par défaut) ou manuelle des instructions de la session.
     pub async fn set_auto_commit(&self, session_id: &str, on: bool) -> Result<()> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         driver.set_auto_commit(on).await?;
         session.manual.store(!on, Ordering::Relaxed);
         session.pending_changes.store(false, Ordering::Relaxed);
@@ -839,7 +1104,7 @@ impl Sessions {
         if !session.read_only {
             return Ok(());
         }
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         driver.set_read_only(!on).await?;
         session.writable.store(on, Ordering::Relaxed);
         if let Some(catalog) = &session.catalog {
@@ -892,7 +1157,7 @@ impl Sessions {
 
     pub async fn commit(&self, session_id: &str) -> Result<()> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         let outcome = driver.commit().await;
         // Transaction perdue (connexion rouverte) : plus rien à valider, mais c'est dit.
         if outcome.is_ok()
@@ -907,7 +1172,7 @@ impl Sessions {
     /// par le serveur : rien de plus à faire.
     pub async fn rollback(&self, session_id: &str) -> Result<()> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         match driver.rollback().await {
             Err(e) if e.code != crate::ErrorCode::TransactionLost => return Err(e),
             _ => {}
@@ -1178,7 +1443,7 @@ impl Sessions {
         path: &str,
     ) -> Result<crate::datafile::AttachedFile> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         driver.attach_data_file(path).await
     }
 
@@ -1191,14 +1456,14 @@ impl Sessions {
         install: bool,
     ) -> Result<String> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         driver.attach_database(base, target, install).await
     }
 
     /// Détache une base attachée par `attach_database`.
     pub async fn detach_database(&self, session_id: &str, alias: &str) -> Result<()> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         driver.detach_database(alias).await
     }
 
@@ -1281,8 +1546,8 @@ impl Sessions {
         // Masquage de l'un ou l'autre côté : les différences montrées sont masquées (le
         // rapprochement, lui, compare les vraies valeurs).
         let masker = a.masker.clone().or_else(|| b.masker.clone());
-        let mut driver_a = a.driver.lock().await;
-        let mut driver_b = b.driver.lock().await;
+        let mut driver_a = a.main().await;
+        let mut driver_b = b.main().await;
         guarded(compare::compare_rows(
             driver_a.as_mut(),
             driver_b.as_mut(),
@@ -1393,7 +1658,9 @@ impl Sessions {
     ) -> Result<import::ImportResult> {
         let session = self.session(&request.session_id)?;
         let manual = session.manual.load(Ordering::Relaxed);
-        let mut driver = session.driver.lock().await;
+        session.pending_changes.store(manual, Ordering::Relaxed);
+        self.release_locks().await;
+        let mut driver = session.main().await;
         guarded(import::import(
             driver.as_mut(),
             session.provider,
@@ -1423,8 +1690,10 @@ impl Sessions {
             return Err(err!(CopyReadOnly));
         }
         let manual = target.manual.load(Ordering::Relaxed);
-        let mut from = source.driver.lock().await;
-        let mut to = target.driver.lock().await;
+        target.pending_changes.store(manual, Ordering::Relaxed);
+        self.release_locks().await;
+        let mut from = source.main().await;
+        let mut to = target.main().await;
         guarded(copy::copy_table(
             from.as_mut(),
             to.as_mut(),
@@ -1449,7 +1718,7 @@ impl Sessions {
         progress: &mut (dyn FnMut(usize) + Send),
     ) -> Result<ExportSummary> {
         let session = self.session(session_id)?;
-        let mut driver = session.driver.lock().await;
+        let mut driver = session.main().await;
         guarded(export::export_query(
             driver.as_mut(),
             sql,

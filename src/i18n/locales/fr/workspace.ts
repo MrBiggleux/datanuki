@@ -265,10 +265,13 @@ export const workspace = {
     statement: 'Instruction {n}',
     fetching: 'Lecture des lignes…',
     fetchAll: 'Toutes les lignes',
-    fetchAllHint: 'Exécuter de nouveau la requête, sans limite de lignes',
+    fetchAllHint: 'Lire toutes les lignes restantes, sans limite',
     fetchMore: '+{count} lignes',
     fetchMoreHint:
-      'Lire les {count} lignes suivantes : la requête est exécutée de nouveau avec une limite de {total} lignes',
+      'Lire les {count} lignes suivantes (la requête n’est relancée que si la base ne garde plus sa lecture ouverte)',
+    fetchEdits: 'Modifications en attente',
+    fetchEditsHelp:
+      'La requête doit être relancée pour lire la suite, et l’ordre des lignes peut changer : appliquez ou annulez d’abord les modifications de la grille.',
     replay: 'Rejouer la requête',
     replayHint: 'Exécuter de nouveau la requête de ce résultat :\n{sql}',
     replaySecret: 'Requête contenant une valeur secrète : à relancer depuis la feuille',
