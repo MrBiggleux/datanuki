@@ -1512,6 +1512,22 @@ fn mysql_config() -> Option<(ConnectionConfig, String)> {
     ))
 }
 
+/// Une base supprimée pendant la connexion est passée, au lieu de la faire échouer.
+#[tokio::test]
+async fn mysql_base_supprimee_a_la_connexion() {
+    let Some((config, password)) = mysql_config() else {
+        eprintln!("DATANUKI_TEST_MYSQL absent : test MySQL / MariaDB ignoré");
+        return;
+    };
+    let mut driver = crate::drivers::mysql::MySqlDriver::connect(&config, &password)
+        .await
+        .unwrap();
+    let names = vec!["dn_absente".to_string(), "information_schema".to_string()];
+    assert_eq!(driver.use_first(names).await.unwrap(), "information_schema");
+    let gone = vec!["dn_absente".to_string()];
+    assert_eq!(driver.use_first(gone).await.unwrap(), "");
+}
+
 #[tokio::test]
 async fn mysql_end_to_end() {
     let Some((config, password)) = mysql_config() else {
