@@ -683,8 +683,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - CI (`.github/workflows/ci.yml`): pull requests (except drafts), main and manual runs; jobs
   chosen from the changed files (`changes`), Rust caches written by main only; engine tests on
   Windows and macOS too. Still run the checks below locally before pushing: one push, never an
-  empty commit. PR title checked by `pr-title.yml` (`pull_request_target`, never checks out the
-  pull request's code).
+  empty commit. PR title checked by `pr-title.yml` (`pull_request`, read-only token; GitHub
+  blocks `pull_request_target` on public repositories by default).
 - Windows runtime: `.cargo/config.toml` sets `+crt-static` for MSVC, so the C / C++
   dependencies (DuckDB) are compiled with /MT and `Datanuki.exe` imports neither `MSVCP140.dll`
   nor `VCRUNTIME140.dll` (Tauri's `staticVCRuntime` keeps the UCRT dynamic): no Visual C++
