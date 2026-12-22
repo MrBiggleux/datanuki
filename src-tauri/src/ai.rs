@@ -1908,9 +1908,10 @@ mod tests {
                 let request = String::from_utf8_lossy(&request[..n]).to_string();
                 if request.starts_with("GET /v1/models") {
                     let body = r#"{"data":[{"id":"qwen3-8b"},{"id":"Gemma-3"},{"id":"nomic-embed-text"}]}"#;
+                    // Fermeture annoncée : sinon le client peut réutiliser la connexion déjà fermée.
                     let _ = write!(
                         stream,
-                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{body}",
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                         body.len()
                     );
                     continue;
