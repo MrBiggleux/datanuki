@@ -8,11 +8,13 @@ import { connectionById } from '../store/connections';
 import { useHistory, type HistoryEntry } from '../store/history';
 import { editKey, useGridEdits } from '../store/gridEdits';
 import { useLayout } from '../store/layout';
+import { carryGridState } from '../store/gridStates';
 import {
   keptRuns,
   MAX_PLANS,
   nextId,
   resultsOf,
+  sameQuery,
   useResults,
   type ConsoleLine,
   type PlanRecord,
@@ -90,9 +92,14 @@ function release(runs: Run[]) {
 
 /**
  * Ajoute l'onglet de résultats d'une instruction (la même requête reprend le sien, voir
- * `withRun`) ; les onglets remplacés sont libérés.
+ * `withRun`, avec son tri et ses filtres) ; les onglets remplacés sont libérés.
  */
-const addRun = (sheetId: string, run: Run) => release(useResults.getState().addRun(sheetId, run));
+function addRun(sheetId: string, run: Run) {
+  const removed = useResults.getState().addRun(sheetId, run);
+  const replaced = removed.find((r) => sameQuery(r, run));
+  if (replaced) carryGridState(editKey(sheetId, replaced.id), editKey(sheetId, run.id));
+  release(removed);
+}
 
 /**
  * Simple lecture, qu'on peut exécuter de nouveau pour lire toutes ses lignes (SELECT, WITH

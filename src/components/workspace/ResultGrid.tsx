@@ -116,6 +116,13 @@ import {
 } from '../../lib/gridSelection';
 import type { ColumnProfile } from '../../lib/columnProfile';
 import { useGridLayouts } from '../../store/gridLayouts';
+import {
+  gridState,
+  saveGridScroll,
+  saveGridState,
+  type GridEditing,
+  type GridSort,
+} from '../../store/gridStates';
 import { ColumnFilterCard, FilterBar } from './ColumnFilter';
 import { ColumnProfileCard } from './ColumnProfile';
 import { RecordBar } from './RecordBar';
@@ -150,8 +157,6 @@ import { openMenu } from '../Menu';
 import { SearchBar } from '../SearchBar';
 import { Keys } from '../ui';
 import { Select } from '../Select';
-
-type Sort = { column: number; dir: 'asc' | 'desc' } | null;
 
 /** Modification des données (résultat d'une table avec sa clé primaire : `lib/gridEdit.ts`). */
 // Astuce React : `lazy` charge la visionneuse (CodeMirror, langages JSON et XML) à sa
@@ -246,7 +251,7 @@ export const ResultGrid = memo(function ResultGrid({
   columns,
   rows,
   tableName,
-  searchKey,
+  stateKey,
   edit,
   connectionId = null,
   links,
@@ -268,8 +273,12 @@ export const ResultGrid = memo(function ResultGrid({
   rows: Row[];
   /** Nom de table pour « Copier en INSERT ». */
   tableName: string;
-  /** Clé des demandes d'ouverture de la recherche (`requestGridSearch`). */
-  searchKey?: string;
+  /**
+   * Clé du résultat (`feuille:exécution`) : demandes d'ouverture de la recherche
+   * (`requestGridSearch`) et état repris au retour (`store/gridStates.ts`). La grille porte la
+   * même clé React : un autre résultat est une autre grille.
+   */
+  stateKey?: string;
   /** Résultat modifiable : changements en attente et de quoi les changer. */
   edit?: GridEditProps;
   /** Connexion du résultat : ses règles de mise en forme conditionnelle. */
@@ -315,10 +324,15 @@ export const ResultGrid = memo(function ResultGrid({
   );
   const rowHeight = ROW_HEIGHTS[density];
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [sort, setSort] = useState<Sort>(null);
+  // Tri, filtres, sélection… laissés à la dernière visite de ce résultat. Astuce React : l'état
+  // d'un composant disparaît avec lui ; ce qui doit lui survivre est gardé dehors, et relu par
+  // les valeurs initiales des `useState` (une seule fois, au montage).
+  const signature = `${layoutKey ?? ''}\u0002${columns.map((c) => c.name).join('\u0001')}`;
+  const [saved] = useState(() => gridState(stateKey, signature));
+  const [sort, setSort] = useState<GridSort>(saved?.sort ?? null);
   // Sélection façon tableur (`lib/gridSelection.ts`) : plage entre l'ancrage et la cellule
   // active (`selected`, celle que les flèches déplacent et que la saisie modifie).
-  const [selection, setSelection] = useState<GridRange | null>(null);
+  const [selection, setSelection] = useState<GridRange | null>(saved?.selection ?? null);
   const selected = selection?.focus ?? null;
   /** Une cellule seule (ou rien) : la plage se réduit. */
   const setSelected = (cell: GridCell | null) => setSelection(cell ? single(cell) : null);
@@ -348,32 +362,34 @@ export const ResultGrid = memo(function ResultGrid({
   const moved = useRef(false);
   // Filtres par colonne, sur les lignes lues. Astuce React : `useDeferredValue` laisse la frappe
   // fluide ; la grille se filtre juste après, dans un rendu que React peut interrompre.
-  const [columnFilters, setColumnFilters] = useState<GridFilters>({});
+  const [columnFilters, setColumnFilters] = useState<GridFilters>(saved?.columnFilters ?? {});
   const appliedFilters = useDeferredValue(columnFilters);
   const [filtering, setFiltering] = useState<{ col: number; anchor: DOMRect } | null>(null);
   const closeFilter = useCallback(() => setFiltering(null), []);
   // Mode fiche : champs dont le nom contient ce texte, champs vides masqués.
-  const [fieldQuery, setFieldQuery] = useState('');
-  const [hideEmpty, setHideEmpty] = useState(false);
+  const [fieldQuery, setFieldQuery] = useState(saved?.fieldQuery ?? '');
+  const [hideEmpty, setHideEmpty] = useState(saved?.hideEmpty ?? false);
   // Recherche : texte, casse et accents respectés, colonne, lignes trouvées seules.
-  const [searching, setSearching] = useState(false);
-  const [query, setQuery] = useState('');
-  const [exact, setExact] = useState(false);
-  const [column, setColumn] = useState<number | null>(null);
-  const [filter, setFilter] = useState(false);
+  const [searching, setSearching] = useState(saved?.searching ?? false);
+  const [query, setQuery] = useState(saved?.query ?? '');
+  const [exact, setExact] = useState(saved?.exact ?? false);
+  const [column, setColumn] = useState<number | null>(saved?.column ?? null);
+  const [filter, setFilter] = useState(saved?.filter ?? false);
   // Sections sur une ou plusieurs colonnes (menu de l'en-tête), dans l'ordre des niveaux, et
   // groupes repliés.
-  const [groupBy, setGroupBy] = useState<number[]>([]);
+  const [groupBy, setGroupBy] = useState<number[]>(saved?.groupBy ?? []);
   // Formules du pied de la grille, par colonne (somme, nombre, min, max…).
-  const [formulas, setFormulas] = useState<Record<number, Aggregate>>({});
-  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [formulas, setFormulas] = useState<Record<number, Aggregate>>(saved?.formulas ?? {});
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(
+    () => saved?.collapsedGroups ?? new Set(),
+  );
   const [focusNonce, setFocusNonce] = useState(0);
   // Profil d'une colonne (menu de l'en-tête), ouvert sous l'en-tête.
   const [profiled, setProfiled] = useState<{ col: number; anchor: DOMRect } | null>(null);
   const closeProfile = useCallback(() => setProfiled(null), []);
   // Texte long ouvert dans la visionneuse (ligne de `viewRows`, colonne).
   const [textView, setTextView] = useState<{ row: number; col: number } | null>(null);
-  const request = useGridSearch((s) => (searchKey ? (s.requests[searchKey] ?? 0) : 0));
+  const request = useGridSearch((s) => (stateKey ? (s.requests[stateKey] ?? 0) : 0));
   const [lastRequest, setLastRequest] = useState(request);
   if (request !== lastRequest) {
     // Bouton « Rechercher » de l'en-tête des résultats : la barre s'ouvre (ou reprend le focus).
@@ -399,17 +415,58 @@ export const ResultGrid = memo(function ResultGrid({
     () => compileFormats(rulesFor(formatRules, connectionId), columns, viewRows),
     [formatRules, connectionId, columns, viewRows],
   );
-  // Cellule en cours de saisie (ligne réelle, pas l'ordre affiché).
-  const [editing, setEditing] = useState<{
-    row: number;
-    col: number;
-    text: string;
-    /** Éditeur selon le type de la colonne (`lib/cellEditors.ts`). */
-    editor: CellEditor;
-  } | null>(null);
+  const [editing, setEditing] = useState<GridEditing | null>(saved?.editing ?? null);
+  useEffect(() => {
+    if (!stateKey) return;
+    saveGridState(stateKey, {
+      signature,
+      sort,
+      selection,
+      columnFilters,
+      fieldQuery,
+      hideEmpty,
+      searching,
+      query,
+      exact,
+      column,
+      filter,
+      groupBy,
+      formulas,
+      collapsedGroups,
+      editing,
+    });
+  }, [
+    stateKey,
+    signature,
+    sort,
+    selection,
+    columnFilters,
+    fieldQuery,
+    hideEmpty,
+    searching,
+    query,
+    exact,
+    column,
+    filter,
+    groupBy,
+    formulas,
+    collapsedGroups,
+    editing,
+  ]);
+  // Défilement : la position verticale est rendue au virtualiseur (`initialOffset`), celle des
+  // colonnes ici. Notée au fil du défilement : au démontage, l'élément a déjà quitté la page et
+  // sa position se lit 0.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!stateKey || !scroller) return;
+    if (saved?.scroll) scroller.scrollLeft = saved.scroll.left;
+    const note = () =>
+      saveGridScroll(stateKey, { top: scroller.scrollTop, left: scroller.scrollLeft });
+    scroller.addEventListener('scroll', note, { passive: true });
+    return () => scroller.removeEventListener('scroll', note);
+  }, [stateKey, saved]);
 
   // Nouveau résultat (autres colonnes) : largeurs recalculées, tri et sélection remis à zéro.
-  const signature = `${layoutKey ?? ''}\u0002${columns.map((c) => c.name).join('\u0001')}`;
   const [lastSignature, setLastSignature] = useState(signature);
   if (signature !== lastSignature) {
     // Astuce React : mettre l'état à jour pendant le rendu évite un rendu de plus qu'avec un effet.
@@ -492,6 +549,7 @@ export const ResultGrid = memo(function ResultGrid({
     count: items?.length ?? order.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
+    initialOffset: saved?.scroll?.top ?? 0,
     overscan: 20,
     scrollMargin: headerHeight,
     scrollPaddingStart: headerHeight,

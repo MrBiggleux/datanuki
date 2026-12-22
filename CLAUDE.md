@@ -454,7 +454,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `FilterBar`); `lib/gridLayout.ts` (tested: unique column keys, displayed order, `queryKey` / `tableKey`:
   digests, never the query itself), `store/gridLayouts.ts` (persisted, 300 at most), `layoutKey` of
   `ResultGrid`. In `ResultGrid`, `col` is the index in the result, but the selection, its bounds and the search
-  matches count in displayed positions (`cols[position]`, `positions[col]`). Record view: `record` / `onRecord`
+  matches count in displayed positions (`cols[position]`, `positions[col]`). Display state per result (sort, filters,
+  sections, selection, cell being typed, scroll) kept by `store/gridStates.ts` (tested), since only the displayed
+  result's grid is mounted (`key` = `stateKey` = sheet:run): a new state of the grid that must survive a
+  sheet change goes there; carried to the new run of the same query by `addRun`. Record view: `record` / `onRecord`
   (view `record` of `store/resultViews.ts`, same component so its state is kept), `RecordBar`, `cellOf` shared
   with the grid.
 - Result sections on one or more columns: `lib/gridGroups.ts` (tested: `order` reordered,

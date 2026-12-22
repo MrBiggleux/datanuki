@@ -11,6 +11,7 @@
 ### 🐛 Ispravke
 
 * Rezultati, više izabranih redova: meni izbora briše, vraća, duplira ili kopira (i kao INSERT) sve izabrane redove, a ne više samo onaj ispod pokazivača; isti meni se otvara i na brojevima redova
+* Rezultati: sortiranje, filteri, odeljci, izbor i položaj pomeranja ostaju sačuvani kada pređete na drugi list, drugi rezultat, Konzolu ili grafikon i vratite se; sortiranje, filteri i odeljci ostaju i kada se isti upit ponovo izvrši
 
 ## 0.8.3 (2026-12-22)
 

@@ -11,6 +11,7 @@
 ### 🐛 Corrections
 
 * Résultats, plusieurs lignes sélectionnées : le menu de la sélection supprime, rétablit, duplique ou copie (aussi en INSERT) toutes les lignes sélectionnées, et non plus seulement celle sous le pointeur ; le même menu s’ouvre sur les numéros de ligne
+* Résultats : le tri, les filtres, les sections, la sélection et le défilement sont gardés quand on passe à une autre feuille, un autre résultat, la Console ou le graphique et qu’on revient ; le tri, les filtres et les sections survivent aussi à une nouvelle exécution de la même requête
 
 ## 0.8.3 (2026-12-22)
 
