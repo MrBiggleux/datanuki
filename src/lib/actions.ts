@@ -13,6 +13,7 @@ import {
   keptRuns,
   MAX_PLANS,
   nextId,
+  replacedRuns,
   resultsOf,
   sameQuery,
   useResults,
@@ -33,6 +34,7 @@ import { useConstants } from '../store/constants';
 import { afterCompile } from './compileActions';
 import { digest } from './gridLayout';
 import { changeCount } from './gridEdit';
+import { mayDropEdits } from './pendingEdits';
 import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
 import { EditorView } from '@codemirror/view';
@@ -404,6 +406,9 @@ export async function runStatements(
     notify.flash(t('workspace.results.stillRunning', { keys: shortcutText('cancel', t) }));
     return null;
   }
+  // Modifications en attente dans la grille d'un résultat que cette exécution remplace.
+  if (!(await mayDropEdits(sheetId, replacedRuns(resultsOf(sheetId).runs, statements))))
+    return null;
   // Garde-fous de la connexion : lecture seule, instructions risquées en production.
   if (!(await allowStatements(tabId, statements))) {
     useResults.getState().log(sheetId, { level: 'info', text: t('safeguards.cancelled') });

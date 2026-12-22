@@ -436,6 +436,13 @@ export const workspace: Messages['workspace'] = {
     pasted: 'Pasted: {updated} row(s) changed, {added} added, to apply',
     discard: 'Discard changes',
     apply: 'Apply',
+    dropTitle: 'Discard the changes?',
+    dropBody: {
+      one: '{count} change in the grid has not been applied yet: reading the data again discards it. Cancel to apply it first.',
+      other:
+        '{count} changes in the grid have not been applied yet: reading the data again discards them. Cancel to apply them first.',
+    },
+    dropConfirm: 'Discard and read again',
     applyTitle: 'Apply the changes?',
     applyBody:
       '{count} change(s) to the table, applied together: if one statement fails, none is applied (with manual commit, they wait for Commit or Rollback).',

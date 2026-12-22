@@ -83,6 +83,27 @@ export function withRun(runs: Run[], run: Run, max = MAX_RUNS): { runs: Run[]; r
   return { runs: next, removed };
 }
 
+/** Onglets que l'exécution de ces instructions remplacera ou fermera faute de place. */
+export function replacedRuns(runs: Run[], statements: readonly string[], max = MAX_RUNS): Run[] {
+  const out: Run[] = [];
+  let next = keptRuns(runs).runs;
+  statements.forEach((sql, index) => {
+    const run: Run = {
+      id: -1 - index,
+      batch: -1,
+      index,
+      sql,
+      status: 'running',
+      rows: [],
+      startedAt: 0,
+    };
+    const step = withRun(next, run, max);
+    next = step.runs;
+    out.push(...step.removed);
+  });
+  return out;
+}
+
 export interface ConsoleLine {
   id: number;
   at: number;

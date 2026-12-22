@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keptRuns, withRun, type Run } from './results';
+import { keptRuns, replacedRuns, withRun, type Run } from './results';
 
 const run = (id: number, batch: number, sql: string, extra: Partial<Run> = {}): Run => ({
   id,
@@ -23,6 +23,19 @@ const run = (id: number, batch: number, sql: string, extra: Partial<Run> = {}): 
 });
 
 describe('onglets de résultats', () => {
+  it('annonce les onglets qu’une exécution remplacera ou fermera', () => {
+    const runs = [
+      run(1, 1, 'SELECT * FROM a'),
+      run(2, 2, 'SELECT * FROM b', { pinned: true }),
+      run(3, 3, 'SELECT * FROM c'),
+    ];
+    const ids = (statements: string[], max?: number) =>
+      replacedRuns(runs, statements, max).map((r) => r.id);
+    expect(ids(['SELECT *\nFROM a', 'SELECT * FROM b'])).toEqual([1]);
+    expect(ids(['SELECT * FROM d'])).toEqual([]);
+    expect(ids(['SELECT * FROM d'], 3)).toEqual([1]);
+  });
+
   it('garde les jeux de résultats, retire les instructions sans résultat et les erreurs', () => {
     const select = run(1, 1, 'SELECT 1');
     const update = run(2, 1, 'UPDATE t SET a = 1', { outcome: undefined });

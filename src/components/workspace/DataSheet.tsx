@@ -89,7 +89,7 @@ export function DataSheet({
 
   if (!view) return null;
   const update = (patch: Partial<DataView>, refresh = true) =>
-    updateDataView(tabId, sheetId, patch, refresh);
+    void updateDataView(tabId, sheetId, patch, refresh);
   // Frise : première colonne de date par défaut, masquée si l'utilisateur l'a fermée.
   const timeColumn = view.timeColumn === undefined ? (dates[0] ?? null) : view.timeColumn;
   const order = view.order[0];

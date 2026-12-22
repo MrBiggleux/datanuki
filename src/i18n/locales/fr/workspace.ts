@@ -448,6 +448,13 @@ export const workspace = {
     pasted: 'Collé : {updated} ligne(s) modifiée(s), {added} ajoutée(s), à appliquer',
     discard: 'Annuler les modifications',
     apply: 'Appliquer',
+    dropTitle: 'Abandonner les modifications ?',
+    dropBody: {
+      one: '{count} modification de la grille n’est pas encore appliquée : relire les données l’abandonne. Annulez pour l’appliquer d’abord.',
+      other:
+        '{count} modifications de la grille ne sont pas encore appliquées : relire les données les abandonne. Annulez pour les appliquer d’abord.',
+    },
+    dropConfirm: 'Abandonner et relire',
     applyTitle: 'Appliquer les modifications ?',
     applyBody:
       '{count} modification(s) de la table, appliquées ensemble : si une instruction échoue, aucune ne l’est (en validation manuelle, elles attendent Valider ou Annuler).',

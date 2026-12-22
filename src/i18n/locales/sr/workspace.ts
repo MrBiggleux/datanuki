@@ -480,6 +480,14 @@ export const workspace: Messages['workspace'] = {
     pasted: 'Nalepljeno: {updated} red(ova) izmenjeno, {added} dodato, za primenu',
     discard: 'Odbaci izmene',
     apply: 'Primeni',
+    dropTitle: 'Odbaciti izmene?',
+    dropBody: {
+      one: '{count} izmena u mreži još nije primenjena: ponovno čitanje podataka je odbacuje. Otkažite da biste je prvo primenili.',
+      few: '{count} izmene u mreži još nisu primenjene: ponovno čitanje podataka ih odbacuje. Otkažite da biste ih prvo primenili.',
+      other:
+        '{count} izmena u mreži još nije primenjeno: ponovno čitanje podataka ih odbacuje. Otkažite da biste ih prvo primenili.',
+    },
+    dropConfirm: 'Odbaci i pročitaj ponovo',
     applyTitle: 'Primeniti izmene?',
     applyBody:
       '{count} izmena tabele, primenjene zajedno: ako jedna naredba ne uspe, nijedna se ne primenjuje (uz ručnu potvrdu čekaju Potvrdi ili Poništi).',
