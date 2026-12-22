@@ -1,10 +1,10 @@
 # The PR title becomes the commit message (squash merge): it must follow
-# Conventional Commits. `pull_request_target` so that it also works for a fork's pull request:
-# it only reads the title, never checks out nor runs the pull request's code.
+# Conventional Commits. `pull_request`, with a read-only token, is enough to read the title, for a
+# fork's pull request too (GitHub blocks `pull_request_target` on public repositories by default).
 name: PR title
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
