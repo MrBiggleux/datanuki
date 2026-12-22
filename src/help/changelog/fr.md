@@ -30,6 +30,7 @@
 * Repli du code : des flèches à côté des numéros de ligne replient et déplient requêtes, fonctions, blocs, boucles, conditions, parenthèses et commentaires, dans les définitions comme dans toute feuille SQL ; « Tout replier » et « Tout déplier » depuis la barre d’outils, la palette ou le clavier
 * Console : elle suit la dernière instruction pendant l’exécution d’un script ; remontée pour lire, elle ne bouge plus jusqu’à ce que vous reveniez à la fin ou relanciez une exécution
 * Tables d’images et de documents (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB, SQLite) : une requête sur une table qui a une clé primaire affiche ses lignes sans télécharger chaque document, seulement sa taille et sa nature ; le contenu est lu quand vous l’ouvrez, le téléchargez ou l’exportez
+* Noms des objets dans l’éditeur : Réglages › Éditeur › « Noms des objets » donne aux tables, vues, packages, procédures, séquences… la couleur de leur type dans l’arborescence, avec ou sans son icône, dans les feuilles comme dans les définitions ; éteint par défaut, sans aucune requête de plus sur le serveur
 
 ### 🐛 Corrections
 
@@ -39,6 +40,7 @@
 * Résultats : coller plusieurs lignes dans une grille triée remplit les lignes telles qu’affichées, et non plus dans l’ordre de la requête
 * Arborescence : « Recompiler » sur un package Oracle n’annonce plus un succès quand son corps reste invalide
 * Aides IA avec GitHub Copilot : la liste des modèles montre tous ceux de votre abonnement, lus auprès de Copilot CLI, au lieu du seul « auto »
+* SQL*Plus sous Windows, avec l’Instant Client Light installé par Datanuki : la connexion n’échoue plus sur « ORA-12735: Instant Client Light: unsupported client character set »
 
 ## 0.8.2 (2026-12-18)
 

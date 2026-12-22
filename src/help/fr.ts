@@ -238,6 +238,7 @@ export const fr: HelpContent = {
             '**Mise en forme** de la sélection ou de l’instruction selon la base : {key:format}.',
             '**Définition d’un objet** : un clic sur un package, une procédure, une fonction, un déclencheur, une séquence, un type… de l’arborescence montre son code dans une **feuille d’aperçu** (titre en italique), reprise par l’objet suivant ; un double-clic, une modification ou une exécution la garde. Oracle : un package ou un type se déplie en **Spec** et **Body** ; au-dessus du code, passez de l’un à l’autre ou affichez les deux.',
             '**Repli du code** : les flèches à côté des numéros de ligne replient une requête, une fonction, un bloc, une boucle, une condition, une parenthèse ou un commentaire ; {key:foldToggle} pour la section sous le curseur, {key:foldAll} pour tout replier, {key:unfoldAll} pour tout déplier (aussi dans la barre d’outils).',
+            '**Noms des objets en couleurs** (Réglages › Éditeur › **Noms des objets**) : tables, vues, packages, procédures, séquences… prennent la couleur de leur type dans l’arborescence, avec son icône si vous le souhaitez. Alias, variables et colonnes du même nom restent sans couleur.',
             '**Mots-clés en majuscules** pendant la frappe (Réglages › Éditeur).',
             '**Recherche** {key:find} et **remplacement** {key:replace} (casse, mot entier, expression régulière).',
           ],

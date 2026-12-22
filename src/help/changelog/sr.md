@@ -30,6 +30,7 @@
 * Skupljanje koda: strelice pored brojeva redova skupljaju i šire upite, funkcije, blokove, petlje, uslove, zagrade i komentare, u definicijama kao i u svakom SQL listu; „Skupi sve” i „Raširi sve” sa trake alata, iz palete ili sa tastature
 * Konzola: prati poslednju naredbu dok se skripta izvršava; kada je pomerite naviše radi čitanja, ostaje na mestu dok se ne vratite na kraj ili ponovo ne pokrenete izvršavanje
 * Tabele slika i dokumenata (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB, SQLite): upit nad tabelom sa primarnim ključem prikazuje redove bez preuzimanja svakog dokumenta, samo njegovu veličinu i vrstu; sadržaj se čita kada ga otvorite, preuzmete ili izvezete
+* Nazivi objekata u editoru: Podešavanja › Editor › „Nazivi objekata“ daje tabelama, pogledima, paketima, procedurama, sekvencama… boju njihove vrste iz stabla objekata, sa ikonom ili bez nje, u listovima i u definicijama; podrazumevano isključeno, bez ijednog dodatnog upita na serveru
 
 ### 🐛 Ispravke
 
@@ -39,6 +40,7 @@
 * Rezultati: lepljenje više redova u sortiranu mrežu popunjava redove onako kako su prikazani, a ne više redosledom upita
 * Stablo objekata: „Ponovo kompajliraj” na Oracle paketu više ne javlja uspeh kada njegovo telo ostane neispravno
 * AI pomoć uz GitHub Copilot: lista modela prikazuje sve modele vaše pretplate, pročitane iz Copilot CLI-ja, umesto samo „auto”
+* SQL*Plus na Windows-u, sa Instant Client Light klijentom koji instalira Datanuki: veza više ne propada sa greškom „ORA-12735: Instant Client Light: unsupported client character set“
 
 ## 0.8.2 (2026-12-18)
 

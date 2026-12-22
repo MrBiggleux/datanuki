@@ -30,6 +30,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Code folding: arrows next to the line numbers fold and unfold queries, functions, blocks, loops, conditions, parentheses and comments, in definitions as in any SQL sheet; “Fold all” and “Unfold all” from the toolbar, the palette or the keyboard
 * Console: it follows the last statement while a script runs; scrolled up to read, it stays where it is until you come back to the end or run again
 * Tables of images and documents (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB, SQLite): a query on a table with a primary key shows its rows without downloading each document, only its size and kind; the content is read when you open, download or export it
+* Object names in the editor: Settings › Editor › “Object names” gives tables, views, packages, procedures, sequences… the color of their type in the object tree, with or without its icon, in worksheets and definitions; off by default, with no extra query on the server
 
 ### 🐛 Fixes
 
@@ -39,6 +40,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Results: pasting several rows into a sorted grid fills the rows as displayed, no longer in the order of the query
 * Object tree: “Recompile” on an Oracle package no longer reports success when its body is still invalid
 * AI helpers with GitHub Copilot: the model list shows every model of your subscription, read from Copilot CLI, instead of “auto” only
+* SQL*Plus on Windows, with the Instant Client Light installed by Datanuki: the connection no longer fails with “ORA-12735: Instant Client Light: unsupported client character set”
 
 ## 0.8.2 (2026-12-18)
 

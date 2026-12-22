@@ -3313,6 +3313,20 @@ button.compile-error:hover .compile-error-line {
 }
 
 /* Aller à la définition : nom d'objet sous le pointeur, Ctrl enfoncé */
+/* Noms d'objets de la base (réglage) : couleur de leur type dans l'arborescence, rapprochée de
+   celle du texte pour rester lisible à cette taille. Avant le lien de définition, qui l'emporte. */
+.cm-object,
+.cm-object * {
+  color: color-mix(in srgb, var(--object-color) 80%, var(--text));
+}
+.cm-object-icon {
+  margin-right: 0.25em;
+}
+.cm-object-icon svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+}
 .cm-definition-link {
   color: var(--accent);
   text-decoration: underline;

@@ -123,6 +123,10 @@ export const dialogs = {
     statementGuidesDesc: 'Fine bordure à gauche de chaque instruction repérée dans le script',
     lineNumbers: 'Numéros de ligne',
     lineNumbersDesc: 'Dans la marge de l’éditeur',
+    objectNames: 'Noms des objets',
+    objectNamesDesc:
+      'Tables, vues, packages, procédures… reconnus dans l’éditeur, comme dans l’arborescence',
+    objectNamesModes: { none: 'Sans couleur', colors: 'Couleurs', icons: 'Couleurs et icônes' },
     csvDelimiter: 'Séparateur CSV',
     csvDelimiterDesc: 'Point-virgule pour Excel en français, virgule sinon',
     stopOnError: 'Arrêter le script à la première erreur',

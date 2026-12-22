@@ -128,6 +128,7 @@ import { errorText, notify } from '../../store/toasts';
 import { EMPTY_TREE, useTree } from '../../store/tree';
 import { isEngineError } from '../../i18n/errors';
 import type { ValueTarget } from '../../lib/sql/values';
+import { useObjectNames } from '../../hooks/useObjectNames';
 import { loadColumnValues } from '../../lib/valueCompletionActions';
 import { useUi } from '../../store/ui';
 import { useWorksheets } from '../../store/worksheets';
@@ -1474,6 +1475,8 @@ function SheetEditor({
   const allSnippets = useSnippets((s) => s.list);
   const teamSnippets = useSnippets((s) => s.team);
   const provider = tab.connectionId ? (connectionById(tab.connectionId)?.provider ?? null) : null;
+  // Noms d'objets en couleurs (réglage) : ceux que l'arborescence a chargés.
+  const objects = useObjectNames(tab.id, provider, tab.schema, tables, !!sessionId);
   const snippets = useMemo(
     () =>
       completionSnippets([...allSnippets, ...teamSnippets], {
@@ -1548,6 +1551,7 @@ function SheetEditor({
         loadSchema={loadSchema}
         reloadTables={reloadTables}
         loadValues={loadValues}
+        objects={objects}
         readOnly={writing}
         errors={errors}
         actions={actions}

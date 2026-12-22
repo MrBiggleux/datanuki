@@ -58,6 +58,8 @@ import type { ConstantPackage } from '../../lib/sql/packages';
 import { uppercaseKeywordsOnType } from '../../lib/sql/keywordCase';
 import type { Relation, RoutineName, TableColumns } from '../../lib/types';
 import { registerDropTarget } from '../../store/objectDrag';
+import type { ObjectNames } from '../../lib/sql/objectNames';
+import { ObjectIcon, OBJECT_ICONS } from '../objectIcons';
 import type { LocatedError } from '../../lib/sql/compileMarks';
 import { compileErrorGutter, compileErrorMarks, showCompileErrors } from './compileMarks';
 import { openReplace, sqlSearch } from './editorSearch';
@@ -69,6 +71,7 @@ import {
   unfoldEverything,
 } from './sqlFolding';
 import { statementHighlight } from './statementHighlight';
+import { objectMarks } from './objectMarks';
 import { sqlHighlight as highlight, sqlTheme as theme } from './sqlTheme';
 import { useSettings } from '../../store/settings';
 
@@ -208,6 +211,7 @@ export function SqlEditor({
   loadSchema,
   reloadTables,
   loadValues,
+  objects,
   readOnly = false,
   errors = NO_ERRORS,
   actions,
@@ -236,6 +240,12 @@ export function SqlEditor({
   reloadTables?: () => void;
   /** Valeurs d'une colonne (`WHERE Brand = '|`), lues dans la table. */
   loadValues?: (target: ValueTarget) => Promise<ColumnValues>;
+  /** Objets de la base à colorer (réglage « Noms des objets ») ; `names` nul : aucun. */
+  objects?: {
+    names: ObjectNames | null;
+    icons: boolean;
+    onUnread: (schemas: string[]) => void;
+  };
   readOnly?: boolean;
   /** Erreurs de compilation situées dans ce texte (Oracle), soulignées. */
   errors?: LocatedError[];
@@ -251,6 +261,9 @@ export function SqlEditor({
   const commands = useRef(new Compartment());
   // Marge des erreurs de compilation, seulement quand il y en a.
   const errorGutter = useRef(new Compartment());
+  // Noms d'objets en couleurs (réglage) et modèles de leurs icônes.
+  const objectColors = useRef(new Compartment());
+  const icons = useRef<HTMLDivElement>(null);
   const keymapSetting = useSettings((s) => s.keymap);
   // Autres schémas déjà demandés par l'auto-complétion (une seule lecture chacun).
   const requested = useRef(new Set<string>());
@@ -406,6 +419,20 @@ export function SqlEditor({
       uppercaseKeywords ? uppercaseKeywordsOnType() : [],
     ];
   };
+  const names = objects?.names ?? null;
+  const withIcons = !!names && !!objects?.icons;
+  const onUnread = objects?.onUnread;
+  const objectExtension = (): Extension =>
+    names
+      ? objectMarks({
+          names,
+          dialect,
+          icon: withIcons
+            ? (kind) => icons.current?.querySelector(`[data-kind='${kind}'] svg`) ?? null
+            : undefined,
+          onUnread: (schemas) => onUnread?.(schemas),
+        })
+      : [];
   const optionExtension = (): Extension => [
     showLines ? [lineNumbers(), highlightActiveLineGutter()] : [],
     EditorState.readOnly.of(readOnly),
@@ -447,6 +474,7 @@ export function SqlEditor({
         theme,
         language.current.of(languageExtension()),
         options.current.of(optionExtension()),
+        objectColors.current.of(objectExtension()),
         // Après les numéros de ligne : la flèche de repli est au bord du texte.
         sqlFolding({ fold: t('workspace.editor.fold'), unfold: t('workspace.editor.unfold') }),
         errorGutter.current.of([]),
@@ -534,13 +562,33 @@ export function SqlEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showLines, readOnly]);
 
+  useEffect(() => {
+    view.current?.dispatch({ effects: objectColors.current.reconfigure(objectExtension()) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [names, withIcons, dialect, onUnread]);
+
   // Profil ou touches changés dans les réglages : clavier de l'éditeur refait sur place.
   useEffect(() => {
     view.current?.dispatch({ effects: commands.current.reconfigure(commandKeymap()) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keymapSetting, readOnly]);
 
-  return <div className="sql-editor" ref={host} data-drop-target={`editor:${sheetId}`} />;
+  // Astuce React : l'éditeur vit hors de React, mais ses icônes sont celles de React ; rendues
+  // une fois, cachées, elles servent de modèles que CodeMirror copie (`cloneNode`).
+  return (
+    <>
+      <div className="sql-editor" ref={host} data-drop-target={`editor:${sheetId}`} />
+      {withIcons && (
+        <div ref={icons} hidden>
+          {(Object.keys(OBJECT_ICONS) as (keyof typeof OBJECT_ICONS)[]).map((kind) => (
+            <span key={kind} data-kind={kind}>
+              <ObjectIcon kind={kind} />
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** Bornes de l'instruction sous le curseur, gardées pour les sources de complétion. */

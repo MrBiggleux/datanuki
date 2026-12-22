@@ -126,6 +126,10 @@ export const dialogs: Messages['dialogs'] = {
     statementGuidesDesc: 'Tanka ivica levo od svake naredbe pronađene u skripti',
     lineNumbers: 'Brojevi redova',
     lineNumbersDesc: 'Na margini editora',
+    objectNames: 'Nazivi objekata',
+    objectNamesDesc:
+      'Tabele, pogledi, paketi, procedure… prepoznati u editoru, kao u stablu objekata',
+    objectNamesModes: { none: 'Bez boje', colors: 'Boje', icons: 'Boje i ikone' },
     csvDelimiter: 'CSV separator',
     csvDelimiterDesc: 'Tačka-zarez za Excel sa srpskim podešavanjima, inače zarez',
     stopOnError: 'Zaustavi skriptu pri prvoj grešci',

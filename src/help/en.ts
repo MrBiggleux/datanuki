@@ -238,6 +238,7 @@ export const en: HelpContent = {
             '**Formatting** of the selection or the statement for the database: {key:format}.',
             '**Definition of an object**: a click on a package, procedure, function, trigger, sequence, type… of the object tree shows its code in a **preview sheet** (italic title), reused by the next object; a double-click, an edit or a run keeps it. Oracle: a package or a type unfolds into **Spec** and **Body**; above the code, go from one to the other or show both.',
             '**Code folding**: the arrows next to the line numbers fold a query, a function, a block, a loop, a condition, parentheses or a comment; {key:foldToggle} for the section at the cursor, {key:foldAll} to fold all, {key:unfoldAll} to unfold all (also in the toolbar).',
+            '**Object names in color** (Settings › Editor › **Object names**): tables, views, packages, procedures, sequences… take the color of their type in the object tree, with its icon if you wish. Aliases, variables and columns of the same name stay plain.',
             '**Uppercase keywords** as you type (Settings › Editor).',
             '**Find** {key:find} and **replace** {key:replace} (match case, whole word, regular expression).',
           ],

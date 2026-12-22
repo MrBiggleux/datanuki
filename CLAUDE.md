@@ -218,6 +218,12 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Code folding: `lib/sql/folds.ts` (tested: sections of a text per dialect), `workspace/sqlFolding.ts`
   (ranges mapped while typing, recomputed after a pause; `editorLanguage` of `lib/sql/codemirror.ts` drops
   lang-sql's own folding, wrong in PL/SQL), keys `foldToggle` / `foldAll` / `unfoldAll`.
+- Object names in the editor (setting `objectNames`: `none` by default, `colors`, `icons`):
+  `lib/sql/objectNames.ts` (tested: names of the visible lines, schemas written before them, `localNames`:
+  aliases, cursors, variables and WITH queries left alone, no color when in doubt), `hooks/useObjectNames.ts`
+  (tested `lookupNames`: the object tree's own lists of `store/tree.ts`, no query of its own except a schema
+  cited for the first time), `workspace/objectMarks.ts` (editor extension, in its `Compartment` only when the
+  setting is on), colors and icons of `OBJECT_ICONS`.
 - Console: `hooks/useFollowEnd.ts` (scrolls to the last line unless the user scrolled up).
 - Structure panel (dock `structure`, outline of the worksheet): `lib/sql/outline.ts` (tested: own tokenizer,
   PL/SQL units / members / declarations / blocks / IF, loops, CASE / handlers / queries, query clauses,
@@ -578,7 +584,7 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   profile `sqlplus`, generic (`/nolog`) or connected to a saved connection (`connection` of `terminal_open`:
   the engine reads the connection and its keyring password itself); command line built by
   `datanuki_core::sqlplus` (tested: `-L user@"address"`, privilege, start script for the current schema,
-  `NLS_LANG` charset, never a password), password written at `Enter password:` by the kit's `Prompt`
+  `NLS_LANG` charset, `console_charset`: Instant Client Light refuses the OEM code pages of Windows consoles, ORA-12735, so the start script moves the console to 1252 or UTF-8 first; never a password), password written at `Enter password:` by the kit's `Prompt`
   once echo is off (real SQL*Plus checked by an ignored test, `DATANUKI_TEST_SQLPLUS`); refused for
   read-only or masked connections and under `DATANUKI_MASK=force`, production only with `confirmed`
   (`check_connected`, mirrored by `connectedRefusal` / `terminalChoices` in `lib/terminal.ts`, tested);

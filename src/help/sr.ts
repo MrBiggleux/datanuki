@@ -238,6 +238,7 @@ export const sr: HelpContent = {
             '**Formatiranje** izbora ili naredbe prema bazi: {key:format}.',
             '**Definicija objekta**: klik na paket, proceduru, funkciju, okidač, sekvencu, tip… u stablu objekata prikazuje njegov kod u **listu za pregled** (naslov kurzivom), koji preuzima sledeći objekat; dvoklik, izmena ili izvršavanje ga zadržava. Oracle: paket ili tip se širi na **Spec** i **Body**; iznad koda prelazite sa jednog na drugi ili prikazujete oba.',
             '**Skupljanje koda**: strelice pored brojeva redova skupljaju upit, funkciju, blok, petlju, uslov, zagrade ili komentar; {key:foldToggle} za odeljak ispod kursora, {key:foldAll} za skupljanje svega, {key:unfoldAll} za širenje svega (i na traci alata).',
+            '**Nazivi objekata u boji** (Podešavanja › Editor › **Nazivi objekata**): tabele, pogledi, paketi, procedure, sekvence… dobijaju boju svoje vrste iz stabla objekata, sa ikonom ako želite. Alijasi, promenljive i kolone istog naziva ostaju bez boje.',
             '**Ključne reči velikim slovima** tokom kucanja (Podešavanja › Editor).',
             '**Pretraga** {key:find} i **zamena** {key:replace} (velika i mala slova, cela reč, regularni izraz).',
           ],
