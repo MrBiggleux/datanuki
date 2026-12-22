@@ -6,6 +6,12 @@
   encore traduite s'affiche en anglais.
 -->
 
+## 0.8.4
+
+### 🐛 Corrections
+
+* Résultats, plusieurs lignes sélectionnées : le menu de la sélection supprime, rétablit, duplique ou copie (aussi en INSERT) toutes les lignes sélectionnées, et non plus seulement celle sous le pointeur ; le même menu s’ouvre sur les numéros de ligne
+
 ## 0.8.3 (2026-12-22)
 
 ### ✨ Nouveautés

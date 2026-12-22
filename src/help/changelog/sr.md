@@ -6,6 +6,12 @@
   prikazuje se na engleskom.
 -->
 
+## 0.8.4
+
+### 🐛 Ispravke
+
+* Rezultati, više izabranih redova: meni izbora briše, vraća, duplira ili kopira (i kao INSERT) sve izabrane redove, a ne više samo onaj ispod pokazivača; isti meni se otvara i na brojevima redova
+
 ## 0.8.3 (2026-12-22)
 
 ### ✨ Novosti

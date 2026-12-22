@@ -128,7 +128,7 @@ import {
 } from '../../lib/gridAggregates';
 import {
   literal,
-  toggleDeleted,
+  withDeleted,
   withEdit,
   withInserted,
   type EditTarget,
@@ -582,10 +582,11 @@ export const ResultGrid = memo(function ResultGrid({
     setEditing(null);
     scrollRef.current?.focus();
   };
-  const addRow = (copy?: Row) => {
+  /** Ligne vide ajoutée, ou copies de lignes. */
+  const addRows = (copies?: readonly Row[]) => {
     if (!edit) return;
-    edit.onChange(withInserted(edit.changes, edit.target, copy));
-    // Nouvelle ligne montrée et sélectionnée (dernière de l'ordre affiché).
+    edit.onChange(withInserted(edit.changes, edit.target, copies));
+    // Première nouvelle ligne montrée et sélectionnée (à la fin de l'ordre affiché).
     const visual = order.length;
     setSelected({
       row: visual,
@@ -678,8 +679,6 @@ export const ResultGrid = memo(function ResultGrid({
       : cellText(value);
   const copyRows = (rows: readonly Row[]) =>
     rows.map((row) => cols.map((c) => copyValue(row[c], c)));
-  const copyRow = (visual: number) =>
-    copy(toTsv(null, copyRows([rowAt(visual)])), t('workspace.results.copyRow'));
   const copyColumn = (col: number) =>
     copy(order.map((i) => copyValue(viewRows[i][col], col)).join('\n'), columns[col].name);
   /** Colonne sur une ligne, séparée par des virgules, textes entre `quote`. */
@@ -740,14 +739,74 @@ export const ResultGrid = memo(function ResultGrid({
       ),
       t('common.rows', { count: viewRows.length }),
     );
-  const copyInsert = (visual: number) => {
+  const insertOf = (visual: number) => {
     // Noms délimités au besoin, valeurs échappées pour la base : une valeur ou un nom de
     // colonne venus de la base ne peuvent pas fermer la chaîne et ajouter une instruction.
     const names = columns.map((c) => (provider ? quoteIdent(provider, c.name) : c.name)).join(', ');
     const values = rowAt(visual)
       .map((v, col) => (provider ? literal(provider, v, columns[col]) : sqlLiteral(v)))
       .join(', ');
-    copy(`INSERT INTO ${tableName} (${names}) VALUES (${values});`, 'INSERT');
+    return `INSERT INTO ${tableName} (${names}) VALUES (${values});`;
+  };
+
+  // Actions sur des lignes entières : celle du menu, ou toutes celles de la sélection.
+  /** Lignes concernées par un clic droit : la sélection si elle contient la ligne, sinon elle. */
+  const rowsUnder = (visual: number) =>
+    multi && bounds && visual >= bounds.top && visual <= bounds.bottom
+      ? Array.from({ length: bounds.bottom - bounds.top + 1 }, (_, i) => bounds.top + i)
+      : [visual];
+  /** Supprimer (ou rétablir si toutes le sont déjà) et dupliquer. */
+  const rowEditItems = (visuals: readonly number[]) => {
+    if (!edit) return [];
+    const targets = visuals.map((v) => order[v]).filter((r) => r !== undefined);
+    const remove = targets.some((r) => !deleted.has(r));
+    const count = targets.length;
+    const many = count > 1;
+    return [
+      {
+        label: remove
+          ? t(many ? 'workspace.edit.deleteRows' : 'workspace.edit.deleteRow', { count })
+          : t(many ? 'workspace.edit.restoreRows' : 'workspace.edit.restoreRow', { count }),
+        icon: remove ? <Trash2 size={15} /> : <Undo2 size={15} />,
+        onClick: () => edit.onChange(withDeleted(edit.changes, rows, targets, remove)),
+      },
+      {
+        label: t(many ? 'workspace.edit.duplicateRows' : 'workspace.edit.duplicateRow', { count }),
+        icon: <CopyPlus size={15} />,
+        onClick: () => addRows(targets.map((r) => viewRows[r])),
+      },
+    ];
+  };
+  const copyRowsItem = (visuals: readonly number[]) => {
+    const count = visuals.length;
+    const label = t(count > 1 ? 'workspace.results.copyRows' : 'workspace.results.copyRow', {
+      count,
+    });
+    return {
+      label,
+      icon: <Rows3 size={15} />,
+      onClick: () => copy(toTsv(null, copyRows(visuals.map(rowAt))), t('common.rows', { count })),
+    };
+  };
+  const copyInsertItem = (visuals: readonly number[]) => ({
+    label: t(
+      visuals.length > 1 ? 'workspace.results.copyInserts' : 'workspace.results.copyInsert',
+      { count: visuals.length },
+    ),
+    icon: <Code size={15} />,
+    onClick: () => copy(visuals.map(insertOf).join('\n'), 'INSERT'),
+  });
+  /** Clic droit sur un numéro de ligne : la ligne, ou les lignes sélectionnées. */
+  const rowMenu = (e: React.MouseEvent, visual: number) => {
+    const visuals = rowsUnder(visual);
+    if (visuals.length === 1) setSelection((s) => selectRows(s, visual, columns.length, false));
+    const editItems = rowEditItems(visuals);
+    openMenu(e, [
+      ...editItems,
+      editItems.length > 0 && ('-' as const),
+      copyRowsItem(visuals),
+      copyInsertItem(visuals),
+    ]);
   };
 
   /** Enregistrement lié de la cellule, s'il y en a un (valeurs de la clé non nulles). */
@@ -824,6 +883,7 @@ export const ResultGrid = memo(function ResultGrid({
     // Clic droit dans une plage de plusieurs cellules : le menu porte sur elle.
     const onRange = multi && inBounds(bounds, visual, positions[col]);
     if (!onRange) setSelected({ row: visual, col: positions[col] });
+    const visuals = onRange ? rowsUnder(visual) : [visual];
     const row = order[visual];
     const viewItems = viewable(row, col)
       ? [
@@ -868,22 +928,11 @@ export const ResultGrid = memo(function ResultGrid({
             icon: <CircleSlash size={15} />,
             onClick: () => (onRange ? clearSelection() : setValue(row, col, null)),
           },
-          {
-            label: deleted.has(row)
-              ? t('workspace.edit.restoreRow')
-              : t('workspace.edit.deleteRow'),
-            icon: deleted.has(row) ? <Undo2 size={15} /> : <Trash2 size={15} />,
-            onClick: () => edit.onChange(toggleDeleted(edit.changes, rows, row)),
-          },
-          {
-            label: t('workspace.edit.duplicateRow'),
-            icon: <CopyPlus size={15} />,
-            onClick: () => addRow(viewRows[row]),
-          },
+          ...rowEditItems(visuals),
           {
             label: t('workspace.edit.addRow'),
             icon: <Plus size={15} />,
-            onClick: () => addRow(),
+            onClick: () => addRows(),
           },
           '-' as const,
         ]
@@ -967,11 +1016,7 @@ export const ResultGrid = memo(function ResultGrid({
               onClick: () => copy(copyValue(rowAt(visual)[col], col), t('workspace.results.value')),
             },
           ]),
-      {
-        label: t('workspace.results.copyRow'),
-        icon: <Rows3 size={15} />,
-        onClick: () => copyRow(visual),
-      },
+      copyRowsItem(visuals),
       {
         label: t('workspace.results.copyColumn'),
         icon: <Columns3 size={15} />,
@@ -987,11 +1032,7 @@ export const ResultGrid = memo(function ResultGrid({
         icon: <Rows2 size={15} />,
         onClick: () => copyColumnList(col, '"'),
       },
-      {
-        label: t('workspace.results.copyInsert'),
-        icon: <Code size={15} />,
-        onClick: () => copyInsert(visual),
-      },
+      copyInsertItem(visuals),
       '-',
       {
         label: t('workspace.results.copyAll'),
@@ -1778,6 +1819,7 @@ export const ResultGrid = memo(function ResultGrid({
                       style={{ width: NUMBER_WIDTH }}
                       title={t('workspace.results.selectRow')}
                       onMouseDown={(e) => pressRow(e, visual)}
+                      onContextMenu={(e) => rowMenu(e, visual)}
                       onMouseEnter={() => cellHandlers.current?.hover(visual, cols[0])}
                       onDoubleClick={() => onRecord?.(true)}
                     >

@@ -245,20 +245,36 @@ export function withEdit(
   return { ...changes, edits };
 }
 
-/** Supprime (ou rétablit) une ligne ; une ligne ajoutée disparaît tout simplement. */
-export function toggleDeleted(changes: GridChanges, rows: Row[], row: number): GridChanges {
-  if (row >= rows.length)
-    return { ...changes, inserted: changes.inserted.filter((_, i) => i !== row - rows.length) };
-  const deleted = changes.deleted.includes(row)
-    ? changes.deleted.filter((r) => r !== row)
-    : [...changes.deleted, row];
-  return { ...changes, deleted };
+/**
+ * Lignes supprimées (`remove`), ou rétablies ; une ligne ajoutée puis supprimée disparaît tout
+ * simplement. En une fois : retirer une ligne ajoutée décale les numéros des suivantes.
+ */
+export function withDeleted(
+  changes: GridChanges,
+  rows: Row[],
+  indexes: readonly number[],
+  remove: boolean,
+): GridChanges {
+  const targets = new Set(indexes);
+  const others = changes.deleted.filter((r) => !targets.has(r));
+  if (!remove) return { ...changes, deleted: others };
+  return {
+    ...changes,
+    deleted: [...others, ...[...targets].filter((r) => r < rows.length)],
+    inserted: changes.inserted.filter((_, i) => !targets.has(rows.length + i)),
+  };
 }
 
-/** Ligne ajoutée : vide (valeurs par défaut), ou copie d'une ligne sans sa clé primaire. */
-export function withInserted(changes: GridChanges, target: EditTarget, copy?: Row): GridChanges {
-  const row = target.mapping.map((column, i) =>
-    copy && column && !column.primaryKey && !column.autoIncrement ? copy[i] : undefined,
+/** Lignes ajoutées : copies de `copies` sans leur clé primaire, ou une ligne vide (`undefined`). */
+export function withInserted(
+  changes: GridChanges,
+  target: EditTarget,
+  copies: readonly (Row | undefined)[] = [undefined],
+): GridChanges {
+  const added = copies.map((copy) =>
+    target.mapping.map((column, i) =>
+      copy && column && !column.primaryKey && !column.autoIncrement ? copy[i] : undefined,
+    ),
   );
-  return { ...changes, inserted: [...changes.inserted, row] };
+  return { ...changes, inserted: [...changes.inserted, ...added] };
 }
