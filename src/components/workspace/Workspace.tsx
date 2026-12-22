@@ -102,7 +102,13 @@ import {
 import { DIALECTS, PROVIDER_DIALECTS, type Dialect } from '../../lib/sql/dialect';
 import { connectionFilter, shownSchemas } from '../../lib/schemaFilter';
 import { shortcutText, withShortcut } from '../../lib/shortcuts';
-import { applyRename, closeSheet, newRunbookSheet, saveSheet } from '../../lib/worksheetActions';
+import {
+  applyRename,
+  closeOtherSheets,
+  closeSheet,
+  newRunbookSheet,
+  saveSheet,
+} from '../../lib/worksheetActions';
 import { confirmCommit, rollbackTransaction, setAutoCommit } from '../../lib/transactions';
 import { allowChanges, restoreReadOnly, untilText } from '../../lib/safeguards';
 import { isCompiledKind, loadCompileState } from '../../lib/compileActions';
@@ -681,7 +687,7 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                   },
                   {
                     label: t('workspace.sheets.closeOthers'),
-                    onClick: () => store.closeOtherSheets(tab.id, s.id),
+                    onClick: () => void closeOtherSheets(tab.id, s.id),
                   },
                 ])
               }

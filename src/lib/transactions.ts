@@ -7,10 +7,11 @@ import { isEngineError } from '../i18n/errors';
 import { useResults } from '../store/results';
 import { sessionOf, useSessions } from '../store/sessions';
 import { connectionById } from '../store/connections';
-import { tabById, useTabs } from '../store/tabs';
+import { tabById, useTabs, type SessionTab } from '../store/tabs';
 import { errorText, notify } from '../store/toasts';
 import { askChoice } from '../store/ui';
 import { backend } from './backend';
+import { hasPendingEdits, mayCloseSheets, sheetsOf } from './pendingEdits';
 import { allowCommit } from './safeguards';
 
 /** Transaction perdue avec la connexion (rouverte par le moteur, le serveur l'a annulée). */
@@ -143,14 +144,21 @@ export async function setAutoCommit(tabId: string, on: boolean): Promise<boolean
   }
 }
 
+/** Onglets qu'on va fermer : modifications d'une grille pas encore appliquées, demandé avant. */
+const mayClose = (tabs: SessionTab[]) => mayCloseSheets(sheetsOf(tabs));
+
 /** Ferme l'onglet, après avoir réglé sa transaction ouverte. */
 export async function closeTab(tabId: string) {
+  const tab = tabById(tabId);
+  if (tab && !(await mayClose([tab]))) return;
   if (await settleTransaction(tabId, 'close')) useTabs.getState().close(tabId);
 }
 
 /** Ferme les autres onglets, chacun après avoir réglé sa transaction ouverte. */
 export async function closeOtherTabs(tabId: string) {
-  for (const other of useTabs.getState().tabs.filter((tab) => tab.id !== tabId)) {
+  const others = useTabs.getState().tabs.filter((tab) => tab.id !== tabId);
+  if (!(await mayClose(others))) return;
+  for (const other of others) {
     if (!(await settleTransaction(other.id, 'close'))) return;
     useTabs.getState().close(other.id);
   }
@@ -162,7 +170,9 @@ export async function closeOtherTabs(tabId: string) {
  * ouverte ; `false` si l'utilisateur renonce.
  */
 export async function closeConnectionTabs(connectionId: string) {
-  for (const tab of useTabs.getState().tabs.filter((x) => x.connectionId === connectionId)) {
+  const tabs = useTabs.getState().tabs.filter((x) => x.connectionId === connectionId);
+  if (!(await mayClose(tabs))) return false;
+  for (const tab of tabs) {
     if (!(await settleTransaction(tab.id, 'close'))) return false;
     useTabs.getState().close(tab.id);
   }
@@ -173,14 +183,20 @@ export async function closeConnectionTabs(connectionId: string) {
 export const pendingTabs = () =>
   useTabs.getState().tabs.filter((tab) => sessionOf(tab.id)?.transaction);
 
-/**
- * Quitter l'application : transactions ouvertes de toutes les sessions validées ou annulées
- * ensemble, ou fermeture abandonnée (`false`, aussi si une validation échoue).
- */
+/** Quitter l'application perdrait quelque chose : transaction ouverte, grille modifiée. */
+export const hasPendingWork = () =>
+  pendingTabs().length > 0 || hasPendingEdits(sheetsOf(useTabs.getState().tabs));
+
 /** Attente au plus des connexions avant de fermer (le moteur répond en 4 s au plus). */
 const QUIT_CHECK_MS = 5000;
 
+/**
+ * Quitter l'application : modifications d'une grille pas encore appliquées, puis transactions
+ * ouvertes de toutes les sessions validées ou annulées ensemble, ou fermeture abandonnée
+ * (`false`, aussi si une validation échoue).
+ */
 export async function confirmQuit(): Promise<boolean> {
+  if (!(await mayClose(useTabs.getState().tabs))) return false;
   const open = useTabs.getState().tabs.filter((tab) => sessionOf(tab.id)?.info);
   // État relu, mais jamais plus de quelques secondes : une connexion morte (coupée par un
   // pare-feu après une longue inactivité) ne doit pas empêcher de fermer l'application. Sans

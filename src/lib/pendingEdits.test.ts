@@ -9,8 +9,10 @@ vi.mock('./backend', () => ({
   },
 }));
 
-const { runStatements } = await import('./actions');
+const { confirmCloseRuns, runStatements } = await import('./actions');
 const { updateDataView } = await import('./dataViewActions');
+const { closeOtherSheets, closeSheet } = await import('./worksheetActions');
+const { closeTab, confirmQuit, hasPendingWork } = await import('./transactions');
 const { mayDropEdits, pendingEdits } = await import('./pendingEdits');
 const { editKey, useGridEdits } = await import('../store/gridEdits');
 const { useResults } = await import('../store/results');
@@ -107,5 +109,75 @@ describe('modifications en attente dans une grille', () => {
     void updateDataView('t', 's', { timeColumn: 'cree_le' }, false);
     expect(view().timeColumn).toBe('cree_le');
     expect(asked()).toBeNull();
+  });
+
+  describe('fermeture', () => {
+    const sheet = (id: string) => ({ id, title: id, sql: '' });
+    const tab = (id: string, ...sheets: string[]) => ({
+      id,
+      connectionId: null,
+      sheets: sheets.map(sheet),
+      activeSheet: sheets[0],
+      sheetCounter: 2,
+    });
+    const sheets = () => useTabs.getState().tabs.map((x) => x.sheets.map((s) => s.id).join());
+    /** Répond à la question posée ; échoue s'il n'y en a pas. */
+    const answer = async (yes: boolean) => {
+      await vi.waitFor(() => expect(asked()).not.toBeNull());
+      const question = asked()!;
+      useUi.setState({ confirmation: null });
+      if (yes) await question.onConfirm();
+      else question.onCancel!();
+    };
+    beforeEach(() =>
+      useTabs.setState({ tabs: [tab('t', 'x', 's'), tab('u', 'y')] as never, activeId: 'u' }),
+    );
+
+    it('résultat : seulement ceux qu’on ferme, et renoncer montre le résultat modifié', async () => {
+      const ids = () => useResults.getState().bySheet.s.runs.map((r) => r.id);
+      edit(1);
+      await confirmCloseRuns('s', (r) => r.id === 2);
+      expect(asked()).toBeNull();
+      expect(ids()).toEqual([1]);
+      const refused = confirmCloseRuns('s', () => true);
+      await answer(false);
+      await refused;
+      expect(ids()).toEqual([1]);
+      expect(useResults.getState().bySheet.s.activeRun).toBe(1);
+      const accepted = confirmCloseRuns('s', () => true);
+      await answer(true);
+      await accepted;
+      expect(ids()).toEqual([]);
+    });
+
+    it('feuille, autres feuilles : demandé si l’une a des modifications', async () => {
+      edit(1);
+      const refused = closeOtherSheets('t', 'x');
+      await answer(false);
+      await refused;
+      expect(sheets()).toEqual(['x,s', 'y']);
+      // La feuille modifiée, dans un autre onglet, est montrée.
+      expect(useTabs.getState().activeId).toBe('t');
+      expect(useTabs.getState().tabs[0].activeSheet).toBe('s');
+      closeSheet('t', 'x');
+      await vi.waitFor(() => expect(sheets()).toEqual(['s', 'y']));
+      expect(asked()).toBeNull();
+    });
+
+    it('onglet et application', async () => {
+      expect(hasPendingWork()).toBe(false);
+      expect(await confirmQuit()).toBe(true);
+      edit(1);
+      expect(hasPendingWork()).toBe(true);
+      const quit = confirmQuit();
+      await answer(false);
+      expect(await quit).toBe(false);
+      await closeTab('u');
+      expect(sheets()).toEqual(['x,s']);
+      const closed = closeTab('t');
+      await answer(true);
+      await closed;
+      expect(sheets()).toEqual([]);
+    });
   });
 });

@@ -36,6 +36,7 @@ import { useT, type Translate } from '../../i18n';
 import {
   cancelRun,
   closeRuns,
+  confirmCloseRuns,
   currentRun,
   fetchAllRows,
   fetchMoreRows,
@@ -156,7 +157,7 @@ export function ResultsView({ tabId, sheetId }: { tabId: string; sheetId: string
 function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; active?: number }) {
   const t = useT();
   const close = (run: Run) =>
-    closeRuns(sheetId, (r) => r.batch === run.batch && r.index === run.index);
+    void confirmCloseRuns(sheetId, (r) => r.batch === run.batch && r.index === run.index);
   const menu = (e: React.MouseEvent, run: Run) =>
     openMenu(e, [
       {
@@ -180,9 +181,12 @@ function RunTabs({ sheetId, runs, active }: { sheetId: string; runs: Run[]; acti
       },
       {
         label: t('workspace.results.closeOthers'),
-        onClick: () => closeRuns(sheetId, (r) => r.id !== run.id),
+        onClick: () => void confirmCloseRuns(sheetId, (r) => r.id !== run.id),
       },
-      { label: t('workspace.results.closeAll'), onClick: () => closeRuns(sheetId, () => true) },
+      {
+        label: t('workspace.results.closeAll'),
+        onClick: () => void confirmCloseRuns(sheetId, () => true),
+      },
     ]);
   return (
     <div className="run-chips" role="tablist">

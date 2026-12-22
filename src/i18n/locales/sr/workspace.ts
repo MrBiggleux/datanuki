@@ -488,6 +488,13 @@ export const workspace: Messages['workspace'] = {
         '{count} izmena u mreži još nije primenjeno: ponovno čitanje podataka ih odbacuje. Otkažite da biste ih prvo primenili.',
     },
     dropConfirm: 'Odbaci i pročitaj ponovo',
+    dropClose: {
+      one: '{count} izmena u mreži još nije primenjena: zatvaranje je odbacuje. Otkažite da biste je prvo primenili.',
+      few: '{count} izmene u mreži još nisu primenjene: zatvaranje ih odbacuje. Otkažite da biste ih prvo primenili.',
+      other:
+        '{count} izmena u mreži još nije primenjeno: zatvaranje ih odbacuje. Otkažite da biste ih prvo primenili.',
+    },
+    dropCloseConfirm: 'Odbaci i zatvori',
     applyTitle: 'Primeniti izmene?',
     applyBody:
       '{count} izmena tabele, primenjene zajedno: ako jedna naredba ne uspe, nijedna se ne primenjuje (uz ručnu potvrdu čekaju Potvrdi ili Poništi).',
