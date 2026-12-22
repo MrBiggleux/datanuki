@@ -6,7 +6,7 @@
   encore traduite s'affiche en anglais.
 -->
 
-## 0.8.4
+## 0.8.4 (2026-12-22)
 
 ### 🐛 Corrections
 
