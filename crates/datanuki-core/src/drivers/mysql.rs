@@ -21,6 +21,9 @@ use crate::plan::{self, Plan};
 use crate::types::*;
 use crate::{err, Error, ErrorCode, Result};
 
+/// Base inconnue (ER_BAD_DB_ERROR).
+const UNKNOWN_DATABASE: u16 = 1049;
+
 /// Bases système, rangées à part dans l'arborescence.
 const SYSTEM_SCHEMAS: [&str; 4] = ["information_schema", "mysql", "performance_schema", "sys"];
 
@@ -153,6 +156,19 @@ impl MySqlDriver {
             Err(e) => return Err(connect_error(e)),
         };
         Ok(conn)
+    }
+
+    /// Prend pour base courante la première de la liste, rendue (vide si aucune). Une base
+    /// supprimée depuis la lecture de la liste est passée : elle ne doit pas empêcher la connexion.
+    pub(crate) async fn use_first(&mut self, names: Vec<String>) -> Result<String> {
+        for name in names {
+            match self.conn.query_drop(format!("USE {}", quote(&name))).await {
+                Ok(()) => return Ok(name),
+                Err(mysql_async::Error::Server(e)) if e.code == UNKNOWN_DATABASE => {}
+                Err(e) => return Err(sql_error(e)),
+            }
+        }
+        Ok(String::new())
     }
 
     /// Avertissements de la dernière instruction (SHOW WARNINGS), en messages.
@@ -526,20 +542,9 @@ impl Driver for MySqlDriver {
         // Sans base choisie à la connexion : la première base de l'utilisateur, qui devient
         // la base courante (requêtes sans préfixe, comme dans la barre d'outils).
         let default_schema = if database.is_empty() {
-            let first = self
-                .schemas()
-                .await?
-                .into_iter()
-                .find(|s| !s.is_system)
-                .map(|s| s.name)
-                .unwrap_or_default();
-            if !first.is_empty() {
-                self.conn
-                    .query_drop(format!("USE {}", quote(&first)))
-                    .await
-                    .map_err(sql_error)?;
-            }
-            first
+            let schemas = self.schemas().await?.into_iter();
+            let names = schemas.filter(|s| !s.is_system).map(|s| s.name).collect();
+            self.use_first(names).await?
         } else {
             database.clone()
         };

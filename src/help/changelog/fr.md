@@ -6,7 +6,7 @@
   encore traduite s'affiche en anglais.
 -->
 
-## 0.8.3
+## 0.8.3 (2026-12-22)
 
 ### ✨ Nouveautés
 
@@ -48,6 +48,7 @@
 * Plans d’exécution : les tris et hachages qui débordent sur le disque sont signalés sous Oracle, et dans plus de cas sous SQL Server et PostgreSQL ; sous PostgreSQL, la colonne « Lectures » compte tous les blocs lus, et non plus seulement ceux déjà en mémoire, comme pour les autres bases
 * PostgreSQL : annuler une requête à l’instant même où elle démarre l’arrête toujours
 * PostgreSQL et SQL Server, validation manuelle : l’arborescence et l’auto-complétion n’attendent plus une longue requête de la feuille quand aucune modification n’est à valider
+* MySQL et MariaDB : la connexion n’échoue plus quand une base du serveur est supprimée à cet instant précis
 
 ### ⚡ Performances
 
