@@ -24,6 +24,13 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Column widths and order: drag a header to move its column, double-click its edge to fit the content; the layout is remembered per query (per table in “Edit data”)
 * Record view of a result, for very wide tables: one row at a time, its fields one below the other, with field search, empty fields hidden on demand, arrow keys to go from row to row, and editing as in the grid
 * “Seasons” themes, dark and light, replace the festive themes: their colors follow the occasion of the day (Christmas, New Year, Easter, otherwise winter, spring, summer or autumn), with a discreet animated sky (snow, confetti and fireworks, petals, fireflies or leaves); all year round the logo and the window icon wear the occasion’s accessory (Santa hat, party hat, bunny ears, woolly hat, flower crown, straw hat, beret). Settings › Appearance › Seasons and holidays: occasion, hemisphere, Western or Orthodox holiday calendar
+* Packages and types (Oracle): the object tree separates the header from the body, with **Spec** and **Body** sub-levels, each with its own error indicator; above the code, Spec, Body or both are one click away in the same sheet
+* Definition in one click: clicking a package, procedure, function, trigger, sequence, type… in the object tree shows its code in a preview sheet (italic title), reused by the next one; a double-click, an edit or a run keeps the sheet. Tables and views still unfold as before
+* Compilation errors in the code (Oracle): the faulty word is underlined, its line and statement tinted, with the message on hover and the list of errors below the editor, one click away from their line; updated when you compile, and also reached from “Invalid objects…”
+* Code folding: arrows next to the line numbers fold and unfold queries, functions, blocks, loops, conditions, parentheses and comments, in definitions as in any SQL sheet; “Fold all” and “Unfold all” from the toolbar, the palette or the keyboard
+* Console: it follows the last statement while a script runs; scrolled up to read, it stays where it is until you come back to the end or run again
+* Tables of images and documents (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB, SQLite): a query on a table with a primary key shows its rows without downloading each document, only its size and kind; the content is read when you open, download or export it
+* Object names in the editor: Settings › Editor › “Object names” gives tables, views, packages, procedures, sequences… the color of their type in the object tree, with or without its icon, in worksheets and definitions; off by default, with no extra query on the server
 
 ### 🐛 Fixes
 
@@ -31,6 +38,9 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Security: a binary value or an EXEC statement starting with many repeated comments no longer freezes the interface; the password of the utPLSQL account prepared by “Prepare tests…” is drawn evenly over all its characters
 * Export and import: SQL export of a DuckDB table writes binary values that DuckDB accepts; importing a file into a wide Oracle table no longer exceeds its limit of 999 values per statement
 * Results: pasting several rows into a sorted grid fills the rows as displayed, no longer in the order of the query
+* Object tree: “Recompile” on an Oracle package no longer reports success when its body is still invalid
+* AI helpers with GitHub Copilot: the model list shows every model of your subscription, read from Copilot CLI, instead of “auto” only
+* SQL*Plus on Windows, with the Instant Client Light installed by Datanuki: the connection no longer fails with “ORA-12735: Instant Client Light: unsupported client character set”
 * SQL Server: `CREATE` or `ALTER` of a view, procedure, function, trigger or schema works from a worksheet (it always failed, “must be the first statement in a query batch”), a `#temporary` table stays after the statement that creates it, and a typed `COMMIT` or `ROLLBACK` no longer reports a transaction count error
 * Oracle: descending and function-based indexes show their column or expression instead of `SYS_NC00011$`, in the table designer, the tree and the comparison; the primary key comes first among a table’s indexes
 * PostgreSQL: cancelling a query at the very moment it starts always stops it

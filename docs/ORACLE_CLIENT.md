@@ -51,6 +51,12 @@ SQL*Plus is started with that folder in `LD_LIBRARY_PATH` (Linux) or `PATH` (Win
 set to the terminal's character set (UTF-8; on Windows the console's OEM code page) and `TNS_ADMIN`
 pointing at the `tnsnames.ora` Datanuki uses.
 
+Basic Light only accepts US7ASCII, WE8DEC, WE8ISO8859P1, WE8MSWIN1252, UTF8, AL16UTF16 and AL32UTF8
+as client character set: with an OEM code page (437, 850…), the connection fails with ORA-12735. On
+Windows, when the client next to SQL*Plus is a Light one (`oraociicus*.dll`), `NLS_LANG` is therefore
+WE8MSWIN1252 (Western code pages) or AL32UTF8 (others), and the start script first moves the console
+to the matching code page (`HOST chcp 1252 >nul`): `console_charset` in `datanuki_core::sqlplus`.
+
 Checked on Linux x64 with the real package: the password prompt is recognized and answered once
 echo is off, never displayed (`DATANUKI_TEST_SQLPLUS=<instantclient folder> cargo test -p datanuki
 --lib vrai_sqlplus -- --ignored`).

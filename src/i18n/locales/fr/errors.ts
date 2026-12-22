@@ -67,6 +67,8 @@ export const errors = {
   keyring: 'Trousseau du système indisponible',
   task: 'Erreur interne',
   wrongPassword: 'Mot de passe incorrect, ou fichier abîmé',
+  documentGone:
+    'Ce document n’est plus lisible : sa ligne a été supprimée ou modifiée depuis l’exécution. Relancez la requête.',
   fileNotAllowed:
     'Fichier non choisi dans Datanuki : choisissez-le avec « Ouvrir… » ou « Enregistrer sous… », ou glissez-le sur la fenêtre ({subject})',
   referenceTooMany:

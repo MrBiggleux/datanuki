@@ -125,6 +125,10 @@ export const dialogs: Messages['dialogs'] = {
     statementGuidesDesc: 'Thin border on the left of each statement found in the script',
     lineNumbers: 'Line numbers',
     lineNumbersDesc: 'In the editor gutter',
+    objectNames: 'Object names',
+    objectNamesDesc:
+      'Tables, views, packages, procedures… recognized in the editor, as in the object tree',
+    objectNamesModes: { none: 'No color', colors: 'Colors', icons: 'Colors and icons' },
     csvDelimiter: 'CSV delimiter',
     csvDelimiterDesc: 'Semicolon for Excel in some locales (e.g. French), comma otherwise',
     stopOnError: 'Stop script on first error',

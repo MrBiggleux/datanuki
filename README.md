@@ -272,7 +272,9 @@
   wrapped), replace `PKG.CONSTANT` with its value in queries and DML before
   running (`WHERE CaseTypeKey = CPAMemotechConstants.CASETYPE_PATENT` → `= 1`, values
   echoed in the console), PL/SQL blocks and DDL being left as is; the statement under the cursor, the one Ctrl+Enter will run, **framed**
-  (thick left border, light background), and optionally all delimited statements.
+  (thick left border, light background), and optionally all delimited statements; **object names in
+  color** as an option (Settings › Editor): tables, views, packages… in the color of their type in
+  the object tree, with or without its icon.
 - Optional **AI helpers** (off by default, Settings › AI): **write a query**
   from a request (Ctrl+K), **explain** an error, a query or an execution plan,
   **help optimize** a query, backed by its plan (indexes, rewrite); for Entity

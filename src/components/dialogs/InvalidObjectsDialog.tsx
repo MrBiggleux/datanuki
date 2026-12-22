@@ -10,7 +10,6 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { allowStatements } from '../../lib/safeguards';
-import { openSource } from '../../lib/actions';
 import { backend } from '../../lib/backend';
 import { refreshSchema } from '../../lib/ddlActions';
 import { errorLine, invalidKey, recompileAll } from '../../lib/invalidObjects';
@@ -18,6 +17,7 @@ import type { InvalidObject, ObjectKind } from '../../lib/types';
 import { useSessions } from '../../store/sessions';
 import { errorText, notify } from '../../store/toasts';
 import { ObjectIcon } from '../objectIcons';
+import { openInvalid } from '../../lib/invalidActions';
 import { Empty, Modal, Spinner } from '../ui';
 
 type Load = { status: 'loading' } | { status: 'error'; error: string } | { status: 'done' };
@@ -233,7 +233,7 @@ export function InvalidObjectsDialog({
                       type="button"
                       className="btn small ghost"
                       title={t('invalid.open')}
-                      onClick={() => void openSource(tabId, o.object).then(onClose)}
+                      onClick={() => void openInvalid(tabId, o.object, o).then(onClose)}
                     >
                       <FileCode2 size={13} />
                     </button>
@@ -251,10 +251,16 @@ export function InvalidObjectsDialog({
                     <div className="invalid-errors mono">
                       {o.errors.length ? (
                         o.errors.map((e, i) => (
-                          <div key={i} className={e.warning ? 'warning' : 'error'}>
+                          <button
+                            key={i}
+                            type="button"
+                            className={`invalid-error ${e.warning ? 'warning' : 'error'}`}
+                            title={t('compile.goTo')}
+                            onClick={() => void openInvalid(tabId, o.object, o, e).then(onClose)}
+                          >
                             {errorLine(e)}
                             {e.warning && <span className="faint"> ({t('invalid.warning')})</span>}
-                          </div>
+                          </button>
                         ))
                       ) : (
                         <div className="faint">{t('invalid.noErrors')}</div>

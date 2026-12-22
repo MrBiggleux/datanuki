@@ -10,6 +10,7 @@ import {
   SQLDialect,
   StandardSQL,
 } from '@codemirror/lang-sql';
+import { foldNodeProp, type LRLanguage } from '@codemirror/language';
 import type { Dialect } from './dialect';
 
 /**
@@ -56,3 +57,21 @@ export const DIALECTS: Record<Dialect, SQLDialect> = {
   sqlite: SQLite,
   soql: SOQL,
 };
+
+/** Langages déjà préparés pour l'éditeur, par dialecte. */
+const editorLanguages = new Map<Dialect, LRLanguage>();
+
+/**
+ * Langage d'un dialecte pour l'éditeur des feuilles, sans le repli de lang-sql (une instruction
+ * finit au premier `;`, faux dans un bloc PL/SQL) : les sections viennent de `folds.ts`.
+ */
+export function editorLanguage(dialect: Dialect): LRLanguage {
+  let language = editorLanguages.get(dialect);
+  if (!language) {
+    language = DIALECTS[dialect].language.configure({
+      props: [foldNodeProp.add({ Statement: () => null, BlockComment: () => null })],
+    });
+    editorLanguages.set(dialect, language);
+  }
+  return language;
+}

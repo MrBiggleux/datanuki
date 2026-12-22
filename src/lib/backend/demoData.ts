@@ -579,9 +579,40 @@ lRKB
     schema: 'HR',
     name: 'PAYROLL_PKG',
     kind: 'package',
-    invalid: true,
+    // Corps invalide : la table `payroll_rules` n'existe pas (`demoCompile.ts`).
     source: `CREATE OR REPLACE PACKAGE payroll_pkg AS
+  -- Paie : clôture d'un mois.
   PROCEDURE close_month(p_month IN DATE);
+  FUNCTION bonus(p_employee_id IN NUMBER) RETURN NUMBER;
+END payroll_pkg;
+/
+
+CREATE OR REPLACE PACKAGE BODY payroll_pkg AS
+  g_last_month DATE;
+
+  FUNCTION bonus(p_employee_id IN NUMBER) RETURN NUMBER IS
+    v_rate NUMBER;
+  BEGIN
+    SELECT r.bonus_rate
+      INTO v_rate
+      FROM payroll_rules r
+      JOIN employees e ON e.job_id = r.job_id
+     WHERE e.employee_id = p_employee_id;
+    RETURN v_rate;
+  EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+      RETURN 0;
+  END bonus;
+
+  PROCEDURE close_month(p_month IN DATE) IS
+  BEGIN
+    IF p_month > g_last_month OR g_last_month IS NULL THEN
+      FOR emp IN (SELECT employee_id, salary FROM employees) LOOP
+        DBMS_OUTPUT.PUT_LINE(emp.employee_id || ' : ' || emp.salary * (1 + bonus(emp.employee_id)));
+      END LOOP;
+      g_last_month := p_month;
+    END IF;
+  END close_month;
 END payroll_pkg;
 /
 `,

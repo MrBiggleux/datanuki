@@ -410,6 +410,11 @@ fn write_xlsx_rows(xlsx: &mut XlsxOutput, columns: &[ColumnMeta], rows: &[Row]) 
                         .write_string(r, c, crate::types::hex_preview(b))
                         .map_err(xlsx_error)?;
                 }
+                Value::Partial { .. } => {
+                    sheet
+                        .write_string(r, c, value.as_text().unwrap_or_default())
+                        .map_err(xlsx_error)?;
+                }
                 Value::Bool(b) => {
                     sheet.write_boolean(r, c, *b).map_err(xlsx_error)?;
                 }
@@ -484,7 +489,7 @@ fn is_json_number(text: &str) -> bool {
 }
 
 /// Littéral SQL d'une valeur, selon la base (mêmes règles que l'import de données).
-fn sql_value(provider: Provider, column: &ColumnMeta, value: &Value) -> String {
+pub(crate) fn sql_value(provider: Provider, column: &ColumnMeta, value: &Value) -> String {
     match value {
         Value::Null => "NULL".into(),
         Value::Bytes(bytes) => binary_literal(provider, bytes),

@@ -8,7 +8,7 @@ import type { DataView } from '../lib/dataView';
 import type { TabAttachment } from '../lib/dataFiles';
 import type { Dialect } from '../lib/sql/dialect';
 import type { ParamValue } from '../lib/sql/params';
-import type { DbObject, DebugBreakpoint, DebugUnit, FileEncoding } from '../lib/types';
+import type { DbObject, DebugBreakpoint, DebugUnit, FileEncoding, SourcePart } from '../lib/types';
 import { contiguous, liveGroups, type TabGroup } from '../lib/tabGroups';
 import { notify } from './toasts';
 import { useSettings } from './settings';
@@ -23,13 +23,33 @@ export interface SheetFile {
   modified: number;
 }
 
+/** Objet dont une feuille montre le code. */
+export interface SheetSource {
+  schema: string;
+  name: string;
+  kind: string;
+  /** Spécification ou corps seulement (package, type d'Oracle) ; absent : tout le code. */
+  part?: SourcePart;
+  /**
+   * Empreinte du texte lu dans la base (`digest`) : un texte différent a été modifié ici et
+   * n'est jamais remplacé en rouvrant l'objet.
+   */
+  digest?: string;
+}
+
 /** Feuille SQL d'un onglet : texte et position du curseur, mémorisés automatiquement. */
 export interface Sheet {
   id: string;
   title: string;
   sql: string;
   /** Feuille ouverte depuis l'arborescence (source d'un objet). */
-  source?: { schema: string; name: string; kind: string };
+  source?: SheetSource;
+  /**
+   * Aperçu (un clic dans l'arborescence) : titre en italique, une seule feuille par onglet,
+   * remplacée par l'aperçu suivant ; gardée dès qu'on la modifie, l'exécute, l'enregistre, la
+   * renomme ou double-clique sur son onglet.
+   */
+  preview?: boolean;
   /** Feuille enregistrée liée (Ctrl+S met à jour la même feuille). */
   savedId?: string;
   /** Fichier .sql lié, à la place d'une feuille enregistrée. */
@@ -221,6 +241,8 @@ interface TabsState {
   closeOtherSheets: (tabId: string, sheetId: string) => void;
   activateSheet: (tabId: string, sheetId: string) => void;
   updateSheet: (tabId: string, sheetId: string, patch: Partial<Sheet>) => void;
+  /** Garde une feuille d'aperçu : le prochain aperçu ne la remplacera pas. */
+  pinSheet: (tabId: string, sheetId: string) => void;
   setSchema: (tabId: string, schema: string) => void;
   /** Fichiers de données de l'onglet (liste complète). */
   setDataFiles: (tabId: string, files: string[]) => void;
@@ -451,7 +473,7 @@ export const useTabs = create<TabsState>()(
                 !t.sheets[0].savedId;
               const sheets = blank ? [] : t.sheets.slice();
               const index = sheets.findIndex((x) => x.id === t.activeSheet);
-              sheets.splice(index + 1, 0, sheet);
+              sheets.splice(index + 1, 0, { ...sheet, preview: false });
               return { ...t, sheets, activeSheet: sheet.id };
             }),
             fromTabId,
@@ -576,6 +598,14 @@ export const useTabs = create<TabsState>()(
             sheets: t.sheets.map((x) => (x.id === sheetId ? { ...x, ...patch } : x)),
           })),
         })),
+
+      pinSheet(tabId, sheetId) {
+        // Sans effet (ni nouveau rendu) pour une feuille déjà gardée.
+        const sheet = get()
+          .tabs.find((t) => t.id === tabId)
+          ?.sheets.find((x) => x.id === sheetId);
+        if (sheet?.preview) get().updateSheet(tabId, sheetId, { preview: false });
+      },
 
       setSchema: (tabId, schema) =>
         set((s) => ({ tabs: mapTab(s.tabs, tabId, (t) => ({ ...t, schema })) })),

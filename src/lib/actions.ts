@@ -20,18 +20,22 @@ import {
 } from '../store/results';
 import { sessionOf, setLost, sheetTitle, useSessions } from '../store/sessions';
 import { useSettings } from '../store/settings';
-import { tabById, useTabs } from '../store/tabs';
+import { useCompile } from '../store/compile';
+import { tabById, useTabs, type Sheet, type SheetSource } from '../store/tabs';
 import { treeOf, useTree } from '../store/tree';
-import { askParameters, askText } from '../store/ui';
+import { askParameters, askText, confirm } from '../store/ui';
 import { errorText, notify, record } from '../store/toasts';
 import { backend } from './backend';
 import { withConstants } from './constantActions';
 import { useConstants } from '../store/constants';
+import { afterCompile } from './compileActions';
+import { digest } from './gridLayout';
 import { changeCount } from './gridEdit';
 import { formatDuration } from './format';
 import { shortcutText } from './shortcuts';
 import { EditorView } from '@codemirror/view';
 import { normalizeLineEndings } from './lineEndings';
+import { documentQuery } from './documentQuery';
 import { editorOf } from './editors';
 import { qualifiedName, quoteIdent, selectTop } from './sql/ident';
 import { splitStatements } from './sql/split';
@@ -65,7 +69,7 @@ import { applyParams, findParams, paramLiteral, paramNames } from './sql/params'
 import { PROVIDER_DIALECTS } from './sql/dialect';
 import { allowStatements } from './safeguards';
 import { refreshTransaction, setAutoCommit } from './transactions';
-import type { BindVariable, DbObject, ExecOutcome, Provider } from './types';
+import type { BindVariable, DbObject, ExecOutcome, Provider, SourcePart } from './types';
 
 /** Lignes lues par appel quand la suite d'un résultat est chargée en arrière-plan. */
 const PAGE = 2000;
@@ -552,6 +556,10 @@ async function executeStatements(
     }
   };
   const started = performance.now();
+  // Exécutée : une feuille d'aperçu est gardée.
+  useTabs.getState().pinSheet(tabId, sheetId);
+  /** Instructions de la feuille qui ont créé un objet compilé (Oracle), réussies ou non. */
+  const compiledSql: string[] = [];
   const queue: Pending[] = statements.map((sql) => ({ sql, depth: 0 }));
   let ok = 0;
   let count = 0;
@@ -954,9 +962,12 @@ async function executeStatements(
         declared.length ? declared : undefined,
         runName(sheetId),
         true,
+        // Images, PDF… : leur contenu n'est lu qu'à l'ouverture.
+        described ? null : documentsOf(tabId, executed),
       );
       const object = oracle ? compiledObject(executed) : null;
       if (object) compiled.set(info.sessionId, object);
+      if (object && pending.depth === 0) compiledSql.push(executed);
       // Package recompilé : ses constantes seront relues.
       if (object && /^package/i.test(object.type)) useConstants.getState().forget(info.sessionId);
       const spool = spools.get(info.sessionId);
@@ -1038,6 +1049,7 @@ async function executeStatements(
       // Création avec erreurs de compilation : SHOW ERRORS la désigne aussi.
       const object = oracle ? compiledObject(sql) : null;
       if (object) compiled.set(info.sessionId, object);
+      if (object && pending.depth === 0) compiledSql.push(sql);
       log({
         level: 'error',
         text: cancelled ? t('workspace.console.cancelled') : t('workspace.console.failed'),
@@ -1060,6 +1072,8 @@ async function executeStatements(
     }
   }
   const stopped = queue.length > 0;
+  // Erreurs de compilation montrées dans le code (ou effacées une fois corrigées).
+  if (compiledSql.length) void afterCompile(tabId, sheetId, compiledSql);
   // Valeurs secrètes oubliées : une exécution suivante de la feuille les redemanderait.
   for (const name of options.secrets ?? []) variables.values.delete(name.toUpperCase());
   if (script) {
@@ -1138,11 +1152,20 @@ export async function explain(tabId: string, sheetId: string, sql: string, analy
   }
 }
 
+/** Requête simple dont les documents peuvent attendre leur ouverture (`documentQuery`). */
+function documentsOf(tabId: string, sql: string) {
+  const tab = tabById(tabId);
+  const provider = tab?.connectionId ? connectionById(tab.connectionId)?.provider : undefined;
+  const schema = tab?.schema ?? sessionOf(tabId)?.info?.server.defaultSchema ?? '';
+  return documentQuery(sql, provider, schema);
+}
+
 /**
  * Exécute de nouveau la requête d'un onglet, sans limite de lignes. Plusieurs jeux de
  * résultats (SQL Server…) : celui de l'onglet ; les autres sont libérés.
  */
 async function executeAll(
+  tabId: string,
   sessionId: string,
   sheetId: string | undefined,
   query: string,
@@ -1158,6 +1181,7 @@ async function executeAll(
     declared.length ? declared : undefined,
     sheetId && runName(sheetId),
     true,
+    documentsOf(tabId, query),
   );
   const sets = [outcome, ...(outcome.more ?? [])];
   const wanted = sets[set - 1] ?? outcome;
@@ -1235,7 +1259,7 @@ async function fetchRows(tabId: string, sheetId: string, runId: number, count: n
       notify.warning(t('workspace.results.fetchEdits'), t('workspace.results.fetchEditsHelp'));
       return;
     }
-    const outcome = await executeAll(info.sessionId, sheetId, run.query, run.set, limit);
+    const outcome = await executeAll(tabId, info.sessionId, sheetId, run.query, run.set, limit);
     const current = resultsOf(sheetId).runs.find((r) => r.id === runId);
     if (!current) {
       // Onglet fermé pendant la lecture.
@@ -1276,58 +1300,157 @@ export function closeRuns(sheetId: string, close: (run: Run) => boolean) {
   );
 }
 
+/** Façon d'ouvrir le code d'un objet (`openSource`). */
+export interface SourceOptions {
+  /** Position où placer le curseur dans ce code (une procédure d'un package), montrée. */
+  at?: (sql: string) => number | null;
+  /** Spécification ou corps seulement (package, type d'Oracle). */
+  part?: SourcePart;
+  /**
+   * Aperçu (un clic dans l'arborescence) : dans la feuille d'aperçu de l'onglet ; `keep`
+   * (double-clic) : dans cette même feuille, qui n'est alors plus un aperçu.
+   */
+  preview?: boolean | 'keep';
+  /** Feuille à remplacer si son texte n'a pas été modifié (Spec | Body de la barre). */
+  into?: string;
+}
+
+/** Dernière ouverture demandée par onglet : la réponse d'un aperçu dépassé est ignorée. */
+const lastOpening = new Map<string, number>();
+
+/** Titre de la feuille d'un objet : « EMP_PKG (body) » pour une partie seulement. */
+const sourceTitle = (name: string, part?: SourcePart) => (part ? `${name} (${part})` : name);
+
+/** Texte de la feuille modifié depuis sa lecture (d'une ancienne version : supposé modifié). */
+const isEdited = (sheet: Sheet, fresh?: string) =>
+  sheet.sql !== fresh && sheet.source?.digest !== digest(sheet.sql);
+
+/** Curseur placé et montré, une fois l'éditeur monté ou remis à jour. */
+function revealAt(sheetId: string, offset: number) {
+  requestAnimationFrame(() => {
+    const view = editorOf(sheetId);
+    if (!view) return;
+    const pos = Math.min(offset, view.state.doc.length);
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+    });
+    view.focus();
+  });
+}
+
 /**
- * Ouvre le code source (ou la définition) d'un objet dans une nouvelle feuille ; `at` : position
- * où placer le curseur dans ce code (une procédure d'un package), montrée à l'écran.
+ * Ouvre le code source (ou la définition) d'un objet dans une feuille : celle qui le montre
+ * déjà, l'aperçu de l'onglet, sinon une nouvelle. Un texte modifié dans la feuille n'est jamais
+ * remplacé : elle est seulement affichée.
  */
-export async function openSource(
-  tabId: string,
-  object: DbObject,
-  at?: (sql: string) => number | null,
-) {
+export async function openSource(tabId: string, object: DbObject, options: SourceOptions = {}) {
+  const { at, part, into } = options;
+  const preview = options.preview === true;
+  const token = (lastOpening.get(tabId) ?? 0) + 1;
+  lastOpening.set(tabId, token);
   const info = await useSessions.getState().ensure(tabId);
   if (!info) return;
   try {
     // Fins de ligne Windows (OBJECT_DEFINITION de SQL Server…) ramenées à `\n`, comme dans
     // l'éditeur : positions (`at`) et texte enregistré s'accordent avec son document.
-    const sql = normalizeLineEndings(await backend.objectSource(info.sessionId, object));
-    const offset = at?.(sql) ?? null;
-    const selection: [number, number] | undefined = offset === null ? undefined : [offset, offset];
-    const tab = tabById(tabId);
-    const existing = tab?.sheets.find(
+    const sql = normalizeLineEndings(await backend.objectSource(info.sessionId, object, part));
+    // Un autre objet a été ouvert entre-temps : cet aperçu n'est plus attendu.
+    if (preview && lastOpening.get(tabId) !== token) return;
+    if (preview && !sql.trim()) return notify.flash(noDefinition(object.name));
+    const store = useTabs.getState();
+    const sheets = tabById(tabId)?.sheets ?? [];
+    const shown = sheets.find(
       (s) =>
         s.source?.name === object.name &&
         s.source.schema === object.schema &&
-        s.source.kind === object.kind,
+        s.source.kind === object.kind &&
+        s.source.part === part,
     );
+    if (shown && isEdited(shown, sql)) {
+      store.activateSheet(tabId, shown.id);
+      if (!preview) store.pinSheet(tabId, shown.id);
+      const offset = at?.(shown.sql) ?? null;
+      if (offset !== null) revealAt(shown.id, offset);
+      return;
+    }
+    const offset = at?.(sql) ?? null;
+    const source: SheetSource = {
+      schema: object.schema,
+      name: object.name,
+      kind: object.kind,
+      ...(part ? { part } : {}),
+      digest: digest(sql),
+    };
+    const target =
+      shown ??
+      sheets.find((s) => s.id === into && !isEdited(s)) ??
+      (options.preview ? sheets.find((s) => s.preview && !isEdited(s)) : undefined);
     let sheetId: string;
-    if (existing) {
-      useTabs.getState().updateSheet(tabId, existing.id, { sql, ...(selection && { selection }) });
-      useTabs.getState().activateSheet(tabId, existing.id);
-      sheetId = existing.id;
-    } else {
-      sheetId = useTabs.getState().addSheet(tabId, {
-        title: object.name,
+    if (target) {
+      // Autre objet : les erreurs du précédent ne sont plus celles de ce texte.
+      if (target !== shown) useCompile.getState().forget(target.id);
+      store.updateSheet(tabId, target.id, {
         sql,
-        selection,
-        source: { schema: object.schema, name: object.name, kind: object.kind },
+        source,
+        // Autre objet dans la même feuille : son titre, et son texte depuis le début.
+        ...(target === shown
+          ? {}
+          : { title: sourceTitle(object.name, part), selection: [0, 0] as [number, number] }),
+        ...(offset === null ? {} : { selection: [offset, offset] as [number, number] }),
+        ...(preview ? {} : { preview: target.id === into && !!target.preview }),
+      });
+      store.activateSheet(tabId, target.id);
+      sheetId = target.id;
+    } else {
+      sheetId = store.addSheet(tabId, {
+        title: sourceTitle(object.name, part),
+        sql,
+        selection: offset === null ? undefined : [offset, offset],
+        source,
+        ...(preview ? { preview: true } : {}),
       });
     }
-    // Éditeur monté (ou remis à jour) à l'image suivante : curseur placé et montré.
-    if (offset !== null)
-      requestAnimationFrame(() => {
-        const view = editorOf(sheetId);
-        if (!view) return;
-        const pos = Math.min(offset, view.state.doc.length);
-        view.dispatch({
-          selection: { anchor: pos },
-          effects: EditorView.scrollIntoView(pos, { y: 'center' }),
-        });
-        view.focus();
-      });
+    if (offset !== null) revealAt(sheetId, offset);
   } catch (error) {
-    notify.error(t('workspace.tree.menu.source'), error);
+    // Un simple clic sur un objet sans définition lisible : dit sans erreur à garder.
+    if (preview && isEngineError(error) && NO_DEFINITION.includes(error.code))
+      notify.flash(noDefinition(object.name));
+    else notify.error(t('workspace.tree.menu.source'), error);
   }
+}
+
+const NO_DEFINITION = ['unsupported', 'objectNotFound'];
+const noDefinition = (name: string) => t('workspace.tree.noDefinition', { name });
+
+/** Relit la définition de l'objet d'une feuille ; confirmé si son texte a été modifié. */
+export function reloadSource(tabId: string, sheetId: string) {
+  const sheet = tabById(tabId)?.sheets.find((s) => s.id === sheetId);
+  const { source } = sheet ?? {};
+  if (!sheet || !source) return;
+  const reload = async () => {
+    const info = await useSessions.getState().ensure(tabId);
+    if (!info) return;
+    try {
+      const sql = normalizeLineEndings(
+        await backend.objectSource(info.sessionId, source as DbObject, source.part),
+      );
+      // Nouvel objet `source` même pour un texte identique : les erreurs sont relues aussi.
+      useTabs
+        .getState()
+        .updateSheet(tabId, sheetId, { sql, source: { ...source, digest: digest(sql) } });
+    } catch (error) {
+      notify.error(t('workspace.sheets.reloadSource'), error);
+    }
+  };
+  if (!isEdited(sheet)) return void reload();
+  confirm({
+    title: t('workspace.sheets.reloadSource'),
+    message: t('workspace.sheets.reloadSourceBody', { name: sheetTitle(sheet.title) }),
+    confirm: t('workspace.sheets.reloadSourceConfirm'),
+    danger: true,
+    onConfirm: reload,
+  });
 }
 
 /**

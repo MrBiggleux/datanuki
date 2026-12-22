@@ -29,6 +29,8 @@ export const palette = {
     save: 'Enregistrer la feuille',
     saveAs: 'Enregistrer la feuille sous…',
     format: 'Mettre en forme tout le SQL de la feuille',
+    foldAll: 'Replier tout le code de la feuille',
+    unfoldAll: 'Déplier tout le code de la feuille',
     commit: 'Valider la transaction',
     rollback: 'Annuler la transaction',
     autoCommit: 'Passer en validation automatique',

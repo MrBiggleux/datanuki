@@ -388,7 +388,7 @@ fn value_literal(provider: Provider, column: &CopyColumn, value: &Value) -> Stri
         Value::Bytes(bytes) if column.kind == CopyKind::Binary => {
             return binary_literal(provider, bytes)
         }
-        Value::Bytes(_) => value.as_text().unwrap_or_default(),
+        Value::Bytes(_) | Value::Partial { .. } => value.as_text().unwrap_or_default(),
         Value::Float(f) if column.kind == CopyKind::Number => return float(provider, *f),
         Value::Bool(b) if column.kind == CopyKind::Number => {
             return if *b { "1" } else { "0" }.into()

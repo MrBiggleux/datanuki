@@ -365,7 +365,7 @@ pub fn mask_value(method: MaskMethod, value: &Value) -> Value {
         Value::Int(i) => i.to_string(),
         Value::Float(f) => f.to_string(),
         Value::Bool(b) => b.to_string(),
-        Value::Bytes(_) => return Value::Text(DOTS.into()),
+        Value::Bytes(_) | Value::Partial { .. } => return Value::Text(DOTS.into()),
     };
     Value::Text(match method {
         MaskMethod::Hide => DOTS.into(),

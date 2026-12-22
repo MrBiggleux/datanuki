@@ -242,8 +242,8 @@ export const tauriBackend: Backend = {
 
   openSession: (connectionId, password) => call<never>('open_session')({ connectionId, password }),
   closeSession: (sessionId) => call<void>('close_session')({ sessionId }),
-  execute: (sessionId, sql, maxRows, binds, run, paged) =>
-    call<never>('execute')({ sessionId, sql, maxRows, binds, run, paged }),
+  execute: (sessionId, sql, maxRows, binds, run, paged, documents) =>
+    call<never>('execute')({ sessionId, sql, maxRows, binds, run, paged, documents }),
   fetchMore: (resultId, maxRows, run) => call<never>('fetch_more')({ resultId, maxRows, run }),
   resultPage: (resultId, offset, limit) => call<never>('result_page')({ resultId, offset, limit }),
   // Octets bruts (`ipc::Response` du moteur) : un ArrayBuffer, pas un tableau JSON.
@@ -380,7 +380,9 @@ export const tauriBackend: Backend = {
   tableStats: (sessionId, schema, table) =>
     call<never>('table_stats')({ sessionId, schema, table }),
   objectComment: (sessionId, object) => call<never>('object_comment')({ sessionId, object }),
-  objectSource: (sessionId, object) => call<string>('object_source')({ sessionId, object }),
+  objectSource: (sessionId, object, part) =>
+    call<string>('object_source')({ sessionId, object, part: part ?? null }),
+  compileState: (sessionId, object) => call<never>('compile_state')({ sessionId, object }),
   openUrl: (url) => invoke('open_url', { url }),
 
   aiPolicy: () => invoke('ai_policy'),
@@ -390,6 +392,7 @@ export const tauriBackend: Backend = {
   aiLocalModels: (endpoint, provider, key) =>
     invoke('ai_local_models', { endpoint, provider: provider ?? null, key: key ?? null }),
   copilotStatus: () => invoke('copilot_status'),
+  copilotModels: () => invoke('copilot_models'),
   copilotLogin: (onCode) => {
     // Canal Tauri : le code arrive pendant que la commande attend l'autorisation.
     const channel = new Channel<CopilotDeviceCode>();

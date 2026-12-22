@@ -2,6 +2,11 @@ import type { Messages } from '../../index';
 
 export const workspace: Messages['workspace'] = {
   tree: {
+    noDefinition: '{name}: no definition to show',
+    /** Sous-niveaux d'un package ou d'un type d'Oracle. */
+    parts: { spec: 'Spec', body: 'Body' },
+    partHint: { spec: 'Specification (header) only', body: 'Body only' },
+    invalidPart: 'Invalid: to fix or recompile',
     filter: 'Filter objects…',
     refresh: 'Refresh tree',
     systemSchemas: 'System schemas',
@@ -24,6 +29,11 @@ export const workspace: Messages['workspace'] = {
     },
   },
   sheets: {
+    keep: 'Keep this sheet',
+    preview: '{name} — preview, replaced by the next one; double-click to keep it',
+    reloadSource: 'Reload the definition from the database',
+    reloadSourceBody: '“{name}” was modified here: these changes will be lost.',
+    reloadSourceConfirm: 'Reload',
     new: 'New worksheet',
     title: 'Worksheet {n}',
     rename: 'Rename',
@@ -42,6 +52,12 @@ export const workspace: Messages['workspace'] = {
     close: 'Close tab',
   },
   toolbar: {
+    folding: 'Fold the code',
+    foldToggle: 'Fold or unfold the section',
+    foldAll: 'Fold all',
+    unfoldAll: 'Unfold all',
+    parts: 'Displayed part',
+    partAll: 'Specification and body together',
     run: 'Run statement',
     format: 'Format (selection or statement)',
     formatScript: 'Format the whole script',
@@ -101,6 +117,8 @@ export const workspace: Messages['workspace'] = {
     quitAnywayDetail: 'Datanuki closes without committing these changes.',
   },
   editor: {
+    fold: 'Fold',
+    unfold: 'Unfold',
     formatSkipped: {
       one: '{count} statement left as is (not understood by the formatter)',
       other: '{count} statements left as is (not understood by the formatter)',

@@ -190,6 +190,60 @@ pub fn charset_of_code_page(code_page: u32) -> Option<&'static str> {
     })
 }
 
+/// Console de SQL*Plus sous Windows : page de code et jeu de caractères Oracle qui vont ensemble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConsoleCharset {
+    pub code_page: u32,
+    pub charset: &'static str,
+    /// La console n'est pas sur cette page : `code_page_command` en tête du script de départ.
+    pub switch: bool,
+}
+
+/// Jeu de caractères de SQL*Plus pour une console sur la page OEM `oem`. Instant Client Basic
+/// Light n'accepte qu'US7ASCII, WE8DEC, WE8ISO8859P1, WE8MSWIN1252 et l'Unicode ; toute page
+/// OEM lui fait refuser la connexion (« ORA-12735: Instant Client Light: unsupported client
+/// character set »). La console passe alors en Windows-1252 (Europe de l'Ouest, Amériques : la
+/// saisie des accents y est sûre), ailleurs en UTF-8. `None` : page inconnue, `NLS_LANG` laissé
+/// tel quel.
+pub fn console_charset(oem: u32, light: bool) -> Option<ConsoleCharset> {
+    let known = charset_of_code_page(oem);
+    if !light || matches!(oem, 1252 | 65001) {
+        return known.map(|charset| ConsoleCharset {
+            code_page: oem,
+            charset,
+            switch: false,
+        });
+    }
+    let (code_page, charset) = match oem {
+        437 | 850 | 858 | 860 | 861 | 863 | 865 => (1252, "WE8MSWIN1252"),
+        _ => (65001, "AL32UTF8"),
+    };
+    Some(ConsoleCharset {
+        code_page,
+        charset,
+        switch: true,
+    })
+}
+
+/// Commande SQL*Plus qui change la page de code de sa console (partagée avec le programme
+/// `chcp` lancé par `HOST`) ; refusée (compte limité), seuls les accents s'affichent mal.
+pub fn code_page_command(code_page: u32) -> String {
+    format!("HOST chcp {code_page} >nul\n")
+}
+
+/// Le dossier d'Instant Client est-il celui d'un client « Basic Light » ? Ses données de
+/// langue sont dans `oraociicus*.dll` (`libociicus.*`), celles du client complet dans
+/// `oraociei*.dll` (`libociei.*`).
+pub fn is_light_client<'a>(files: impl IntoIterator<Item = &'a str>) -> bool {
+    let (mut light, mut full) = (false, false);
+    for file in files {
+        let name = file.to_ascii_lowercase();
+        light |= name.starts_with("oraociicus") || name.starts_with("libociicus");
+        full |= name.starts_with("oraociei") || name.starts_with("libociei");
+    }
+    light && !full
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,5 +366,33 @@ mod tests {
         assert_eq!(charset_of_code_page(65001), Some("AL32UTF8"));
         assert_eq!(charset_of_code_page(12345), None);
         assert_eq!(generic_args(), ["/nolog"]);
+    }
+
+    #[test]
+    fn console_du_client_light() {
+        let of =
+            |oem, light| console_charset(oem, light).map(|c| (c.code_page, c.charset, c.switch));
+        // Client complet : la page de la console, telle quelle.
+        assert_eq!(of(437, false), Some((437, "US8PC437", false)));
+        assert_eq!(of(12345, false), None);
+        // Client Light : ORA-12735 avec toute page OEM.
+        assert_eq!(of(437, true), Some((1252, "WE8MSWIN1252", true)));
+        assert_eq!(of(850, true), Some((1252, "WE8MSWIN1252", true)));
+        assert_eq!(of(852, true), Some((65001, "AL32UTF8", true)));
+        assert_eq!(of(12345, true), Some((65001, "AL32UTF8", true)));
+        assert_eq!(of(1252, true), Some((1252, "WE8MSWIN1252", false)));
+        assert_eq!(of(65001, true), Some((65001, "AL32UTF8", false)));
+        // Quelle que soit la page, un jeu que le client Light accepte (vérifié avec le vrai).
+        for oem in 0..=65001 {
+            let charset = console_charset(oem, true).unwrap().charset;
+            assert!(matches!(charset, "WE8MSWIN1252" | "AL32UTF8"), "{oem}");
+        }
+        assert_eq!(code_page_command(1252), "HOST chcp 1252 >nul\n");
+
+        assert!(is_light_client(["oci.dll", "oraociicus.dll"]));
+        assert!(is_light_client(["libclntsh.so.19.1", "libociicus.so"]));
+        assert!(!is_light_client(["oci.dll", "oraociei19.dll"]));
+        assert!(!is_light_client(["oraociicus.dll", "oraociei.dll"]));
+        assert!(!is_light_client(["oci.dll"]));
     }
 }
