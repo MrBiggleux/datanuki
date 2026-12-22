@@ -40,21 +40,34 @@ pub fn workbench_file() -> Option<PathBuf> {
 }
 
 pub struct DuckDbDriver {
-    conn: Arc<Mutex<Connection>>,
+    conn: Arc<Mutex<OpenBase>>,
     interrupt: Arc<InterruptHandle>,
     /// Validation manuelle : une modification ouvre une transaction (`opens_transaction`).
     manual: bool,
     /// Transaction ouverte, suivie d'après les instructions exécutées (`is_autocommit` de
     /// duckdb-rs répond toujours oui).
     open: bool,
-    /// Fichier ouvert, partagé avec les autres sessions (`open_shared`).
-    shared: Option<PathBuf>,
 }
 
-impl Drop for DuckDbDriver {
+/// Connexion et, pour un fichier, sa part dans le registre `SHARED`. L'ordre des champs compte :
+/// la connexion se ferme avant que sa part soit rendue, même quand une requête encore en cours
+/// survit au pilote ; le fichier ne peut donc pas être rouvert à côté d'une instance vivante.
+struct OpenBase {
+    conn: Connection,
+    _lease: Option<Lease>,
+}
+
+/// Part d'une session dans un fichier ouvert (chemin réel), rendue à sa destruction.
+struct Lease(PathBuf);
+
+impl Drop for Lease {
     fn drop(&mut self) {
-        if let Some(key) = &self.shared {
-            release_shared(key);
+        let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = shared.iter().position(|(path, ..)| *path == self.0) {
+            shared[i].2 -= 1;
+            if shared[i].2 == 0 {
+                shared.remove(i);
+            }
         }
     }
 }
@@ -65,28 +78,28 @@ impl Drop for DuckDbDriver {
 /// fermée avec la dernière.
 static SHARED: Mutex<Vec<(PathBuf, Connection, usize)>> = Mutex::new(Vec::new());
 
-fn open_shared(file: &Path) -> Result<(Connection, PathBuf)> {
-    let key = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
+fn open_shared(file: &Path) -> Result<OpenBase> {
+    let real = || file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
     let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    let key = real();
     if let Some(entry) = shared.iter_mut().find(|(path, ..)| *path == key) {
         let conn = entry.1.try_clone().map_err(sql_error)?;
         entry.2 += 1;
-        return Ok((conn, key));
+        return Ok(OpenBase {
+            conn,
+            _lease: Some(Lease(key)),
+        });
     }
     let conn = Connection::open(file).map_err(sql_error)?;
     let root = conn.try_clone().map_err(sql_error)?;
+    // Chemin réel relu : il n'existe qu'une fois le fichier créé (lien `/var` de macOS, préfixe
+    // `\\?\` de Windows), et c'est lui que trouvera la prochaine ouverture.
+    let key = real();
     shared.push((key.clone(), root, 1));
-    Ok((conn, key))
-}
-
-fn release_shared(key: &Path) {
-    let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(i) = shared.iter().position(|(path, ..)| path == key) {
-        shared[i].2 -= 1;
-        if shared[i].2 == 0 {
-            shared.remove(i);
-        }
-    }
+    Ok(OpenBase {
+        conn,
+        _lease: Some(Lease(key)),
+    })
 }
 
 impl DuckDbDriver {
@@ -96,9 +109,12 @@ impl DuckDbDriver {
             return Err(missing("file"));
         }
         let path = file.to_string();
-        let (conn, shared) = blocking(move || {
+        let base = blocking(move || {
             if path == ":memory:" {
-                return Ok((Connection::open_in_memory().map_err(sql_error)?, None));
+                return Ok(OpenBase {
+                    conn: Connection::open_in_memory().map_err(sql_error)?,
+                    _lease: None,
+                });
             }
             // Atelier « Données locales » : fichier du dossier de l'application, créé au
             // premier usage.
@@ -115,17 +131,15 @@ impl DuckDbDriver {
                 }
                 PathBuf::from(&path)
             };
-            let (conn, key) = open_shared(&file)?;
-            Ok((conn, Some(key)))
+            open_shared(&file)
         })
         .await?;
-        let interrupt = conn.interrupt_handle();
+        let interrupt = base.conn.interrupt_handle();
         Ok(Self {
-            conn: Arc::new(Mutex::new(conn)),
+            conn: Arc::new(Mutex::new(base)),
             interrupt,
             manual: false,
             open: false,
-            shared,
         })
     }
 
@@ -137,10 +151,10 @@ impl DuckDbDriver {
     {
         let conn = self.conn.clone();
         blocking(move || {
-            let conn = conn
+            let base = conn
                 .lock()
                 .map_err(|_| err!(Task).detail("connexion verrouillée"))?;
-            work(&conn)
+            work(&base.conn)
         })
         .await
     }

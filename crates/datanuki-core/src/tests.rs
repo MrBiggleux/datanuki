@@ -2861,7 +2861,17 @@ async fn duckdb_attaches_databases() {
 #[tokio::test]
 async fn duckdb_workbench_is_created_and_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("données").join("workbench.duckdb");
+    let root = dir.path().to_path_buf();
+    // Dossier atteint par un lien (`/var` de macOS) : le chemin réel, connu une fois le fichier
+    // créé, diffère de celui de la première ouverture.
+    #[cfg(unix)]
+    let root = {
+        let link = root.join("lien");
+        std::fs::create_dir(root.join("reel")).unwrap();
+        std::os::unix::fs::symlink(root.join("reel"), &link).unwrap();
+        link
+    };
+    let file = root.join("données").join("workbench.duckdb");
     crate::drivers::duckdb::set_workbench_file(file.clone());
     let sessions = Sessions::new();
     let config = duckdb_config(crate::attach::WORKBENCH_FILE);

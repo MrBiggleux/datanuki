@@ -39,6 +39,8 @@ impl ParquetWriter {
             return Err(err!(Export).detail("no columns"));
         }
         let conn = Connection::open_in_memory().map_err(duck_error)?;
+        // Tout est intégré (json, parquet) : jamais d'extension téléchargée pendant un export.
+        conn.execute_batch(NO_DOWNLOAD).map_err(duck_error)?;
         let definitions: Vec<String> = columns
             .iter()
             .enumerate()
@@ -198,6 +200,10 @@ impl ParquetWriter {
     }
 }
 
+/// DuckDB ne télécharge ni ne charge d'extension de lui-même (accord de l'utilisateur requis).
+const NO_DOWNLOAD: &str =
+    "SET autoinstall_known_extensions = false; SET autoload_known_extensions = false";
+
 /// Nom de colonne unique (casse ignorée) : Parquet refuse deux colonnes du même nom.
 fn unique_name(name: &str, taken: &mut Vec<String>) -> String {
     let base = if name.trim().is_empty() {
@@ -276,6 +282,7 @@ mod tests {
         writer.finish().unwrap();
 
         let check = Connection::open_in_memory().unwrap();
+        check.execute_batch(NO_DOWNLOAD).unwrap();
         let file = quote_text(&path.to_string_lossy());
         let mut stmt = check
             .prepare(&format!(
@@ -307,10 +314,10 @@ mod tests {
                 .map(|(a, b)| (a.to_string(), b.to_string()))
                 .collect::<Vec<_>>()
         );
-        let row: (i64, String, String, Vec<u8>) = check
+        let row: (i64, String, Duck, Vec<u8>) = check
             .query_row(
                 &format!(
-                    "SELECT id, prix::VARCHAR, epoch(instant)::VARCHAR, doc FROM read_parquet({file}) \
+                    "SELECT id, prix::VARCHAR, instant, doc FROM read_parquet({file}) \
                      ORDER BY id LIMIT 1"
                 ),
                 [],
@@ -320,7 +327,10 @@ mod tests {
         assert_eq!(row.0, 1);
         assert_eq!(row.1, "12.500");
         // 08:30 à +02:00 : 06:30 UTC.
-        assert_eq!(row.2, "1797834600.0");
+        assert_eq!(
+            row.2,
+            Duck::Timestamp(duckdb::types::TimeUnit::Microsecond, 1_797_834_600_000_000)
+        );
         assert_eq!(row.3, vec![0, 159, 255]);
     }
 
@@ -340,6 +350,7 @@ mod tests {
             .unwrap();
         writer.finish().unwrap();
         let check = Connection::open_in_memory().unwrap();
+        check.execute_batch(NO_DOWNLOAD).unwrap();
         let ty: String = check
             .query_row(
                 &format!(
