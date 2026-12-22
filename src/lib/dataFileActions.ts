@@ -34,7 +34,7 @@ async function dataConnection(): Promise<SavedConnection> {
 }
 
 /** Connexion de l'atelier « Données locales », créée à sa première ouverture. */
-async function workbenchConnection(): Promise<SavedConnection> {
+export async function workbenchConnection(): Promise<SavedConnection> {
   const existing = useConnections.getState().list.find(isWorkbench);
   if (existing) return existing;
   return useConnections.getState().save(workbenchDraft(t('dataFiles.workbenchName')));

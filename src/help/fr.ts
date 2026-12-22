@@ -251,7 +251,7 @@ export const fr: HelpContent = {
       title: 'Résultats',
       summary: 'Grille, export, modification des données, sections, formules et graphiques.',
       keywords:
-        'grille export excel csv json sql markdown insert modifier sections grouper formules somme graphique carte comparer couleur',
+        'grille export excel csv json sql markdown insert modifier filtrer colonne filtre largeur ordre déplacer fiche enregistrement sections grouper formules somme graphique carte comparer couleur',
       blocks: [
         {
           type: 'p',
@@ -265,6 +265,9 @@ export const fr: HelpContent = {
             '**Coller depuis un tableur** (Excel, LibreOffice, CSV) dans une grille modifiable : à partir de la cellule choisie, les valeurs remplacent les cellules existantes et les lignes en trop deviennent autant de nouvelles lignes ; une première ligne d’en-têtes portant les noms des colonnes les associe par nom. Nombres « 1 234,56 », dates jj/mm/aaaa, vrai / oui reconnus ; rien n’est écrit avant « Appliquer ».',
             '**Journal des modifications** : chaque « Appliquer » (grille, « Modifier les données », collage) est inscrit dans le panneau Historique › Modifications, par connexion : table, lignes modifiées, ajoutées, supprimées, instructions envoyées et script d’annulation calculé avec les valeurs lues avant la modification. « Ouvrir l’annulation dans une feuille » le donne à relire avant de l’exécuter ; ce qui ne peut pas être rétabli (clé générée par la base, colonne masquée) y est signalé. Dans la feuille « Modifier les données », le bouton **Journal** montre celui de sa table.',
             '**Éditeur selon le type** : case à cocher pour un booléen (un clic la coche ou la décoche), calendrier pour une date (avec ou sans heure), heure, nombre vérifié (une saisie illisible est refusée) ; une date avec fuseau reste en texte.',
+            '**Filtres par colonne** : l’entonnoir d’un en-tête (au survol, ou « Filtrer la colonne… » du menu) garde les lignes qui répondent à une condition (contient, commence par, =, ≠, <, >, entre, vide…) ou dont la valeur est cochée dans la liste ; « Filtrer sur cette valeur » et « Exclure cette valeur » dans le menu d’une cellule. Les filtres se cumulent, rappelés au-dessus de la grille ; ils portent sur les lignes lues, sans relancer la requête.',
+            '**Largeurs et ordre des colonnes** : glisser un en-tête déplace la colonne ; un double-clic sur son bord droit l’ajuste au contenu. La disposition est retenue par requête (par table dans « Modifier les données ») et reprise à la prochaine exécution ; « Largeurs et ordre d’origine » du menu l’oublie. Copier suit l’ordre affiché.',
+            '**Fiche** : pour une table très large, le bouton « Fiche » en haut du résultat, un double-clic sur un numéro de ligne ou « Afficher en fiche » montrent une seule ligne, ses champs les uns sous les autres : ← et → passent d’une ligne à l’autre, ↑ et ↓ d’un champ à l’autre ; chercher un champ par son nom, masquer les champs vides, modifier une valeur comme dans la grille.',
             '**Sections** : menu de l’en-tête d’une colonne › « Grouper par… » ; lignes rassemblées sous des bandeaux dépliables, sans toucher à la requête.',
             '**Profil de la colonne** (menu de l’en-tête) : lignes, NULL, valeurs distinctes (« toutes uniques »), minimum, maximum, moyenne, longueurs des textes, valeurs les plus fréquentes et répartition des nombres ou des dates, sur les lignes lues ; « Tout le résultat » le fait calculer par la base quand le résultat est tronqué. Dans « Modifier les données », un clic sur une valeur filtre dessus. Colonne masquée : comptages seulement.',
             '**Formules en pied de grille** : clic sur le pied d’une colonne (nombre, somme, moyenne, minimum, maximum…).',
@@ -327,6 +330,28 @@ export const fr: HelpContent = {
             'PostgreSQL, MySQL / MariaDB et SQLite demandent une **extension DuckDB**, qui n’est pas fournie avec Datanuki : elle est téléchargée une fois (extensions.duckdb.org), **après votre accord**, puis gardée sur le poste.',
             'Une connexion aux données **masquées** n’est jamais attachée (DuckDB les lirait en clair) ; Oracle et SQL Server ne s’attachent pas (pas d’extension DuckDB).',
             'L’onglet garde ses bases attachées et les attache de nouveau à sa prochaine ouverture.',
+          ],
+        },
+      ],
+    },
+    copy: {
+      title: 'Copie entre connexions',
+      summary: 'Copier des tables ou un résultat vers une autre base, d’un type à l’autre.',
+      keywords:
+        'copier copie table résultat autre connexion base transférer migrer schéma cible oracle postgres sqlite duckdb',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Copier vers une autre connexion…** (menu d’une table ou d’une vue, menu du dossier Tables pour en choisir plusieurs, bouton à côté d’Exporter pour un résultat) écrit les lignes dans une autre base enregistrée, même d’un autre type : une table d’Oracle vers PostgreSQL, un résultat vers l’atelier « Données locales »…',
+        },
+        {
+          type: 'list',
+          items: [
+            'Choisissez la **destination** (connexion et schéma), cochez les tables et ajustez leur nom. Une table absente est **créée** ; si elle existe, les lignes y sont **ajoutées**, ou la remplacent (« Vider puis copier »), colonnes rapprochées par leur nom sans tenir compte de la casse ni des accents.',
+            '**Table créée** : types traduits dans ceux de la base cible, commentaires et valeurs par défaut simples ; au choix, clé primaire et numérotation, index et contraintes, clés étrangères entre les tables copiées ensemble. « Voir le script » le montre avant de copier ; ce qui n’a pas d’équivalent est signalé.',
+            '**Tout ou rien** par table : une erreur ou « Arrêter » ne laisse aucune ligne, ni de table à moitié remplie. Les tables se suivent dans l’ordre de leurs clés étrangères ; la copie s’arrête à la première qui échoue.',
+            'Les lignes passent **au fil de l’eau** d’une base à l’autre, sans limite ni passage par la grille. Pour un résultat, la requête est relue en entier.',
+            'Une connexion en **lecture seule** n’est jamais une destination ; une connexion de **production** demande une confirmation. Colonnes **masquées** à la source : copiées masquées, jamais en clair.',
           ],
         },
       ],

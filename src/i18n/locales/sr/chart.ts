@@ -8,7 +8,7 @@ export const chart: Messages['chart'] = {
   y: 'Vrednosti',
   slices: 'Delovi',
   types: { line: 'Linija', bar: 'Stubići', pie: 'Pita', scatter: 'Dijagram rasipanja' },
-  views: { grid: 'Tabela', chart: 'Grafikon', map: 'Mapa' },
+  views: { grid: 'Tabela', record: 'Zapis (red po red)', chart: 'Grafikon', map: 'Mapa' },
   folded: {
     one: '{count} kategorija je grupisana u „Ostalo”.',
     few: '{count} kategorije su grupisane u „Ostalo”.',

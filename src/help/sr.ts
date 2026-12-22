@@ -251,7 +251,7 @@ export const sr: HelpContent = {
       title: 'Rezultati',
       summary: 'Mreža, izvoz, izmena podataka, odeljci, formule i grafikoni.',
       keywords:
-        'mreža izvoz excel csv json sql markdown insert izmena odeljci grupisanje formule zbir grafikon mapa poređenje boja grid export chart',
+        'mreža izvoz excel csv json sql markdown insert izmena filter kolona širina redosled zapis odeljci grupisanje formule zbir grafikon mapa poređenje boja grid export chart',
       blocks: [
         {
           type: 'p',
@@ -265,6 +265,9 @@ export const sr: HelpContent = {
             '**Lepljenje iz tabele** (Excel, LibreOffice, CSV) u mrežu za izmenu: od izabrane ćelije, vrednosti zamenjuju postojeće ćelije, a višak redova postaje isto toliko novih redova; prvi red zaglavlja sa imenima kolona povezuje ih po imenu. Prepoznaju se brojevi „1 234,56”, datumi dd/mm/gggg, tačno / da; ništa se ne upisuje pre „Primeni”.',
             '**Dnevnik izmena**: svako „Primeni” (mreža, „Izmeni podatke”, lepljenje) upisuje se u panel Istorija › Izmene, po vezi: tabela, izmenjeni, dodati i obrisani redovi, poslate naredbe i skripta za poništavanje izračunata iz vrednosti pročitanih pre izmene. „Otvori poništavanje u radnom listu” daje je na pregled pre izvršavanja; ono što se ne može vratiti (ključ koji generiše baza, maskirana kolona) je označeno. U listu „Izmeni podatke”, dugme **Dnevnik** prikazuje dnevnik njegove tabele.',
             '**Uređivač prema tipu**: polje za potvrdu za logičku vrednost (jedan klik ga čekira ili odčekira), kalendar za datum (sa vremenom ili bez), vreme, provereni broj (nečitljiv unos se odbija); datum sa vremenskom zonom ostaje tekst.',
+            '**Filteri po koloni**: levak u zaglavlju (kad je pokazivač iznad njega, ili „Filtriraj kolonu…” u meniju) zadržava redove koji ispunjavaju uslov (sadrži, počinje sa, =, ≠, <, >, između, prazno…) ili čija je vrednost označena na listi; „Filtriraj po ovoj vrednosti” i „Isključi ovu vrednost” u meniju ćelije. Filteri se sabiraju i navedeni su iznad mreže; važe za pročitane redove, bez ponovnog izvršavanja upita.',
+            '**Širine i redosled kolona**: prevlačenje zaglavlja pomera kolonu; dvoklik na njegovu desnu ivicu je prilagođava sadržaju. Raspored se pamti po upitu (po tabeli u „Izmeni podatke”) i vraća pri sledećem izvršavanju; „Prvobitne širine i redosled” u meniju ga zaboravlja. Kopiranje prati prikazani redosled.',
+            '**Zapis**: za veoma široku tabelu, dugme „Zapis” na vrhu rezultata, dvoklik na broj reda ili „Prikaži kao zapis” prikazuju samo jedan red, polja jedno ispod drugog: ← i → prelaze sa reda na red, ↑ i ↓ sa polja na polje; polje se traži po imenu, prazna se sakrivaju, vrednost se menja kao u mreži.',
             '**Odeljci**: meni zaglavlja kolone › „Grupiši po…”; redovi su okupljeni pod trakama koje se rašire, bez diranja upita.',
             '**Profil kolone** (meni zaglavlja): redovi, NULL, različite vrednosti („sve jedinstvene”), minimum, maksimum, prosek, dužine tekstova, najčešće vrednosti i raspodela brojeva ili datuma, na pročitanim redovima; „Ceo rezultat” ga izračunava u bazi kada je rezultat skraćen. U „Izmeni podatke”, klik na vrednost filtrira po njoj. Maskirana kolona: samo brojanja.',
             '**Formule u podnožju mreže**: klik na podnožje kolone (broj, zbir, prosek, minimum, maksimum…).',
@@ -327,6 +330,28 @@ export const sr: HelpContent = {
             'PostgreSQL, MySQL / MariaDB i SQLite traže **DuckDB proširenje**, koje ne dolazi uz Datanuki: preuzima se jednom (extensions.duckdb.org), **uz vašu saglasnost**, pa čuva na računaru.',
             'Konekcija sa **maskiranim** podacima nikad se ne priključuje (DuckDB bi ih čitao nemaskirane); Oracle i SQL Server se ne priključuju (nema DuckDB proširenja).',
             'Kartica čuva svoje priključene baze i ponovo ih priključuje pri sledećem otvaranju.',
+          ],
+        },
+      ],
+    },
+    copy: {
+      title: 'Kopiranje između konekcija',
+      summary: 'Kopiranje tabela ili rezultata u drugu bazu, iz jednog tipa u drugi.',
+      keywords:
+        'kopiraj kopiranje tabela rezultat druga konekcija baza prenos migracija odredišna šema oracle postgres sqlite duckdb',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Kopiraj u drugu konekciju…** (meni tabele ili pogleda, meni fascikle Tabele za izbor više njih, dugme pored Izvoza za rezultat) upisuje redove u drugu sačuvanu bazu, čak i drugog tipa: Oracle tabelu u PostgreSQL, rezultat u radionicu „Lokalni podaci”…',
+        },
+        {
+          type: 'list',
+          items: [
+            'Izaberite **odredište** (konekciju i šemu), označite tabele i po potrebi promenite njihove nazive. Tabela koja ne postoji se **pravi**; ako postoji, redovi joj se **dodaju** ili zamenjuju njene („Isprazni, pa kopiraj”), a kolone se uparuju po nazivu, bez obzira na velika slova i akcente.',
+            '**Napravljena tabela**: tipovi prevedeni u tipove odredišne baze, komentari i jednostavne podrazumevane vrednosti; po izboru primarni ključ i numerisanje, indeksi i ograničenja, strani ključevi između tabela koje se kopiraju zajedno. „Prikaži skriptu” je pokazuje pre kopiranja; ono što nema ekvivalent se prijavljuje.',
+            '**Sve ili ništa** po tabeli: greška ili „Zaustavi” ne ostavlja nijedan red, ni napola popunjenu tabelu. Tabele idu redosledom svojih stranih ključeva; kopiranje staje na prvoj koja ne uspe.',
+            'Redovi prolaze **tokom čitanja** iz jedne baze u drugu, bez ograničenja i bez prolaska kroz mrežu. Za rezultat se ceo upit ponovo čita.',
+            'Konekcija **samo za čitanje** nikada nije odredište; **produkciona** konekcija traži potvrdu. Kolone **maskirane** na izvoru kopiraju se maskirane, nikada u čistom obliku.',
           ],
         },
       ],

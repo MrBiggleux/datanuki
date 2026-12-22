@@ -302,6 +302,8 @@ pub fn run() {
             commands::end_session,
             commands::import_data,
             commands::import_cancel,
+            commands::copy_table,
+            commands::copy_cancel,
             commands::export_query,
             commands::export_cancel,
             commands::listen,

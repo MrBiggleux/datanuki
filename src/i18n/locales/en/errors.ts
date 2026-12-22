@@ -105,6 +105,7 @@ export const errors: Messages['errors'] = {
   edmxUnreadable: 'Unreadable EDMX',
   edmxNotV3: 'This file is not an Entity Framework 6 EDMX (EDMX v3).',
   edmxIncomplete: 'Incomplete EDMX: storage model, conceptual model or mappings missing.',
+  copyReadOnly: 'The target database is read-only',
   unsupported: 'Unsupported operation',
   unknown: 'Unexpected error',
   withDetail: '{message}: {detail}',

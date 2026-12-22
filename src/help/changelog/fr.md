@@ -19,12 +19,18 @@
 * Atelier « Données locales » : Fichier › « Ouvrir l’atelier « Données locales » » ouvre une base DuckDB gardée sur ce poste, où les fichiers déposés restent en vues et où `CREATE TABLE … AS SELECT …` garde des résultats d’une session à l’autre
 * Bases attachées : dans un onglet « Fichiers de données » ou dans l’atelier, « Attacher une base… » attache en lecture seule une connexion PostgreSQL, MySQL, MariaDB, SQLite ou DuckDB enregistrée, pour joindre une table de production à un CSV, ou deux bases, dans une seule requête ; le mot de passe reste dans le trousseau (passé à DuckDB par un secret temporaire, supprimé aussitôt), les connexions masquées ne sont jamais attachées, et l’extension DuckDB nécessaire n’est téléchargée qu’après votre accord
 * Export Parquet : la fenêtre Exporter écrit un résultat ou une table entière en fichier Parquet typé et compressé (entiers, décimaux avec leur précision, dates, horodatages avec leur fuseau, binaires)
+* Copie vers une autre connexion : « Copier vers une autre connexion… » sur une table, sur plusieurs (menu du dossier Tables) ou sur un résultat écrit les lignes directement dans une autre base enregistrée, même d’un autre type (Oracle vers PostgreSQL, un résultat vers l’atelier « Données locales »…) ; la table est créée avec ses types traduits, ses clés et ses index, ou les lignes s’ajoutent à une table existante aux colonnes rapprochées par leur nom ; lignes transmises au fil de l’eau sans limite, avec progression et bouton Arrêter, tout ou rien par table
+* Filtres par colonne dans tous les résultats : l’entonnoir d’un en-tête garde les lignes qui contiennent un texte, dépassent une valeur, tombent entre deux dates, sont vides…, ou dont la valeur est cochée dans une liste ; « Filtrer sur cette valeur » et « Exclure cette valeur » dans le menu d’une cellule ; la requête n’est pas relancée
+* Largeurs et ordre des colonnes : glisser un en-tête déplace sa colonne, un double-clic sur son bord l’ajuste au contenu ; la disposition est retenue par requête (par table dans « Modifier les données »)
+* Résultat en fiche, pour les tables très larges : une ligne à la fois, ses champs les uns sous les autres, avec recherche d’un champ, champs vides masqués à la demande, flèches pour passer d’une ligne à l’autre, et modification comme dans la grille
 * Les thèmes « Saisons », sombre et clair, remplacent les thèmes des fêtes : leurs couleurs suivent l’occasion du jour (Noël, Nouvel An, Pâques, sinon l’hiver, le printemps, l’été ou l’automne), avec un ciel animé discret (neige, confettis et feux d’artifice, pétales, lucioles ou feuilles) ; toute l’année, le logo et l’icône de la fenêtre portent l’accessoire de l’occasion (bonnet de Noël, chapeau de fête, oreilles de lapin, bonnet de laine, couronne de fleurs, chapeau de paille, béret). Réglages › Apparence › Saisons et fêtes : occasion, hémisphère, calendrier des fêtes occidental ou orthodoxe
 
 ### 🐛 Corrections
 
 * Résultats : seule la même requête exécutée de nouveau met à jour son onglet de résultat ; une autre requête, ou la même modifiée, ouvre de nouveau son propre onglet au lieu de remplacer celui affiché
 * Sécurité : une valeur binaire ou une instruction EXEC commençant par de nombreux commentaires répétés ne fige plus l’interface ; le mot de passe du compte utPLSQL créé par « Préparer les tests… » est tiré uniformément parmi tous ses caractères
+* Export et import : l’export SQL d’une table DuckDB écrit des valeurs binaires que DuckDB accepte ; l’import d’un fichier dans une large table Oracle ne dépasse plus sa limite de 999 valeurs par instruction
+* Résultats : coller plusieurs lignes dans une grille triée remplit les lignes telles qu’affichées, et non plus dans l’ordre de la requête
 
 ## 0.8.2 (2026-12-18)
 

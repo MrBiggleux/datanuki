@@ -8,7 +8,7 @@ export const chart: Messages['chart'] = {
   y: 'Values',
   slices: 'Slices',
   types: { line: 'Line', bar: 'Bars', pie: 'Pie', scatter: 'Scatter plot' },
-  views: { grid: 'Grid', chart: 'Chart', map: 'Map' },
+  views: { grid: 'Grid', record: 'Record (one row at a time)', chart: 'Chart', map: 'Map' },
   folded: {
     one: '{count} category grouped into “Other”.',
     other: '{count} categories grouped into “Other”.',

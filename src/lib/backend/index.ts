@@ -46,6 +46,8 @@ import type {
   RoutineParameter,
   Provider,
   ColumnInfo,
+  CopyRequest,
+  CopyResult,
   ConnectionCheck,
   ConnectionConfig,
   DbObject,
@@ -578,6 +580,16 @@ export interface Backend {
   ): Promise<ExportSummary>;
   exportCancel(opId: string): Promise<void>;
   importCancel(opId: string): Promise<void>;
+  /**
+   * Copie le résultat d'une requête dans une table d'une autre session, tout ou rien ;
+   * `onProgress` reçoit les lignes écrites, `copyCancel` l'interrompt sans rien laisser.
+   */
+  copyTable(
+    request: CopyRequest,
+    opId: string,
+    onProgress: (rows: number) => void,
+  ): Promise<CopyResult>;
+  copyCancel(opId: string): Promise<void>;
   /**
    * Écoute des notifications de la base (LISTEN, DBMS_ALERT, DBMS_PIPE, files AQ ou Service
    * Broker, changements CQN) sur une connexion à part, jusqu'à `listenStop` : la promesse se

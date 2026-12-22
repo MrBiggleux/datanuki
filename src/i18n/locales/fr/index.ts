@@ -39,6 +39,7 @@ import { journal } from './journal';
 import { profile } from './profile';
 import { structure } from './structure';
 import { dataView } from './dataView';
+import { gridFilter, gridLayout, gridRecord } from './gridTools';
 import { masking } from './masking';
 import { runbooks } from './runbooks';
 import { debugger_ } from './debugger';
@@ -57,6 +58,7 @@ import { diagnosis } from './diagnosis';
 import { terminal } from './terminal';
 import { updates } from './updates';
 import { attach } from './attach';
+import { copy } from './copy';
 import { dataFiles } from './dataFiles';
 import { seasons } from './seasons';
 
@@ -103,6 +105,9 @@ export const fr = {
   profile,
   structure,
   dataView,
+  gridFilter,
+  gridLayout,
+  gridRecord,
   masking,
   runbooks,
   debugger: debugger_,
@@ -121,6 +126,7 @@ export const fr = {
   terminal,
   updates,
   attach,
+  copy,
   dataFiles,
   seasons,
 };

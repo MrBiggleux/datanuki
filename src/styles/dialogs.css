@@ -5601,3 +5601,115 @@ p.admin-file-path {
   padding: 16px;
   text-align: center;
 }
+
+/* Copier des tables ou un résultat vers une autre connexion (issue #16). */
+.copy-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.copy-target-connection {
+  width: 280px;
+}
+.copy-target-schema {
+  width: 190px;
+}
+.copy-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--warn);
+}
+.copy-tables-dialog .edmx-sections {
+  margin: 14px 0 8px;
+}
+.copy-list {
+  min-height: 160px;
+  max-height: min(46vh, 400px);
+  --grow-min: 120px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.copy-list.single {
+  min-height: 0;
+  margin-top: 14px;
+}
+.copy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 170px;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 38px;
+  padding: 5px 10px 5px 12px;
+  transition:
+    background 0.12s,
+    opacity 0.12s;
+}
+.copy-row + .copy-row {
+  border-top: 1px solid var(--border);
+}
+.copy-row:hover {
+  background: var(--bg-hover);
+}
+.copy-row.off {
+  opacity: 0.65;
+}
+.copy-row.failed {
+  background: color-mix(in srgb, var(--error) 5%, transparent);
+}
+.copy-row-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.copy-row-create {
+  font-size: 12px;
+}
+.copy-row-mode {
+  width: 100%;
+}
+.copy-row .input.invalid {
+  border-color: var(--error);
+}
+.copy-row-state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+/* Table copiée, décochée : son bilan prend la place de son nom cible. */
+.copy-row-state.beside {
+  grid-column: 2 / -1;
+}
+.copy-row-note {
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  font-size: 11.5px;
+}
+.copy-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding-top: 12px;
+  font-size: 12.5px;
+}
+.copy-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.copy-script {
+  margin-top: 12px;
+}

@@ -1257,6 +1257,48 @@ export interface ImportRequest {
   truncate: boolean;
 }
 
+/* ── Copie vers une autre connexion (moteur : `copy.rs`) ────────────────── */
+
+/** Nature d'une colonne de la table cible : décide de l'écriture des valeurs. */
+export type CopyKind = 'text' | 'number' | 'date' | 'bool' | 'binary';
+
+export interface CopyColumn {
+  /** Nom tel qu'il s'écrit dans la requête. */
+  name: string;
+  kind: CopyKind;
+  /** Rang de la colonne de la requête. */
+  source: number;
+  /** Décimales de seconde acceptées par un type plus strict que sa base (`datetime` : 3). */
+  fraction?: number | null;
+}
+
+export interface CopyRequest {
+  /** Session de l'onglet, où la requête est lue. */
+  sourceSession: string;
+  /** Session ouverte pour la copie sur la connexion cible. */
+  targetSession: string;
+  query: string;
+  /** Table cible telle qu'elle s'écrit dans la requête. */
+  table: string;
+  columns: CopyColumn[];
+  /** Valeurs de la source gardées dans une colonne numérotée par la base. */
+  identity: boolean;
+  /** Table vidée d'abord, dans la même transaction. */
+  emptyFirst: boolean;
+  /** Création de la table, avant les lignes. */
+  prepare: string[];
+  /** Après les lignes : index, clés étrangères, suite d'une séquence. */
+  finish: string[];
+  /** Suppression de la table créée, là où sa création est déjà validée. */
+  undo: string[];
+}
+
+export interface CopyResult {
+  rows: number;
+  /** Colonnes de la source copiées masquées. */
+  masked: string[];
+}
+
 /**
  * Mécanisme de notification écouté (moteur : `notifications::ListenKind`) : LISTEN / NOTIFY de
  * PostgreSQL ; alertes, tubes, files AQ et changements (CQN) d'Oracle ; files Service Broker

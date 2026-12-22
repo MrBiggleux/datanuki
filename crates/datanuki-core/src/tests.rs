@@ -2975,3 +2975,387 @@ async fn postgres_attached_to_duckdb() {
         .unwrap();
     sessions.close(&pg.session_id);
 }
+
+/// Requête de copie de `from` vers `to` : colonnes (nom, nature) dans l'ordre de la requête.
+fn copy_request(
+    from: &str,
+    to: &str,
+    query: &str,
+    table: &str,
+    columns: &[(&str, &str)],
+) -> crate::copy::CopyRequest {
+    let columns: Vec<_> = columns
+        .iter()
+        .enumerate()
+        .map(|(i, (name, kind))| serde_json::json!({ "name": name, "kind": kind, "source": i }))
+        .collect();
+    serde_json::from_value(serde_json::json!({
+        "sourceSession": from, "targetSession": to, "query": query, "table": table,
+        "columns": columns,
+    }))
+    .unwrap()
+}
+
+/// Valeurs d'une requête, en texte.
+async fn texts(sessions: &Sessions, id: &str, sql: &str) -> Vec<Vec<Option<String>>> {
+    let outcome = sessions.execute(id, sql, 100).await.unwrap();
+    outcome
+        .first_rows
+        .iter()
+        .map(|r| r.iter().map(Value::as_text).collect())
+        .collect()
+}
+
+/// Copie vers `target` : création, plusieurs lots, valeurs gardées, index ; ajout en échec sans
+/// trace, table existante jamais supprimée, table vidée d'abord, annulation.
+async fn check_copy(sessions: &Sessions, target: &str, types: [&str; 5]) {
+    let source = sessions.open(&sqlite_config(""), None).await;
+    assert!(source.is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("source.db");
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE produits (id INTEGER PRIMARY KEY, nom TEXT, prix NUMERIC, le DATETIME, image BLOB);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4500)
+             INSERT INTO produits
+             SELECT i, 'l''été ' || i, i * 1.5, '2026-12-31 10:20:30', x'00ff' FROM n;
+             UPDATE produits SET nom = NULL WHERE id = 2;",
+        )
+        .unwrap();
+    let source = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    let _ = sessions
+        .execute(target, "DROP TABLE IF EXISTS dn_copie", 1)
+        .await;
+    let columns = [
+        ("id", "number"),
+        ("nom", "text"),
+        ("prix", "number"),
+        ("le", "date"),
+        ("image", "binary"),
+    ];
+    let query = "SELECT id, nom, prix, le, image FROM produits ORDER BY id";
+    let stop = AtomicBool::new(false);
+    let [int, text, number, date, binary] = types;
+    let create = format!(
+        "CREATE TABLE dn_copie (id {int} NOT NULL PRIMARY KEY, nom {text}, prix {number}, le {date}, image {binary})"
+    );
+    let drop = "DROP TABLE dn_copie".to_string();
+
+    // Dernière instruction en échec : ni table ni lignes.
+    let failing = crate::copy::CopyRequest {
+        prepare: vec![create.clone()],
+        finish: vec!["CREATE INDEX dn_ix ON dn_copie (absente)".into()],
+        undo: vec![drop.clone()],
+        ..copy_request(&source, target, query, "dn_copie", &columns)
+    };
+    sessions
+        .copy_table(&failing, &stop, &mut |_| {})
+        .await
+        .unwrap_err();
+    assert!(sessions
+        .execute(target, "SELECT 1 FROM dn_copie", 1)
+        .await
+        .is_err());
+
+    let good = crate::copy::CopyRequest {
+        finish: vec!["CREATE INDEX dn_ix ON dn_copie (nom)".into()],
+        ..failing.clone()
+    };
+    let mut steps = Vec::new();
+    let done = sessions
+        .copy_table(&good, &stop, &mut |n| steps.push(n))
+        .await
+        .unwrap();
+    assert_eq!(done.rows, 4500);
+    assert_eq!((steps[0], *steps.last().unwrap()), (500, 4500));
+    assert_eq!(
+        texts(sessions, target, "SELECT count(*), sum(prix) FROM dn_copie").await[0]
+            .iter()
+            .map(|v| v.as_deref().unwrap().parse::<f64>().unwrap())
+            .collect::<Vec<_>>(),
+        [4500.0, 15_187_500.0 + 3375.0]
+    );
+    let rows = texts(
+        sessions,
+        target,
+        "SELECT nom, le, image FROM dn_copie WHERE id IN (1, 2) ORDER BY id",
+    )
+    .await;
+    assert_eq!(rows[0][0].as_deref(), Some("l'été 1"));
+    assert!(rows[0][1].as_deref().unwrap().contains("10:20:30"));
+    assert_eq!(rows[0][2].as_deref(), Some("0x00FF"));
+    assert_eq!(rows[1][0], None);
+
+    // Table déjà là : la création échoue, la table et ses lignes restent.
+    sessions
+        .copy_table(&good, &stop, &mut |_| {})
+        .await
+        .unwrap_err();
+    let count = "SELECT count(*) FROM dn_copie";
+    assert_eq!(
+        texts(sessions, target, count).await[0][0].as_deref(),
+        Some("4500")
+    );
+    // Clés en double, table vidée d'abord : rien n'a changé, lignes en cause données.
+    let twice = "SELECT id, nom FROM produits WHERE id <= 600 UNION ALL SELECT 600, 'x'";
+    let append = crate::copy::CopyRequest {
+        empty_first: true,
+        ..copy_request(&source, target, twice, "dn_copie", &columns[..2])
+    };
+    let error = sessions
+        .copy_table(&append, &stop, &mut |_| {})
+        .await
+        .unwrap_err();
+    assert_eq!(error.subject.as_deref(), Some("501-601"));
+    assert_eq!(
+        texts(sessions, target, count).await[0][0].as_deref(),
+        Some("4500")
+    );
+    // Annulée : rien non plus.
+    let append = crate::copy::CopyRequest {
+        query: "SELECT id, nom FROM produits WHERE id <= 600".into(),
+        ..append
+    };
+    let error = sessions
+        .copy_table(&append, &AtomicBool::new(true), &mut |_| {})
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+    assert_eq!(
+        texts(sessions, target, count).await[0][0].as_deref(),
+        Some("4500")
+    );
+    sessions
+        .copy_table(&append, &stop, &mut |_| {})
+        .await
+        .unwrap();
+    assert_eq!(
+        texts(sessions, target, count).await[0][0].as_deref(),
+        Some("600")
+    );
+    // Requête en échec : signalée, sans rien écrire.
+    let wrong = crate::copy::CopyRequest {
+        query: "SELECT absente, nom FROM produits".into(),
+        ..append
+    };
+    assert_eq!(
+        sessions
+            .copy_table(&wrong, &stop, &mut |_| {})
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::Sql
+    );
+    assert_eq!(
+        texts(sessions, target, count).await[0][0].as_deref(),
+        Some("600")
+    );
+    // La session cible est revenue en validation automatique.
+    assert!(!sessions.in_transaction(target).await.unwrap());
+    sessions.execute(target, &drop, 1).await.unwrap();
+}
+
+#[tokio::test]
+async fn copie_vers_sqlite_et_duckdb() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = Sessions::new();
+    let file = dir.path().join("cible.db");
+    rusqlite::Connection::open(&file).unwrap();
+    let sqlite = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap();
+    check_copy(
+        &sessions,
+        &sqlite.session_id,
+        ["INTEGER", "TEXT", "NUMERIC", "DATETIME", "BLOB"],
+    )
+    .await;
+    let duckdb = sessions
+        .open(&duckdb_config(":memory:"), None)
+        .await
+        .unwrap();
+    check_copy(
+        &sessions,
+        &duckdb.session_id,
+        ["INTEGER", "VARCHAR", "DECIMAL(18,2)", "TIMESTAMP", "BLOB"],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn copie_masquee_et_refusee() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = Sessions::new();
+    let mut ids = Vec::new();
+    for (name, masking, read_only) in [
+        ("a.db", true, false),
+        ("b.db", false, false),
+        ("c.db", false, true),
+    ] {
+        let file = dir.path().join(name);
+        rusqlite::Connection::open(&file)
+            .unwrap()
+            .execute_batch("CREATE TABLE clients (id INTEGER, email TEXT, telephone NUMERIC)")
+            .unwrap();
+        let config = ConnectionConfig {
+            read_only,
+            masking: masking.then(|| crate::masking::MaskingConfig {
+                enabled: true,
+                auto: true,
+                rules: Vec::new(),
+            }),
+            ..sqlite_config(file.to_str().unwrap())
+        };
+        ids.push(sessions.open(&config, None).await.unwrap().session_id);
+    }
+    sessions
+        .execute(
+            &ids[0],
+            "INSERT INTO clients VALUES (1, 'alice@exemple.fr', 1234)",
+            1,
+        )
+        .await
+        .unwrap();
+    let columns = [("id", "number"), ("email", "text"), ("telephone", "number")];
+    let query = "SELECT id, email, telephone FROM clients";
+    let stop = AtomicBool::new(false);
+    let done = sessions
+        .copy_table(
+            &copy_request(&ids[0], &ids[1], query, "clients", &columns),
+            &stop,
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+    // Valeur masquée dans la copie ; sans équivalent dans une colonne de nombres : NULL.
+    assert_eq!(done.masked, ["email", "telephone"]);
+    let rows = texts(&sessions, &ids[1], query).await;
+    assert_eq!(rows[0][0].as_deref(), Some("1"));
+    assert!(!rows[0][1].as_deref().unwrap().contains("alice"));
+    assert_eq!(rows[0][2], None);
+    for (from, to, code) in [
+        (0, 2, ErrorCode::CopyReadOnly),
+        (1, 1, ErrorCode::Unsupported),
+    ] {
+        let request = copy_request(&ids[from], &ids[to], query, "clients", &columns);
+        let error = sessions
+            .copy_table(&request, &stop, &mut |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, code);
+    }
+}
+
+#[tokio::test]
+async fn postgres_copie() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    check_copy(
+        &sessions,
+        &id,
+        ["integer", "text", "numeric", "timestamp", "bytea"],
+    )
+    .await;
+    // Types propres à PostgreSQL relus puis réécrits ; colonne GENERATED ALWAYS gardée.
+    let other = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    let types = "n integer GENERATED ALWAYS AS IDENTITY, z timestamptz, u uuid, j jsonb, a integer[], h time, f float8, b boolean, d numeric(20,6)";
+    for sql in [
+        "DROP TABLE IF EXISTS dn_types, dn_types_2".to_string(),
+        format!("CREATE TABLE dn_types ({types})"),
+        format!("CREATE TABLE dn_types_2 ({types})"),
+        "INSERT INTO dn_types OVERRIDING SYSTEM VALUE VALUES \
+         (7, '2026-12-31 10:20:30.123456+02', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', '{\"a\": [1]}', '{1,2}', '10:20:30.5', 'NaN', true, 12345678901234.123456), \
+         (8, NULL, NULL, NULL, NULL, NULL, 1e300, false, NULL)"
+            .to_string(),
+    ] {
+        sessions.execute(&id, &sql, 1).await.unwrap();
+    }
+    let columns = [
+        ("n", "number"),
+        ("z", "date"),
+        ("u", "text"),
+        ("j", "text"),
+        ("a", "text"),
+        ("h", "date"),
+        ("f", "number"),
+        ("b", "bool"),
+        ("d", "number"),
+    ];
+    let request = crate::copy::CopyRequest {
+        identity: true,
+        ..copy_request(
+            &id,
+            &other,
+            "SELECT * FROM dn_types",
+            "dn_types_2",
+            &columns,
+        )
+    };
+    sessions
+        .copy_table(&request, &AtomicBool::new(false), &mut |_| {})
+        .await
+        .unwrap();
+    let difference = texts(
+        &sessions,
+        &id,
+        "(SELECT * FROM dn_types EXCEPT SELECT * FROM dn_types_2) \
+         UNION ALL (SELECT * FROM dn_types_2 EXCEPT SELECT * FROM dn_types)",
+    )
+    .await;
+    assert!(difference.is_empty(), "{difference:?}");
+    sessions
+        .execute(&id, "DROP TABLE dn_types, dn_types_2", 1)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn mysql_copie() {
+    let Some((config, password)) = mysql_config() else {
+        eprintln!("DATANUKI_TEST_MYSQL absent : test MySQL / MariaDB ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in ["CREATE DATABASE IF NOT EXISTS dn_copies", "USE dn_copies"] {
+        sessions.execute(&id, sql, 1).await.unwrap();
+    }
+    check_copy(
+        &sessions,
+        &id,
+        [
+            "int",
+            "varchar(100)",
+            "decimal(18,2)",
+            "datetime(6)",
+            "longblob",
+        ],
+    )
+    .await;
+    sessions
+        .execute(&id, "DROP DATABASE dn_copies", 1)
+        .await
+        .unwrap();
+}

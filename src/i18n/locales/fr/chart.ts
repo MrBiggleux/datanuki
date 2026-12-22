@@ -6,7 +6,12 @@ export const chart = {
   y: 'Valeurs',
   slices: 'Parts',
   types: { line: 'Courbe', bar: 'Barres', pie: 'Secteurs', scatter: 'Nuage de points' },
-  views: { grid: 'Grille', chart: 'Graphique', map: 'Carte' },
+  views: {
+    grid: 'Grille',
+    record: 'Fiche (une ligne à la fois)',
+    chart: 'Graphique',
+    map: 'Carte',
+  },
   folded: {
     one: '{count} catégorie regroupée dans « Autres ».',
     other: '{count} catégories regroupées dans « Autres ».',

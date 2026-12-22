@@ -98,6 +98,14 @@
   computes each node's own share (actual time, otherwise cost) and flags full scans, hot spots,
   wrong estimates and spills. With ANALYZE, the query's effects are rolled back (transaction or
   savepoint).
+- **Copy between connections** (`copy.rs`, tested on real PostgreSQL and MariaDB servers, issue #16):
+  `Sessions::copy_table` streams a query of one session (`Driver::scan`) into batched INSERTs on
+  another one, in one transaction per table: `prepare` (CREATE TABLE), optional DELETE, rows,
+  `finish` (indexes, foreign keys, sequence), commit; anything else rolls back, and `undo` drops
+  the created table where DDL commits by itself (Oracle, MySQL, MariaDB). Rows go through the
+  source session's masker. The UI writes the statements (`lib/tableCopy.ts`, tested: neutral
+  types between databases, names, defaults, keys, table order) and runs one table after the other
+  on a session opened for the copy (`lib/tableCopyActions.ts`, `CopyTablesDialog`).
 - **Comparison** (`compare.rs`, tested, including against a real PostgreSQL): `snapshot` reads
   a schema (objects, columns in one query, `Driver::schema_design` for the indexes, keys and
   CHECKs of every table, `Driver::schema_sources` for definitions); network drivers replace the
@@ -535,6 +543,13 @@
   the front).
 - **Virtualized lists** (object tree, grid, `@tanstack/react-virtual`): only the visible rows
   are drawn.
+- **Column filters, layout and record view of a result** (`lib/gridFilters.ts`,
+  `lib/gridLayout.ts`, both tested; `ResultGrid`): filters apply in the interface, to the rows
+  read; `useDeferredValue` keeps typing smooth on large results. Widths and order are kept in
+  local storage (`store/gridLayouts.ts`) under a digest of the query, never its text. The data
+  keeps its column indexes: only the drawing, the selection and the copies follow the displayed
+  order. The record view is the same component as the grid, so the selection, the filters and
+  pending edits survive the switch.
 - **Themes**: CSS variables per palette (`data-palette`) and family (`data-kind`) on `<html>`
   (taken from Gitsune); the editor and syntax highlighting use the same variables. Accent of
   the Datanuki themes: the blue of the icon background (`#3d82f0`, darker in light themes to

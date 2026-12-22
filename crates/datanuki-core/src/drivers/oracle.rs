@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use oracle::sql_type::OracleType;
 use oracle::{Connection, Connector, Privilege, SqlValue};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{Sender, UnboundedSender};
 
-use crate::driver::{first_keyword, missing, Canceller, Driver};
+use crate::driver::{first_keyword, missing, Canceller, Driver, ScanItem, SCAN_BATCH};
 use crate::notifications::{ListenRequest, Notification, NotifyMessage};
 use crate::plan::{self, OraclePlanRow, Plan};
 use crate::types::*;
@@ -1407,6 +1407,14 @@ fn query(
     }
 }
 
+/// Instruction préparée, lignes ramenées par lots de 500.
+fn statement(conn: &Connection, sql: &str) -> Result<oracle::Statement> {
+    conn.statement(sql)
+        .fetch_array_size(500)
+        .build()
+        .map_err(sql_error)
+}
+
 fn run_query(
     conn: &Connection,
     sql: &str,
@@ -1574,6 +1582,73 @@ impl Driver for OracleDriver {
         let auto = !self.manual;
         self.retrying(&sql.clone(), move |conn| {
             run_statement(conn, &sql, max_rows, auto)
+        })
+        .await
+    }
+
+    /// Requête lue par lots de `SCAN_BATCH` lignes, envoyés au fil de l'eau : une grande table
+    /// copiée ou exportée ne tient jamais entière en mémoire. Colonnes TIMESTAMP WITH TIME ZONE
+    /// converties en texte par le serveur, d'office : ORA-01805 au milieu de la lecture
+    /// arriverait après des lignes déjà envoyées.
+    async fn scan(&mut self, sql: &str, tx: Sender<ScanItem>) -> Result<()> {
+        let sql = normalize(sql);
+        self.with(move |conn| {
+            let mut columns = Columns::new();
+            let mut query = sql.clone();
+            let mut stmt = statement(conn, &query)?;
+            if !stmt.is_query() {
+                return Err(err!(Export).detail("no result set"));
+            }
+            let mut rows = match stmt.query(&[]) {
+                Ok(rows) => {
+                    columns = columns_of(&rows);
+                    Some(rows)
+                }
+                Err(e) if e.oci_code() == Some(1805) => None,
+                Err(e) => return Err(sql_error(e)),
+            };
+            if columns.is_empty() {
+                let mut empty = statement(conn, &format!("SELECT * FROM ({sql}) q WHERE 1 = 0"))?;
+                columns = columns_of(&empty.query(&[]).map_err(sql_error)?);
+            }
+            let metas = column_metas(&columns);
+            let mut retry;
+            if let Some(text) = zoned_as_text(&sql, &columns) {
+                query = text;
+                drop(rows.take());
+                retry = statement(conn, &query)?;
+                let again = retry.query(&[]).map_err(sql_error)?;
+                columns = columns_of(&again);
+                rows = Some(again);
+            }
+            let Some(rows) = rows else {
+                return Err(err!(Sql).detail("ORA-01805"));
+            };
+            if tx.blocking_send(ScanItem::Columns(metas)).is_err() {
+                return Ok(());
+            }
+            let mut batch = Vec::with_capacity(SCAN_BATCH);
+            for row in rows {
+                let row = row.map_err(sql_error)?;
+                batch.push(
+                    row.sql_values()
+                        .iter()
+                        .zip(&columns)
+                        .map(|(v, (_, ty))| value(ty, v))
+                        .collect(),
+                );
+                if batch.len() == SCAN_BATCH
+                    && tx
+                        .blocking_send(ScanItem::Rows(std::mem::take(&mut batch)))
+                        .is_err()
+                {
+                    return Ok(());
+                }
+            }
+            if !batch.is_empty() {
+                let _ = tx.blocking_send(ScanItem::Rows(batch));
+            }
+            Ok(())
         })
         .await
     }

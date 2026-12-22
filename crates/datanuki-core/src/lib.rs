@@ -8,6 +8,7 @@ pub mod azure_cli;
 pub mod blob;
 pub mod check;
 pub mod compare;
+pub mod copy;
 pub mod datafile;
 pub mod dbcli;
 mod dependencies;

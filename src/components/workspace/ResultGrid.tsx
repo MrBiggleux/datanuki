@@ -10,6 +10,11 @@ import {
   History,
   EyeOff,
   ListFilter,
+  Filter,
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  RotateCcw,
+  RectangleEllipsis,
   Pencil,
   Plus,
   Rows3,
@@ -41,6 +46,7 @@ import {
   memo,
   Suspense,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -51,6 +57,7 @@ import {
 import { currentLocale, useT } from '../../i18n';
 import {
   findRanges,
+  fold,
   gridMatches,
   matchingRows,
   nearestMatch,
@@ -76,6 +83,22 @@ import { groupRows, itemIndexOf, type GridGroup } from '../../lib/gridGroups';
 import { horizontalScrollFor } from '../../lib/gridScroll';
 import { applyPaste, parseClipboard } from '../../lib/gridPaste';
 import {
+  distinctValues,
+  filterRows,
+  isComplete,
+  withFilter,
+  withValue,
+  type GridFilters,
+} from '../../lib/gridFilters';
+import {
+  columnKeys,
+  displayOrder,
+  isEmptyLayout,
+  moveTo,
+  withOrder,
+  withWidth,
+} from '../../lib/gridLayout';
+import {
   boundsOf,
   cellCount,
   inBounds,
@@ -92,7 +115,10 @@ import {
   type GridRange,
 } from '../../lib/gridSelection';
 import type { ColumnProfile } from '../../lib/columnProfile';
+import { useGridLayouts } from '../../store/gridLayouts';
+import { ColumnFilterCard, FilterBar } from './ColumnFilter';
 import { ColumnProfileCard } from './ColumnProfile';
+import { RecordBar } from './RecordBar';
 import { enumLabel, enumSummary, type EnumLabels } from '../../lib/enumLabels';
 import {
   aggregate,
@@ -182,6 +208,16 @@ function initialWidths(columns: ColumnMeta[], rows: Row[], charWidth: number) {
   });
 }
 
+/** Au-delà, une colonne ajustée à son contenu (double-clic sur son bord) n'est plus lisible. */
+const MAX_FIT = 900;
+
+/** Largeur qui montre la valeur la plus longue des lignes lues. */
+function fitWidth(column: ColumnMeta, rows: Row[], col: number, charWidth: number) {
+  let longest = Math.ceil(column.name.length * 1.1 + column.typeName.length * 0.85) + 3;
+  for (const row of rows) longest = Math.max(longest, String(row[col] ?? 'NULL').length);
+  return Math.round(Math.min(MAX_FIT, Math.max(MIN_WIDTH, longest * charWidth + 22)));
+}
+
 function compare(a: CellValue, b: CellValue): number {
   if (a === b) return 0;
   // NULL toujours à la fin.
@@ -224,6 +260,9 @@ export const ResultGrid = memo(function ResultGrid({
   onFilterValue,
   truncated = false,
   onProfileAll,
+  layoutKey,
+  record = false,
+  onRecord,
 }: {
   columns: ColumnMeta[];
   rows: Row[];
@@ -259,6 +298,11 @@ export const ResultGrid = memo(function ResultGrid({
   truncated?: boolean;
   /** Profil d'une colonne sur tout le résultat, calculé par la base (`lib/columnProfileActions.ts`). */
   onProfileAll?: (column: ColumnMeta) => Promise<ColumnProfile>;
+  /** Requête ou table dont la disposition est retenue (`lib/gridLayout.ts`). */
+  layoutKey?: string;
+  /** Mode fiche : une seule ligne, ses colonnes les unes sous les autres. */
+  record?: boolean;
+  onRecord?: (on: boolean) => void;
 }) {
   const t = useT();
   const density = useSettings((s) => s.density);
@@ -285,7 +329,32 @@ export const ResultGrid = memo(function ResultGrid({
     window.addEventListener('mouseup', stop);
     return () => window.removeEventListener('mouseup', stop);
   }, []);
-  const [widths, setWidths] = useState(() => initialWidths(columns, rows, codeSize * 0.62));
+  // Disposition retenue pour cette requête : largeurs et ordre des colonnes. Partout, `col` est
+  // l'indice de la colonne dans le résultat ; la sélection et les correspondances comptent en
+  // positions affichées (`cols[position]` ↔ `positions[col]`).
+  const keys = useMemo(() => columnKeys(columns), [columns]);
+  const layout = useGridLayouts((s) => (layoutKey ? s.byKey[layoutKey] : undefined));
+  const cols = useMemo(() => displayOrder(keys, layout?.order), [keys, layout?.order]);
+  const positions = useMemo(() => {
+    const out = new Array<number>(cols.length);
+    cols.forEach((col, position) => (out[col] = position));
+    return out;
+  }, [cols]);
+  const startWidths = () =>
+    initialWidths(columns, rows, codeSize * 0.62).map((w, i) => layout?.widths?.[keys[i]] ?? w);
+  const [widths, setWidths] = useState(startWidths);
+  /** Colonne glissée par son en-tête : d'où, et devant quelle position elle ira. */
+  const [moving, setMoving] = useState<{ from: number; before: number } | null>(null);
+  const moved = useRef(false);
+  // Filtres par colonne, sur les lignes lues. Astuce React : `useDeferredValue` laisse la frappe
+  // fluide ; la grille se filtre juste après, dans un rendu que React peut interrompre.
+  const [columnFilters, setColumnFilters] = useState<GridFilters>({});
+  const appliedFilters = useDeferredValue(columnFilters);
+  const [filtering, setFiltering] = useState<{ col: number; anchor: DOMRect } | null>(null);
+  const closeFilter = useCallback(() => setFiltering(null), []);
+  // Mode fiche : champs dont le nom contient ce texte, champs vides masqués.
+  const [fieldQuery, setFieldQuery] = useState('');
+  const [hideEmpty, setHideEmpty] = useState(false);
   // Recherche : texte, casse et accents respectés, colonne, lignes trouvées seules.
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -340,12 +409,15 @@ export const ResultGrid = memo(function ResultGrid({
   } | null>(null);
 
   // Nouveau résultat (autres colonnes) : largeurs recalculées, tri et sélection remis à zéro.
-  const signature = columns.map((c) => c.name).join('\u0001');
+  const signature = `${layoutKey ?? ''}\u0002${columns.map((c) => c.name).join('\u0001')}`;
   const [lastSignature, setLastSignature] = useState(signature);
   if (signature !== lastSignature) {
     // Astuce React : mettre l'état à jour pendant le rendu évite un rendu de plus qu'avec un effet.
     setLastSignature(signature);
-    setWidths(initialWidths(columns, rows, codeSize * 0.62));
+    setWidths(startWidths());
+    setColumnFilters({});
+    setFiltering(null);
+    setFieldQuery('');
     setSort(null);
     setSelected(null);
     setColumn(null);
@@ -358,11 +430,14 @@ export const ResultGrid = memo(function ResultGrid({
     const indexes = rows.map((_, i) => i);
     // Lignes ajoutées toujours à la fin, dans l'ordre de leur ajout.
     const added = viewRows.slice(rows.length).map((_, i) => rows.length + i);
-    if (!sort) return [...indexes, ...added];
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    indexes.sort((a, b) => sign * compare(viewRows[a][sort.column], viewRows[b][sort.column]));
-    return [...indexes, ...added];
-  }, [rows, viewRows, sort]);
+    if (sort) {
+      const sign = sort.dir === 'asc' ? 1 : -1;
+      indexes.sort((a, b) => sign * compare(viewRows[a][sort.column], viewRows[b][sort.column]));
+    }
+    // Filtres sur les valeurs lues, pas sur celles en cours de modification : la ligne qu'on
+    // modifie ne disparaît pas. Une ligne ajoutée reste toujours visible.
+    return [...filterRows(rows, indexes, columns, appliedFilters), ...added];
+  }, [rows, viewRows, sort, columns, appliedFilters]);
   const active = searching ? query : '';
   const options = useMemo(() => ({ exact, column }), [exact, column]);
   // Lignes trouvées seules : l'ordre affiché ne garde que les lignes qui correspondent.
@@ -394,13 +469,15 @@ export const ResultGrid = memo(function ResultGrid({
   const order = grouped?.order ?? filtered;
   const items = grouped?.items;
   const matches = useMemo(
-    () => (active ? gridMatches(viewRows, order, active, options) : []),
-    [active, viewRows, order, options],
+    () => (active ? placed(gridMatches(viewRows, order, active, options), positions) : []),
+    [active, viewRows, order, options, positions],
   );
   const needle = needleOf(active, exact);
   // Plage sélectionnée, bornée à la grille affichée ; plusieurs cellules : surlignées, copiées
   // ensemble, résumées sous la grille.
-  const bounds = selection ? boundsOf(selection, order.length, columns.length) : null;
+  const bounds = selection
+    ? boundsOf(record ? single(selection.focus) : selection, order.length, columns.length)
+    : null;
   const multi = cellCount(bounds) > 1;
   const currentMatch = selected
     ? matches.findIndex((m) => m.visual === selected.row && m.col === selected.col) + 1
@@ -426,10 +503,12 @@ export const ResultGrid = memo(function ResultGrid({
 
   const totalWidth = NUMBER_WIDTH + widths.reduce((a, b) => a + b, 0);
   /** Fait voir la ligne `visual` (sa place dans la liste, en-têtes de groupe compris). */
-  const scrollToRow = (visual: number, align: 'auto' | 'center') =>
+  const scrollToRow = (visual: number, align: 'auto' | 'center') => {
+    if (record) return;
     virtualizer.scrollToIndex(items ? Math.max(0, itemIndexOf(items, visual)) : visual, {
       align,
     });
+  };
   const toggleGroup = (key: string) =>
     setCollapsedGroups((set) => {
       const next = new Set(set);
@@ -437,6 +516,30 @@ export const ResultGrid = memo(function ResultGrid({
       return next;
     });
   const rowAt = (visual: number) => viewRows[order[visual]];
+
+  /* Mode fiche : la ligne sélectionnée (la première sinon) et ses champs affichés. */
+  const recordRow = Math.min(selected?.row ?? 0, order.length - 1);
+  const recordValues = record && recordRow >= 0 ? rowAt(recordRow) : undefined;
+  const wantedField = fold(fieldQuery.trim());
+  const fields = recordValues
+    ? cols.filter(
+        (col) =>
+          (!wantedField || fold(columns[col].name).includes(wantedField)) &&
+          (!hideEmpty || (recordValues[col] !== null && recordValues[col] !== '')),
+      )
+    : [];
+  // Retour à la grille : la ligne de la fiche est montrée. L'effet lit la sélection du moment.
+  const wasRecord = useRef(record);
+  useEffect(() => {
+    if (wasRecord.current === record) return;
+    wasRecord.current = record;
+    scrollRef.current?.scrollTo({ top: 0, left: 0 });
+    if (!record && selected) {
+      scrollToRow(selected.row, 'center');
+      scrollToColumn(selected.col);
+    }
+    scrollRef.current?.focus({ preventScroll: true });
+  });
 
   /* Modification des données */
   const editable = (row: number, col: number) => !!edit && edit.editable[col] && !deleted.has(row);
@@ -484,18 +587,32 @@ export const ResultGrid = memo(function ResultGrid({
     edit.onChange(withInserted(edit.changes, edit.target, copy));
     // Nouvelle ligne montrée et sélectionnée (dernière de l'ordre affiché).
     const visual = order.length;
-    setSelected({ row: visual, col: Math.max(0, edit.editable.indexOf(true)) });
+    setSelected({
+      row: visual,
+      col: Math.max(
+        0,
+        cols.findIndex((c) => edit.editable[c]),
+      ),
+    });
     requestAnimationFrame(() => scrollToRow(visual, 'auto'));
   };
 
   /**
-   * Fait voir la colonne `col` entière, à droite des numéros de ligne figés (navigation au
-   * clavier, recherche) : le pendant horizontal de `scrollToRow`.
+   * Fait voir la colonne en position `position` entière, à droite des numéros de ligne figés
+   * (navigation au clavier, recherche) : le pendant horizontal de `scrollToRow`.
    */
-  const scrollToColumn = (col: number) => {
+  const scrollToColumn = (position: number) => {
     const scroller = scrollRef.current;
     if (!scroller) return;
-    const next = horizontalScrollFor(widths, col, scroller, NUMBER_WIDTH);
+    if (record) {
+      // Le champ peut n'apparaître qu'au rendu suivant (autre ligne, champs vides masqués).
+      requestAnimationFrame(() =>
+        scroller.querySelector(`[data-field="${position}"]`)?.scrollIntoView({ block: 'nearest' }),
+      );
+      return;
+    }
+    const shown = cols.map((c) => widths[c]);
+    const next = horizontalScrollFor(shown, position, scroller, NUMBER_WIDTH);
     if (next !== null) scroller.scrollLeft = next;
   };
 
@@ -528,7 +645,7 @@ export const ResultGrid = memo(function ResultGrid({
     if (next.column !== undefined) setColumn(o.column);
     if (next.filter !== undefined) setFilter(f);
     const visible = f && q ? matchingRows(rows, sorted, q, o) : sorted;
-    reveal(gridMatches(rows, visible, q, o)[0]);
+    reveal(placed(gridMatches(rows, visible, q, o), positions)[0]);
     if (!q || (f && visible.length === 0)) setSelected(null);
   };
   const openSearch = () => {
@@ -559,7 +676,8 @@ export const ResultGrid = memo(function ResultGrid({
     columns[col]?.kind === 'binary' && typeof value === 'string'
       ? (shortBinaryText(value, bareHexFor(provider)) ?? cellText(value))
       : cellText(value);
-  const copyRows = (rows: readonly Row[]) => rows.map((row) => row.map(copyValue));
+  const copyRows = (rows: readonly Row[]) =>
+    rows.map((row) => cols.map((c) => copyValue(row[c], c)));
   const copyRow = (visual: number) =>
     copy(toTsv(null, copyRows([rowAt(visual)])), t('workspace.results.copyRow'));
   const copyColumn = (col: number) =>
@@ -583,13 +701,13 @@ export const ResultGrid = memo(function ResultGrid({
     if (!bounds) return;
     if (!headers && !multi)
       return copy(
-        copyValue(rowAt(bounds.top)[bounds.left], bounds.left),
+        copyValue(rowAt(bounds.top)[cols[bounds.left]], cols[bounds.left]),
         t('workspace.results.value'),
       );
     copyCells(
       toTsv(
-        headers ? rangeColumns(bounds).map((c) => columns[c].name) : null,
-        rangeValues(bounds, (r, c) => copyValue(rowAt(r)[c], c)),
+        headers ? rangeColumns(bounds).map((c) => columns[cols[c]].name) : null,
+        rangeValues(bounds, (r, c) => copyValue(rowAt(r)[cols[c]], cols[c])),
       ),
       cellCount(bounds),
     );
@@ -598,7 +716,7 @@ export const ResultGrid = memo(function ResultGrid({
   const copySelectionList = (quote: "'" | '"') => {
     if (!bounds) return;
     const items = rangeValues(bounds, (r, c) =>
-      columnList([rowAt(r)[c]], columns[c].kind, quote, provider),
+      columnList([rowAt(r)[cols[c]]], columns[cols[c]].kind, quote, provider),
     );
     copyCells(items.flat().join(', '), cellCount(bounds));
   };
@@ -609,14 +727,15 @@ export const ResultGrid = memo(function ResultGrid({
     for (let r = bounds.top; r <= bounds.bottom; r++)
       for (let c = bounds.left; c <= bounds.right; c++) {
         const row = order[r];
-        if (row !== undefined && editable(row, c)) changes = withEdit(changes, rows, row, c, null);
+        if (row !== undefined && editable(row, cols[c]))
+          changes = withEdit(changes, rows, row, cols[c], null);
       }
     if (changes !== edit.changes) edit.onChange(changes);
   };
   const copyAll = () =>
     copy(
       toTsv(
-        columns.map((c) => c.name),
+        cols.map((c) => columns[c].name),
         copyRows(order.map((i) => viewRows[i])),
       ),
       t('common.rows', { count: viewRows.length }),
@@ -654,22 +773,26 @@ export const ResultGrid = memo(function ResultGrid({
   useLayoutEffect(() => {
     cellHandlers.current = {
       press: (e, visual, col) => {
-        const cell = { row: visual, col };
+        const cell = { row: visual, col: positions[col] };
         // Clic droit dans la plage : elle reste (son menu copie la sélection).
         if (e.button !== 0) {
-          if (!inBounds(bounds, visual, col)) setSelected(cell);
+          if (!inBounds(bounds, visual, cell.col)) setSelected(cell);
           return;
         }
         // Pas de sélection du texte au glisser : c'est la plage de cellules qui s'étend. Le
         // focus, que l'appel empêche, est donné à la grille (flèches, copie).
         e.preventDefault();
         scrollRef.current?.focus({ preventScroll: true });
+        // Fiche : un champ à la fois.
+        if (record) return setSelected(cell);
         setSelection((s) => selectCell(s, cell, e.shiftKey));
         dragging.current = 'cells';
       },
       hover: (visual, col) => {
         if (dragging.current === 'cells')
-          setSelection((s) => (s ? { anchor: s.anchor, focus: { row: visual, col } } : s));
+          setSelection((s) =>
+            s ? { anchor: s.anchor, focus: { row: visual, col: positions[col] } } : s,
+          );
         else if (dragging.current === 'rows')
           setSelection((s) => (s ? selectRows(s, visual, columns.length, true) : s));
       },
@@ -699,8 +822,8 @@ export const ResultGrid = memo(function ResultGrid({
   };
   const cellMenu = (e: React.MouseEvent, visual: number, col: number) => {
     // Clic droit dans une plage de plusieurs cellules : le menu porte sur elle.
-    const onRange = multi && inBounds(bounds, visual, col);
-    if (!onRange) setSelected({ row: visual, col });
+    const onRange = multi && inBounds(bounds, visual, positions[col]);
+    if (!onRange) setSelected({ row: visual, col: positions[col] });
     const row = order[visual];
     const viewItems = viewable(row, col)
       ? [
@@ -778,22 +901,34 @@ export const ResultGrid = memo(function ResultGrid({
           ]
         : [];
     const value = rowAt(visual)[col];
-    const filterItems = onFilterValue
-      ? [
-          {
-            label: t('dataView.filterValue'),
-            icon: <ListFilter size={15} />,
-            onClick: () => onFilterValue(columns[col].name, value, false),
-          },
-          {
-            label: t('dataView.excludeValue'),
-            icon: <ListX size={15} />,
-            onClick: () => onFilterValue(columns[col].name, value, true),
-          },
-          '-' as const,
-        ]
-      : [];
+    // Feuille « Données » : filtre de la requête ; ailleurs, filtre des lignes lues.
+    const filterValue = (exclude: boolean) =>
+      onFilterValue
+        ? onFilterValue(columns[col].name, value, exclude)
+        : applyFilters((f) => withValue(f, col, value, exclude));
+    const filterItems =
+      onFilterValue || columns[col].kind !== 'binary'
+        ? [
+            {
+              label: t('dataView.filterValue'),
+              icon: <ListFilter size={15} />,
+              onClick: () => filterValue(false),
+            },
+            {
+              label: t('dataView.excludeValue'),
+              icon: <ListX size={15} />,
+              onClick: () => filterValue(true),
+            },
+            '-' as const,
+          ]
+        : [];
     openMenu(e, [
+      onRecord &&
+        !record && {
+          label: t('workspace.results.showRecord'),
+          icon: <RectangleEllipsis size={15} />,
+          onClick: () => onRecord(true),
+        },
       ...filterItems,
       ...viewItems,
       ...linkItems,
@@ -905,8 +1040,11 @@ export const ResultGrid = memo(function ResultGrid({
     const cells = parseClipboard(text);
     if (!cells.length) return;
     // Collage à partir du coin supérieur gauche de la sélection, comme dans un tableur.
-    const start = bounds ? { row: order[bounds.top], col: bounds.left } : null;
-    const result = applyPaste(edit.target, columns, rows, edit.changes, cells, start);
+    const start = bounds ? { row: bounds.top, col: bounds.left } : null;
+    const result = applyPaste(edit.target, columns, rows, edit.changes, cells, start, {
+      rows: order,
+      cols,
+    });
     edit.onChange(result.changes);
     notify.flash(t('workspace.edit.pasted', { updated: result.updated, added: result.added }));
   };
@@ -915,6 +1053,13 @@ export const ResultGrid = memo(function ResultGrid({
     pasted.current = true;
     e.preventDefault();
     paste(e.clipboardData.getData('text/plain'));
+  };
+
+  /** Fiche : montre la ligne `row` (bornée), le champ choisi gardé. */
+  const showRecord = (row: number, position = selected?.col ?? 0) => {
+    if (!order.length) return;
+    setSelected({ row: Math.max(0, Math.min(order.length - 1, row)), col: position });
+    scrollToColumn(position);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -946,8 +1091,36 @@ export const ResultGrid = memo(function ResultGrid({
     // Tout sélectionner (puis copier, coller par-dessus, mettre à NULL…), comme un tableur.
     if (hasMod(e) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
-      if (order.length && columns.length) setSelection(selectAll(order.length, columns.length));
+      if (!record && order.length && columns.length)
+        setSelection(selectAll(order.length, columns.length));
       return;
+    }
+    // Fiche : ↑ ↓ d'un champ à l'autre, ← → d'une ligne à l'autre.
+    if (record) {
+      const at = Math.max(0, fields.indexOf(cols[selected?.col ?? 0]));
+      const go = (row: number, field: number) => {
+        e.preventDefault();
+        const col = fields[Math.max(0, Math.min(fields.length - 1, field))];
+        showRecord(row, col === undefined ? undefined : positions[col]);
+      };
+      switch (e.key) {
+        case 'ArrowDown':
+          return go(recordRow, at + 1);
+        case 'ArrowUp':
+          return go(recordRow, at - 1);
+        case 'Tab':
+          return go(recordRow, at + (e.shiftKey ? -1 : 1));
+        case 'ArrowRight':
+        case 'PageDown':
+          return go(recordRow + 1, at);
+        case 'ArrowLeft':
+        case 'PageUp':
+          return go(recordRow - 1, at);
+        case 'Home':
+          return hasMod(e) ? go(0, at) : go(recordRow, 0);
+        case 'End':
+          return hasMod(e) ? go(order.length - 1, at) : go(recordRow, fields.length - 1);
+      }
     }
     if (!selected) return;
     // Maj + flèches (Page, Début, Fin) : la plage s'étend depuis l'ancrage.
@@ -989,19 +1162,19 @@ export const ResultGrid = memo(function ResultGrid({
     if (edit && !hasMod(e) && !e.altKey) {
       const row = order[selected.row];
       if (e.key === 'F2' || e.key === 'Enter') {
-        if (startEdit(selected.row, selected.col)) e.preventDefault();
+        if (startEdit(selected.row, cols[selected.col])) e.preventDefault();
         return;
       }
       if (e.key === 'Delete' && multi) {
         e.preventDefault();
         return clearSelection();
       }
-      if (e.key === 'Delete' && editable(row, selected.col)) {
+      if (e.key === 'Delete' && editable(row, cols[selected.col])) {
         e.preventDefault();
-        return setValue(row, selected.col, null);
+        return setValue(row, cols[selected.col], null);
       }
       // Frappe directe : la saisie commence par ce caractère, comme dans un tableur.
-      if (e.key.length === 1 && startEdit(selected.row, selected.col, e.key)) {
+      if (e.key.length === 1 && startEdit(selected.row, cols[selected.col], e.key)) {
         e.preventDefault();
         return;
       }
@@ -1019,18 +1192,278 @@ export const ResultGrid = memo(function ResultGrid({
     e.stopPropagation();
     const start = e.clientX;
     const initial = widths[col];
-    const onMove = (m: PointerEvent) =>
-      setWidths((w) =>
-        w.map((x, i) => (i === col ? Math.max(40, initial + m.clientX - start) : x)),
-      );
+    let width = initial;
+    const onMove = (m: PointerEvent) => {
+      width = Math.max(40, initial + m.clientX - start);
+      setWidths((w) => w.map((x, i) => (i === col ? width : x)));
+    };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       document.body.classList.remove('resizing-x');
+      if (width !== initial) saveWidth(col, width);
     };
     document.body.classList.add('resizing-x');
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+  };
+  /** Largeur retenue pour la prochaine exécution de la même requête. */
+  const saveWidth = (col: number, width: number) => {
+    if (layoutKey)
+      useGridLayouts.getState().put(layoutKey, withWidth(layout ?? {}, keys[col], width));
+  };
+  /** Double-clic sur le bord d'un en-tête : la colonne prend la largeur de son contenu. */
+  const fit = (col: number) => {
+    const width = fitWidth(columns[col], viewRows, col, codeSize * 0.62);
+    setWidths((w) => w.map((x, i) => (i === col ? width : x)));
+    saveWidth(col, width);
+  };
+
+  /** Filtres changés : la sélection, comptée en lignes affichées, ne vaut plus. */
+  const applyFilters = (change: (filters: GridFilters) => GridFilters) => {
+    setSelected(null);
+    setColumnFilters(change);
+  };
+
+  /** Ordre des colonnes changé et retenu ; la sélection, comptée en positions, est vidée. */
+  const reorder = (next: number[]) => {
+    if (!layoutKey) return;
+    useGridLayouts.getState().put(layoutKey, withOrder(layout ?? {}, keys, next));
+    if (!record) setSelected(null);
+  };
+  const resetLayout = () => {
+    if (!layoutKey) return;
+    useGridLayouts.getState().put(layoutKey, {});
+    setWidths(initialWidths(columns, rows, codeSize * 0.62));
+    setSelected(null);
+  };
+
+  /** En-tête glissé : la colonne se place là où le trait apparaît. */
+  const dragColumn = (from: number, e: React.PointerEvent) => {
+    // Le trait entre deux en-têtes échappe à la poignée : il redimensionne aussi.
+    if (e.button === 0 && e.clientX > e.currentTarget.getBoundingClientRect().right - 3) {
+      moved.current = true;
+      return resize(cols[from], e);
+    }
+    if (!layoutKey || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    moved.current = false;
+    const start = e.clientX;
+    const header = e.currentTarget.parentElement!;
+    let before = from;
+    const onMove = (m: PointerEvent) => {
+      if (!moved.current && Math.abs(m.clientX - start) < 6) return;
+      moved.current = true;
+      document.body.classList.add('moving-column');
+      // Près d'un bord : la grille défile, pour atteindre une colonne hors de vue.
+      const scroller = scrollRef.current;
+      if (scroller) {
+        const box = scroller.getBoundingClientRect();
+        if (m.clientX > box.right - 40) scroller.scrollLeft += 24;
+        else if (m.clientX < box.left + NUMBER_WIDTH + 40) scroller.scrollLeft -= 24;
+      }
+      const heads = [...header.querySelectorAll('.grid-head')];
+      const found = heads.findIndex((h) => {
+        const box = h.getBoundingClientRect();
+        return m.clientX < box.left + box.width / 2;
+      });
+      before = found < 0 ? heads.length : found;
+      setMoving({ from, before });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.classList.remove('moving-column');
+      setMoving(null);
+      if (moved.current && before !== from && before !== from + 1)
+        reorder(moveTo(cols, from, before));
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  /** Menu d'une colonne : en-tête de la grille, ou nom du champ dans la fiche. */
+  const headMenu = (e: React.MouseEvent, col: number) => {
+    const column = columns[col];
+    const position = positions[col];
+    const head = e.currentTarget as HTMLElement;
+    openMenu(e, [
+      {
+        label: t('workspace.results.sortAsc'),
+        icon: <ArrowUp size={15} />,
+        onClick: () =>
+          onServerSort ? onServerSort(column.name, 'asc') : setSort({ column: col, dir: 'asc' }),
+      },
+      {
+        label: t('workspace.results.sortDesc'),
+        icon: <ArrowDown size={15} />,
+        onClick: () =>
+          onServerSort ? onServerSort(column.name, 'desc') : setSort({ column: col, dir: 'desc' }),
+      },
+      (onServerSort ? !!serverSort : !!sort) && {
+        label: t('workspace.results.sortNone'),
+        onClick: () => (onServerSort ? onServerSort(column.name, null) : setSort(null)),
+      },
+      '-',
+      !onFilterValue && {
+        label: t('gridFilter.menu'),
+        icon: <Filter size={15} />,
+        onClick: () => setFiltering({ col, anchor: head.getBoundingClientRect() }),
+      },
+      !onFilterValue &&
+        !!columnFilters[col] && {
+          label: t('gridFilter.remove'),
+          icon: <ListX size={15} />,
+          onClick: () => applyFilters((f) => withFilter(f, col, null)),
+        },
+      !!layoutKey && {
+        label: t('gridLayout.moveLeft'),
+        icon: <ArrowLeftToLine size={15} />,
+        disabled: position === 0,
+        onClick: () => reorder(moveTo(cols, position, position - 1)),
+      },
+      !!layoutKey && {
+        label: t('gridLayout.moveRight'),
+        icon: <ArrowRightToLine size={15} />,
+        disabled: position === cols.length - 1,
+        onClick: () => reorder(moveTo(cols, position, position + 2)),
+      },
+      !!layoutKey &&
+        !isEmptyLayout(layout) && {
+          label: t('gridLayout.reset'),
+          icon: <RotateCcw size={15} />,
+          onClick: resetLayout,
+        },
+      '-',
+      groupBy.includes(col)
+        ? {
+            label: t('workspace.results.ungroupColumn', { column: column.name }),
+            icon: <ListX size={15} />,
+            onClick: () => group(groupBy.filter((c) => c !== col)),
+          }
+        : {
+            label: t(groupBy.length ? 'workspace.results.groupAlso' : 'workspace.results.groupBy', {
+              column: column.name,
+            }),
+            icon: <Group size={15} />,
+            onClick: () => group([...groupBy, col]),
+          },
+      groupBy.length > 0 && {
+        label: t('workspace.results.ungroup'),
+        icon: <ListX size={15} />,
+        onClick: () => group([]),
+      },
+      {
+        label: t('gridFormat.menu'),
+        icon: <Paintbrush size={15} />,
+        onClick: () =>
+          useUi.getState().open({
+            kind: 'grid-format',
+            column: column.name,
+            columnKind: column.kind,
+            connectionId,
+          }),
+      },
+      {
+        label: t('profile.menu'),
+        icon: <ChartColumnBig size={15} />,
+        onClick: () => setProfiled({ col, anchor: head.getBoundingClientRect() }),
+      },
+      {
+        label: t('workspace.results.formula'),
+        icon: <Sigma size={15} />,
+        onClick: () => setFormulas((f) => ({ ...f, [col]: f[col] ?? defaultFormula(column) })),
+      },
+      '-',
+      {
+        label: t('workspace.results.selectColumn'),
+        icon: <BoxSelect size={15} />,
+        disabled: order.length === 0 || record,
+        onClick: () => {
+          setSelection((s) => selectColumns(s, position, order.length, false));
+          scrollRef.current?.focus({ preventScroll: true });
+        },
+      },
+      {
+        label: t('workspace.results.copyColumn'),
+        icon: <Columns3 size={15} />,
+        onClick: () => copyColumn(col),
+      },
+      {
+        label: t('workspace.results.copyColumnList', { quote: "'" }),
+        icon: <Rows2 size={15} />,
+        onClick: () => copyColumnList(col, "'"),
+      },
+      {
+        label: t('workspace.results.copyColumnList', { quote: '"' }),
+        icon: <Rows2 size={15} />,
+        onClick: () => copyColumnList(col, '"'),
+      },
+    ]);
+  };
+  /** Trait où tombera la colonne glissée (rien si elle resterait à sa place). */
+  const dropAt =
+    moving && moving.before !== moving.from && moving.before !== moving.from + 1
+      ? moving.before
+      : null;
+  const activeFilters = Object.keys(columnFilters).length;
+
+  /** Cellule de la grille ou de la fiche : la valeur, ou son champ de saisie. */
+  const cellOf = (row: Row, visual: number, col: number) => {
+    const value = row[col];
+    const real = order[visual];
+    const added = real >= rows.length;
+    const cells = changes && !added ? changes.edits[real] : undefined;
+    return editing?.row === real && editing.col === col ? (
+      <input
+        key={col}
+        className={`grid-cell grid-input editor-${editing.editor}${validInput(editing.editor, editing.text) ? '' : ' invalid'}`}
+        style={{ width: widths[col] }}
+        type={INPUT_TYPES[editing.editor]}
+        step={editing.editor === 'datetime' || editing.editor === 'time' ? 1 : undefined}
+        inputMode={editing.editor === 'number' ? 'decimal' : undefined}
+        value={editing.text}
+        autoFocus
+        onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+        onBlur={() => commitEdit(true)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault();
+            commitEdit();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelEdit();
+          }
+        }}
+      />
+    ) : (
+      <Cell
+        key={col}
+        value={value}
+        kind={columns[col]?.kind ?? 'other'}
+        masked={columns[col]?.masked}
+        zoned={zoned[col]}
+        width={record ? RECORD_WIDTH : widths[col]}
+        selected={selected?.row === visual && selected.col === positions[col]}
+        inRange={multi && inBounds(bounds, visual, positions[col])}
+        needle={column === null || column === col ? needle : null}
+        exact={exact}
+        edited={!!cells && col in cells}
+        format={formats.cell(real, col)}
+        fallback={added && changes?.inserted[real - rows.length]?.[col] === undefined}
+        visual={visual}
+        real={real}
+        col={col}
+        handlers={cellHandlers}
+        link={!added && !!linkAt(visual, col)}
+        view={viewable(real, col) || !!textAt(real, col)}
+        toggle={typeof value === 'boolean' && editable(real, col)}
+        viewKind={columns[col]?.kind === 'binary' ? 'binary' : 'text'}
+        download={!!onDownloadBytes && viewable(real, col)}
+        bareHex={bareHexFor(provider)}
+        enumLabel={added ? undefined : enumLabel(enums?.[col], value)}
+      />
+    );
   };
 
   return (
@@ -1133,329 +1566,267 @@ export const ResultGrid = memo(function ResultGrid({
           </button>
         </div>
       )}
+      {activeFilters > 0 && (
+        <FilterBar
+          filters={columnFilters}
+          columns={columns}
+          cols={cols}
+          enums={enums}
+          shown={sorted.length}
+          total={viewRows.length}
+          truncated={truncated}
+          onOpen={(col, anchor) => setFiltering({ col, anchor })}
+          onRemove={(col) => applyFilters((f) => withFilter(f, col, null))}
+          onClear={() => applyFilters(() => ({}))}
+        />
+      )}
+      {record && (
+        <RecordBar
+          row={recordRow}
+          total={order.length}
+          query={fieldQuery}
+          hideEmpty={hideEmpty}
+          fields={fields.length}
+          columns={columns.length}
+          onRow={showRecord}
+          onQuery={setFieldQuery}
+          onHideEmpty={setHideEmpty}
+          onClose={onRecord && (() => onRecord(false))}
+        />
+      )}
       <div
-        className="result-grid"
+        className={`result-grid${record ? ' record' : ''}`}
         ref={scrollRef}
         tabIndex={0}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       >
-        <div className="grid-header" style={{ width: totalWidth, height: headerHeight }}>
-          <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
-            {t('workspace.results.rowNumber')}
-          </div>
-          {columns.map((column, col) => (
-            <div
-              key={col}
-              className={`grid-cell grid-head kind-${column.kind}${multi && bounds && col >= bounds.left && col <= bounds.right ? ' in-range' : ''}`}
-              style={{ width: widths[col] }}
-              title={`${column.name} · ${column.typeName}${column.masked ? `\n${t('masking.column_masked')}` : ''}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
-              onClick={() => toggleSort(col)}
-              onContextMenu={(e) =>
-                openMenu(e, [
-                  {
-                    label: t('workspace.results.sortAsc'),
-                    icon: <ArrowUp size={15} />,
-                    onClick: () =>
-                      onServerSort
-                        ? onServerSort(column.name, 'asc')
-                        : setSort({ column: col, dir: 'asc' }),
-                  },
-                  {
-                    label: t('workspace.results.sortDesc'),
-                    icon: <ArrowDown size={15} />,
-                    onClick: () =>
-                      onServerSort
-                        ? onServerSort(column.name, 'desc')
-                        : setSort({ column: col, dir: 'desc' }),
-                  },
-                  (onServerSort ? !!serverSort : !!sort) && {
-                    label: t('workspace.results.sortNone'),
-                    onClick: () => (onServerSort ? onServerSort(column.name, null) : setSort(null)),
-                  },
-                  '-',
-                  groupBy.includes(col)
-                    ? {
-                        label: t('workspace.results.ungroupColumn', { column: column.name }),
-                        icon: <ListX size={15} />,
-                        onClick: () => group(groupBy.filter((c) => c !== col)),
-                      }
-                    : {
-                        label: t(
-                          groupBy.length
-                            ? 'workspace.results.groupAlso'
-                            : 'workspace.results.groupBy',
-                          { column: column.name },
-                        ),
-                        icon: <Group size={15} />,
-                        onClick: () => group([...groupBy, col]),
-                      },
-                  groupBy.length > 0 && {
-                    label: t('workspace.results.ungroup'),
-                    icon: <ListX size={15} />,
-                    onClick: () => group([]),
-                  },
-                  {
-                    label: t('gridFormat.menu'),
-                    icon: <Paintbrush size={15} />,
-                    onClick: () =>
-                      useUi.getState().open({
-                        kind: 'grid-format',
-                        column: column.name,
-                        columnKind: column.kind,
-                        connectionId,
-                      }),
-                  },
-                  {
-                    label: t('profile.menu'),
-                    icon: <ChartColumnBig size={15} />,
-                    // `currentTarget` n'est plus renseigné après l'événement : l'en-tête est
-                    // retrouvé depuis l'élément cliqué.
-                    onClick: () => {
-                      const head = (e.target as HTMLElement).closest('.grid-head');
-                      if (head) setProfiled({ col, anchor: head.getBoundingClientRect() });
-                    },
-                  },
-                  {
-                    label: t('workspace.results.formula'),
-                    icon: <Sigma size={15} />,
-                    onClick: () =>
-                      setFormulas((f) => ({ ...f, [col]: f[col] ?? defaultFormula(column) })),
-                  },
-                  '-',
-                  {
-                    label: t('workspace.results.selectColumn'),
-                    icon: <BoxSelect size={15} />,
-                    disabled: order.length === 0,
-                    onClick: () => {
-                      setSelection((s) => selectColumns(s, col, order.length, false));
-                      scrollRef.current?.focus({ preventScroll: true });
-                    },
-                  },
-                  {
-                    label: t('workspace.results.copyColumn'),
-                    icon: <Columns3 size={15} />,
-                    onClick: () => copyColumn(col),
-                  },
-                  {
-                    label: t('workspace.results.copyColumnList', { quote: "'" }),
-                    icon: <Rows2 size={15} />,
-                    onClick: () => copyColumnList(col, "'"),
-                  },
-                  {
-                    label: t('workspace.results.copyColumnList', { quote: '"' }),
-                    icon: <Rows2 size={15} />,
-                    onClick: () => copyColumnList(col, '"'),
-                  },
-                ])
-              }
-            >
-              {groupBy.includes(col) && (
-                <span className="grid-group-level" title={t('workspace.results.groupedBy')}>
-                  <Group size={12} />
-                  {groupBy.length > 1 && groupBy.indexOf(col) + 1}
-                </span>
-              )}
-              <span className="ellipsis">{column.name}</span>
-              {links?.[col] && (
-                <span
-                  className="grid-link-mark"
-                  title={t('workspace.results.linkedMark', {
-                    table: links[col].relation.refTable,
-                  })}
-                >
-                  <Link2 size={11} />
-                </span>
-              )}
-              {formats.columns.has(col) && (
-                <Paintbrush
-                  size={11}
-                  className="grid-format-mark"
-                  aria-label={t('gridFormat.marked')}
-                />
-              )}
-              {column.masked && (
-                <EyeOff
-                  size={11}
-                  className="grid-masked-mark"
-                  aria-label={t('masking.column_masked')}
-                />
-              )}
-              <span className="grid-type">{column.typeName.toLowerCase()}</span>
-              {(onServerSort
-                ? serverSort?.column === column.name && serverSort
-                : sort?.column === col && sort) &&
-                ((onServerSort ? serverSort?.dir : sort?.dir) === 'asc' ? (
-                  <ArrowUp size={12} className="grid-sort" />
-                ) : (
-                  <ArrowDown size={12} className="grid-sort" />
-                ))}
-              <span
-                className="grid-resizer"
-                onPointerDown={(e) => resize(col, e)}
-                onClick={(e) => e.stopPropagation()}
-              />
-            </div>
-          ))}
-        </div>
-        <div
-          style={{ height: virtualizer.getTotalSize(), width: totalWidth, position: 'relative' }}
-        >
-          {virtualizer.getVirtualItems().map((item) => {
-            const entry = items?.[item.index];
-            if (entry?.kind === 'group')
-              return (
-                <GroupRow
-                  key={item.key}
-                  group={entry.group}
-                  rows={viewRows}
-                  formulas={formulas}
-                  columns={columns}
-                  widths={widths}
-                  style={{
-                    transform: `translateY(${item.start - headerHeight}px)`,
-                    height: rowHeight,
-                    width: totalWidth,
-                  }}
-                  onToggle={() => toggleGroup(entry.group.key)}
-                  onMenu={(e) =>
-                    openMenu(e, [
-                      {
-                        label: t('workspace.results.collapseGroups'),
-                        icon: <ChevronsDownUp size={15} />,
-                        onClick: () =>
-                          setCollapsedGroups(new Set(grouped?.groups.map((g) => g.key))),
-                      },
-                      {
-                        label: t('workspace.results.expandGroups'),
-                        icon: <ChevronsUpDown size={15} />,
-                        onClick: () => setCollapsedGroups(new Set()),
-                      },
-                      '-',
-                      {
-                        label: t('workspace.results.ungroup'),
-                        icon: <ListX size={15} />,
-                        onClick: () => group([]),
-                      },
-                    ])
-                  }
-                />
-              );
-            const visual = entry?.kind === 'row' ? entry.visual : item.index;
-            const row = rowAt(visual);
-            const real = order[visual];
-            const added = real >= rows.length;
-            const cells = changes && !added ? changes.edits[real] : undefined;
-            const rowFormat = formats.row(real);
-            return (
-              <div
-                key={item.key}
-                className={`grid-row${item.index % 2 ? ' odd' : ''}${deleted.has(real) ? ' deleted' : ''}${added ? ' inserted' : ''}${rowFormat ? ` fmt-row fmt-tone-${rowFormat.tone}${rowFormat.bold ? ' fmt-bold' : ''}` : ''}`}
-                style={{
-                  transform: `translateY(${item.start - headerHeight}px)`,
-                  height: rowHeight,
-                  width: totalWidth,
-                }}
-              >
-                <div
-                  className={`grid-cell grid-number${multi && bounds && visual >= bounds.top && visual <= bounds.bottom ? ' in-range' : ''}`}
-                  style={{ width: NUMBER_WIDTH }}
-                  title={t('workspace.results.selectRow')}
-                  onMouseDown={(e) => pressRow(e, visual)}
-                  onMouseEnter={() => cellHandlers.current?.hover(visual, 0)}
-                >
-                  {added ? '+' : real + 1}
+        {record ? (
+          <div className="record-fields" role="list">
+            {recordValues &&
+              fields.map((col) => (
+                <div key={col} role="listitem" className="record-field" data-field={positions[col]}>
+                  <div
+                    className="record-name"
+                    title={`${columns[col].name} · ${columns[col].typeName}`}
+                    onContextMenu={(e) => headMenu(e, col)}
+                  >
+                    <span className="ellipsis">{columns[col].name}</span>
+                    {links?.[col] && <Link2 size={11} className="faint" />}
+                    <span className="grid-type">{columns[col].typeName.toLowerCase()}</span>
+                  </div>
+                  {cellOf(recordValues, recordRow, col)}
                 </div>
-                {row.map((value, col) =>
-                  editing?.row === real && editing.col === col ? (
-                    <input
-                      key={col}
-                      className={`grid-cell grid-input editor-${editing.editor}${validInput(editing.editor, editing.text) ? '' : ' invalid'}`}
-                      style={{ width: widths[col] }}
-                      type={INPUT_TYPES[editing.editor]}
-                      step={
-                        editing.editor === 'datetime' || editing.editor === 'time' ? 1 : undefined
-                      }
-                      inputMode={editing.editor === 'number' ? 'decimal' : undefined}
-                      value={editing.text}
-                      autoFocus
-                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-                      onBlur={() => commitEdit(true)}
-                      onKeyDown={(e) => {
+              ))}
+          </div>
+        ) : (
+          <>
+            <div className="grid-header" style={{ width: totalWidth, height: headerHeight }}>
+              <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }}>
+                {t('workspace.results.rowNumber')}
+              </div>
+              {cols.map((col, position) => {
+                const column = columns[col];
+                return (
+                  <div
+                    key={col}
+                    className={`grid-cell grid-head kind-${column.kind}${multi && bounds && position >= bounds.left && position <= bounds.right ? ' in-range' : ''}${moving?.from === position ? ' moving' : ''}${dropAt === position ? ' drop-before' : dropAt === cols.length && position === cols.length - 1 ? ' drop-after' : ''}`}
+                    style={{ width: widths[col] }}
+                    onPointerDown={(e) => dragColumn(position, e)}
+                    title={`${column.name} · ${column.typeName}${column.masked ? `\n${t('masking.column_masked')}` : ''}${enums?.[col] ? `\n${enumSummary(enums[col])}` : ''}`}
+                    // Fin d'un glisser : le clic qui suit ne trie pas.
+                    onClick={() => {
+                      if (!moved.current) toggleSort(col);
+                      moved.current = false;
+                    }}
+                    onContextMenu={(e) => headMenu(e, col)}
+                  >
+                    {groupBy.includes(col) && (
+                      <span className="grid-group-level" title={t('workspace.results.groupedBy')}>
+                        <Group size={12} />
+                        {groupBy.length > 1 && groupBy.indexOf(col) + 1}
+                      </span>
+                    )}
+                    <span className="ellipsis">{column.name}</span>
+                    {links?.[col] && (
+                      <span
+                        className="grid-link-mark"
+                        title={t('workspace.results.linkedMark', {
+                          table: links[col].relation.refTable,
+                        })}
+                      >
+                        <Link2 size={11} />
+                      </span>
+                    )}
+                    {formats.columns.has(col) && (
+                      <Paintbrush
+                        size={11}
+                        className="grid-format-mark"
+                        aria-label={t('gridFormat.marked')}
+                      />
+                    )}
+                    {column.masked && (
+                      <EyeOff
+                        size={11}
+                        className="grid-masked-mark"
+                        aria-label={t('masking.column_masked')}
+                      />
+                    )}
+                    <span className="grid-type">{column.typeName.toLowerCase()}</span>
+                    {!onFilterValue && rows.length > 0 && (
+                      <button
+                        type="button"
+                        className={`grid-filter-button${columnFilters[col] ? ' on' : ''}`}
+                        title={t('gridFilter.menu')}
+                        aria-label={t('gridFilter.menuOf', { column: column.name })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const head = e.currentTarget.closest('.grid-head');
+                          if (head) setFiltering({ col, anchor: head.getBoundingClientRect() });
+                        }}
+                      >
+                        <Filter size={12} />
+                      </button>
+                    )}
+                    {(onServerSort
+                      ? serverSort?.column === column.name && serverSort
+                      : sort?.column === col && sort) &&
+                      ((onServerSort ? serverSort?.dir : sort?.dir) === 'asc' ? (
+                        <ArrowUp size={12} className="grid-sort" />
+                      ) : (
+                        <ArrowDown size={12} className="grid-sort" />
+                      ))}
+                    <span
+                      className="grid-resizer"
+                      title={t('gridLayout.fit')}
+                      onPointerDown={(e) => resize(col, e)}
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => {
                         e.stopPropagation();
-                        if (e.key === 'Enter' || e.key === 'Tab') {
-                          e.preventDefault();
-                          commitEdit();
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault();
-                          cancelEdit();
-                        }
+                        fit(col);
                       }}
                     />
-                  ) : (
-                    <Cell
-                      key={col}
-                      value={value}
-                      kind={columns[col]?.kind ?? 'other'}
-                      masked={columns[col]?.masked}
-                      zoned={zoned[col]}
-                      width={widths[col]}
-                      selected={selected?.row === visual && selected.col === col}
-                      inRange={multi && inBounds(bounds, visual, col)}
-                      needle={column === null || column === col ? needle : null}
-                      exact={exact}
-                      edited={!!cells && col in cells}
-                      format={formats.cell(real, col)}
-                      fallback={added && changes?.inserted[real - rows.length]?.[col] === undefined}
-                      visual={visual}
-                      real={real}
-                      col={col}
-                      handlers={cellHandlers}
-                      link={!added && !!linkAt(visual, col)}
-                      view={viewable(real, col) || !!textAt(real, col)}
-                      toggle={typeof value === 'boolean' && editable(real, col)}
-                      viewKind={columns[col]?.kind === 'binary' ? 'binary' : 'text'}
-                      download={!!onDownloadBytes && viewable(real, col)}
-                      bareHex={bareHexFor(provider)}
-                      enumLabel={added ? undefined : enumLabel(enums?.[col], value)}
-                    />
-                  ),
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {rows.length > 0 && (
-          <div className="grid-footer" style={{ width: totalWidth, height: footerHeight }}>
-            <div
-              className="grid-cell grid-number"
-              style={{ width: NUMBER_WIDTH }}
-              title={t('workspace.results.formulaHint')}
-            >
-              <Sigma size={13} />
+                  </div>
+                );
+              })}
             </div>
-            {columns.map((c, col) => {
-              const kind = formulas[col];
-              return (
+            <div
+              style={{
+                height: virtualizer.getTotalSize(),
+                width: totalWidth,
+                position: 'relative',
+              }}
+            >
+              {virtualizer.getVirtualItems().map((item) => {
+                const entry = items?.[item.index];
+                if (entry?.kind === 'group')
+                  return (
+                    <GroupRow
+                      key={item.key}
+                      group={entry.group}
+                      rows={viewRows}
+                      formulas={formulas}
+                      columns={columns}
+                      cols={cols}
+                      widths={widths}
+                      style={{
+                        transform: `translateY(${item.start - headerHeight}px)`,
+                        height: rowHeight,
+                        width: totalWidth,
+                      }}
+                      onToggle={() => toggleGroup(entry.group.key)}
+                      onMenu={(e) =>
+                        openMenu(e, [
+                          {
+                            label: t('workspace.results.collapseGroups'),
+                            icon: <ChevronsDownUp size={15} />,
+                            onClick: () =>
+                              setCollapsedGroups(new Set(grouped?.groups.map((g) => g.key))),
+                          },
+                          {
+                            label: t('workspace.results.expandGroups'),
+                            icon: <ChevronsUpDown size={15} />,
+                            onClick: () => setCollapsedGroups(new Set()),
+                          },
+                          '-',
+                          {
+                            label: t('workspace.results.ungroup'),
+                            icon: <ListX size={15} />,
+                            onClick: () => group([]),
+                          },
+                        ])
+                      }
+                    />
+                  );
+                const visual = entry?.kind === 'row' ? entry.visual : item.index;
+                const row = rowAt(visual);
+                const real = order[visual];
+                const added = real >= rows.length;
+                const rowFormat = formats.row(real);
+                return (
+                  <div
+                    key={item.key}
+                    className={`grid-row${item.index % 2 ? ' odd' : ''}${deleted.has(real) ? ' deleted' : ''}${added ? ' inserted' : ''}${rowFormat ? ` fmt-row fmt-tone-${rowFormat.tone}${rowFormat.bold ? ' fmt-bold' : ''}` : ''}`}
+                    style={{
+                      transform: `translateY(${item.start - headerHeight}px)`,
+                      height: rowHeight,
+                      width: totalWidth,
+                    }}
+                  >
+                    <div
+                      className={`grid-cell grid-number${multi && bounds && visual >= bounds.top && visual <= bounds.bottom ? ' in-range' : ''}`}
+                      style={{ width: NUMBER_WIDTH }}
+                      title={t('workspace.results.selectRow')}
+                      onMouseDown={(e) => pressRow(e, visual)}
+                      onMouseEnter={() => cellHandlers.current?.hover(visual, cols[0])}
+                      onDoubleClick={() => onRecord?.(true)}
+                    >
+                      {added ? '+' : real + 1}
+                    </div>
+                    {cols.map((col) => cellOf(row, visual, col))}
+                  </div>
+                );
+              })}
+            </div>
+            {rows.length > 0 && (
+              <div className="grid-footer" style={{ width: totalWidth, height: footerHeight }}>
                 <div
-                  key={col}
-                  className={`grid-cell grid-formula kind-${c.kind}${kind ? ' set' : ''}`}
-                  style={{ width: widths[col] }}
+                  className="grid-cell grid-number"
+                  style={{ width: NUMBER_WIDTH }}
                   title={t('workspace.results.formulaHint')}
-                  onClick={(e) => formulaMenu(e, col)}
-                  onContextMenu={(e) => formulaMenu(e, col)}
                 >
-                  {kind && (
-                    <>
-                      <span className="grid-formula-name">
-                        {t(`workspace.results.formulas.${kind}`)}
-                      </span>
-                      <span className="grid-formula-value">{formatAggregate(footer[col])}</span>
-                    </>
-                  )}
+                  <Sigma size={13} />
                 </div>
-              );
-            })}
+                {cols.map((col) => {
+                  const c = columns[col];
+                  const kind = formulas[col];
+                  return (
+                    <div
+                      key={col}
+                      className={`grid-cell grid-formula kind-${c.kind}${kind ? ' set' : ''}`}
+                      style={{ width: widths[col] }}
+                      title={t('workspace.results.formulaHint')}
+                      onClick={(e) => formulaMenu(e, col)}
+                      onContextMenu={(e) => formulaMenu(e, col)}
+                    >
+                      {kind && (
+                        <>
+                          <span className="grid-formula-name">
+                            {t(`workspace.results.formulas.${kind}`)}
+                          </span>
+                          <span className="grid-formula-value">{formatAggregate(footer[col])}</span>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+        {order.length === 0 && (record || (activeFilters > 0 && sorted.length === 0)) && (
+          <div className="grid-empty faint">
+            {t(activeFilters > 0 && sorted.length === 0 ? 'gridFilter.noRows' : 'gridRecord.none')}
           </div>
         )}
       </div>
@@ -1465,6 +1836,7 @@ export const ResultGrid = memo(function ResultGrid({
           rows={viewRows}
           order={order}
           columns={columns}
+          cols={cols}
           onCopy={copySelection}
         />
       )}
@@ -1490,6 +1862,34 @@ export const ResultGrid = memo(function ResultGrid({
           />
         </Suspense>
       )}
+      {filtering && columns[filtering.col] && (
+        <ColumnFilterCard
+          key={filtering.col}
+          column={columns[filtering.col]}
+          filter={columnFilters[filtering.col]}
+          values={() =>
+            distinctValues(
+              rows,
+              filterRows(
+                rows,
+                rows.map((_, i) => i),
+                columns,
+                columnFilters,
+                filtering.col,
+              ),
+              filtering.col,
+            )
+          }
+          labels={enums?.[filtering.col]}
+          anchor={filtering.anchor}
+          onChange={(next) =>
+            applyFilters((f) =>
+              withFilter(f, filtering.col, next && isComplete(next) ? next : null),
+            )
+          }
+          onClose={closeFilter}
+        />
+      )}
       {profiled && columns[profiled.col] && (
         <ColumnProfileCard
           // Astuce React : la clé repart d'un profil neuf pour une autre colonne.
@@ -1511,6 +1911,17 @@ export const ResultGrid = memo(function ResultGrid({
     </div>
   );
 });
+
+/** Largeur donnée aux cellules de la fiche (la feuille de style les étire). */
+const RECORD_WIDTH = 600;
+
+/** Correspondances en positions affichées, dans l'ordre où l'œil les parcourt. */
+function placed(matches: GridMatch[], positions: readonly number[]): GridMatch[] {
+  if (positions.every((p, i) => p === i)) return matches;
+  return matches
+    .map((m) => ({ visual: m.visual, col: positions[m.col] }))
+    .sort((a, b) => a.visual - b.visual || a.col - b.col);
+}
 
 /** Formule proposée d'abord pour une colonne : somme des nombres (hors identifiants), nombre sinon. */
 const defaultFormula = (column: ColumnMeta): Aggregate =>
@@ -1534,6 +1945,7 @@ function SelectionBar({
   rows,
   order,
   columns,
+  cols,
   onCopy,
 }: {
   bounds: Bounds;
@@ -1541,6 +1953,8 @@ function SelectionBar({
   rows: Row[];
   order: readonly number[];
   columns: ColumnMeta[];
+  /** Colonnes dans l'ordre affiché : les bornes comptent en positions. */
+  cols: readonly number[];
   onCopy: (headers?: boolean) => void;
 }) {
   const t = useT();
@@ -1552,10 +1966,10 @@ function SelectionBar({
     () =>
       summarize(
         { top, bottom, left, right },
-        (r, c) => rows[order[r]]?.[c],
-        (c) => columns[c]?.kind === 'number',
+        (r, c) => rows[order[r]]?.[cols[c]],
+        (c) => columns[cols[c]]?.kind === 'number',
       ),
-    [top, bottom, left, right, rows, order, columns],
+    [top, bottom, left, right, rows, order, columns, cols],
   );
   const number = (n: number | null) =>
     n === null ? '—' : n.toLocaleString(currentLocale(), { maximumFractionDigits: 4 });
@@ -1618,6 +2032,7 @@ function GroupRow({
   rows,
   formulas,
   columns,
+  cols,
   widths,
   style,
   onToggle,
@@ -1627,6 +2042,8 @@ function GroupRow({
   rows: Row[];
   formulas: Record<number, Aggregate>;
   columns: ColumnMeta[];
+  /** Colonnes dans l'ordre affiché. */
+  cols: readonly number[];
   widths: number[];
   style: React.CSSProperties;
   onToggle: () => void;
@@ -1660,8 +2077,8 @@ function GroupRow({
         </div>
       </div>
       <div className="grid-cell grid-number" style={{ width: NUMBER_WIDTH }} />
-      {columns.map((c, i) => (
-        <div key={i} className={`grid-cell kind-${c.kind}`} style={{ width: widths[i] }}>
+      {cols.map((i) => (
+        <div key={i} className={`grid-cell kind-${columns[i].kind}`} style={{ width: widths[i] }}>
           {formulas[i] && (
             <span className="grid-group-sum" title={t(`workspace.results.formulas.${formulas[i]}`)}>
               {formatAggregate(aggregate(formulas[i], rows, group.rows, i))}
