@@ -113,6 +113,9 @@
   translated, primary key, indexes, foreign keys between the copied tables) or rows added to an
   existing table, columns matched by name; rows streamed by the engine, with progress and
   cancellation, **all or nothing** per table.
+- **Extract related rows** (menu of a table, or of the selected rows of a result): a few rows and
+  everything their foreign keys lead to, both ways, to a SQL script or another connection; personal
+  data replaced with plausible made-up values, with no way back to the real ones.
 - **Object dependencies** (object menu: "Dependencies…"): mini-diagram centered on
   the object — on the left what it uses, on the right what uses it (foreign keys, code of
   views and routines, triggers, default values) — a click recenters on another object;

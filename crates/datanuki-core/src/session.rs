@@ -24,6 +24,7 @@ use crate::import;
 use crate::masking::MaskMethod;
 use crate::notifications::{ListenKind, ListenRequest, Notification, NotifyMessage};
 use crate::plan::Plan;
+use crate::subset;
 use crate::types::*;
 use crate::{drivers, err, Result};
 
@@ -750,6 +751,8 @@ pub struct Sessions {
     results: Mutex<HashMap<String, Arc<StoredResult>>>,
     /// Débogages PL/SQL en cours (Oracle), avec leurs propres connexions.
     debuggers: Mutex<HashMap<String, Arc<drivers::oracle_debug::OracleDebugger>>>,
+    /// Sous-ensembles trouvés, en attente d'écriture (`subset.rs`).
+    subsets: Mutex<HashMap<String, Arc<subset::Subset>>>,
 }
 
 /// Relâche `value` hors du fil appelant : la fermeture d'une connexion peut attendre le
@@ -863,6 +866,7 @@ impl Sessions {
     /// fermant, sans figer l'interface ni les autres sessions.
     pub fn close(&self, session_id: &str) {
         let session = lock(&self.sessions).remove(session_id);
+        lock(&self.subsets).retain(|_, s| s.session_id != session_id);
         let results: Vec<Arc<StoredResult>> = {
             let mut results = lock(&self.results);
             let gone: Vec<String> = results
@@ -1958,6 +1962,82 @@ impl Sessions {
             progress,
         ))
         .await
+    }
+
+    /// Cherche un sous-ensemble cohérent de lignes par les clés étrangères (`subset.rs`) ; gardé
+    /// jusqu'à `subset_forget` ou la fermeture de la session.
+    pub async fn subset_collect(
+        &self,
+        request: &subset::SubsetRequest,
+        cancel: &AtomicBool,
+        progress: &mut (dyn FnMut(usize) + Send),
+    ) -> Result<subset::SubsetFound> {
+        let session = self.session(&request.session_id)?;
+        let mut driver = session.main().await;
+        let (subset, found) = guarded(subset::collect(
+            driver.as_mut(),
+            request,
+            session.masker.as_ref(),
+            cancel,
+            progress,
+        ))
+        .await?;
+        lock(&self.subsets).insert(found.id.clone(), Arc::new(subset));
+        Ok(found)
+    }
+
+    /// Écrit un sous-ensemble trouvé, anonymisé, dans un script ou une autre session.
+    pub async fn subset_write(
+        &self,
+        request: &subset::WriteRequest,
+        cancel: &AtomicBool,
+        progress: &mut (dyn FnMut(usize) + Send),
+    ) -> Result<subset::SubsetWritten> {
+        let found = lock(&self.subsets)
+            .get(&request.subset)
+            .cloned()
+            .ok_or_else(|| err!(SessionNotFound).subject(&request.subset))?;
+        let source = self.session(&found.session_id)?;
+        let masker = source.masker.as_ref();
+        let Some(target) = &request.target_session else {
+            let mut from = source.main().await;
+            return guarded(subset::write_file(
+                from.as_mut(),
+                &found,
+                request,
+                masker,
+                cancel,
+                progress,
+            ))
+            .await;
+        };
+        let target = self.session(target)?;
+        if Arc::ptr_eq(&source, &target) {
+            return Err(err!(Unsupported).subject(&found.session_id));
+        }
+        if target.read_only && !target.writable.load(Ordering::Relaxed) {
+            return Err(err!(CopyReadOnly));
+        }
+        let manual = target.manual.load(Ordering::Relaxed);
+        target.pending_changes.store(manual, Ordering::Relaxed);
+        self.release_locks().await;
+        let mut from = source.main().await;
+        let mut to = target.main().await;
+        guarded(subset::write(
+            from.as_mut(),
+            &mut subset::Sink::Session(to.as_mut()),
+            manual,
+            &found,
+            request,
+            masker,
+            cancel,
+            progress,
+        ))
+        .await
+    }
+
+    pub fn subset_forget(&self, id: &str) {
+        lock(&self.subsets).remove(id);
     }
 
     /// Exporte le résultat complet d'une requête, relue en flux sur la connexion de la feuille

@@ -363,6 +363,30 @@ export const fr: HelpContent = {
         },
       ],
     },
+    subset: {
+      title: 'Extraction de lignes liées',
+      summary:
+        'Quelques lignes et tout ce qui va avec, anonymisées, vers un script ou une autre base.',
+      keywords:
+        'extraire extraction sous-ensemble jeu de test échantillon anonymiser anonymisation rgpd données personnelles clés étrangères insert script',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Extraire des lignes liées…** (menu d’une table, ou clic droit sur les lignes choisies d’un résultat modifiable) reconstitue un cas de production dans une base de test : les lignes de départ, celles que leurs clés étrangères désignent et, au choix, celles qui en dépendent (les commandes d’un client, puis leurs lignes).',
+        },
+        {
+          type: 'list',
+          items: [
+            '« **Chercher les lignes** » montre les tables atteintes et le nombre de lignes de chacune ; rien n’est encore écrit. Décochez une table qui dépend des précédentes pour la laisser de côté, ou changez la limite « Par table liée » (un **+** signale qu’elle est atteinte). Les lignes désignées par une clé étrangère sont toujours prises, sinon rien ne s’insérerait.',
+            '**Colonnes sensibles** : noms, e-mails, téléphones, adresses, IBAN… sont repérés à leur nom ou à la forme de leurs valeurs, et remplacés par des valeurs inventées mais plausibles. **Relisez la liste** : vous pouvez choisir le remplacement de chaque colonne, ou garder sa valeur ; ce qui n’est pas reconnu est écrit en clair.',
+            'Une même valeur donne toujours le même remplacement dans une extraction, et une clé étrangère suit la colonne qu’elle désigne : les liens et les regroupements gardent leur sens. La clé du remplacement est tirée au hasard puis oubliée : rien ne permet de revenir aux vraies valeurs.',
+            '**Destination** : un script SQL (INSERT dans l’ordre des clés étrangères, dans une transaction, avec les CREATE TABLE si vous le demandez), ou une autre connexion, même d’un autre type ; les tables absentes y sont créées, et les lignes dont la clé existe déjà peuvent être gardées telles quelles.',
+            '**Tout ou rien** : une erreur ou « Arrêter » n’écrit aucune ligne et ne laisse pas de fichier. Les vraies valeurs remplacées ne passent jamais par un fichier. Une colonne **masquée** par la connexion n’est jamais écrite en clair.',
+            'Une table sans clé primaire ni index unique ne peut pas être suivie, et les liens non déclarés par une clé étrangère sont inconnus de Datanuki. Les tables d’un autre schéma qui désignent celles-ci ne sont cherchées que si ce schéma est lui-même atteint.',
+          ],
+        },
+      ],
+    },
     params: {
       title: 'Requêtes paramétrées',
       summary: 'Exécuter une requête reprise d’un journal, sans ses valeurs.',

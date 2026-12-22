@@ -3962,3 +3962,580 @@ async fn oracle_documents() {
     )
     .await;
 }
+
+/* ── Extraction d'un sous-ensemble (issue #13) ───────────────────────────── */
+
+/// Tables de l'essai, dans leur ordre d'insertion : nom, colonnes (nom, nature, type SQLite),
+/// clé. `employes` et `services` se désignent l'une l'autre ; `clients` se désigne elle-même.
+type SubsetTableSpec = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static [usize],
+);
+const SUBSET_TABLES: [SubsetTableSpec; 7] = [
+    ("dn_pays", &[("code", "text"), ("nom", "text")], &[0]),
+    (
+        "dn_clients",
+        &[
+            ("id", "number"),
+            ("nom", "text"),
+            ("email", "text"),
+            ("pays", "text"),
+            ("parrain", "number"),
+            ("naissance", "date"),
+        ],
+        &[0],
+    ),
+    ("dn_services", &[("id", "number"), ("chef", "number")], &[0]),
+    (
+        "dn_employes",
+        &[("id", "number"), ("nom", "text"), ("service", "number")],
+        &[0],
+    ),
+    ("dn_produits", &[("id", "number"), ("nom", "text")], &[0]),
+    (
+        "dn_commandes",
+        &[
+            ("id", "number"),
+            ("client", "number"),
+            ("vendeur", "number"),
+        ],
+        &[0],
+    ),
+    (
+        "dn_lignes",
+        &[
+            ("commande", "number"),
+            ("numero", "number"),
+            ("produit", "number"),
+        ],
+        &[0, 1],
+    ),
+];
+
+/// Clés étrangères : table, colonne, table désignée, colonne désignée.
+const SUBSET_KEYS: [(usize, usize, usize, usize); 8] = [
+    (1, 3, 0, 0),
+    (1, 4, 1, 0),
+    (2, 1, 3, 0),
+    (3, 2, 2, 0),
+    (5, 1, 1, 0),
+    (5, 2, 3, 0),
+    (6, 0, 5, 0),
+    (6, 2, 4, 0),
+];
+
+/// Clés étrangères écrites à part : MySQL ignore celles d'une colonne (`REFERENCES` seul).
+fn subset_ddl(types: [&str; 3]) -> Vec<String> {
+    let [int, text, date] = types;
+    vec![
+        format!("CREATE TABLE dn_pays (code {text} NOT NULL PRIMARY KEY, nom {text})"),
+        format!(
+            "CREATE TABLE dn_clients (id {int} NOT NULL PRIMARY KEY, nom {text}, email {text} UNIQUE, \
+             pays {text}, parrain {int}, naissance {date}, FOREIGN KEY (pays) REFERENCES dn_pays(code), \
+             FOREIGN KEY (parrain) REFERENCES dn_clients(id))"
+        ),
+        format!("CREATE TABLE dn_services (id {int} NOT NULL PRIMARY KEY, chef {int})"),
+        format!(
+            "CREATE TABLE dn_employes (id {int} NOT NULL PRIMARY KEY, nom {text}, service {int}, \
+             FOREIGN KEY (service) REFERENCES dn_services(id))"
+        ),
+        format!("CREATE TABLE dn_produits (id {int} NOT NULL PRIMARY KEY, nom {text})"),
+        format!(
+            "CREATE TABLE dn_commandes (id {int} NOT NULL PRIMARY KEY, client {int} NOT NULL, vendeur {int}, \
+             FOREIGN KEY (client) REFERENCES dn_clients(id), FOREIGN KEY (vendeur) REFERENCES dn_employes(id))"
+        ),
+        format!(
+            "CREATE TABLE dn_lignes (commande {int} NOT NULL, numero {int} NOT NULL, produit {int} NOT NULL, \
+             PRIMARY KEY (commande, numero), FOREIGN KEY (commande) REFERENCES dn_commandes(id), \
+             FOREIGN KEY (produit) REFERENCES dn_produits(id))"
+        ),
+    ]
+}
+
+fn subset_drops() -> Vec<String> {
+    SUBSET_TABLES
+        .iter()
+        .rev()
+        .map(|t| format!("DROP TABLE {}", t.0))
+        .collect()
+}
+
+/// Données : 1 200 clients (2 a pour parrain 1, 3 a pour parrain 2), deux commandes chacun, de
+/// deux lignes. Le service 1 est dirigé par l'employé 1, qui y travaille.
+fn subset_source(path: &std::path::Path) {
+    let db = rusqlite::Connection::open(path).unwrap();
+    for sql in subset_ddl(["INTEGER", "TEXT", "DATE"]) {
+        db.execute_batch(&sql).unwrap();
+    }
+    db.execute_batch(
+        "INSERT INTO dn_pays VALUES ('FR', 'France'), ('l''Est', 'Ailleurs'), ('XX', 'Inutile');
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200)
+         INSERT INTO dn_clients
+         SELECT i, 'Vrai Nom ' || i, 'vrai' || i || '@reel.fr', CASE WHEN i % 2 THEN 'FR' ELSE 'l''Est' END,
+                CASE WHEN i IN (2, 3) THEN i - 1 END, '1980-05-06' FROM n;
+         UPDATE dn_clients SET parrain = 41 WHERE id = 42;
+         UPDATE dn_clients SET parrain = 42 WHERE id = 41;
+         INSERT INTO dn_services VALUES (1, 1), (2, NULL);
+         INSERT INTO dn_employes VALUES (1, 'Vrai Chef', 1), (2, 'Vrai Vendeur', 1), (3, 'Personne', 2);
+         INSERT INTO dn_produits VALUES (1, 'Lampe'), (2, 'Table'), (3, 'Jamais vendu');
+         INSERT INTO dn_commandes SELECT id, id, 2 FROM dn_clients;
+         INSERT INTO dn_commandes SELECT 10000 + id, id, NULL FROM dn_clients;
+         INSERT INTO dn_lignes SELECT id, 1, 1 FROM dn_commandes;
+         INSERT INTO dn_lignes SELECT id, 2, 2 FROM dn_commandes;",
+    )
+    .unwrap();
+}
+
+fn subset_request(
+    session: &str,
+    query: &str,
+    down: bool,
+    max_rows: Option<usize>,
+) -> crate::subset::SubsetRequest {
+    let tables: Vec<_> = SUBSET_TABLES
+        .iter()
+        .map(|(name, columns, key)| {
+            let columns: Vec<_> = columns
+                .iter()
+                .map(|(n, kind)| {
+                    serde_json::json!({ "name": n, "label": n, "kind": kind, "sample": *kind == "text" })
+                })
+                .collect();
+            serde_json::json!({ "name": name, "columns": columns, "key": key })
+        })
+        .collect();
+    let relations: Vec<_> = SUBSET_KEYS
+        .iter()
+        .map(|(t, c, r, k)| {
+            serde_json::json!({ "table": t, "columns": [c], "refTable": r, "refColumns": [k], "down": down })
+        })
+        .collect();
+    serde_json::from_value(serde_json::json!({
+        "sessionId": session, "tables": tables, "relations": relations, "start": 1,
+        "query": query, "maxRows": max_rows,
+    }))
+    .unwrap()
+}
+
+/// Demande d'écriture : noms, e-mails et naissances des clients et employés remplacés ; la
+/// boucle `services` → `employes` et le parrain remplis à la fin.
+fn write_request(
+    subset: &str,
+    target: Option<&str>,
+    path: Option<&std::path::Path>,
+) -> crate::subset::WriteRequest {
+    let tables: Vec<_> = SUBSET_TABLES
+        .iter()
+        .enumerate()
+        .map(|(i, (name, columns, _))| {
+            let list: Vec<_> = columns
+                .iter()
+                .enumerate()
+                .map(|(c, (n, kind))| serde_json::json!({ "name": n, "kind": kind, "source": c }))
+                .collect();
+            let fakes: Vec<_> = columns
+                .iter()
+                .map(|(n, kind)| {
+                    let method = match (*name, *n) {
+                        ("dn_clients" | "dn_employes", "nom") => Some("full-name"),
+                        (_, "email") => Some("email"),
+                        (_, "naissance") => Some("birth-date"),
+                        _ => None,
+                    };
+                    let email = *n == "email";
+                    serde_json::json!({
+                        "method": method, "kind": kind, "max": 60,
+                        "unique": email, "domain": email.then_some(0),
+                    })
+                })
+                .collect();
+            let deferred = match i {
+                2 => vec![vec![1]],
+                _ => vec![],
+            };
+            let own = if i == 1 { vec![vec![4]] } else { vec![] };
+            serde_json::json!({
+                "index": i, "table": name, "columns": list, "fakes": fakes, "deferred": deferred,
+                "own": own,
+            })
+        })
+        .collect();
+    serde_json::from_value(serde_json::json!({
+        "subset": subset, "targetSession": target, "path": path, "tables": tables,
+    }))
+    .unwrap()
+}
+
+/// Nombre de lignes de chaque table de l'essai.
+async fn subset_counts(sessions: &Sessions, id: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (name, ..) in SUBSET_TABLES {
+        let rows = texts(sessions, id, &format!("SELECT count(*) FROM {name}")).await;
+        out.push(rows[0][0].as_deref().unwrap().parse().unwrap());
+    }
+    out
+}
+
+/// Ce que doit contenir la cible : relations intactes, rien de vrai.
+async fn check_subset_target(sessions: &Sessions, id: &str, clients: usize) {
+    let real = "SELECT count(*) FROM dn_clients WHERE nom LIKE 'Vrai%' OR email LIKE '%reel.fr'";
+    assert_eq!(texts(sessions, id, real).await[0][0].as_deref(), Some("0"));
+    let emails = "SELECT count(DISTINCT email) FROM dn_clients";
+    assert_eq!(
+        texts(sessions, id, emails).await[0][0].as_deref(),
+        Some(clients.to_string().as_str())
+    );
+    // Clés laissées à NULL puis remplies.
+    let chief = "SELECT chef FROM dn_services WHERE id = 1";
+    assert_eq!(texts(sessions, id, chief).await[0][0].as_deref(), Some("1"));
+    let sponsor = "SELECT parrain FROM dn_clients WHERE id = 3";
+    assert_eq!(
+        texts(sessions, id, sponsor).await[0][0].as_deref(),
+        Some("2")
+    );
+    let country = "SELECT nom FROM dn_pays WHERE code = 'l''Est'";
+    assert_eq!(
+        texts(sessions, id, country).await[0][0].as_deref(),
+        Some("Ailleurs")
+    );
+}
+
+/// Vers `server` depuis SQLite (toutes les lignes, plusieurs lots), puis de `server` vers
+/// SQLite (quelques lignes et leurs liées), clés étrangères vérifiées des deux côtés.
+async fn check_subset(sessions: &Sessions, server: &str, types: [&str; 3]) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("source.db");
+    subset_source(&file);
+    let source = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    let stop = AtomicBool::new(false);
+    // DuckDB réécrit une ligne modifiée, donc la refuse si une autre la désigne : pas de boucle.
+    if sessions.provider(server).unwrap() == Provider::Duckdb {
+        let sql = "UPDATE dn_clients SET parrain = NULL WHERE id IN (41, 42)";
+        sessions.execute(&source, sql, 1).await.unwrap();
+    }
+    for sql in subset_drops() {
+        let _ = sessions.execute(server, &sql, 1).await;
+    }
+    for sql in subset_ddl(types) {
+        sessions.execute(server, &sql, 1).await.unwrap();
+    }
+
+    let all = subset_request(&source, "SELECT id FROM dn_clients", true, None);
+    let mut last = 0;
+    let found = sessions
+        .subset_collect(&all, &stop, &mut |n| last = n)
+        .await
+        .unwrap();
+    assert_eq!(found.rows, [2, 1200, 1, 2, 2, 2400, 4800]);
+    assert_eq!(last, found.rows.iter().sum::<usize>());
+    assert!(found.truncated.is_empty());
+    // E-mails reconnus à leur forme.
+    assert_eq!(found.detected.len(), 1);
+    assert_eq!((found.detected[0].table, found.detected[0].column), (1, 2));
+
+    // Annulée en cours de route : la cible reste vide.
+    let write = write_request(&found.id, Some(server), None);
+    let error = sessions
+        .subset_write(&write, &AtomicBool::new(true), &mut |_| {})
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+    assert_eq!(subset_counts(sessions, server).await, [0; 7]);
+
+    let written = sessions
+        .subset_write(&write, &stop, &mut |_| {})
+        .await
+        .unwrap();
+    assert_eq!(written.rows, found.rows);
+    assert_eq!(subset_counts(sessions, server).await, found.rows);
+    check_subset_target(sessions, server, 1200).await;
+
+    // Une seconde fois : refusée en bloc, ou lignes déjà là laissées telles quelles.
+    sessions
+        .subset_write(&write, &stop, &mut |_| {})
+        .await
+        .unwrap_err();
+    let again = crate::subset::WriteRequest {
+        skip_existing: true,
+        ..write
+    };
+    let written = sessions
+        .subset_write(&again, &stop, &mut |_| {})
+        .await
+        .unwrap();
+    assert_eq!(written.rows, [0; 7]);
+    assert_eq!(written.skipped, found.rows);
+
+    // Du serveur vers SQLite : trois clients, leurs commandes, et ce qu'elles désignent.
+    let target_file = dir.path().join("cible.db");
+    let db = rusqlite::Connection::open(&target_file).unwrap();
+    for sql in subset_ddl(["INTEGER", "TEXT", "DATE"]) {
+        db.execute_batch(&sql).unwrap();
+    }
+    drop(db);
+    let target = sessions
+        .open(&sqlite_config(target_file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    sessions
+        .execute(&target, "PRAGMA foreign_keys = ON", 1)
+        .await
+        .unwrap();
+    let few = "SELECT id FROM dn_clients WHERE id = 3";
+    let found = sessions
+        .subset_collect(&subset_request(server, few, true, None), &stop, &mut |_| {})
+        .await
+        .unwrap();
+    // Client 3, son parrain 2, le parrain de celui-ci : leurs commandes à eux ne suivent pas.
+    assert_eq!(found.rows, [2, 3, 1, 2, 2, 2, 4]);
+    sessions
+        .subset_write(
+            &write_request(&found.id, Some(&target), None),
+            &stop,
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(subset_counts(sessions, &target).await, found.rows);
+    check_subset_target(sessions, &target, 3).await;
+
+    // Le même extrait dans un script du serveur.
+    let script = dir.path().join("extrait.sql");
+    let file = write_request(&found.id, None, Some(&script));
+    sessions
+        .subset_write(&file, &stop, &mut |_| {})
+        .await
+        .unwrap();
+    let text = std::fs::read_to_string(&script).unwrap();
+    assert!(
+        !text.contains("Vrai") && !text.contains("reel.fr"),
+        "{text}"
+    );
+    assert!(
+        text.trim_end().ends_with(";") && text.contains("COMMIT"),
+        "{text}"
+    );
+
+    for sql in subset_drops() {
+        sessions.execute(server, &sql, 1).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn extraction_sqlite_et_duckdb() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = Sessions::new();
+    let file = dir.path().join("serveur.db");
+    rusqlite::Connection::open(&file).unwrap();
+    let sqlite = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    check_subset(&sessions, &sqlite, ["INTEGER", "TEXT", "DATE"]).await;
+    let duckdb = sessions
+        .open(&duckdb_config(":memory:"), None)
+        .await
+        .unwrap()
+        .session_id;
+    check_subset(&sessions, &duckdb, ["INTEGER", "VARCHAR", "DATE"]).await;
+}
+
+#[tokio::test]
+async fn extraction_limitee_vers_un_fichier() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = Sessions::new();
+    let file = dir.path().join("source.db");
+    subset_source(&file);
+    let source = sessions
+        .open(&sqlite_config(file.to_str().unwrap()), None)
+        .await
+        .unwrap()
+        .session_id;
+    let stop = AtomicBool::new(false);
+    // Sans les lignes liées : le client, son pays, ses parrains.
+    let one = "SELECT id FROM dn_clients WHERE id = 3";
+    let found = sessions
+        .subset_collect(
+            &subset_request(&source, one, false, None),
+            &stop,
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(found.rows, [2, 3, 0, 0, 0, 0, 0]);
+    // Dix commandes au plus, chacune complète de ce qu'elle désigne ; départ hors limite.
+    let many = "SELECT id FROM dn_clients WHERE id <= 40";
+    let found = sessions
+        .subset_collect(
+            &subset_request(&source, many, true, Some(10)),
+            &stop,
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!((found.rows[1], found.rows[5], found.rows[6]), (40, 10, 10));
+    assert_eq!(found.truncated, [5, 6]);
+
+    let script = dir.path().join("extrait.sql");
+    let written = sessions
+        .subset_write(
+            &write_request(&found.id, None, Some(&script)),
+            &stop,
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(written.rows, found.rows);
+    let text = std::fs::read_to_string(&script).unwrap();
+    assert!(
+        !text.contains("Vrai") && !text.contains("reel.fr"),
+        "{text}"
+    );
+    // Le script se rejoue, clés étrangères vérifiées à chaque instruction.
+    let target = rusqlite::Connection::open_in_memory().unwrap();
+    target.execute_batch("PRAGMA foreign_keys = ON").unwrap();
+    for sql in subset_ddl(["INTEGER", "TEXT", "DATE"]) {
+        target.execute_batch(&sql).unwrap();
+    }
+    target.execute_batch(&text).unwrap();
+    let count: i64 = target
+        .query_row("SELECT count(*) FROM dn_lignes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 10);
+    // Écriture annulée : aucun fichier.
+    let other = dir.path().join("annule.sql");
+    sessions
+        .subset_write(
+            &write_request(&found.id, None, Some(&other)),
+            &AtomicBool::new(true),
+            &mut |_| {},
+        )
+        .await
+        .unwrap_err();
+    assert!(!other.exists());
+    // Oubliée : plus rien à écrire.
+    sessions.subset_forget(&found.id);
+    assert_eq!(
+        sessions
+            .subset_write(
+                &write_request(&found.id, None, Some(&other)),
+                &stop,
+                &mut |_| {},
+            )
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::SessionNotFound
+    );
+}
+
+/// Connexion masquée : ce que le masquage protège n'est jamais écrit en clair, même sans
+/// remplacement choisi, et une clé protégée garde ses liens.
+#[tokio::test]
+async fn extraction_d_une_connexion_masquee() {
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = Sessions::new();
+    let file = dir.path().join("source.db");
+    subset_source(&file);
+    let config = ConnectionConfig {
+        masking: Some(crate::masking::MaskingConfig {
+            enabled: true,
+            auto: true,
+            rules: vec![crate::masking::MaskRule {
+                column: "code".into(),
+                method: crate::masking::MaskMethod::Hide,
+            }],
+        }),
+        ..sqlite_config(file.to_str().unwrap())
+    };
+    let source = sessions.open(&config, None).await.unwrap().session_id;
+    let stop = AtomicBool::new(false);
+    let few = "SELECT id FROM dn_clients WHERE id <= 4";
+    let found = sessions
+        .subset_collect(
+            &subset_request(&source, few, false, None),
+            &stop,
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+    assert!(found.detected.iter().all(|d| d.shape.is_none()));
+    let script = dir.path().join("extrait.sql");
+    let mut request = write_request(&found.id, None, Some(&script));
+    for table in &mut request.tables {
+        for fake in &mut table.fakes {
+            fake.method = None;
+        }
+    }
+    // Code du pays et colonne qui le désigne : le même domaine.
+    for (table, column) in [(0, 0), (1, 3)] {
+        let fake = &mut request.tables[table].fakes[column];
+        fake.unique = true;
+        fake.domain = Some(7);
+    }
+    let written = sessions
+        .subset_write(&request, &stop, &mut |_| {})
+        .await
+        .unwrap();
+    for name in ["dn_pays.code", "dn_clients.pays", "dn_clients.email"] {
+        assert!(written.protected.iter().any(|p| p == name), "{name}");
+    }
+    let text = std::fs::read_to_string(&script).unwrap();
+    assert!(
+        !text.contains("reel.fr") && !text.contains("'FR'"),
+        "{text}"
+    );
+    let target = rusqlite::Connection::open_in_memory().unwrap();
+    target.execute_batch("PRAGMA foreign_keys = ON").unwrap();
+    for sql in subset_ddl(["INTEGER", "TEXT", "DATE"]) {
+        target.execute_batch(&sql).unwrap();
+    }
+    target.execute_batch(&text).unwrap();
+}
+
+#[tokio::test]
+async fn postgres_extraction() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    check_subset(&sessions, &id, ["integer", "varchar(60)", "date"]).await;
+}
+
+#[tokio::test]
+async fn mysql_extraction() {
+    let Some((config, password)) = mysql_config() else {
+        eprintln!("DATANUKI_TEST_MYSQL absent : test MySQL / MariaDB ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    for sql in [
+        "CREATE DATABASE IF NOT EXISTS dn_extraits",
+        "USE dn_extraits",
+    ] {
+        sessions.execute(&id, sql, 1).await.unwrap();
+    }
+    check_subset(&sessions, &id, ["integer", "varchar(60)", "date"]).await;
+    sessions
+        .execute(&id, "DROP DATABASE dn_extraits", 1)
+        .await
+        .unwrap();
+}

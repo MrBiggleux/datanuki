@@ -1548,6 +1548,7 @@ dependencies = [
  "odpic-sys 0.2.0",
  "oracle",
  "reqwest",
+ "ring",
  "roxmltree",
  "rusqlite",
  "russh",

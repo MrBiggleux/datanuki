@@ -531,6 +531,8 @@ export interface CopyPlan {
   emptyFirst: boolean;
   prepare: string[];
   finish: string[];
+  /** Début de `finish` qui dépend des lignes écrites : suite d'une numérotation. */
+  resume: string[];
   undo: string[];
   /** Colonnes de la source sans équivalent dans la table existante. */
   leftOut: string[];
@@ -750,6 +752,7 @@ export function planCreate(
   const full = createStatements(to, { ...draft, indexes });
   const table = qualifiedName(to, { schema: target.schema, name });
   const auto = columns.find((c) => c.autoIncrement);
+  const resume = auto ? resumeIdentity(target, table, auto.name) : [];
   /** Table sans ses contraintes, à laquelle les clés étrangères sont ajoutées. */
   const bare: TableDraft = {
     schema: target.schema,
@@ -763,8 +766,9 @@ export function planCreate(
     identity: to === 'sql-server' && !!auto,
     emptyFirst: false,
     prepare,
+    resume,
     finish: [
-      ...(auto ? resumeIdentity(target, table, auto.name) : []),
+      ...resume,
       ...full.filter((sql) => !prepare.includes(sql)),
       ...(inline ? [] : alterTable(to, bare, { ...bare, foreignKeys }).statements),
     ],
@@ -797,13 +801,15 @@ export function planAppend(
     .map((column, i) => ({ column, from: mapping[i] }))
     .filter((m) => m.from >= 0);
   const auto = chosen.find((m) => m.column.autoIncrement)?.column.name;
+  const resume = auto && to === 'postgres' ? resumeIdentity(target, table, auto) : [];
   return {
     table,
     columns: chosen.map((m) => copyColumn(to, m.column.name, m.column.dataType, m.from)),
     identity: !!auto,
     emptyFirst: mode === 'replace',
     prepare: [],
-    finish: auto && to === 'postgres' ? resumeIdentity(target, table, auto) : [],
+    finish: resume,
+    resume,
     undo: [],
     leftOut: source.columns.filter((_, i) => !mapping.includes(i)).map((c) => c.name),
     dropped: [],

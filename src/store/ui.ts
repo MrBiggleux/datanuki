@@ -6,6 +6,7 @@ import type { ParamValue } from '../lib/sql/params';
 import type { EditTarget } from '../lib/gridEdit';
 import type { ExportSource } from '../lib/exportActions';
 import type { CopyOrigin } from '../lib/tableCopyActions';
+import type { SubsetOrigin } from '../lib/subsetActions';
 import type { MultiTarget } from '../lib/multiRun';
 import type {
   ColumnMeta,
@@ -94,6 +95,8 @@ export type Dialog =
   | { kind: 'export'; source: ExportSource }
   /** Copie de tables ou d'un résultat vers une autre connexion. */
   | { kind: 'copy-tables'; tabId: string; origin: CopyOrigin }
+  /** Extraction de lignes liées, anonymisées. */
+  | { kind: 'subset'; tabId: string; origin: SubsetOrigin }
   /** Snippet créé ou modifié ; `connectionId` : connexion de l'onglet (portée possible). */
   | { kind: 'snippet'; snippet: Snippet; connectionId: string | null; tabId?: string }
   /** Deux résultats de requête comparés (A retenu, B celui de l'onglet). */

@@ -332,6 +332,17 @@ export const tauriBackend: Backend = {
     return invoke('copy_table', { request, opId, onProgress: channel });
   },
   copyCancel: (opId) => invoke('copy_cancel', { opId }),
+  subsetCollect: (request, opId, onProgress) => {
+    const channel = new Channel<number>();
+    channel.onmessage = onProgress;
+    return invoke('subset_collect', { request, opId, onProgress: channel });
+  },
+  subsetWrite: (request, opId, onProgress) => {
+    const channel = new Channel<number>();
+    channel.onmessage = onProgress;
+    return invoke('subset_write', { request, opId, onProgress: channel });
+  },
+  subsetForget: (id) => invoke('subset_forget', { id }),
   exportQuery: (sessionId, sql, path, options, opId, onProgress) => {
     const channel = new Channel<number>();
     channel.onmessage = onProgress;

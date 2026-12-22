@@ -341,6 +341,17 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   first failure), `CopyTablesDialog` (menus of a table, a view and the Tables folder, button of `ResultsPanel`);
   demo: `copyTable` in `demo.ts`, `demoCopy.ts` (copies replayed in every session of the target). A new database:
   its type names in `neutralType` and `renderType`, its literals in `copy.rs`.
+- Extracting related rows, anonymized (issue #13): engine `subset.rs` (tested, also on real servers:
+  `collect` walks the foreign keys in batches of 500 and keeps only the primary keys, `write` streams the rows to
+  a script or another session, all or nothing; loops between tables `deferred`, rows of a self-referencing table
+  by generation, `own`) and `anonymize.rs` (tested: made-up values drawn from an HMAC whose random key is never
+  saved nor returned; `unique` + `domain`); a column masked by the connection is always replaced. DuckDB refuses
+  rows that reference each other in a circle (it cannot update a referenced row). Commands `subset_collect`,
+  `subset_write`, `subset_forget`, cancelled by `copy_cancel`; `lib/subset.ts` (tested: `buildScope`,
+  `insertOrder`, `suggestMethod`, `fakePlans`, `writeTables`), `lib/subsetActions.ts` (own reading session,
+  `openSubset`), `SubsetDialog` (table menu; selected rows of `ResultGrid`, `onExtractRows` + `rowsCondition`),
+  `copyTarget.tsx` shared with `CopyTablesDialog`; demo `demoSubset.ts` (tested). A new `FakeMethod`: engine,
+  `types.ts`, `TEXT_METHODS`, `METHOD_EXAMPLES`, `subset.methods` names, demo.
 - Dependencies of an object: `Driver::dependencies` (catalog for PostgreSQL, SQL Server,
   Oracle, MySQL / MariaDB; by default `by_text` in `dependencies.rs`, tested, rows read by
   `dependency_rows`), command `dependencies`; one direction at a time for the window

@@ -61,6 +61,7 @@ import { terminal } from './terminal';
 import { updates } from './updates';
 import { attach } from './attach';
 import { copy } from './copy';
+import { subset } from './subset';
 import { dataFiles } from './dataFiles';
 import { seasons } from './seasons';
 
@@ -130,6 +131,7 @@ export const sr: Messages = {
   updates,
   attach,
   copy,
+  subset,
   dataFiles,
   seasons,
 };

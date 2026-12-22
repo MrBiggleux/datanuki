@@ -73,7 +73,7 @@ export function commentStatement(
         `@name = N'MS_Description'`,
         ...(text ? [`@value = ${sqlString(provider, text)}`] : []),
         `@level0type = N'SCHEMA'`,
-        `@level0name = ${sqlString(provider, target.schema)}`,
+        `@level0name = ${sqlString(provider, target.schema || 'dbo')}`,
         `@level1type = N'${target.kind === 'table' ? 'TABLE' : 'VIEW'}'`,
         `@level1name = ${sqlString(provider, target.name)}`,
         ...(column

@@ -363,6 +363,29 @@ export const sr: HelpContent = {
         },
       ],
     },
+    subset: {
+      title: 'Izdvajanje povezanih redova',
+      summary: 'Nekoliko redova i sve što ide uz njih, anonimizovano, u skriptu ili drugu bazu.',
+      keywords:
+        'izdvoji izdvajanje podskup test podaci uzorak anonimizacija gdpr lični podaci strani ključevi insert skripta subset',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Izdvoji povezane redove…** (meni tabele, ili desni klik na izabrane redove rezultata koji se može menjati) obnavlja slučaj iz produkcije u test bazi: početne redove, one na koje ukazuju njihovi strani ključevi i, po izboru, one koji od njih zavise (porudžbine kupca, zatim njihove stavke).',
+        },
+        {
+          type: 'list',
+          items: [
+            '„**Pronađi redove**” prikazuje dostignute tabele i broj redova svake; još ništa nije upisano. Poništite oznaku tabele koja zavisi od prethodnih da je izostavite, ili promenite ograničenje „Po zavisnoj tabeli” (**+** znači da je dostignuto). Redovi na koje ukazuje strani ključ uvek se uzimaju, inače se ništa ne bi moglo upisati.',
+            '**Osetljive kolone**: imena, e-adrese, telefoni, adrese, IBAN… prepoznaju se po nazivu ili obliku vrednosti i zamenjuju izmišljenim, ali verovatnim vrednostima. **Pregledajte listu**: za svaku kolonu možete izabrati zamenu ili zadržati vrednost; ono što nije prepoznato upisuje se otvoreno.',
+            'Ista vrednost u jednom izdvajanju uvek dobija istu zamenu, a strani ključ prati kolonu na koju ukazuje: veze i grupisanja zadržavaju smisao. Ključ zamene se bira nasumično, pa zaboravlja: ništa ne vodi nazad do pravih vrednosti.',
+            '**Odredište**: SQL skripta (INSERT redosledom stranih ključeva, u transakciji, sa CREATE TABLE ako to tražite) ili druga konekcija, čak i drugog tipa; tabele kojih nema tamo se prave, a redovi čiji ključ već postoji mogu ostati kakvi jesu.',
+            '**Sve ili ništa**: greška ili „Zaustavi” ne upisuje nijedan red i ne ostavlja datoteku. Prave vrednosti koje se zamenjuju nikad ne prolaze kroz datoteku. Kolona **maskirana** na konekciji nikad se ne upisuje otvoreno.',
+            'Tabela bez primarnog ključa i jedinstvenog indeksa ne može se pratiti, a Datanuki ne zna za veze koje nijedan strani ključ ne navodi. Tabele druge šeme koje ukazuju na ove traže se samo ako je i ta šema dostignuta.',
+          ],
+        },
+      ],
+    },
     params: {
       title: 'Parametrizovani upiti',
       summary: 'Izvršavanje upita preuzetog iz dnevnika, bez njegovih vrednosti.',
