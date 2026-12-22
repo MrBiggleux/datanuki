@@ -398,7 +398,7 @@ pub async fn connect(config: &ConnectionConfig, password: Option<&str>) -> Resul
 /// Connexion du pilote, avant le schéma courant.
 async fn open(config: &ConnectionConfig, password: &str) -> Result<Box<dyn Driver>> {
     Ok(match config.provider {
-        Provider::Sqlite => Box::new(drivers::sqlite::SqliteDriver::open(config).await?),
+        Provider::Sqlite => Box::new(drivers::sqlite::SqliteDriver::open(config, password).await?),
         Provider::Postgres => {
             Box::new(drivers::postgres::PostgresDriver::connect(config, password).await?)
         }

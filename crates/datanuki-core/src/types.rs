@@ -143,6 +143,10 @@ pub struct ConnectionConfig {
     /// Fichier de la base (SQLite).
     #[serde(default)]
     pub file: String,
+    /// SQLite : fichier chiffré par SQLCipher ; sa phrase secrète ou sa clé tient lieu de mot de
+    /// passe (trousseau).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub encrypted: bool,
     #[serde(default)]
     pub ssl: SslMode,
     /// SQL Server : authentification Windows (compte de la session) ; Oracle : authentification
@@ -221,6 +225,11 @@ impl ConnectionConfig {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
+    }
+
+    /// Fichier SQLite déclaré chiffré (le choix ne vaut que pour SQLite).
+    pub fn is_encrypted_file(&self) -> bool {
+        self.encrypted && self.provider == Provider::Sqlite
     }
 
     /// Chaîne de connexion à utiliser telle quelle, si elle est renseignée.

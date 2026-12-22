@@ -100,6 +100,10 @@ describe('chaînes de connexion', () => {
     // La session d'Azure CLI ne demande pas de mot de passe ; le principal de service, si.
     const base = { provider: 'sql-server' as const, integrated: false };
     expect(needsPassword({ ...base, entra: { method: 'azure-cli' } })).toBe(false);
+    // Fichier : seulement s'il est chiffré (le choix n'a de sens que pour SQLite).
+    expect(needsPassword({ ...base, provider: 'sqlite' })).toBe(false);
+    expect(needsPassword({ ...base, provider: 'sqlite', encrypted: true })).toBe(true);
+    expect(needsPassword({ ...base, provider: 'duckdb', encrypted: true })).toBe(false);
     expect(needsPassword({ ...base, entra: { method: 'service-principal', tenant: 't' } })).toBe(
       true,
     );
@@ -229,6 +233,14 @@ describe('chaînes de connexion', () => {
     expect(parse('Data Source=/home/moi/notes.db', 'postgres')).toMatchObject({
       provider: 'sqlite',
       fields: { file: '/home/moi/notes.db' },
+    });
+    // Microsoft.Data.Sqlite : la clé d'un fichier chiffré.
+    expect(parse('Data Source=/home/moi/coffre.db;Password="a;b"', 'postgres')).toEqual({
+      provider: 'sqlite',
+      format: 'ado',
+      fields: { file: '/home/moi/coffre.db', encrypted: true },
+      password: 'a;b',
+      raw: null,
     });
     expect(parse('bonjour', 'postgres')).toBeNull();
   });

@@ -159,6 +159,17 @@ export const connection: Messages['connection'] = {
   },
   oracleHelp: 'Zahteva Oracle Instant Client na ovom računaru (učitava se pri prvom povezivanju).',
   saved: 'Veza sačuvana',
+  encrypted: {
+    label: 'Šifrovana baza (SQLCipher)',
+    key: 'Tajna fraza ili ključ',
+    keyHelp:
+      'Tajna fraza fajla ili sirovi ključ od 64 heksadecimalne cifre. Verzija SQLCipher-a se prepoznaje sama.',
+    missing: 'Unesite tajnu frazu ili ključ fajla da biste proverili vezu.',
+    keep: 'Ostavite prazno da biste zadržali sačuvani ključ',
+    save: 'Sačuvaj ključ u sistemskom privesku ključeva',
+    forget: 'Zaboravi sačuvani ključ',
+    prompt: 'Tajna fraza ili ključ fajla za „{name}”.',
+  },
   prompt: {
     title: 'Lozinka',
     body: 'Lozinka korisnika {user} za „{name}”.',

@@ -37,6 +37,7 @@ export const terminal = {
       '« {name} » est en lecture seule : {tool} pourrait la modifier, il n’est pas proposé.',
     masked:
       'Les données de « {name} » sont masquées : {tool} les montrerait en clair, il n’est pas proposé.',
+    encrypted: 'Le fichier de « {name} » est chiffré : {tool} ne sait pas l’ouvrir.',
     missing:
       '{tool} est introuvable sur ce poste : installez-le (client de la base), ou ajoutez son dossier au PATH.',
   },

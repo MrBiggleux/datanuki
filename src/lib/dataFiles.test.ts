@@ -73,6 +73,9 @@ describe('fichiers de données', () => {
     expect(attachRefusal({ ...base, provider: 'postgres' })).toBeNull();
     expect(attachRefusal({ ...base, provider: 'mariadb' })).toBeNull();
     expect(attachRefusal({ ...base, provider: 'sqlite', file: '/d/a.db' })).toBeNull();
+    expect(attachRefusal({ ...base, provider: 'sqlite', file: '/d/a.db', encrypted: true })).toBe(
+      'encrypted',
+    );
     expect(attachRefusal({ ...base, provider: 'oracle' })).toBe('provider');
     expect(attachRefusal({ ...base, provider: 'sql-server' })).toBe('provider');
     expect(

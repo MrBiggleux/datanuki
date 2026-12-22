@@ -1,6 +1,10 @@
 //! SQLite (rusqlite, SQLite compilé avec l'application). Les appels sont bloquants : ils
 //! tournent sur un fil dédié (`spawn_blocking`) pour ne pas bloquer le moteur.
+//!
+//! Fichiers chiffrés : le SQLite compilé est celui de SQLCipher. La clé (phrase secrète ou clé
+//! brute) arrive comme un mot de passe ; la version du format (4 à 1) est trouvée à l'essai.
 
+use std::io::Read;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -11,32 +15,47 @@ use rusqlite::{Connection, InterruptHandle, OpenFlags};
 use crate::driver::{missing, opens_transaction, Canceller, Driver};
 use crate::plan::{self, Plan};
 use crate::types::*;
-use crate::{err, Error, Result};
+use crate::{err, Error, ErrorCode, Result};
 
 pub struct SqliteDriver {
     conn: Arc<Mutex<Connection>>,
     interrupt: Arc<InterruptHandle>,
     /// Validation manuelle : une modification ouvre une transaction (`opens_transaction`).
     manual: bool,
+    /// Fichier chiffré, ouvert avec sa clé.
+    encrypted: bool,
 }
 
 impl SqliteDriver {
-    pub async fn open(config: &ConnectionConfig) -> Result<Self> {
+    pub async fn open(config: &ConnectionConfig, password: &str) -> Result<Self> {
         let file = config.file.trim();
         if file.is_empty() {
             return Err(missing("file"));
         }
         let path = file.to_string();
-        let conn = blocking(move || {
+        let password = password.to_string();
+        let declared = config.is_encrypted_file();
+        let (conn, encrypted) = blocking(move || {
             // Base en mémoire, ou fichier existant (pas de création silencieuse d'un fichier
             // vide à cause d'une faute de frappe dans le chemin).
             if path != ":memory:" && !Path::new(&path).exists() {
                 return Err(err!(FileNotFound).subject(path));
             }
-            let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-                | OpenFlags::SQLITE_OPEN_URI
-                | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-            Connection::open_with_flags(&path, flags).map_err(sql_error)
+            let conn = match content(&path) {
+                // Fichier vide déclaré chiffré : la clé vaudra pour ce qui y sera écrit.
+                Content::Empty if declared => match keys(&password).first() {
+                    Some(key) => unlock(&path, key, FORMATS[0]),
+                    None => Err(err!(DatabaseEncrypted).subject(path)),
+                },
+                // Déclaré chiffré à tort : à dire, plutôt que de laisser croire qu'il l'est.
+                Content::Plain if declared => Err(err!(DatabaseNotEncrypted).subject(path)),
+                Content::Empty | Content::Plain => {
+                    return open_file(&path).map(|conn| (conn, false))
+                }
+                Content::Other if password.is_empty() => Err(err!(DatabaseEncrypted).subject(path)),
+                Content::Other => open_encrypted(&path, &password),
+            }?;
+            Ok((conn, true))
         })
         .await?;
         let interrupt = Arc::new(conn.get_interrupt_handle());
@@ -44,6 +63,7 @@ impl SqliteDriver {
             conn: Arc::new(Mutex::new(conn)),
             interrupt,
             manual: false,
+            encrypted,
         })
     }
 
@@ -61,6 +81,103 @@ impl SqliteDriver {
             work(&conn)
         })
         .await
+    }
+}
+
+fn open_file(path: &str) -> Result<Connection> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_URI
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    Connection::open_with_flags(path, flags).map_err(sql_error)
+}
+
+/// Ce que dit le début d'un fichier.
+#[derive(Debug, PartialEq, Eq)]
+enum Content {
+    /// Base en mémoire, fichier vide (base neuve) ou illisible (SQLite dira pourquoi).
+    Empty,
+    /// En-tête de SQLite.
+    Plain,
+    /// Autre chose : SQLCipher chiffre tout le fichier, en-tête compris.
+    Other,
+}
+
+fn content(path: &str) -> Content {
+    let mut start = Vec::with_capacity(16);
+    let read = std::fs::File::open(path).and_then(|f| f.take(16).read_to_end(&mut start));
+    match read {
+        Ok(n) if n > 0 => match start.starts_with(b"SQLite format 3\0") {
+            true => Content::Plain,
+            false => Content::Other,
+        },
+        _ => Content::Empty,
+    }
+}
+
+/// Le fichier est-il chiffré (ou étranger à SQLite) ? Pour proposer la saisie de la clé dès le
+/// choix du fichier.
+pub fn looks_encrypted(path: &Path) -> bool {
+    path.to_str().is_some_and(|p| content(p) == Content::Other)
+}
+
+/// Versions du format de SQLCipher (`cipher_compatibility`), la plus courante d'abord.
+const FORMATS: [u8; 4] = [4, 3, 2, 1];
+
+/// Valeurs de `PRAGMA key` à essayer. Clé brute : `x'…'` comme SQLCipher, `0x…` comme DB Browser,
+/// ou les seuls 64 chiffres hexadécimaux (96 avec le sel) ; une phrase secrète peut avoir cette
+/// dernière forme : essayée ensuite.
+fn keys(password: &str) -> Vec<String> {
+    let text = password.trim();
+    let raw = |hex: &str| {
+        (matches!(hex.len(), 64 | 96) && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| format!("x'{hex}'"))
+    };
+    let quoted = text
+        .strip_prefix(['x', 'X'])
+        .and_then(|t| t.strip_prefix('\''))
+        .and_then(|t| t.strip_suffix('\''));
+    let marked = quoted.or_else(|| text.strip_prefix("0x"));
+    if let Some(key) = marked.and_then(raw) {
+        return vec![key];
+    }
+    let phrase = (!password.is_empty()).then(|| password.to_string());
+    raw(text).into_iter().chain(phrase).collect()
+}
+
+fn open_encrypted(path: &str, password: &str) -> Result<Connection> {
+    for key in keys(password) {
+        for format in FORMATS {
+            match unlock(path, &key, format) {
+                Err(e) if e.code == ErrorCode::DatabaseKeyRejected => {}
+                done => return done,
+            }
+        }
+    }
+    Err(err!(DatabaseKeyRejected).subject(path))
+}
+
+/// Ouvre le fichier avec cette clé et cette version du format, et le vérifie par une première
+/// lecture : SQLCipher accepte n'importe quelle clé jusque-là.
+fn unlock(path: &str, key: &str, format: u8) -> Result<Connection> {
+    let conn = open_file(path)?;
+    // Sans détail : le message de SQLite pourrait citer l'instruction, donc la clé.
+    let refused = |_| err!(Sql).subject("PRAGMA key");
+    // Un essai refusé n'est pas une erreur à écrire sur la sortie de l'application.
+    conn.pragma_update(None, "cipher_log_level", "NONE")
+        .map_err(refused)?;
+    conn.pragma_update(None, "key", key).map_err(refused)?;
+    if format != FORMATS[0] {
+        conn.pragma_update(None, "cipher_compatibility", format)
+            .map_err(refused)?;
+    }
+    match conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(())) {
+        Ok(()) => Ok(conn),
+        Err(rusqlite::Error::SqliteFailure(code, _))
+            if code.code == rusqlite::ErrorCode::NotADatabase =>
+        {
+            Err(err!(DatabaseKeyRejected).subject(path))
+        }
+        Err(e) => Err(sql_error(e)),
     }
 }
 
@@ -134,12 +251,21 @@ impl Driver for SqliteDriver {
     }
 
     async fn server_info(&mut self) -> Result<ServerInfo> {
-        self.with(|conn| {
-            let version: String = conn
-                .query_row("select sqlite_version()", [], |r| r.get(0))
-                .map_err(sql_error)?;
+        let encrypted = self.encrypted;
+        self.with(move |conn| {
+            let text = |sql: &str| {
+                conn.query_row(sql, [], |r| r.get::<_, String>(0))
+                    .map_err(sql_error)
+            };
+            let mut version = format!("SQLite {}", text("select sqlite_version()")?);
+            if encrypted {
+                // « 4.20.0 community » : le numéro seul.
+                let cipher = text("PRAGMA cipher_version")?;
+                let number = cipher.split_whitespace().next().unwrap_or_default();
+                version.push_str(&format!(" (SQLCipher {number})"));
+            }
             Ok(ServerInfo {
-                version: format!("SQLite {version}"),
+                version,
                 default_schema: "main".into(),
                 database: String::new(),
             })
@@ -728,5 +854,47 @@ impl Canceller for SqliteCanceller {
     async fn cancel(&self) -> Result<()> {
         self.0.interrupt();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEX: &str = "2DD29CA851E7B56E4697B0E1F08507293D761A05CE4D1B628663F411A8086D99";
+
+    #[test]
+    fn key_forms() {
+        let raw = vec![format!("x'{HEX}'")];
+        assert_eq!(keys(&format!("x'{HEX}'")), raw);
+        assert_eq!(keys(&format!(" X'{HEX}' ")), raw);
+        assert_eq!(keys(&format!("0x{HEX}")), raw);
+        // Sans marque : clé brute, puis phrase secrète qui en aurait la forme.
+        assert_eq!(keys(HEX), vec![format!("x'{HEX}'"), HEX.to_string()]);
+        let salted = format!("{HEX}{}", &HEX[..32]);
+        assert_eq!(keys(&salted)[0], format!("x'{salted}'"));
+        // Phrases secrètes, prises telles quelles (espaces compris).
+        for phrase in ["l'été ", "x'abc'", "0x12", &HEX[1..]] {
+            assert_eq!(keys(phrase), vec![phrase.to_string()]);
+        }
+        assert!(keys("").is_empty());
+    }
+
+    #[test]
+    fn file_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        assert!(!looks_encrypted(&file("vide.db", b"")));
+        assert!(!looks_encrypted(&file(
+            "clair.db",
+            b"SQLite format 3\0\x10\0"
+        )));
+        assert!(looks_encrypted(&file("chiffre.db", &[0x8f; 4096])));
+        assert!(!looks_encrypted(&dir.path().join("absent.db")));
+        assert_eq!(content(":memory:"), Content::Empty);
     }
 }

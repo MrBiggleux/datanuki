@@ -93,7 +93,7 @@ export const fr: HelpContent = {
       title: 'Connexions',
       summary: 'Créer, ranger, importer et vérifier ses connexions.',
       keywords:
-        'jump list dock barre des tâches épingler base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion azure entra active directory',
+        'jump list dock barre des tâches épingler base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion azure entra active directory sqlite chiffré sqlcipher phrase secrète clé',
       blocks: [
         {
           type: 'p',
@@ -125,6 +125,11 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: 'Pour une base joignable seulement depuis un **serveur de rebond** : cochez « Passer par un tunnel SSH » dans la fenêtre de la connexion, puis le serveur SSH, son compte et un **mot de passe** ou une **clé privée** (OpenSSH ou PEM, phrase de passe éventuelle). L’hôte et le port de la base sont alors ceux que le serveur SSH voit (« localhost » : le serveur SSH lui-même). Le secret SSH va au trousseau, comme le mot de passe de la base. À la première connexion, l’**empreinte** de la clé du serveur SSH est montrée : approuvez-la après l’avoir vérifiée ; une clé qui change ensuite est refusée. Le tunnel demande la saisie par champs (pas de chaîne de connexion) et, pour une instance nommée SQL Server, son port.',
+        },
+        { type: 'h', text: 'SQLite chiffré (SQLCipher)' },
+        {
+          type: 'p',
+          text: "Cochez « **Base chiffrée (SQLCipher)** » sous le fichier (coché tout seul quand le fichier choisi par « Parcourir… » est chiffré), puis donnez sa **phrase secrète**, ou sa **clé brute** de 64 chiffres hexadécimaux (`x'…'` et `0x…` acceptés). Elle est rangée dans le trousseau du système, ou demandée à chaque ouverture. Les fichiers des versions 1 à 4 de SQLCipher, avec leurs réglages d’origine, sont reconnus sans rien préciser ; ceux aux réglages particuliers (taille de page, itérations…) ne s’ouvrent pas. DuckDB et `sqlite3` ne savent pas lire ces fichiers : ils ne s’attachent pas à un onglet DuckDB et n’ont pas de terminal connecté.",
         },
         { type: 'h', text: 'Azure SQL et Microsoft Entra ID' },
         {

@@ -5,7 +5,7 @@
 // textes ; testé (`dataFiles.test.ts`).
 
 import { quoteIdent, selectTop } from './sql/ident';
-import type { ConnectionConfig, DataFileKind, Provider } from './types';
+import { isEncryptedFile, type ConnectionConfig, type DataFileKind, type Provider } from './types';
 
 /** Extensions proposées par le sélecteur de fichiers (`.gz` : CSV ou JSON compressés). */
 export const DATA_FILE_EXTENSIONS = [
@@ -134,14 +134,15 @@ export const workbenchDraft = (name: string) => duckDraft(name, WORKBENCH_FILE);
 const ATTACHABLE: Provider[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'];
 
 /** Pourquoi une connexion ne s'attache pas (`null` : elle s'attache), miroir de `attach::check`. */
-export type AttachRefusal = 'provider' | 'masked' | 'integrated' | 'memory';
+export type AttachRefusal = 'provider' | 'masked' | 'encrypted' | 'integrated' | 'memory';
 
 export function attachRefusal(
-  c: Pick<ConnectionConfig, 'provider' | 'file' | 'integrated' | 'masking'>,
+  c: Pick<ConnectionConfig, 'provider' | 'file' | 'integrated' | 'masking' | 'encrypted'>,
   maskForced = false,
 ): AttachRefusal | null {
   if (!ATTACHABLE.includes(c.provider)) return 'provider';
   if (maskForced || c.masking?.enabled) return 'masked';
+  if (isEncryptedFile(c)) return 'encrypted';
   if (c.integrated) return 'integrated';
   if (isDataConnection(c) || c.file.trim() === MEMORY_FILE) return 'memory';
   return null;

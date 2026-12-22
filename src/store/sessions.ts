@@ -6,7 +6,7 @@ import { withHostTrust } from '../lib/ssh';
 import { restoredSessions, touched } from '../lib/restoredTabs';
 import { forgetSchemaIndex, scheduleIndex } from '../lib/schemaIndex';
 import {
-  isFileProvider,
+  needsPassword,
   type Relation,
   type RoutineName,
   type SessionInfo,
@@ -105,9 +105,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
     const connection = tab?.connectionId ? connectionById(tab.connectionId) : undefined;
     if (!tab || !connection) return null;
     let password = given;
-    const needsPassword =
-      !isFileProvider(connection.provider) && !connection.integrated && !connection.hasPassword;
-    if (needsPassword && given === undefined) {
+    if (needsPassword(connection) && !connection.hasPassword && given === undefined) {
       const answer = await askPassword(connection);
       if (!answer) {
         patch(tabId, { status: 'idle' });

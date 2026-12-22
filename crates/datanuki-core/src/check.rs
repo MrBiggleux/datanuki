@@ -48,9 +48,12 @@ pub struct CheckItem {
     pub password: Option<String>,
 }
 
-/// La connexion a-t-elle besoin d'un mot de passe ? Pas pour un fichier ni en
-/// authentification Windows (champ ou chaîne de connexion).
+/// La connexion a-t-elle besoin d'un mot de passe ? Pas pour un fichier (sauf SQLite chiffré :
+/// sa clé) ni en authentification Windows (champ ou chaîne de connexion).
 pub fn needs_password(config: &ConnectionConfig) -> bool {
+    if config.is_encrypted_file() {
+        return true;
+    }
     if config.provider.is_file() || config.integrated {
         return false;
     }
@@ -173,6 +176,7 @@ mod tests {
             environment: None,
             read_only: false,
             diagnostics_pack: false,
+            encrypted: false,
             masking: None,
             ssh: None,
             entra: None,
@@ -183,6 +187,12 @@ mod tests {
     fn mot_de_passe_demande() {
         assert!(needs_password(&config("pg", Provider::Postgres)));
         assert!(!needs_password(&config("lite", Provider::Sqlite)));
+        let mut encrypted = config("lite", Provider::Sqlite);
+        encrypted.encrypted = true;
+        assert!(needs_password(&encrypted));
+        // Choix resté d'un autre type de base : sans effet.
+        encrypted.provider = Provider::Duckdb;
+        assert!(!needs_password(&encrypted));
         let windows = ConnectionConfig {
             connection_string: Some("Server=sql;Integrated Security=SSPI".into()),
             client_id: None,

@@ -31,6 +31,8 @@ export interface ConnectionFields {
   sid?: boolean;
   username?: string;
   file?: string;
+  /** SQLite : fichier chiffré (`Password=` de Microsoft.Data.Sqlite). */
+  encrypted?: boolean;
   ssl?: SslMode;
   integrated?: boolean;
   /** SQL Server : Microsoft Entra ID nommé par `Authentication=`. */
@@ -328,7 +330,17 @@ function parseAdo(text: string, hint: Provider): ParsedConnection | null {
   else if (has('uid', 'pwd', 'sslmode') && hint !== 'mariadb' && hint !== 'sql-server')
     provider = hint === 'postgres' ? 'postgres' : 'mysql';
   if (isFileProvider(provider))
-    return { provider, format: 'ado', fields: { file: dataSource ?? '' }, raw: null };
+    return {
+      provider,
+      format: 'ado',
+      // Microsoft.Data.Sqlite : `Password=` est la clé d'un fichier chiffré.
+      fields: {
+        file: dataSource ?? '',
+        ...(provider === 'sqlite' && password ? { encrypted: true } : {}),
+      },
+      ...(provider === 'sqlite' && password ? { password } : {}),
+      raw: null,
+    };
   if (provider === 'oracle') {
     const target = parseOracle(dataSource ?? '');
     // ODP.NET : « User Id=/ » pour l'authentification du système, « DBA Privilege=SYSDBA ».

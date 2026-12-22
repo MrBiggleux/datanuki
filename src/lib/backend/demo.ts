@@ -1385,6 +1385,10 @@ export const demoBackend: Backend = {
   async pickDatabaseFile(_title, provider) {
     return provider === 'duckdb' ? '~/Documents/ventes.duckdb' : '~/Documents/boutique.db';
   },
+  // Démonstration : d'après le nom du fichier.
+  async sqliteEncrypted(path) {
+    return /chiffr|crypt|cipher|coffre/i.test(path);
+  },
   // Démonstration : les fichiers « écrits » dans le dossier sont téléchargés un à un.
   async pickDirectory() {
     return 'datanuki';

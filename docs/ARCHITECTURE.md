@@ -65,6 +65,13 @@
   database allows it (PostgreSQL, MySQL, removal on Oracle), reported otherwise
   (`identity-change`).
   - **SQLite**: rusqlite, SQLite compiled into the application; cancellation through `interrupt`.
+    The SQLite compiled in is SQLCipher's, which reads plain files as before and encrypted ones with
+    their key (`ConnectionConfig.encrypted`, key in the keyring like a password). `content` tells a
+    plain file from another by its first bytes; `open_encrypted` tries the key (raw, then as a
+    passphrase when it could be both) with the formats 4 to 1 of SQLCipher, each checked by a first
+    read since SQLCipher accepts any key until then; errors never quote the key. Cryptography:
+    CommonCrypto on macOS and iPadOS, elsewhere a static OpenSSL built with the application (Perl
+    needed; on Windows, NASM on the `PATH` adds the AES instructions of the processor).
   - **PostgreSQL**: tokio-postgres; values read in binary format and decoded for all common
     types (exact decimals, dates, intervals, arrays, JSON, UUID, network); NOTICEs collected;
     cancellation through the protocol's cancel token; TLS through rustls.

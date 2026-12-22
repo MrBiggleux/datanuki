@@ -144,6 +144,7 @@ export const tauriBackend: Backend = {
         : { name: 'SQLite', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] };
     return pickFile(title, [filter, { name: '*', extensions: ['*'] }]);
   },
+  sqliteEncrypted: (path) => call<boolean>('sqlite_encrypted')({ path }),
   pickZipFile: (title) => pickFile(title, [{ name: 'ZIP', extensions: ['zip'] }]),
   pickDirectory: pickFolder,
   // « Enregistrer sous » ouvert par le moteur : le fichier choisi devient inscriptible.

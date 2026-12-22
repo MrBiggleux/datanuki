@@ -6,6 +6,11 @@ export const errors: Messages['errors'] = {
   tls: 'Connection encryption failed',
   databaseNotFound: 'Unknown database on this server',
   fileNotFound: 'File not found: {subject}',
+  databaseEncrypted:
+    'Encrypted file (enter its passphrase or key in the connection), or not an SQLite database: {subject}',
+  databaseKeyRejected: 'Passphrase or key rejected, or not an SQLCipher database: {subject}',
+  databaseNotEncrypted:
+    'This file is not encrypted: untick “Encrypted database” in the connection. {subject}',
   oracleClientMissing:
     'Oracle client not found: install Oracle Instant Client (64-bit) and add it to the PATH',
   sessionNotFound: 'Session closed: please reconnect',
@@ -91,9 +96,11 @@ export const errors: Messages['errors'] = {
   terminalAuth: 'This sign-in method is not offered with {subject} in the terminal yet',
   terminalReadOnly: '“{subject}” is read-only: no connected terminal',
   terminalMasked: 'The data of “{subject}” is masked: no connected terminal',
+  terminalEncrypted: 'The file of “{subject}” is encrypted: sqlite3 cannot open it',
   terminalConfirm: '“{subject}” is a production database: opening the terminal must be confirmed',
   extensionMissing: 'DuckDB extension “{subject}” to download',
   attachMasked: 'The data of “{subject}” is masked: the database is not attached',
+  attachEncrypted: 'The file of “{subject}” is encrypted: DuckDB cannot open it',
   updatesDisabled: 'Automatic updates are disabled on this computer (DATANUKI_UPDATES)',
   updateCheck: 'Could not check for updates ({subject} unreachable?)',
   updateUnavailable:

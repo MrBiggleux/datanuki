@@ -21,6 +21,7 @@ export const attach: Messages['attach'] = {
   refusals: {
     provider: 'Database type DuckDB cannot read',
     masked: 'Masked data: never attached',
+    encrypted: 'Encrypted file: DuckDB cannot open it',
     integrated: 'Integrated authentication not supported',
     memory: 'In-memory database',
   },

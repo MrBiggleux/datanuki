@@ -93,7 +93,7 @@ export const sr: HelpContent = {
       title: 'Veze',
       summary: 'Pravljenje, raspoređivanje, uvoz i provera veza.',
       keywords:
-        'jump list dock traka zadataka zakači baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion azure entra active directory',
+        'jump list dock traka zadataka zakači baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion azure entra active directory šifrovan sqlite sqlcipher tajna fraza ključ',
       blocks: [
         {
           type: 'p',
@@ -125,6 +125,11 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: 'Za bazu dostupnu samo sa **posredničkog servera**: u prozoru veze označite „Poveži se kroz SSH tunel”, zatim SSH server, njegov nalog i **lozinku** ili **privatni ključ** (OpenSSH ili PEM, sa lozinkom ključa ako je ima). Host i port baze su tada oni koje vidi SSH server („localhost”: sam SSH server). SSH tajna ide u privezak ključeva, kao i lozinka baze. Pri prvom povezivanju prikazuje se **otisak** ključa SSH servera: odobrite ga kada ga proverite; ključ koji se kasnije promeni biva odbijen. Tunel zahteva polja veze (bez niza za povezivanje) i, za imenovanu SQL Server instancu, njen port.',
+        },
+        { type: 'h', text: 'Šifrovani SQLite (SQLCipher)' },
+        {
+          type: 'p',
+          text: "Označite „**Šifrovana baza (SQLCipher)**” ispod fajla (označava se samo kada je fajl izabran preko „Pregledaj…” šifrovan), pa unesite njegovu **tajnu frazu** ili **sirovi ključ** od 64 heksadecimalne cifre (prihvataju se i `x'…'` i `0x…`). Čuva se u sistemskom privesku ključeva ili se traži pri svakom otvaranju. Fajlovi SQLCipher verzija 1 do 4, sa podrazumevanim podešavanjima, prepoznaju se bez ikakvog izbora; oni sa posebnim podešavanjima (veličina stranice, iteracije…) ne otvaraju se. DuckDB i `sqlite3` ne umeju da čitaju ove fajlove: ne priključuju se DuckDB kartici i nemaju povezan terminal.",
         },
         { type: 'h', text: 'Azure SQL i Microsoft Entra ID' },
         {

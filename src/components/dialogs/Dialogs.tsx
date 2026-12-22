@@ -4,7 +4,7 @@ import { FileCode2, KeyRound, Network, PenLine, TriangleAlert, Variable } from '
 import { useState } from 'react';
 import { useT } from '../../i18n';
 import { connectionTarget } from '../../lib/format';
-import type { SavedConnection } from '../../lib/types';
+import { isEncryptedFile, type SavedConnection } from '../../lib/types';
 import { useConnections } from '../../store/connections';
 import { useUi, type Choice } from '../../store/ui';
 import { connectionColor, ProviderBadge } from '../objectIcons';
@@ -561,11 +561,12 @@ function PasswordDialog({
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
   const submit = () => onDone({ password, remember });
+  const encrypted = isEncryptedFile(connection);
   return (
     <Modal
       open
       onClose={() => onDone(null)}
-      title={t('connection.prompt.title')}
+      title={t(encrypted ? 'connection.encrypted.key' : 'connection.prompt.title')}
       icon={<KeyRound size={18} />}
       width={420}
       className="password-dialog"
@@ -581,7 +582,12 @@ function PasswordDialog({
       }
     >
       <p className="muted">
-        {t('connection.prompt.body', { user: connection.username || '?', name: connection.name })}
+        {encrypted
+          ? t('connection.encrypted.prompt', { name: connection.name })
+          : t('connection.prompt.body', {
+              user: connection.username || '?',
+              name: connection.name,
+            })}
       </p>
       <input
         className="input"

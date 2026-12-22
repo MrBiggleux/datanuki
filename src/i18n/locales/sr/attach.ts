@@ -21,6 +21,7 @@ export const attach: Messages['attach'] = {
   refusals: {
     provider: 'Tip baze koji DuckDB ne čita',
     masked: 'Maskirani podaci: nikad se ne priključuje',
+    encrypted: 'Šifrovan fajl: DuckDB ne ume da ga otvori',
     integrated: 'Integrisana autentifikacija nije podržana',
     memory: 'Baza u memoriji',
   },

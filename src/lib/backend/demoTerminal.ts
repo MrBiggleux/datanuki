@@ -8,12 +8,13 @@
  */
 import type { EngineError } from '../../i18n/errors';
 import { PROVIDER_TOOLS, toolName } from '../terminal';
-import type {
-  SavedConnection,
-  TerminalEvent,
-  TerminalInfo,
-  TerminalOpenOptions,
-  TerminalProfile,
+import {
+  isEncryptedFile,
+  type SavedConnection,
+  type TerminalEvent,
+  type TerminalInfo,
+  type TerminalOpenOptions,
+  type TerminalProfile,
 } from '../types';
 
 const ESC = '\x1b';
@@ -507,6 +508,8 @@ export function demoSqlPlusLogin(
     throw { code: 'terminalReadOnly', subject: connection.name } satisfies EngineError;
   if (connection.masking?.enabled)
     throw { code: 'terminalMasked', subject: connection.name } satisfies EngineError;
+  if (isEncryptedFile(connection))
+    throw { code: 'terminalEncrypted', subject: connection.name } satisfies EngineError;
   if (connection.environment === 'production' && !confirmed)
     throw { code: 'terminalConfirm', subject: connection.name } satisfies EngineError;
   if (tool !== 'sqlplus')

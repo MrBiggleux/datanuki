@@ -1921,6 +1921,15 @@ pub async fn pick_files(
     Ok(granted(&state, picked, crate::file_access::Kind::File))
 }
 
+/// Le fichier choisi est-il une base SQLite chiffrée ? (Son début n'est pas celui d'une base
+/// SQLite : la fenêtre de connexion demande alors sa clé.)
+#[tauri::command]
+pub async fn sqlite_encrypted(state: State<'_, AppState>, path: String) -> CmdResult<bool> {
+    let path = std::path::PathBuf::from(path);
+    state.file_access.check(&path)?;
+    Ok(datanuki_core::drivers::sqlite::looks_encrypted(&path))
+}
+
 /// Sélecteur natif de dossier : le dossier choisi et son contenu deviennent lisibles.
 #[tauri::command]
 pub async fn pick_folder(

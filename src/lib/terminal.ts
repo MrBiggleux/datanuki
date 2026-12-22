@@ -6,12 +6,13 @@
 import type { MessageKey, Translate } from '../i18n';
 import { matchesShortcut, type ShortcutName } from './shortcuts';
 import { directoryOf } from './sql/sqlplus';
-import type {
-  Provider,
-  SavedConnection,
-  TerminalInfo,
-  TerminalProfile,
-  TerminalScript,
+import {
+  isEncryptedFile,
+  type Provider,
+  type SavedConnection,
+  type TerminalInfo,
+  type TerminalProfile,
+  type TerminalScript,
 } from './types';
 
 /** Interpréteurs dont le nom est traduit (« Invite de commandes »…). */
@@ -84,23 +85,25 @@ export const toolName = (tool: string, provider: Provider) =>
  * Raison d'un terminal connecté refusé (le moteur refuse de même, `check_connected`) ;
  * `missing` : outil absent du poste.
  */
-export type TerminalRefusal = 'readOnly' | 'masked' | 'missing';
+export type TerminalRefusal = 'readOnly' | 'masked' | 'encrypted' | 'missing';
 
 type TerminalConnection = Pick<
   SavedConnection,
-  'id' | 'name' | 'provider' | 'readOnly' | 'masking' | 'environment'
+  'id' | 'name' | 'provider' | 'readOnly' | 'masking' | 'environment' | 'encrypted'
 >;
 
 /**
  * Terminal connecté permis (SQL*Plus ou outil d'une base) ? Lecture seule : l'outil peut tout
- * modifier ; masquage (de la connexion ou imposé au poste) : il montrerait les données en clair.
+ * modifier ; masquage (de la connexion ou imposé au poste) : il montrerait les données en clair ;
+ * SQLite chiffré : `sqlite3` ne sait pas l'ouvrir.
  */
 export function connectedRefusal(
   connection: TerminalConnection,
   maskForced: boolean,
-): 'readOnly' | 'masked' | null {
+): Exclude<TerminalRefusal, 'missing'> | null {
   if (connection.readOnly) return 'readOnly';
   if (maskForced || connection.masking?.enabled) return 'masked';
+  if (isEncryptedFile(connection)) return 'encrypted';
   return null;
 }
 
