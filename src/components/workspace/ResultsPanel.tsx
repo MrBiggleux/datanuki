@@ -9,6 +9,7 @@ import {
   Download,
   History as HistoryIcon,
   Play,
+  RectangleEllipsis,
   Rows3,
   Search,
   Sparkles,
@@ -42,6 +43,7 @@ import {
 } from '../../lib/actions';
 import { explainError } from '../../lib/aiActions';
 import { blobFileName } from '../../lib/blob';
+import { queryKey, tableKey } from '../../lib/gridLayout';
 import { downloadCell } from '../../lib/blobActions';
 import { backend } from '../../lib/backend';
 import { isEngineError } from '../../i18n/errors';
@@ -406,6 +408,7 @@ function ViewSwitch({ run, sheetId }: { run: Run; sheetId: string }) {
   const geo = useMemo(() => !!columns && !!findGeo(columns, run.rows), [columns, run.rows]);
   const options: { value: ResultView; label: React.ReactNode; title: string }[] = [
     { value: 'grid', label: <Table2 size={14} />, title: t('chart.views.grid') },
+    { value: 'record', label: <RectangleEllipsis size={14} />, title: t('chart.views.record') },
     { value: 'chart', label: <ChartColumn size={14} />, title: t('chart.views.chart') },
     ...(geo || view === 'map'
       ? [{ value: 'map' as const, label: <MapIcon size={14} />, title: t('chart.views.map') }]
@@ -660,7 +663,10 @@ function RunView({ run, tabId, sheetId }: { run?: Run; tabId: string; sheetId: s
 function ViewedRun({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: string }) {
   const view = useResultViews((s) => s.byRun[`${sheetId}:${run.id}`] ?? 'grid');
   const columns = run.outcome!.columns;
-  if (view === 'grid') return <EditableGrid run={run} tabId={tabId} sheetId={sheetId} />;
+  // Astuce React : grille et fiche sont le même composant, au même endroit ; il garde son état
+  // (sélection, tri, filtres) quand on passe de l'une à l'autre.
+  if (view === 'grid' || view === 'record')
+    return <EditableGrid run={run} tabId={tabId} sheetId={sheetId} record={view === 'record'} />;
   return (
     <Suspense
       fallback={
@@ -683,7 +689,17 @@ function ViewedRun({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: 
  * (`lib/gridEditActions.ts`) : cellules, lignes ajoutées ou supprimées, en attente jusqu'à
  * « Appliquer ».
  */
-function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetId: string }) {
+function EditableGrid({
+  run,
+  tabId,
+  sheetId,
+  record,
+}: {
+  run: Run;
+  tabId: string;
+  sheetId: string;
+  record: boolean;
+}) {
   const key = editKey(sheetId, run.id);
   // Clés étrangères du résultat ; l'enregistrement lié n'est lu qu'à l'ouverture de sa fiche.
   const links = useResultLinks(tabId, run);
@@ -691,6 +707,14 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
   const enums = useResultEnums(tabId, run);
   // Feuille « Données » : tri par la base et filtres depuis une cellule.
   const dataSheet = useSheetValue(tabId, sheetId, (s) => !!s.data) ?? false;
+  const dataTable = useSheetValue(tabId, sheetId, (s) =>
+    s.data ? tableKey(s.data.object.schema, s.data.object.name) : undefined,
+  );
+  const layoutKey = useMemo(() => dataTable ?? queryKey(run.sql), [dataTable, run.sql]);
+  const onRecord = useCallback(
+    (on: boolean) => useResultViews.getState().set(`${sheetId}:${run.id}`, on ? 'record' : 'grid'),
+    [sheetId, run.id],
+  );
   const dataOrder = useSheetValue(tabId, sheetId, (s) => s.data?.order[0]);
   const [linked, setLinked] = useState<{ target: LinkTarget; anchor: DOMRect } | null>(null);
   const openLink = useCallback(
@@ -792,6 +816,9 @@ function EditableGrid({ run, tabId, sheetId }: { run: Run; tabId: string; sheetI
         onRowHistory={rowHistory}
         truncated={outcome.truncated}
         onProfileAll={profileAll}
+        layoutKey={run.set && run.set > 1 ? `${layoutKey}:${run.set}` : layoutKey}
+        record={record}
+        onRecord={onRecord}
         {...(dataSheet
           ? {
               serverSort: dataOrder ?? null,

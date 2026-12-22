@@ -1,0 +1,55 @@
+export const gridFilter = {
+  menu: 'Filtrer la colonne…',
+  menuOf: 'Filtrer la colonne « {column} »',
+  remove: 'Retirer le filtre',
+  clear: 'Tout retirer',
+  count: '{shown} lignes sur {total}',
+  countRead: '{shown} lignes sur les {total} lues',
+  truncated:
+    'Toutes les lignes du résultat ne sont pas lues : « Toutes les lignes » les fait filtrer aussi.',
+  local: 'Sur les lignes lues',
+  from: 'De',
+  to: 'À',
+  search: 'Chercher parmi {count} valeurs',
+  emptyText: '(texte vide)',
+  more: '… et {count} autres : affiner la recherche',
+  noValue: 'Aucune valeur',
+  noRows: 'Aucune ligne ne correspond aux filtres',
+  ops: {
+    '=': '=',
+    '<>': '≠',
+    '<': '<',
+    '<=': '≤',
+    '>': '>',
+    '>=': '≥',
+    contains: 'contient',
+    'not-contains': 'ne contient pas',
+    starts: 'commence par',
+    between: 'entre',
+    in: 'parmi',
+    'not-in': 'sauf',
+    empty: 'est vide',
+    'not-empty': 'n’est pas vide',
+  },
+};
+
+export const gridLayout = {
+  moveLeft: 'Déplacer vers la gauche',
+  moveRight: 'Déplacer vers la droite',
+  reset: 'Largeurs et ordre d’origine',
+  fit: 'Glisser : largeur ; double-clic : ajuster au contenu',
+};
+
+export const gridRecord = {
+  first: 'Première ligne',
+  previous: 'Ligne précédente (←)',
+  next: 'Ligne suivante (→)',
+  last: 'Dernière ligne',
+  row: 'Ligne',
+  find: 'Chercher un champ',
+  clear: 'Effacer',
+  hideEmpty: 'Masquer les champs vides',
+  fields: '{shown} champs sur {total}',
+  none: 'Aucune ligne à montrer',
+  back: 'Grille',
+};

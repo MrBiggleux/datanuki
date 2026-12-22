@@ -285,6 +285,7 @@ export const workspace: Messages['workspace'] = {
     copySelectionList: 'Copy the selection as a list: {quote}a{quote}, {quote}b{quote}',
     selectColumn: 'Select the column',
     selectRow: 'Select the row (Shift + click: several rows)',
+    showRecord: 'Show as a record',
     copySql: 'Copy the query',
     close: 'Close the result',
     closeOthers: 'Close other results',

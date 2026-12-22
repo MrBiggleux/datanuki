@@ -412,6 +412,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   aggregate queries around the sheet's query for the whole result, masked columns counted only and
   their values returned under the column name so the engine masks them), `lib/columnProfileActions.ts`
   (named run `column-profile`), `workspace/ColumnProfile.tsx`.
+- Column filters, layout and record view of the grid (issue #8): `lib/gridFilters.ts` (tested: operators per
+  column kind, tests, distinct values; on the rows read, before edits, so an edited row never vanishes; the
+  "Edit data" sheet filters through the database instead), `workspace/ColumnFilter.tsx` (`ColumnFilterCard`,
+  `FilterBar`); `lib/gridLayout.ts` (tested: unique column keys, displayed order, `queryKey` / `tableKey`:
+  digests, never the query itself), `store/gridLayouts.ts` (persisted, 300 at most), `layoutKey` of
+  `ResultGrid`. In `ResultGrid`, `col` is the index in the result, but the selection, its bounds and the search
+  matches count in displayed positions (`cols[position]`, `positions[col]`). Record view: `record` / `onRecord`
+  (view `record` of `store/resultViews.ts`, same component so its state is kept), `RecordBar`, `cellOf` shared
+  with the grid.
 - Result sections on one or more columns: `lib/gridGroups.ts` (tested: `order` reordered,
   collapsed groups removed with their subgroups, interleaved banners), `ResultGrid` (`groupBy`,
   `GroupRow`, `scrollToRow` to go from a row to its place in the displayed list). Footer

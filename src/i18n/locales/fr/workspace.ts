@@ -290,6 +290,7 @@ export const workspace = {
     copySelectionList: 'Copier la sélection en liste : {quote}a{quote}, {quote}b{quote}',
     selectColumn: 'Sélectionner la colonne',
     selectRow: 'Sélectionner la ligne (Maj + clic : plusieurs lignes)',
+    showRecord: 'Afficher en fiche',
     copySql: 'Copier la requête',
     close: 'Fermer le résultat',
     closeOthers: 'Fermer les autres résultats',

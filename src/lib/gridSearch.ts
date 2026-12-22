@@ -24,7 +24,7 @@ function foldChar(ch: string) {
   return folded.length === 1 ? folded : ch.toLowerCase().length === 1 ? ch.toLowerCase() : ch;
 }
 
-const fold = (text: string) => Array.from(text, foldChar).join('');
+export const fold = (text: string) => Array.from(text, foldChar).join('');
 
 /** Prépare le texte cherché ; `null` s'il est vide. */
 export function needleOf(query: string, exact: boolean): string | null {

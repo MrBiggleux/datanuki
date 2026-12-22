@@ -543,6 +543,13 @@
   the front).
 - **Virtualized lists** (object tree, grid, `@tanstack/react-virtual`): only the visible rows
   are drawn.
+- **Column filters, layout and record view of a result** (`lib/gridFilters.ts`,
+  `lib/gridLayout.ts`, both tested; `ResultGrid`): filters apply in the interface, to the rows
+  read; `useDeferredValue` keeps typing smooth on large results. Widths and order are kept in
+  local storage (`store/gridLayouts.ts`) under a digest of the query, never its text. The data
+  keeps its column indexes: only the drawing, the selection and the copies follow the displayed
+  order. The record view is the same component as the grid, so the selection, the filters and
+  pending edits survive the switch.
 - **Themes**: CSS variables per palette (`data-palette`) and family (`data-kind`) on `<html>`
   (taken from Gitsune); the editor and syntax highlighting use the same variables. Accent of
   the Datanuki themes: the blue of the icon background (`#3d82f0`, darker in light themes to

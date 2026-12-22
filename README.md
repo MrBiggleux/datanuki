@@ -171,6 +171,10 @@
   Or, as an alternative source, a **table of a shared database** (saved connection, table
   `DATANUKI_SNIPPETS` created on request; no Git, changes visible at once, concurrent edits
   detected).
+- **Column filters, layout and record view** of a result: a funnel in each header
+  (condition or ticked values, on the rows read, without running the query again); columns
+  moved by dragging their header, widths and order remembered per query; a record view (one
+  row, its fields one below the other) for very wide tables.
 - **Sections in results** (column header menu: "Group by…", then
   "Also group by…" for nested levels), without touching the query: rows
   gathered by value under a collapsible band (column, value, row count),

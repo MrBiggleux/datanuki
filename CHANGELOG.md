@@ -20,6 +20,9 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Attached databases: in a “Data files” tab or the workbench, “Attach a database…” attaches a saved PostgreSQL, MySQL, MariaDB, SQLite or DuckDB connection read-only, to join a production table with a CSV, or two databases, in one query; the password stays in the keychain (handed to DuckDB through a temporary secret, removed right away), masked connections are never attached, and the DuckDB extension a database needs is downloaded only after you agree
 * Export to Parquet: the Export window writes a result or a whole table as a typed, compressed Parquet file (integers, decimals with their precision, dates, timestamps with their time zone, binaries)
 * Copy to another connection: “Copy to another connection…” on a table, on several tables (menu of the Tables folder) or on a result writes the rows straight into another saved database, even of another type (Oracle to PostgreSQL, a result to the “Local data” workbench…); the table is created with its types translated, its keys and indexes, or the rows are added to an existing table whose columns are matched by name; rows stream without any limit, with progress and Stop, all or nothing per table
+* Column filters in every result: the funnel of a column header keeps the rows that contain a text, are greater than a value, fall between two dates, are empty…, or whose value is ticked in a list; “Filter on this value” and “Exclude this value” in a cell’s menu; the query is not run again
+* Column widths and order: drag a header to move its column, double-click its edge to fit the content; the layout is remembered per query (per table in “Edit data”)
+* Record view of a result, for very wide tables: one row at a time, its fields one below the other, with field search, empty fields hidden on demand, arrow keys to go from row to row, and editing as in the grid
 * “Seasons” themes, dark and light, replace the festive themes: their colors follow the occasion of the day (Christmas, New Year, Easter, otherwise winter, spring, summer or autumn), with a discreet animated sky (snow, confetti and fireworks, petals, fireflies or leaves); all year round the logo and the window icon wear the occasion’s accessory (Santa hat, party hat, bunny ears, woolly hat, flower crown, straw hat, beret). Settings › Appearance › Seasons and holidays: occasion, hemisphere, Western or Orthodox holiday calendar
 
 ### 🐛 Fixes
@@ -27,6 +30,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Results: only the same query run again updates its result tab; another query, or the same one edited, opens its own tab again instead of replacing the displayed one
 * Security: a binary value or an EXEC statement starting with many repeated comments no longer freezes the interface; the password of the utPLSQL account prepared by “Prepare tests…” is drawn evenly over all its characters
 * Export and import: SQL export of a DuckDB table writes binary values that DuckDB accepts; importing a file into a wide Oracle table no longer exceeds its limit of 999 values per statement
+* Results: pasting several rows into a sorted grid fills the rows as displayed, no longer in the order of the query
 
 ## 0.8.2 (2026-12-18)
 

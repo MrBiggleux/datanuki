@@ -82,6 +82,25 @@ describe('coller dans la grille', () => {
     ]);
   });
 
+  it('suit les lignes et les colonnes affichées (filtre, tri, colonnes déplacées)', () => {
+    const { changes, updated, added } = applyPaste(
+      target,
+      columns,
+      rows,
+      NO_CHANGES,
+      [
+        ['11', 'x'],
+        ['21', 'y'],
+      ],
+      { row: 0, col: 0 },
+      // Seule la deuxième ligne est visible, PRICE placée avant NAME.
+      { rows: [1], cols: [2, 1, 0, 3] },
+    );
+    expect([updated, added]).toEqual([1, 1]);
+    expect(changes.edits).toEqual({ 1: { 1: 'x', 2: '11' } });
+    expect(changes.inserted).toEqual([[undefined, 'y', '21', undefined]]);
+  });
+
   it('ajoute à la fin, par nom de colonne, sans toucher aux colonnes masquées', () => {
     const masked = [columns[0], meta('NAME', 'text', true), columns[2], columns[3]];
     const { changes, added } = applyPaste(

@@ -94,6 +94,12 @@ export function pastedValue(raw: string, column: ColumnMeta): CellValue {
   }
 }
 
+/** Lignes et colonnes montrées (indices dans le résultat), tri, filtres et ordre compris. */
+export interface DisplayedGrid {
+  rows: readonly number[];
+  cols: readonly number[];
+}
+
 export interface PasteResult {
   changes: GridChanges;
   /** Lignes modifiées et ajoutées. */
@@ -106,6 +112,8 @@ export interface PasteResult {
  * fin), les lignes existantes sont modifiées puis les suivantes ajoutées. Colonnes non
  * modifiables (calculées, binaires, masquées) laissées de côté ; une ligne ajoutée garde la
  * valeur par défaut de la base dans les colonnes non collées.
+ * `view` : lignes et colonnes affichées, dans leur ordre ; `start` y compte ses positions, pour ne
+ * jamais écrire dans une ligne masquée par un filtre.
  */
 export function applyPaste(
   target: EditTarget,
@@ -114,6 +122,10 @@ export function applyPaste(
   changes: GridChanges,
   cells: string[][],
   start: { row: number; col: number } | null,
+  view: DisplayedGrid = {
+    rows: [...rows, ...changes.inserted].map((_, i) => i),
+    cols: columns.map((_, i) => i),
+  },
 ): PasteResult {
   let data = cells;
   let mapping: (number | null)[];
@@ -122,15 +134,16 @@ export function applyPaste(
     mapping = header;
     data = data.slice(1);
   } else {
-    const first = start?.col ?? columns.findIndex((c, i) => editableColumn(target, c, i));
-    mapping = (data[0] ?? []).map((_, k) => (first + k < columns.length ? first + k : null));
+    const first = start?.col ?? view.cols.findIndex((c) => editableColumn(target, columns[c], c));
+    mapping = (data[0] ?? []).map((_, k) => view.cols[first + k] ?? null);
   }
   let next = changes;
   let updated = 0;
   let added = 0;
   const total = rows.length + changes.inserted.length;
+  const { rows: order } = view;
   data.forEach((line, k) => {
-    const row = start ? start.row + k : total + added;
+    const row = (start ? order[start.row + k] : undefined) ?? total + added;
     if (row >= rows.length + next.inserted.length) {
       // Nouvelle ligne : valeurs par défaut, puis les cellules collées.
       next = { ...next, inserted: [...next.inserted, columns.map(() => undefined)] };

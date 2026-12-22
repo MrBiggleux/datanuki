@@ -303,6 +303,7 @@ export const workspace: Messages['workspace'] = {
     copySelectionList: 'Kopiraj izbor kao listu: {quote}a{quote}, {quote}b{quote}',
     selectColumn: 'Izaberi kolonu',
     selectRow: 'Izaberi red (Shift + klik: više redova)',
+    showRecord: 'Prikaži kao zapis',
     copySql: 'Kopiraj upit',
     close: 'Zatvori rezultat',
     closeOthers: 'Zatvori ostale rezultate',

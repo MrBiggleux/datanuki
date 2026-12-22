@@ -40,6 +40,7 @@ import { journal } from './journal';
 import { profile } from './profile';
 import { structure } from './structure';
 import { dataView } from './dataView';
+import { gridFilter, gridLayout, gridRecord } from './gridTools';
 import { masking } from './masking';
 import { runbooks } from './runbooks';
 import { debugger_ } from './debugger';
@@ -105,6 +106,9 @@ export const en: Messages = {
   profile,
   structure,
   dataView,
+  gridFilter,
+  gridLayout,
+  gridRecord,
   masking,
   runbooks,
   debugger: debugger_,
