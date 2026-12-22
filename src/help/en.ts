@@ -331,6 +331,28 @@ export const en: HelpContent = {
         },
       ],
     },
+    copy: {
+      title: 'Copy between connections',
+      summary: 'Copy tables or a result to another database, from one type to another.',
+      keywords:
+        'copy table result another connection database transfer migrate target schema oracle postgres sqlite duckdb',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Copy to another connection…** (menu of a table or a view, menu of the Tables folder to choose several, button next to Export for a result) writes the rows to another saved database, even of another type: an Oracle table to PostgreSQL, a result to the “Local data” workbench…',
+        },
+        {
+          type: 'list',
+          items: [
+            'Choose the **destination** (connection and schema), tick the tables and adjust their names. A missing table is **created**; if it exists, the rows are **added** to it, or replace its own (“Empty, then copy”), columns being matched by name regardless of case and accents.',
+            '**Created table**: types translated into those of the target database, comments and simple default values; optionally, primary key and numbering, indexes and constraints, foreign keys between the tables copied together. “Show the script” displays it before copying; what has no equivalent is reported.',
+            '**All or nothing** per table: an error or “Stop” leaves no row, nor a half-filled table. Tables follow the order of their foreign keys; the copy stops at the first one that fails.',
+            'Rows **stream** from one database to the other, with no limit and without going through the grid. For a result, the whole query is read again.',
+            'A **read-only** connection is never a destination; a **production** connection asks for confirmation. Columns **masked** at the source are copied masked, never in clear.',
+          ],
+        },
+      ],
+    },
     params: {
       title: 'Parameterised queries',
       summary: 'Run a query taken from a log, without its values.',

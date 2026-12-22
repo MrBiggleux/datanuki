@@ -294,6 +294,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Importing data into a table: engine `import.rs` (tested: CSV, workbooks through calamine,
   literals, batched INSERT; all or nothing), commands `preview_data_file`, `import_data`,
   `import_cancel`; `lib/dataImport.ts` (tested), `ImportDataDialog`.
+- Copy to another connection (issue #16): engine `copy.rs` (tested, also on real servers: `CopyRequest`,
+  `Sessions::copy_table`: `Driver::scan` of the source session, through its masker, into batched INSERTs of the
+  target session, one transaction per table, `prepare` / `finish` / `undo` written by the UI), commands
+  `copy_table` / `copy_cancel`; `lib/tableCopy.ts` (tested: `neutralType` per source database → `renderType` per
+  target, `targetName`, `targetDefault`, `planCreate`, `planAppend`, `copyOrder`, `copyRefusal`),
+  `lib/tableCopyActions.ts` (`openCopy`, target session opened by the window then closed, `runCopies` stops at the
+  first failure), `CopyTablesDialog` (menus of a table, a view and the Tables folder, button of `ResultsPanel`);
+  demo: `copyTable` in `demo.ts`, `demoCopy.ts` (copies replayed in every session of the target). A new database:
+  its type names in `neutralType` and `renderType`, its literals in `copy.rs`.
 - Dependencies of an object: `Driver::dependencies` (catalog for PostgreSQL, SQL Server,
   Oracle, MySQL / MariaDB; by default `by_text` in `dependencies.rs`, tested, rows read by
   `dependency_rows`), command `dependencies`; one direction at a time for the window

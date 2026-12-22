@@ -98,6 +98,14 @@
   computes each node's own share (actual time, otherwise cost) and flags full scans, hot spots,
   wrong estimates and spills. With ANALYZE, the query's effects are rolled back (transaction or
   savepoint).
+- **Copy between connections** (`copy.rs`, tested on real PostgreSQL and MariaDB servers, issue #16):
+  `Sessions::copy_table` streams a query of one session (`Driver::scan`) into batched INSERTs on
+  another one, in one transaction per table: `prepare` (CREATE TABLE), optional DELETE, rows,
+  `finish` (indexes, foreign keys, sequence), commit; anything else rolls back, and `undo` drops
+  the created table where DDL commits by itself (Oracle, MySQL, MariaDB). Rows go through the
+  source session's masker. The UI writes the statements (`lib/tableCopy.ts`, tested: neutral
+  types between databases, names, defaults, keys, table order) and runs one table after the other
+  on a session opened for the copy (`lib/tableCopyActions.ts`, `CopyTablesDialog`).
 - **Comparison** (`compare.rs`, tested, including against a real PostgreSQL): `snapshot` reads
   a schema (objects, columns in one query, `Driver::schema_design` for the indexes, keys and
   CHECKs of every table, `Driver::schema_sources` for definitions); network drivers replace the

@@ -5,6 +5,7 @@ import {
   CircleCheck,
   CircleStop,
   Copy,
+  CopyPlus,
   Download,
   History as HistoryIcon,
   Play,
@@ -46,6 +47,7 @@ import { backend } from '../../lib/backend';
 import { isEngineError } from '../../i18n/errors';
 import { useAiEnabled } from '../../store/assist';
 import { formatDuration, formatElapsed, relativeTime } from '../../lib/format';
+import { openCopy, resultName } from '../../lib/tableCopyActions';
 import { withShortcut } from '../../lib/shortcuts';
 import { requestGridSearch } from '../../store/gridSearch';
 import { useHistory } from '../../store/history';
@@ -370,6 +372,25 @@ function RunInfo({
           }
         >
           <Download size={14} /> {t('workspace.results.export')}
+        </button>
+      )}
+      {/* Un seul jeu de résultats : la requête est relue en flux par la copie. */}
+      {outcome.resultId && run.query && !(run.set && run.set > 1) && (
+        <button
+          type="button"
+          className="icon-btn small"
+          title={t('copy.menuResult')}
+          aria-label={t('copy.menuResult')}
+          onClick={() =>
+            openCopy(tabId, {
+              kind: 'result',
+              name: resultName(run.query!),
+              query: run.query!,
+              columns: outcome.columns,
+            })
+          }
+        >
+          <CopyPlus size={14} />
         </button>
       )}
     </div>

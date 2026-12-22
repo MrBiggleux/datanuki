@@ -107,6 +107,7 @@ export const errors = {
   edmxUnreadable: 'EDMX illisible',
   edmxNotV3: 'Ce fichier n’est pas un EDMX d’Entity Framework 6 (EDMX v3).',
   edmxIncomplete: 'EDMX incomplet : modèles de stockage, conceptuel ou correspondances absents.',
+  copyReadOnly: 'La base cible est en lecture seule',
   unsupported: 'Opération non prise en charge',
   unknown: 'Erreur inattendue',
   withDetail: '{message} : {detail}',

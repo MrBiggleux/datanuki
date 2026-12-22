@@ -325,6 +325,12 @@ export const tauriBackend: Backend = {
     return invoke('import_data', { request, opId, onProgress: channel });
   },
   importCancel: (opId) => invoke('import_cancel', { opId }),
+  copyTable: (request, opId, onProgress) => {
+    const channel = new Channel<number>();
+    channel.onmessage = onProgress;
+    return invoke('copy_table', { request, opId, onProgress: channel });
+  },
+  copyCancel: (opId) => invoke('copy_cancel', { opId }),
   exportQuery: (sessionId, sql, path, options, opId, onProgress) => {
     const channel = new Channel<number>();
     channel.onmessage = onProgress;

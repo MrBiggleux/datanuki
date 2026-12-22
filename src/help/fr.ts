@@ -331,6 +331,28 @@ export const fr: HelpContent = {
         },
       ],
     },
+    copy: {
+      title: 'Copie entre connexions',
+      summary: 'Copier des tables ou un résultat vers une autre base, d’un type à l’autre.',
+      keywords:
+        'copier copie table résultat autre connexion base transférer migrer schéma cible oracle postgres sqlite duckdb',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Copier vers une autre connexion…** (menu d’une table ou d’une vue, menu du dossier Tables pour en choisir plusieurs, bouton à côté d’Exporter pour un résultat) écrit les lignes dans une autre base enregistrée, même d’un autre type : une table d’Oracle vers PostgreSQL, un résultat vers l’atelier « Données locales »…',
+        },
+        {
+          type: 'list',
+          items: [
+            'Choisissez la **destination** (connexion et schéma), cochez les tables et ajustez leur nom. Une table absente est **créée** ; si elle existe, les lignes y sont **ajoutées**, ou la remplacent (« Vider puis copier »), colonnes rapprochées par leur nom sans tenir compte de la casse ni des accents.',
+            '**Table créée** : types traduits dans ceux de la base cible, commentaires et valeurs par défaut simples ; au choix, clé primaire et numérotation, index et contraintes, clés étrangères entre les tables copiées ensemble. « Voir le script » le montre avant de copier ; ce qui n’a pas d’équivalent est signalé.',
+            '**Tout ou rien** par table : une erreur ou « Arrêter » ne laisse aucune ligne, ni de table à moitié remplie. Les tables se suivent dans l’ordre de leurs clés étrangères ; la copie s’arrête à la première qui échoue.',
+            'Les lignes passent **au fil de l’eau** d’une base à l’autre, sans limite ni passage par la grille. Pour un résultat, la requête est relue en entier.',
+            'Une connexion en **lecture seule** n’est jamais une destination ; une connexion de **production** demande une confirmation. Colonnes **masquées** à la source : copiées masquées, jamais en clair.',
+          ],
+        },
+      ],
+    },
     params: {
       title: 'Requêtes paramétrées',
       summary: 'Exécuter une requête reprise d’un journal, sans ses valeurs.',

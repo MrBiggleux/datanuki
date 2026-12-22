@@ -19,12 +19,14 @@
 * Radionica „Lokalni podaci”: Fajl › „Otvori radionicu „Lokalni podaci”” otvara DuckDB bazu sačuvanu na ovom računaru, u kojoj prevučene datoteke ostaju kao pogledi, a `CREATE TABLE … AS SELECT …` čuva rezultate od jedne sesije do druge
 * Priključene baze: u kartici „Datoteke sa podacima” ili u radionici, „Priključi bazu…” priključuje sačuvanu PostgreSQL, MySQL, MariaDB, SQLite ili DuckDB konekciju samo za čitanje, da bi se produkciona tabela spojila sa CSV-om, ili dve baze, u jednom upitu; lozinka ostaje u privesku ključeva (predaje se DuckDB-u kroz privremenu tajnu, odmah obrisanu), maskirane konekcije se nikad ne priključuju, a potrebno DuckDB proširenje preuzima se tek uz vašu saglasnost
 * Izvoz u Parquet: prozor Izvezi upisuje rezultat ili celu tabelu u tipizovanu, komprimovanu Parquet datoteku (celi brojevi, decimalni sa svojom preciznošću, datumi, vremenske oznake sa vremenskom zonom, binarni podaci)
+* Kopiranje u drugu konekciju: „Kopiraj u drugu konekciju…” na tabeli, na više tabela (meni fascikle Tabele) ili na rezultatu upisuje redove direktno u drugu sačuvanu bazu, čak i drugog tipa (Oracle u PostgreSQL, rezultat u radionicu „Lokalni podaci”…); tabela se pravi sa prevedenim tipovima, ključevima i indeksima, ili se redovi dodaju postojećoj tabeli čije se kolone uparuju po nazivu; redovi prolaze bez ograničenja, uz prikaz napretka i dugme Zaustavi, sve ili ništa po tabeli
 * Teme „Godišnja doba”, tamna i svetla, zamenjuju praznične teme: njihove boje prate priliku dana (Božić, Nova godina, Uskrs, inače zima, proleće, leto ili jesen), uz diskretno animirano nebo (sneg, konfete i vatromet, latice, svici ili lišće); tokom cele godine logo i ikona prozora nose dodatak prilike (kapu Deda Mraza, šešir za proslavu, zečje uši, vunenu kapu, venac od cveća, slameni šešir, beretku). Podešavanja › Izgled › Godišnja doba i praznici: prilika, hemisfera, zapadni ili pravoslavni kalendar praznika
 
 ### 🐛 Ispravke
 
 * Rezultati: samo isti upit izvršen ponovo ažurira svoju karticu rezultata; drugi upit, ili isti izmenjen, ponovo otvara svoju karticu umesto da zameni prikazanu
 * Bezbednost: binarna vrednost ili EXEC naredba koja počinje mnogim ponovljenim komentarima više ne zamrzava interfejs; lozinka utPLSQL naloga koji priprema „Pripremi testove…” bira se ravnomerno među svim njenim znakovima
+* Izvoz i uvoz: SQL izvoz DuckDB tabele upisuje binarne vrednosti koje DuckDB prihvata; uvoz datoteke u široku Oracle tabelu više ne prelazi njeno ograničenje od 999 vrednosti po naredbi
 
 ## 0.8.2 (2026-12-18)
 

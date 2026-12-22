@@ -106,6 +106,7 @@ export const errors: Messages['errors'] = {
   edmxUnreadable: 'Nečitljiv EDMX',
   edmxNotV3: 'Ova datoteka nije EDMX za Entity Framework 6 (EDMX v3).',
   edmxIncomplete: 'Nepotpun EDMX: nedostaju model skladišta, konceptualni model ili mapiranja.',
+  copyReadOnly: 'Odredišna baza je samo za čitanje',
   unsupported: 'Operacija nije podržana',
   unknown: 'Neočekivana greška',
   withDetail: '{message}: {detail}',

@@ -420,7 +420,7 @@ pub fn literal(
     }
 }
 
-fn quoted(provider: Provider, value: &str) -> String {
+pub(crate) fn quoted(provider: Provider, value: &str) -> String {
     let mut text = value.replace('\'', "''");
     if matches!(provider, Provider::Mysql | Provider::Mariadb) {
         text = text.replace('\\', "\\\\");
@@ -433,10 +433,11 @@ fn quoted(provider: Provider, value: &str) -> String {
 }
 
 /// Lignes par instruction : plusieurs lignes par INSERT, sans dépasser les limites (1000
-/// lignes par VALUES pour SQL Server ; INSERT ALL pour Oracle).
-fn batch_size(provider: Provider) -> usize {
+/// lignes par VALUES pour SQL Server ; INSERT ALL pour Oracle, dont la documentation limite
+/// l'ensemble des colonnes citées à 999).
+pub(crate) fn batch_size(provider: Provider, columns: usize) -> usize {
     match provider {
-        Provider::Oracle => 100,
+        Provider::Oracle => (999 / columns.max(1)).clamp(1, 100),
         _ => 500,
     }
 }
@@ -453,18 +454,20 @@ pub fn insert_statement(
         .map(|c| c.name.as_str())
         .collect::<Vec<_>>()
         .join(", ");
+    insert_rows(provider, &format!("{table} ({names})"), rows)
+}
+
+/// `insert_statement` dont la cible est déjà écrite (`table (colonnes)`).
+pub(crate) fn insert_rows(provider: Provider, target: &str, rows: &[Vec<String>]) -> String {
     if provider == Provider::Oracle {
         let into: Vec<String> = rows
             .iter()
-            .map(|r| format!("INTO {table} ({names}) VALUES ({})", r.join(", ")))
+            .map(|r| format!("INTO {target} VALUES ({})", r.join(", ")))
             .collect();
         return format!("INSERT ALL\n{}\nSELECT 1 FROM dual", into.join("\n"));
     }
     let values: Vec<String> = rows.iter().map(|r| format!("({})", r.join(", "))).collect();
-    format!(
-        "INSERT INTO {table} ({names}) VALUES\n{}",
-        values.join(",\n")
-    )
+    format!("INSERT INTO {target} VALUES\n{}", values.join(",\n"))
 }
 
 /// Importe les lignes du fichier dans la table, par lots ; `progress` reçoit le nombre de
@@ -513,7 +516,7 @@ async fn insert_all(
             .await?;
     }
     let mut done = 0;
-    for chunk in rows.chunks(batch_size(provider)) {
+    for chunk in rows.chunks(batch_size(provider, request.columns.len())) {
         if cancel.load(Ordering::Relaxed) {
             return Err(err!(Cancelled));
         }

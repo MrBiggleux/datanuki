@@ -57,6 +57,7 @@ import { diagnosis } from './diagnosis';
 import { terminal } from './terminal';
 import { updates } from './updates';
 import { attach } from './attach';
+import { copy } from './copy';
 import { dataFiles } from './dataFiles';
 import { seasons } from './seasons';
 
@@ -121,6 +122,7 @@ export const fr = {
   terminal,
   updates,
   attach,
+  copy,
   dataFiles,
   seasons,
 };

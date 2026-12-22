@@ -181,6 +181,8 @@ pub enum ErrorCode {
     /// Archive d'Instant Client abîmée (taille ou somme SHA-256) ou qui n'en est pas une
     /// (`subject` : le fichier).
     OracleClientArchive,
+    /// Copie refusée : la connexion cible est en lecture seule.
+    CopyReadOnly,
     Task,
     Unsupported,
 }

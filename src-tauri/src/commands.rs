@@ -1420,6 +1420,31 @@ pub async fn import_data(
     result
 }
 
+/// Copie le résultat d'une requête dans une table d'une autre session ; la progression (lignes
+/// écrites) arrive par `on_progress`, `copy_cancel` l'interrompt sans rien laisser.
+#[tauri::command]
+pub async fn copy_table(
+    state: State<'_, AppState>,
+    request: datanuki_core::copy::CopyRequest,
+    op_id: String,
+    on_progress: Channel<usize>,
+) -> CmdResult<datanuki_core::copy::CopyResult> {
+    let cancel = state.compare_jobs.start(&op_id);
+    let result = state
+        .sessions
+        .copy_table(&request, &cancel, &mut |rows| {
+            let _ = on_progress.send(rows);
+        })
+        .await;
+    state.compare_jobs.finish(&op_id);
+    result
+}
+
+#[tauri::command]
+pub fn copy_cancel(state: State<'_, AppState>, op_id: String) {
+    state.compare_jobs.cancel(&op_id);
+}
+
 /// Exporte tout le résultat d'une requête, relue en flux dans la session de l'onglet ; la
 /// progression (lignes écrites) arrive par `on_progress`, `export_cancel` l'interrompt.
 #[tauri::command]

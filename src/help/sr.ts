@@ -331,6 +331,28 @@ export const sr: HelpContent = {
         },
       ],
     },
+    copy: {
+      title: 'Kopiranje između konekcija',
+      summary: 'Kopiranje tabela ili rezultata u drugu bazu, iz jednog tipa u drugi.',
+      keywords:
+        'kopiraj kopiranje tabela rezultat druga konekcija baza prenos migracija odredišna šema oracle postgres sqlite duckdb',
+      blocks: [
+        {
+          type: 'p',
+          text: '**Kopiraj u drugu konekciju…** (meni tabele ili pogleda, meni fascikle Tabele za izbor više njih, dugme pored Izvoza za rezultat) upisuje redove u drugu sačuvanu bazu, čak i drugog tipa: Oracle tabelu u PostgreSQL, rezultat u radionicu „Lokalni podaci”…',
+        },
+        {
+          type: 'list',
+          items: [
+            'Izaberite **odredište** (konekciju i šemu), označite tabele i po potrebi promenite njihove nazive. Tabela koja ne postoji se **pravi**; ako postoji, redovi joj se **dodaju** ili zamenjuju njene („Isprazni, pa kopiraj”), a kolone se uparuju po nazivu, bez obzira na velika slova i akcente.',
+            '**Napravljena tabela**: tipovi prevedeni u tipove odredišne baze, komentari i jednostavne podrazumevane vrednosti; po izboru primarni ključ i numerisanje, indeksi i ograničenja, strani ključevi između tabela koje se kopiraju zajedno. „Prikaži skriptu” je pokazuje pre kopiranja; ono što nema ekvivalent se prijavljuje.',
+            '**Sve ili ništa** po tabeli: greška ili „Zaustavi” ne ostavlja nijedan red, ni napola popunjenu tabelu. Tabele idu redosledom svojih stranih ključeva; kopiranje staje na prvoj koja ne uspe.',
+            'Redovi prolaze **tokom čitanja** iz jedne baze u drugu, bez ograničenja i bez prolaska kroz mrežu. Za rezultat se ceo upit ponovo čita.',
+            'Konekcija **samo za čitanje** nikada nije odredište; **produkciona** konekcija traži potvrdu. Kolone **maskirane** na izvoru kopiraju se maskirane, nikada u čistom obliku.',
+          ],
+        },
+      ],
+    },
     params: {
       title: 'Parametrizovani upiti',
       summary: 'Izvršavanje upita preuzetog iz dnevnika, bez njegovih vrednosti.',

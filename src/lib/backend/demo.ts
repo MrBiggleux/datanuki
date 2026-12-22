@@ -60,6 +60,7 @@ import { exportText } from '../exportText';
 import { COMMENTS } from '../ddl/comment';
 import { triggerHeader } from '../ddl/trigger';
 import { demoComment, interceptComment, seedComments } from './demoComments';
+import { copyDdl, rememberCopy, replayCopies } from './demoCopy';
 import { demoPlan, type QueryPlanRow } from './demoPlan';
 import {
   procedureCall,
@@ -1873,6 +1874,7 @@ export const demoBackend: Backend = {
     }
     demoTunnel(demo.connection);
     const db = await createDatabase(demo);
+    replayCopies(demo.connection.id, db);
     if (demo.comments) seedComments(demo.connection.id, demo.comments);
     const sessionId = `s${++counter}`;
     const readOnly = !!demo.connection.readOnly;
@@ -3013,6 +3015,92 @@ export const demoBackend: Backend = {
     }
   },
   async importCancel(opId) {
+    importing.delete(opId);
+  },
+  async copyTable(request, opId, onProgress) {
+    const source = session(request.sourceSession);
+    const target = session(request.targetSession);
+    if (target.demo.connection.readOnly) throw engineError('copyReadOnly');
+    const outcome = await demoBackend.execute(
+      request.sourceSession,
+      request.query,
+      Number.MAX_SAFE_INTEGER,
+    );
+    const read = outcome.resultId ? results.get(outcome.resultId) : undefined;
+    if (!read) throw engineError('export', 'no result set');
+    if (outcome.resultId) results.delete(outcome.resultId);
+    // Valeurs d'origine (octets des BLOB), sauf dans les colonnes masquées.
+    const raw = source.db.exec(toSqlite(request.query))[0]?.values;
+    const { columns } = request;
+    const rows = read.rows.map((row, i) =>
+      columns.map((c) => {
+        const meta = read.columns[c.source];
+        if (!meta.masked) return raw?.[i]?.[c.source] ?? row[c.source];
+        return c.kind === 'text' ? row[c.source] : null;
+      }),
+    );
+    const names = columns.map((c) => c.name).join(', ');
+    const insert = toSqlite(
+      `INSERT INTO ${request.table} (${names}) VALUES (${columns.map(() => '?').join(', ')})`,
+    );
+    const run = (db: Database, statements: string[]) => {
+      for (const sql of statements) {
+        const text = copyDdl(toSqlite(sql));
+        // Clés étrangères ajoutées après coup, commentaires, séquences : sans équivalent ici.
+        if (/^\s*CREATE\b/i.test(text)) db.exec(text);
+      }
+    };
+    const write = (db: Database, from: number, to: number) => {
+      const statement = db.prepare(insert);
+      try {
+        for (const row of rows.slice(from, to)) statement.run(row as never);
+      } finally {
+        statement.free();
+      }
+    };
+    importing.add(opId);
+    const { db } = target;
+    try {
+      db.exec('BEGIN');
+      run(db, request.prepare);
+      if (request.emptyFirst) db.exec(toSqlite(`DELETE FROM ${request.table}`));
+      for (let i = 0; i < rows.length; i += 200) {
+        if (!importing.has(opId)) throw engineError('cancelled');
+        write(db, i, i + 200);
+        onProgress(Math.min(rows.length, i + 200));
+        await latency(40);
+      }
+      run(db, request.finish);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error instanceof Error ? engineError('sql', error.message) : error;
+    } finally {
+      importing.delete(opId);
+    }
+    const replay = (other: Database) => {
+      other.exec('SAVEPOINT copie');
+      try {
+        run(other, request.prepare);
+        if (request.emptyFirst) other.exec(toSqlite(`DELETE FROM ${request.table}`));
+        write(other, 0, rows.length);
+        run(other, request.finish);
+      } catch {
+        // Table déjà changée dans cette session : elle garde son état.
+        other.exec('ROLLBACK TO copie');
+      }
+      other.exec('RELEASE copie');
+    };
+    rememberCopy(target.demo.connection.id, replay);
+    for (const other of sessions.values())
+      if (other !== target && other.demo.connection.id === target.demo.connection.id)
+        replay(other.db);
+    return {
+      rows: rows.length,
+      masked: columns.map((c) => read.columns[c.source]).flatMap((c) => (c.masked ? [c.name] : [])),
+    };
+  },
+  async copyCancel(opId) {
     importing.delete(opId);
   },
   async listen(request, opId, onNotification) {

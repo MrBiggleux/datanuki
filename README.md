@@ -108,6 +108,11 @@
   (`1 234,5`), day-first or month-first dates, empty cells as NULL, table emptied first if
   wanted; batched inserts in the engine, with progress and cancellation, **all or
   nothing** (failing row reported).
+- **Copy to another connection** (menu of a table or of the Tables folder, button of a result): tables
+  or a result written to another saved database, even of another type; tables created (types
+  translated, primary key, indexes, foreign keys between the copied tables) or rows added to an
+  existing table, columns matched by name; rows streamed by the engine, with progress and
+  cancellation, **all or nothing** per table.
 - **Object dependencies** (object menu: "Dependencies…"): mini-diagram centered on
   the object — on the left what it uses, on the right what uses it (foreign keys, code of
   views and routines, triggers, default values) — a click recenters on another object;

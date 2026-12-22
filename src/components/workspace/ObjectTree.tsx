@@ -12,6 +12,7 @@ import {
   Code,
   Download,
   Copy,
+  CopyPlus,
   Database,
   Eye,
   FileCode2,
@@ -68,6 +69,7 @@ import {
   withoutSchema,
 } from '../../lib/schemaFilter';
 import { qualifiedName, quoteIdent, selectTop } from '../../lib/sql/ident';
+import { openCopy } from '../../lib/tableCopyActions';
 import {
   CATEGORIES,
   TABLE_CHILDREN,
@@ -760,6 +762,13 @@ function TreeRowView({
                 icon: <RefreshCw size={15} />,
                 onClick: () => refreshCategories(tabId, row.schema, [row.kind]),
               },
+              row.kind === 'table' && {
+                label: t('copy.menuTables'),
+                title: t('copy.menuHint'),
+                icon: <CopyPlus size={15} />,
+                onClick: () =>
+                  openCopy(tabId, { kind: 'tables', schema: row.schema, selected: [] }),
+              },
               ...(commands.length ? ['-' as const, ...commands] : []),
               ...(items.length ? ['-' as const, ...items] : []),
             ]);
@@ -874,6 +883,13 @@ function TreeRowView({
                 table: qualified,
               },
             }),
+        },
+        isData && {
+          label: t('copy.menu'),
+          title: t('copy.menuHint'),
+          icon: <CopyPlus size={15} />,
+          onClick: () =>
+            openCopy(tabId, { kind: 'tables', schema: object.schema, selected: [object] }),
         },
         hasSource && {
           label: isData ? t('workspace.tree.menu.ddl') : t('workspace.tree.menu.source'),

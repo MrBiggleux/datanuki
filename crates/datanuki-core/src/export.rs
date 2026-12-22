@@ -487,15 +487,7 @@ fn is_json_number(text: &str) -> bool {
 fn sql_value(provider: Provider, column: &ColumnMeta, value: &Value) -> String {
     match value {
         Value::Null => "NULL".into(),
-        Value::Bytes(bytes) => {
-            let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
-            match provider {
-                Provider::SqlServer => format!("0x{hex}"),
-                Provider::Oracle => format!("HEXTORAW('{hex}')"),
-                Provider::Postgres => format!("'\\x{hex}'::bytea"),
-                _ => format!("X'{hex}'"),
-            }
-        }
+        Value::Bytes(bytes) => binary_literal(provider, bytes),
         Value::Bool(b) => literal(
             provider,
             ImportKind::Bool,
@@ -515,6 +507,29 @@ fn sql_value(provider: Provider, column: &ColumnMeta, value: &Value) -> String {
             };
             literal(provider, kind, Some(&text), false, false)
         }
+    }
+}
+
+/// Octets en hexadécimal, sans préfixe.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(text, "{byte:02X}");
+    }
+    text
+}
+
+/// Valeur binaire écrite dans une instruction (Oracle : 2 000 octets au plus dans un littéral).
+pub(crate) fn binary_literal(provider: Provider, bytes: &[u8]) -> String {
+    let hex = hex(bytes);
+    match provider {
+        Provider::SqlServer => format!("0x{hex}"),
+        Provider::Oracle => format!("HEXTORAW('{hex}')"),
+        Provider::Postgres => format!("'\\x{hex}'::bytea"),
+        // DuckDB n'a pas la notation X'…'.
+        Provider::Duckdb => format!("from_hex('{hex}')"),
+        _ => format!("X'{hex}'"),
     }
 }
 

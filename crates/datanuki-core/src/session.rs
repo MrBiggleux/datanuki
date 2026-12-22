@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::compare::{self, DataDiff, DataRequest, SchemaSnapshot, SnapshotOptions, SnapshotStep};
+use crate::copy;
 use crate::driver::{self, Canceller, Driver};
 use crate::export;
 use crate::import;
@@ -1398,6 +1399,38 @@ impl Sessions {
             session.provider,
             manual,
             request,
+            cancel,
+            progress,
+        ))
+        .await
+    }
+
+    /// Copie le résultat d'une requête dans une table d'une autre session (`copy.rs`) : lue en
+    /// flux sur la connexion de la feuille, écrite par lots, tout ou rien. Les colonnes
+    /// masquées de la source le restent dans la copie.
+    pub async fn copy_table(
+        &self,
+        request: &copy::CopyRequest,
+        cancel: &AtomicBool,
+        progress: &mut (dyn FnMut(usize) + Send),
+    ) -> Result<copy::CopyResult> {
+        let source = self.session(&request.source_session)?;
+        let target = self.session(&request.target_session)?;
+        if Arc::ptr_eq(&source, &target) {
+            return Err(err!(Unsupported).subject(&request.target_session));
+        }
+        if target.read_only && !target.writable.load(Ordering::Relaxed) {
+            return Err(err!(CopyReadOnly));
+        }
+        let manual = target.manual.load(Ordering::Relaxed);
+        let mut from = source.driver.lock().await;
+        let mut to = target.driver.lock().await;
+        guarded(copy::copy_table(
+            from.as_mut(),
+            to.as_mut(),
+            manual,
+            request,
+            source.masker.as_ref(),
             cancel,
             progress,
         ))
