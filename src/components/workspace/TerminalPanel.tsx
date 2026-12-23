@@ -3,6 +3,7 @@ import '../../../vendor/bestiaire/packages/terminal/src/terminal.css';
 import { TerminalHost } from '@bestiaire/terminal';
 import {
   ChevronDown,
+  ChevronRight,
   Database,
   Download,
   Eraser,
@@ -12,9 +13,10 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type CSSProperties, type KeyboardEvent } from 'react';
 import { useT } from '../../i18n';
 import {
+  choiceGroups,
   choiceLabel,
   choiceTitle,
   shellName,
@@ -33,7 +35,7 @@ import {
   viewOf,
 } from '../../lib/terminalActions';
 import { shortcutText } from '../../lib/shortcuts';
-import type { SavedConnection } from '../../lib/types';
+import type { SavedConnection, TerminalInfo } from '../../lib/types';
 import { useLiteMode, useThemePalette } from '../../hooks/useTheme';
 import { useConnections } from '../../store/connections';
 import { useSettings } from '../../store/settings';
@@ -68,35 +70,125 @@ function useTabConnection(tabId: string): SavedConnection | undefined {
   return useConnections((s) => s.list.find((c) => c.id === connectionId));
 }
 
-/**
- * Téléchargement de SQL*Plus : bouton, puis barre d'avancement ; `progressOnly` : rien tant
- * qu'il n'a pas commencé (barre des onglets, lancé depuis le menu).
- */
-function SqlplusInstall({ size, progressOnly }: { size: number; progressOnly?: boolean }) {
+/** Téléchargement de SQL*Plus en cours : barre d'avancement, rien sinon. */
+function SqlplusProgress() {
   const t = useT();
   const installing = useTerminals((s) => s.installing);
-  if (installing) {
-    const part = installing.total ? installing.received / installing.total : 0;
-    return (
-      <div className="terminal-install">
-        <span className="faint">{t('terminal.sqlplusInstalling')}</span>
-        <div className="prereq-progress" role="progressbar" aria-valuenow={Math.round(part * 100)}>
-          <span style={{ width: `${Math.round(part * 100)}%` }} />
-        </div>
-      </div>
-    );
-  }
-  if (progressOnly) return null;
+  if (!installing) return null;
+  const part = installing.total ? installing.received / installing.total : 0;
   return (
-    <button
-      type="button"
-      className="btn small"
-      title={t('terminal.sqlplusInstallHint')}
-      onClick={() => void installSqlplus()}
-    >
-      <Download size={14} />
-      {t('terminal.sqlplusInstall', { size: Math.round(size / 1_000_000) })}
-    </button>
+    <div className="terminal-install">
+      <span className="faint">{t('terminal.sqlplusInstalling')}</span>
+      <div className="prereq-progress" role="progressbar" aria-valuenow={Math.round(part * 100)}>
+        <span style={{ width: `${Math.round(part * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const choiceIcon = (choice: TerminalChoice, size = 14) =>
+  choice.profile.kind === 'shell' ? <SquareTerminal size={size} /> : <Database size={size} />;
+
+/** Flèches, Début et Fin : passe d'une ligne à l'autre (toutes les listes du panneau). */
+function moveFocus(e: KeyboardEvent<HTMLElement>) {
+  const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
+  const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+  if (to === undefined || at < 0) return;
+  e.preventDefault();
+  rows[Math.min(Math.max(to, 0), rows.length - 1)]?.focus();
+}
+
+/**
+ * Aucun terminal ouvert : les terminaux de ce poste en listes (interpréteurs, outils des bases),
+ * chacun avec le programme lancé, ou la raison d'un refus.
+ */
+function TerminalStart({
+  info,
+  choices,
+  onOpen,
+}: {
+  info: TerminalInfo;
+  choices: TerminalChoice[];
+  onOpen: (choice: TerminalChoice) => void;
+}) {
+  const t = useT();
+  const installing = useTerminals((s) => !!s.installing);
+  const groups = choiceGroups(choices, !!info.sqlplusDownload);
+  // astuce React : un rang passé au CSS par une variable (`--i`) suffit à décaler l'apparition
+  // des lignes ; ni état, ni minuterie, ni nouveau rendu.
+  let rank = 0;
+  const order = () => ({ '--i': rank++ }) as CSSProperties;
+  return (
+    <div className="terminal-start" onKeyDown={moveFocus}>
+      <div className="terminal-start-head">
+        <strong>{t('terminal.empty')}</strong>
+        <span className="faint">
+          {info.profiles.length
+            ? t('terminal.emptyHint', { key: shortcutText('toggleTerminal', t) })
+            : t('terminal.noShell')}
+        </span>
+      </div>
+      <div className="terminal-groups">
+        {groups.map((group) => (
+          <section key={group.kind} aria-labelledby={`terminal-group-${group.kind}`}>
+            <h4 id={`terminal-group-${group.kind}`}>{t(`terminal.groups.${group.kind}`)}</h4>
+            <ul className="terminal-choices">
+              {group.choices.map((choice) => (
+                <li key={`${choice.profile.id}|${choice.connection?.id ?? ''}`} style={order()}>
+                  <button
+                    type="button"
+                    className="terminal-choice"
+                    title={choiceTitle(t, choice)}
+                    disabled={!!choice.refusal}
+                    onClick={() => onOpen(choice)}
+                  >
+                    <span className="terminal-choice-icon">{choiceIcon(choice, 16)}</span>
+                    <span className="terminal-choice-text">
+                      <span className="terminal-choice-name">{choiceLabel(t, choice)}</span>
+                      <span className={choice.refusal ? 'terminal-choice-why' : 'mono'}>
+                        {choiceTitle(t, choice)}
+                      </span>
+                    </span>
+                    {choice.profile.default && (
+                      <span className="badge accent">{t('terminal.default')}</span>
+                    )}
+                    {!choice.refusal && <ChevronRight size={14} className="terminal-choice-go" />}
+                  </button>
+                </li>
+              ))}
+              {group.kind === 'databases' && !!info.sqlplusDownload && (
+                <li style={order()}>
+                  {installing ? (
+                    <SqlplusProgress />
+                  ) : (
+                    <button
+                      type="button"
+                      className="terminal-choice"
+                      onClick={() => void installSqlplus()}
+                    >
+                      <span className="terminal-choice-icon">
+                        <Download size={16} />
+                      </span>
+                      <span className="terminal-choice-text">
+                        <span className="terminal-choice-name">
+                          {t('terminal.sqlplusInstall', {
+                            size: Math.round(info.sqlplusDownload / 1_000_000),
+                          })}
+                        </span>
+                        <span className="terminal-choice-why">
+                          {t('terminal.sqlplusInstallHint')}
+                        </span>
+                      </span>
+                    </button>
+                  )}
+                </li>
+              )}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -138,8 +230,6 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
     );
 
   const choices = terminalChoices(info, connection);
-  const icon = (choice: TerminalChoice) =>
-    choice.profile.kind === 'shell' ? <SquareTerminal size={14} /> : <Database size={14} />;
   const openChoice = (choice: TerminalChoice) =>
     open(choice.profile.id, choice.connection && connection);
 
@@ -151,7 +241,7 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
         {
           label: choiceLabel(t, choice),
           title: choiceTitle(t, choice),
-          icon: icon(choice),
+          icon: choiceIcon(choice),
           disabled: !!choice.refusal,
           onClick: () => openChoice(choice),
         },
@@ -174,29 +264,7 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
   if (!active)
     return (
       <div className="terminal-panel">
-        <Empty icon={<SquareTerminal size={26} />} title={t('terminal.empty')}>
-          <div className="terminal-profiles">
-            {choices.map((choice) => (
-              <button
-                key={`${choice.profile.id}|${choice.connection?.id ?? ''}`}
-                type="button"
-                className={choice.profile.default ? 'btn small primary' : 'btn small'}
-                title={choiceTitle(t, choice)}
-                disabled={!!choice.refusal}
-                onClick={() => openChoice(choice)}
-              >
-                {icon(choice)}
-                {choiceLabel(t, choice)}
-              </button>
-            ))}
-            {!!info.sqlplusDownload && <SqlplusInstall size={info.sqlplusDownload} />}
-          </div>
-          <span className="faint">
-            {info.profiles.length
-              ? t('terminal.emptyHint', { key: shortcutText('toggleTerminal', t) })
-              : t('terminal.noShell')}
-          </span>
-        </Empty>
+        <TerminalStart info={info} choices={choices} onOpen={openChoice} />
       </div>
     );
 
@@ -260,7 +328,7 @@ export default function TerminalPanel({ tabId }: { tabId: string }) {
           </button>
         </div>
         <span className="grow" />
-        {!!info.sqlplusDownload && <SqlplusInstall size={info.sqlplusDownload} progressOnly />}
+        <SqlplusProgress />
         {ended && (
           <button
             type="button"

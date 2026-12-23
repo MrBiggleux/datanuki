@@ -6,6 +6,7 @@ import {
   inTerminal,
   connectedRefusal,
   terminalAppKey,
+  choiceGroups,
   terminalChoices,
   sqlplusRun,
   terminalLabels,
@@ -105,6 +106,21 @@ describe('terminalChoices', () => {
 
   it('sans SQL*Plus installé : les interpréteurs seulement', () => {
     expect(terminalChoices({ profiles: shells, maskForced: false }, oracle).length).toBe(2);
+  });
+
+  it('listes du panneau : interpréteurs, puis outils des bases ; jamais de liste vide', () => {
+    const choices = terminalChoices({ profiles: [...shells, sqlplus], maskForced: false }, oracle);
+    expect(choiceGroups(choices, false).map((g) => [g.kind, g.choices.length])).toEqual([
+      ['shells', 2],
+      ['databases', 2],
+    ]);
+    const only = terminalChoices({ profiles: shells, maskForced: false }, oracle);
+    expect(choiceGroups(only, false).map((g) => g.kind)).toEqual(['shells']);
+    // SQL*Plus à télécharger : une ligne à lui dans la liste des bases.
+    expect(choiceGroups(only, true).map((g) => [g.kind, g.choices.length])).toEqual([
+      ['shells', 2],
+      ['databases', 0],
+    ]);
   });
 
   it('refus : lecture seule, masquage de la connexion ou du poste', () => {

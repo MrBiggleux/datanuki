@@ -2854,6 +2854,30 @@ async fn oracle_sid_or_service() {
     }
 }
 
+/// Mot de passe de la session de l'onglet, repris par un terminal connecté (`terminal.rs`) :
+/// seulement pour la connexion qui l'a ouverte, et tant qu'elle est ouverte.
+#[tokio::test(flavor = "multi_thread")]
+async fn oracle_session_password() {
+    let Some((config, password, _, service)) = oracle_config() else {
+        eprintln!("DATANUKI_TEST_ORACLE absent : test Oracle ignoré");
+        return;
+    };
+    let config = ConnectionConfig {
+        id: "c-terminal".into(),
+        database: service,
+        ..config
+    };
+    let sessions = Sessions::new();
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    assert_eq!(
+        sessions.password(&info.session_id, "c-terminal"),
+        Some(password)
+    );
+    assert_eq!(sessions.password(&info.session_id, "autre"), None);
+    sessions.close(&info.session_id);
+    assert_eq!(sessions.password(&info.session_id, "c-terminal"), None);
+}
+
 #[tokio::test]
 async fn oracle_column_defaults() {
     let Some((config, password, _, service)) = oracle_config() else {

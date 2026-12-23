@@ -10,7 +10,7 @@ import { readTerminalTheme, TerminalView, type TerminalRenderer } from '@bestiai
 import { t } from '../i18n';
 import { describeError } from '../i18n/errors';
 import { useLayout } from '../store/layout';
-import { sheetTitle } from '../store/sessions';
+import { sheetTitle, useSessions } from '../store/sessions';
 import { useSettings } from '../store/settings';
 import { tabById, useTabs } from '../store/tabs';
 import { useTerminals, type TerminalItem } from '../store/terminals';
@@ -105,9 +105,21 @@ function unlink(key: string) {
 }
 
 function onEvent(key: string, event: TerminalEvent) {
-  if (event.kind !== 'exit') return;
   const current = item(key);
   if (!current) return;
+  if (event.kind === 'no-password') {
+    const text = event.unreadable ? 'terminal.passwordUnreadable' : 'terminal.passwordMissing';
+    views
+      .get(key)
+      ?.write(
+        note(
+          t(text, { name: current.connectionName ?? '', tool: shellName(t, current.shell) }),
+          33,
+        ).slice(2),
+      );
+    return;
+  }
+  if (event.kind !== 'exit') return;
   unlink(key);
   useTerminals.getState().patch(key, { status: 'exited', exitCode: event.code, id: null });
   views.get(key)?.write(note(t('terminal.exited', { code: event.code ?? '?' })));
@@ -133,6 +145,20 @@ async function launch(key: string) {
   const script = scripts.get(key);
   if (script && current.scriptName)
     view.write(note(t('terminal.scriptNote', { name: current.scriptName })).slice(2));
+  // Saisie branchée avant le lancement, gardée jusqu'à ce que l'identifiant soit connu : sous
+  // Windows, le terminal n'affiche rien tant que l'émulateur n'a pas répondu à sa première
+  // question (position du curseur), qui peut arriver avant la réponse du moteur.
+  let started: number | null = null;
+  const early: Uint8Array[] = [];
+  const write = (bytes: Uint8Array) => {
+    if (started === null) early.push(bytes);
+    else if (item(key)?.status === 'running')
+      void backend.terminalWrite(started, bytes).catch(() => {});
+  };
+  links.set(key, [
+    view.onInput(write),
+    view.onTitle((title) => patch(key, { title: title || null })),
+  ]);
   let id: number;
   try {
     id = await backend.terminalOpen(
@@ -141,10 +167,16 @@ async function launch(key: string) {
       (bytes) => view.write(bytes),
       (event) => onEvent(key, event),
       current.connection
-        ? { connection: current.connection, confirmed: current.confirmed, script }
+        ? {
+            connection: current.connection,
+            session: useSessions.getState().byTab[current.tabId]?.info?.sessionId,
+            confirmed: current.confirmed,
+            script,
+          }
         : { script },
     );
   } catch (error) {
+    unlink(key);
     patch(key, { status: 'failed' });
     view.write(note(describeError(error, t), 31));
     return;
@@ -154,19 +186,16 @@ async function launch(key: string) {
     void backend.terminalClose(id);
     return;
   }
-  if (item(key)?.status === 'starting') patch(key, { id, status: 'running' });
-  const write = (bytes: Uint8Array) => {
-    if (item(key)?.status === 'running') void backend.terminalWrite(id, bytes).catch(() => {});
-  };
+  // Déjà terminé (programme très court) : plus rien à lui envoyer.
+  if (item(key)?.status !== 'starting') return;
+  patch(key, { id, status: 'running' });
+  started = id;
+  for (const bytes of early) write(bytes);
   const resize = (cols: number, rows: number) => {
     if (item(key)?.status === 'running')
       void backend.terminalResize(id, cols, rows).catch(() => {});
   };
-  links.set(key, [
-    view.onInput(write),
-    view.onResize(({ cols, rows }) => resize(cols, rows)),
-    view.onTitle((title) => patch(key, { title: title || null })),
-  ]);
+  links.get(key)?.push(view.onResize(({ cols, rows }) => resize(cols, rows)));
   // Taille ajustée pendant le lancement : le programme la reçoit maintenant.
   resize(view.size.cols, view.size.rows);
 }

@@ -152,6 +152,25 @@ export function terminalChoices(
   return choices;
 }
 
+/** Une liste du panneau sans terminal ouvert. */
+export interface ChoiceGroup {
+  kind: 'shells' | 'databases';
+  choices: TerminalChoice[];
+}
+
+/**
+ * Choix rangés en listes : interpréteurs, puis outils des bases (dans l'ordre du menu). Une liste
+ * vide n'est pas montrée ; `download` : le téléchargement de SQL*Plus y prend une ligne.
+ */
+export function choiceGroups(choices: TerminalChoice[], download: boolean): ChoiceGroup[] {
+  const shells = choices.filter((c) => c.profile.kind === 'shell');
+  const databases = choices.filter((c) => c.profile.kind !== 'shell');
+  const groups: ChoiceGroup[] = [];
+  if (shells.length) groups.push({ kind: 'shells', choices: shells });
+  if (databases.length || download) groups.push({ kind: 'databases', choices: databases });
+  return groups;
+}
+
 /** Nom affiché de l'outil d'un choix (« SQL*Plus », « psql », « mariadb »). */
 export const choiceTool = (t: Translate, choice: TerminalChoice) =>
   shellName(t, choice.profile.shell);

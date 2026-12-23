@@ -5,6 +5,8 @@ export const terminal: Messages['terminal'] = {
   empty: 'Nijedan terminal nije otvoren',
   emptyHint:
     'Interpreter sistema ili alat baze iz kartice (SQL*Plus, psql, sqlcmd, mysql, sqlite3), otvoren u vašoj ličnoj fascikli. Prikaži ili sakrij panel: {key}.',
+  groups: { shells: 'Interpreteri komandi', databases: 'Baze podataka' },
+  default: 'podrazumevano',
   noShell: 'Na ovom računaru nije pronađen nijedan interpreter komandi.',
   disabled: 'Terminali nisu dostupni',
   disabledPolicy: 'Terminali su isključeni na ovom računaru (DATANUKI_TERMINAL=off).',
@@ -21,6 +23,10 @@ export const terminal: Messages['terminal'] = {
   toolConnected: '{tool} · {name}',
   sessionNote:
     '{tool} povezan sa „{name}”: zasebna sesija, njene transakcije nisu transakcije radnih listova.',
+  passwordMissing:
+    'Lozinka za „{name}” nije sačuvana: unesite je ovde ako je {tool} zatraži. Kada je sačuvana u vezi, prosleđuje se sama.',
+  passwordUnreadable:
+    'Sistemski privezak ne može da se pročita: lozinka za „{name}” nije prosleđena, unesite je ovde ako je {tool} zatraži.',
   productionTitle: 'Otvoriti {tool} na produkciji?',
   productionMessage:
     '„{name}” je produkciona baza. {tool} izvršava sve što otkucate, bez zaštita radnih listova (provera rizičnih naredbi, potvrda pre potvrđivanja transakcije).',

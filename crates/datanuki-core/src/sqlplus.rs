@@ -4,14 +4,101 @@
 //!
 //! Le mot de passe n'est **jamais** sur la ligne de commande (lisible par les autres comptes du
 //! poste, gardé par l'historique) : `sqlplus -L compte@"adresse"` le demande à l'invite
-//! « Enter password: », où l'application l'écrit, une fois l'écho coupé.
+//! « Enter password: » (« Entrez le mot de passe : » selon la langue de `NLS_LANG`,
+//! `password_prompt`), où l'application l'écrit (`password_answer`), une fois l'écho coupé.
 
 use crate::drivers::oracle::Login;
 use crate::types::{ConnectionConfig, OraclePrivilege, Provider};
 use crate::{err, Result};
 
-/// Invite de SQL*Plus qui attend le mot de passe (casse ignorée).
+/// Invite de SQL*Plus qui attend le mot de passe (casse ignorée), sans traduction.
 pub const PASSWORD_PROMPT: &str = "enter password:";
+
+/// Invites traduites : langue de `NLS_LANG`, suffixe du fichier de messages (`sp2f.msb`), texte
+/// (sans l'espace de fin). Relevées en lançant SQL*Plus 23.26 dans chaque langue (coréen et chinois
+/// traditionnel : lues dans son fichier de messages) ; les langues absentes gardent l'anglais.
+const PASSWORD_PROMPTS: &[(&str, &str, &str)] = &[
+    ("FRENCH", "f", "Entrez le mot de passe :"),
+    ("CANADIAN FRENCH", "f", "Entrez le mot de passe :"),
+    ("GERMAN", "d", "Kennwort eingeben:"),
+    ("GERMAN DIN", "d", "Kennwort eingeben:"),
+    ("SPANISH", "e", "Introduzca la contraseña:"),
+    ("LATIN AMERICAN SPANISH", "e", "Introduzca la contraseña:"),
+    ("MEXICAN SPANISH", "e", "Introduzca la contraseña:"),
+    ("ITALIAN", "i", "Immettere la password:"),
+    ("PORTUGUESE", "pt", "Introduzir senha:"),
+    ("BRAZILIAN PORTUGUESE", "ptb", "Informe a senha:"),
+    ("DUTCH", "nl", "Voer wachtwoord in:"),
+    ("DANISH", "dk", "Angiv password   :"),
+    ("NORWEGIAN", "n", "Angi passord:"),
+    ("SWEDISH", "s", "Ange lösenord:"),
+    ("FINNISH", "sf", "Anna tunnussana:"),
+    ("POLISH", "pl", "Proszę podać hasło:"),
+    ("CZECH", "cs", "Zadejte heslo:"),
+    ("SLOVAK", "sk", "Zadajte heslo:"),
+    ("HUNGARIAN", "hu", "Adja meg a jelszót:"),
+    ("ROMANIAN", "ro", "Introduceţi parola:"),
+    ("GREEK", "el", "Δώστε τον κωδικό πρόσβασης:"),
+    ("TURKISH", "tr", "Parolayı girin:"),
+    ("RUSSIAN", "ru", "Введите пароль:"),
+    ("ARABIC", "ar", "أدخل كلمة السر:"),
+    ("EGYPTIAN", "ar", "أدخل كلمة السر:"),
+    ("HEBREW", "iw", "רשום סיסמה:"),
+    ("JAPANESE", "ja", "パスワードを入力してください:"),
+    ("KOREAN", "ko", "비밀번호 입력:"),
+    ("SIMPLIFIED CHINESE", "zhs", "输入口令:"),
+    ("TRADITIONAL CHINESE", "zht", "輸入密碼:"),
+    ("THAI", "th", "ป้อนรหัสผ่าน:"),
+];
+
+/// Invite du mot de passe d'un SQL*Plus lancé avec ce `NLS_LANG`. `translated(suffixe)` : ce
+/// SQL*Plus a-t-il les messages de cette langue (choisies à l'installation d'un client complet) ?
+/// Sinon, il parle anglais.
+pub fn password_prompt(nls_lang: Option<&str>, translated: impl Fn(&str) -> bool) -> &'static str {
+    let language = nls_lang
+        .unwrap_or_default()
+        .split(['_', '.'])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    PASSWORD_PROMPTS
+        .iter()
+        .find(|(name, _, _)| name.eq_ignore_ascii_case(language))
+        .filter(|(_, suffix, _)| translated(suffix))
+        .map_or(PASSWORD_PROMPT, |(_, _, prompt)| prompt)
+}
+
+/// Fin d'une invite après son dernier accent (« contraseña: » : « a: »), pour une console qui n'est
+/// pas encore sur la page de code de SQL*Plus (`ConsoleCharset::switch`, changée une fois connecté) :
+/// les accents y arrivent déformés (« contrase±a: », vérifié sous Windows). Invite rendue
+/// entière si cette fin n'a pas de lettre (alphabets non latins).
+pub fn prompt_end(prompt: &'static str) -> &'static str {
+    let end = prompt
+        .char_indices()
+        .rev()
+        .find(|(_, c)| !c.is_ascii())
+        .map_or(prompt, |(i, c)| &prompt[i + c.len_utf8()..]);
+    if end.contains(|c: char| c.is_ascii_alphabetic()) {
+        end
+    } else {
+        prompt
+    }
+}
+
+/// Mot de passe tel que SQL*Plus le lit à son invite. Il y cherche la syntaxe de `CONNECT` :
+/// `@` y commence une adresse, `/` ou une espace une option (« ORA-12154 », « SP2-0306 ») ;
+/// entre guillemets, le mot de passe est pris en entier (vérifié avec SQL*Plus 23.26). Un
+/// guillemet, qu'Oracle interdit dans un mot de passe : l'utilisateur les a déjà mis.
+pub fn password_answer(password: &str) -> String {
+    let simple = password
+        .chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '#'));
+    if simple || password.contains('"') {
+        password.to_string()
+    } else {
+        format!("\"{password}\"")
+    }
+}
 
 /// Lancement de SQL*Plus connecté à une base.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -272,6 +359,53 @@ mod tests {
         assert_eq!(login.start, None);
         // Jamais de mot de passe : aucun argument ne contient « / » après le compte.
         assert!(login.args.iter().all(|a| !a.contains("hr/")));
+    }
+
+    #[test]
+    fn invite_selon_la_langue() {
+        let all = |_: &str| true;
+        assert_eq!(password_prompt(None, all), PASSWORD_PROMPT);
+        assert_eq!(password_prompt(Some(".AL32UTF8"), all), PASSWORD_PROMPT);
+        assert_eq!(
+            password_prompt(Some("AMERICAN_AMERICA.WE8PC850"), all),
+            PASSWORD_PROMPT
+        );
+        for lang in [
+            "FRENCH_FRANCE.WE8PC850",
+            "french",
+            "Canadian French_Canada",
+            "FRENCH.AL32UTF8",
+        ] {
+            assert_eq!(password_prompt(Some(lang), all), "Entrez le mot de passe :");
+        }
+        // Client installé sans cette langue : messages en anglais.
+        assert_eq!(
+            password_prompt(Some("FRENCH_FRANCE.WE8PC850"), |suffix| suffix != "f"),
+            PASSWORD_PROMPT
+        );
+    }
+
+    #[test]
+    fn fin_d_invite_sans_accent() {
+        assert_eq!(prompt_end(PASSWORD_PROMPT), PASSWORD_PROMPT);
+        assert_eq!(
+            prompt_end("Entrez le mot de passe :"),
+            "Entrez le mot de passe :"
+        );
+        assert_eq!(prompt_end("Introduzca la contraseña:"), "a:");
+        assert_eq!(prompt_end("Ange lösenord:"), "senord:");
+        assert_eq!(prompt_end("Введите пароль:"), "Введите пароль:");
+    }
+
+    #[test]
+    fn mot_de_passe_a_l_invite() {
+        for plain in ["tiger", "1Abc", "été1", "a$b_c#1"] {
+            assert_eq!(password_answer(plain), plain);
+        }
+        assert_eq!(password_answer("p@ss"), "\"p@ss\"");
+        assert_eq!(password_answer("a/b"), "\"a/b\"");
+        assert_eq!(password_answer("a as b"), "\"a as b\"");
+        assert_eq!(password_answer("\"p@ss\""), "\"p@ss\"");
     }
 
     #[test]

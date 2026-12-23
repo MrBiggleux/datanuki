@@ -642,7 +642,7 @@ export const sr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Panel „**Terminal**” (meni Prikaz, paleta komandi ili {key:toggleTerminal}): sistemski interpreter, otvoren u vašoj ličnoj fascikli — PowerShell 7, Windows PowerShell, Komandna linija ili Git Bash na Windowsu, vaš shell (zsh, bash, fish…) na macOS-u i Linuxu. Dugme podrazumevanog profila, ili strelica pored **+**, bira koji.',
+          text: 'Panel „**Terminal**” (meni Prikaz, paleta komandi ili {key:toggleTerminal}): sistemski interpreter, otvoren u vašoj ličnoj fascikli — PowerShell 7, Windows PowerShell, Komandna linija ili Git Bash na Windowsu, vaš shell (zsh, bash, fish…) na macOS-u i Linuxu. Kada nijedan terminal nije otvoren, panel ih prikazuje kao **listu** (interpreteri, alati baze iz kartice): jedan klik, ili strelice pa Enter; posle toga, strelica pored **+**.',
         },
         {
           type: 'list',
@@ -655,7 +655,7 @@ export const sr: HelpContent = {
         },
         {
           type: 'p',
-          text: '**SQL*Plus**: za Oracle vezu, „**SQL*Plus · ime veze**” otvara SQL*Plus već povezan sa bazom kartice (ista adresa, isti nalog, ista SYSDBA… privilegija; tekuća šema primenjena na početku), „**SQL*Plus bez veze**” ga otvara sa `/nolog` da sami otkucate `CONNECT`. Datanuki upisuje sačuvanu lozinku na odzivu SQL*Plus-a kada je eho isključen: nikad u komandnoj liniji, nikad prikazana.',
+          text: '**SQL*Plus**: za Oracle vezu, „**SQL*Plus · ime veze**” otvara SQL*Plus već povezan sa bazom kartice (ista adresa, isti nalog, ista SYSDBA… privilegija; tekuća šema primenjena na početku), „**SQL*Plus bez veze**” ga otvara sa `/nolog` da sami otkucate `CONNECT`. Datanuki upisuje lozinku kojom je kartica otvorena, ili onu iz sistemskog priveska, na odzivu SQL*Plus-a (na bilo kom jeziku iz `NLS_LANG`) kada je eho isključen: nikad u komandnoj liniji, nikad prikazana. Ako nema lozinke za prosleđivanje, terminal to kaže i vi je unosite.',
         },
         {
           type: 'list',

@@ -11,6 +11,12 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 ### ✨ New features
 
 * Vaultee vaults: `vaultee.db` opens with the vault’s passphrase or recovery key, read with the `vaultee.keystore.json` file next to it, instead of being rejected; the database key never leaves the engine
+* Terminal panel: with no terminal open, the available shells and database tools are shown as lists, with the program each one runs or the reason it is unavailable
+
+### 🐛 Fixes
+
+* SQL*Plus opened from a connection receives its password in three cases where it used to ask for it or refuse it: password typed when opening the connection but not saved (also for psql, sqlcmd and mysql), SQL*Plus running in a language other than English (`NLS_LANG=FRENCH_…`), password containing `@`, `/`, a space or another special character
+* When there is no password to pass, the terminal says so instead of leaving you guessing
 
 ## 0.9.0 (2026-12-23)
 
