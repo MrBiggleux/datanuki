@@ -5,6 +5,8 @@ export const terminal: Messages['terminal'] = {
   empty: 'No terminal open',
   emptyHint:
     'System shell, or the tab’s database tool (SQL*Plus, psql, sqlcmd, mysql, sqlite3), opened in your home folder. Show or hide the panel: {key}.',
+  groups: { shells: 'Command shells', databases: 'Databases' },
+  default: 'default',
   noShell: 'No command shell found on this computer.',
   disabled: 'Terminals unavailable',
   disabledPolicy: 'Terminals are disabled on this computer (DATANUKI_TERMINAL=off).',
@@ -21,6 +23,10 @@ export const terminal: Messages['terminal'] = {
   toolConnected: '{tool} · {name}',
   sessionNote:
     '{tool} connected to “{name}”: a separate session, its transactions are not those of the worksheets.',
+  passwordMissing:
+    'No password saved for “{name}”: type it here if {tool} asks for it. Once saved in the connection, it is passed automatically.',
+  passwordUnreadable:
+    'The system keychain cannot be read: the password of “{name}” could not be passed, type it here if {tool} asks for it.',
   productionTitle: 'Open {tool} on production?',
   productionMessage:
     '“{name}” is a production database. {tool} runs everything you type, without the worksheets’ safeguards (risky statements checked, confirmation before a commit).',

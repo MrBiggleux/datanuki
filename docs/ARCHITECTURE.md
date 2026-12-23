@@ -684,7 +684,9 @@ Baku's ADR 0018). After a clone: `git submodule update --init`.
   `store/terminals.ts`, `TerminalPanel` (loaded with `React.lazy`), demo shell
   `lib/backend/demoTerminal.ts` (tested). SQL*Plus connected to a saved Oracle connection uses
   the kit's `Prompt`: the command line (`datanuki_core::sqlplus`) never carries the password, the
-  engine writes it at SQL*Plus's prompt once the terminal's echo is off. The other databases'
+  engine writes it at SQL*Plus's prompt (in the language of `NLS_LANG`) once the terminal's echo is
+  off. It is the password the tab's session was opened with, kept by the engine, otherwise the
+  keyring's; the UI only names the session. The other databases'
   tools (psql, sqlcmd, mysql / mariadb, sqlite3; `datanuki_core::dbcli`) get it through their
   environment (`PGPASSWORD`, `SQLCMDPASSWORD`: a process's environment is readable by its own
   account only) or the same prompt answer (mysql), never their command line. "Run in SQL*Plus"

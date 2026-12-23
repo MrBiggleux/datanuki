@@ -11,6 +11,12 @@
 ### ✨ Nouveautés
 
 * Coffres Vaultee : `vaultee.db` s’ouvre avec la phrase secrète ou la clé de secours du coffre, grâce au fichier `vaultee.keystore.json` placé à côté, au lieu d’être refusé ; la clé de la base ne quitte jamais le moteur
+* Panneau Terminal : sans terminal ouvert, les interpréteurs et les outils des bases disponibles sont présentés en listes, avec le programme lancé par chacun ou la raison pour laquelle il est indisponible
+
+### 🐛 Corrections
+
+* SQL*Plus ouvert depuis une connexion reçoit son mot de passe dans trois cas où il le demandait ou le refusait : mot de passe saisi à l’ouverture de la connexion sans être enregistré (aussi pour psql, sqlcmd et mysql), SQL*Plus dans une autre langue que l’anglais (`NLS_LANG=FRENCH_…`), mot de passe contenant `@`, `/`, une espace ou un autre caractère spécial
+* Quand il n’y a aucun mot de passe à transmettre, le terminal le dit au lieu de laisser deviner
 
 ## 0.9.0 (2026-12-23)
 

@@ -791,6 +791,18 @@ impl Sessions {
             .ok_or_else(|| err!(SessionNotFound).subject(id))
     }
 
+    /// Mot de passe avec lequel la session `id` s'est ouverte, si elle est bien celle de la
+    /// connexion `connection` (terminal connecté : saisi à l'ouverture, il n'est pas forcément
+    /// dans le trousseau). Jamais rendu à l'interface.
+    pub fn password(&self, id: &str, connection: &str) -> Option<String> {
+        let session = self.session(id).ok()?;
+        let catalog = session.catalog.as_ref()?;
+        (catalog.config.id == connection)
+            .then(|| catalog.password.clone())
+            .flatten()
+            .filter(|p| !p.is_empty())
+    }
+
     fn result(&self, id: &str) -> Result<Arc<StoredResult>> {
         lock(&self.results)
             .get(id)

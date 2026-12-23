@@ -640,7 +640,7 @@ export const en: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: '“**Terminal**” panel (View menu, command palette or {key:toggleTerminal}): a system shell, opened in your home folder — PowerShell 7, Windows PowerShell, Command Prompt or Git Bash on Windows, your shell (zsh, bash, fish…) on macOS and Linux. The default profile button, or the arrow next to **+**, chooses which one.',
+          text: '“**Terminal**” panel (View menu, command palette or {key:toggleTerminal}): a system shell, opened in your home folder — PowerShell 7, Windows PowerShell, Command Prompt or Git Bash on Windows, your shell (zsh, bash, fish…) on macOS and Linux. With no terminal open, the panel shows them as a **list** (shells, tools for the tab’s database): one click, or the arrow keys then Enter; after that, use the arrow next to **+**.',
         },
         {
           type: 'list',
@@ -653,7 +653,7 @@ export const en: HelpContent = {
         },
         {
           type: 'p',
-          text: '**SQL*Plus**: for an Oracle connection, “**SQL*Plus · connection name**” opens SQL*Plus already connected to the tab’s database (same address, same account, same SYSDBA… privilege; current schema applied at start), “**SQL*Plus without a connection**” opens it with `/nolog` so you type `CONNECT` yourself. Datanuki writes the saved password at SQL*Plus’s prompt once echo is off: never on the command line, never shown.',
+          text: '**SQL*Plus**: for an Oracle connection, “**SQL*Plus · connection name**” opens SQL*Plus already connected to the tab’s database (same address, same account, same SYSDBA… privilege; current schema applied at start), “**SQL*Plus without a connection**” opens it with `/nolog` so you type `CONNECT` yourself. Datanuki writes the password the tab was opened with, otherwise the one from the keychain, at SQL*Plus’s prompt (whatever the language of `NLS_LANG`) once echo is off: never on the command line, never shown. With no password to pass, the terminal says so and you type it.',
         },
         {
           type: 'list',

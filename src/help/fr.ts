@@ -642,7 +642,7 @@ export const fr: HelpContent = {
       blocks: [
         {
           type: 'p',
-          text: 'Panneau « **Terminal** » (menu Affichage, palette de commandes ou {key:toggleTerminal}) : un interpréteur du système, ouvert dans votre dossier personnel — PowerShell 7, Windows PowerShell, Invite de commandes ou Git Bash sous Windows, votre shell (zsh, bash, fish…) sous macOS et Linux. Le bouton du profil par défaut, ou la flèche à côté de **+**, choisit lequel.',
+          text: 'Panneau « **Terminal** » (menu Affichage, palette de commandes ou {key:toggleTerminal}) : un interpréteur du système, ouvert dans votre dossier personnel — PowerShell 7, Windows PowerShell, Invite de commandes ou Git Bash sous Windows, votre shell (zsh, bash, fish…) sous macOS et Linux. Sans terminal ouvert, le panneau en donne la **liste** (interpréteurs, outils de la base de l’onglet) : un clic, ou les flèches puis Entrée ; ensuite, la flèche à côté de **+**.',
         },
         {
           type: 'list',
@@ -655,7 +655,7 @@ export const fr: HelpContent = {
         },
         {
           type: 'p',
-          text: '**SQL*Plus** : pour une connexion Oracle, « **SQL*Plus · nom de la connexion** » ouvre SQL*Plus déjà connecté à la base de l’onglet (même adresse, même compte, même privilège SYSDBA… ; schéma courant appliqué au départ), « **SQL*Plus sans connexion** » l’ouvre en `/nolog` pour taper soi-même `CONNECT`. Le mot de passe enregistré est écrit par Datanuki à l’invite de SQL*Plus, une fois l’écho coupé : jamais sur la ligne de commande, jamais affiché.',
+          text: '**SQL*Plus** : pour une connexion Oracle, « **SQL*Plus · nom de la connexion** » ouvre SQL*Plus déjà connecté à la base de l’onglet (même adresse, même compte, même privilège SYSDBA… ; schéma courant appliqué au départ), « **SQL*Plus sans connexion** » l’ouvre en `/nolog` pour taper soi-même `CONNECT`. Le mot de passe avec lequel l’onglet s’est ouvert, sinon celui du trousseau, est écrit par Datanuki à l’invite de SQL*Plus (quelle que soit la langue de `NLS_LANG`), une fois l’écho coupé : jamais sur la ligne de commande, jamais affiché. Sans mot de passe à transmettre, le terminal le dit et vous le tapez.',
         },
         {
           type: 'list',
@@ -680,7 +680,7 @@ export const fr: HelpContent = {
         },
         {
           type: 'p',
-          text: '**Outils des autres bases** : pour une connexion PostgreSQL, SQL Server, MySQL, MariaDB ou SQLite, « **psql · nom de la connexion** » (ou **sqlcmd**, **mysql**, **mariadb**, **sqlite3**) ouvre le client en ligne de commande de la base, déjà connecté comme Datanuki : même chaîne de connexion ou mêmes champs, même mode TLS, même compte ; pour PostgreSQL, schéma courant appliqué (`search_path`). Le mot de passe enregistré n’est jamais sur la ligne de commande : psql et sqlcmd le lisent dans leur environnement (`PGPASSWORD`, `SQLCMDPASSWORD`), mysql et mariadb le reçoivent à leur invite, une fois l’écho coupé.',
+          text: '**Outils des autres bases** : pour une connexion PostgreSQL, SQL Server, MySQL, MariaDB ou SQLite, « **psql · nom de la connexion** » (ou **sqlcmd**, **mysql**, **mariadb**, **sqlite3**) ouvre le client en ligne de commande de la base, déjà connecté comme Datanuki : même chaîne de connexion ou mêmes champs, même mode TLS, même compte ; pour PostgreSQL, schéma courant appliqué (`search_path`). Le mot de passe (celui de l’onglet ouvert, sinon du trousseau) n’est jamais sur la ligne de commande : psql et sqlcmd le lisent dans leur environnement (`PGPASSWORD`, `SQLCMDPASSWORD`), mysql et mariadb le reçoivent à leur invite, une fois l’écho coupé.',
         },
         {
           type: 'list',

@@ -11,6 +11,12 @@
 ### ✨ Novosti
 
 * Vaultee trezori: `vaultee.db` se otvara tajnom frazom ili rezervnim ključem trezora, uz fajl `vaultee.keystore.json` pored njega, umesto da bude odbijen; ključ baze nikad ne napušta aplikaciju
+* Panel Terminal: kada nijedan terminal nije otvoren, dostupni interpreteri i alati baza prikazani su kao liste, sa programom koji svaki pokreće ili razlogom zbog kog nije dostupan
+
+### 🐛 Ispravke
+
+* SQL*Plus otvoren iz veze dobija lozinku u tri slučaja u kojima ju je tražio ili odbijao: lozinka uneta pri otvaranju veze, a nije sačuvana (važi i za psql, sqlcmd i mysql), SQL*Plus na jeziku koji nije engleski (`NLS_LANG=FRENCH_…`), lozinka koja sadrži `@`, `/`, razmak ili drugi poseban znak
+* Kada nema lozinke za prosleđivanje, terminal to kaže umesto da nagađate
 
 ## 0.9.0 (2026-12-23)
 

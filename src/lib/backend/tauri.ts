@@ -428,6 +428,7 @@ export const tauriBackend: Backend = {
     return invoke('terminal_open', {
       profile,
       connection: options.connection ?? null,
+      session: options.session ?? null,
       confirmed: options.confirmed ?? false,
       cols: size.cols,
       rows: size.rows,
