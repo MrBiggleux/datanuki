@@ -1,0 +1,36 @@
+# Temporary diagnostic (removed before merging): real SQL*Plus in ConPTY, no real secret.
+name: Diagnostic terminal
+on:
+  push:
+    branches: ['claude/tender-lamport-73orsn']
+    paths: ['tools/diag-terminal/**', '.github/workflows/diag-terminal.yml']
+permissions:
+  contents: read
+jobs:
+  sqlplus:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - name: Instant Client and SQL*Plus
+        shell: bash
+        run: |
+          base=https://download.oracle.com/otn_software/nt/instantclient/2326400
+          mkdir "$RUNNER_TEMP/ic" && cd "$RUNNER_TEMP/ic"
+          curl -sSfLO $base/instantclient-basiclite-windows.x64-23.26.4.0.0.zip
+          curl -sSfLO $base/instantclient-sqlplus-windows.x64-23.26.4.0.0.zip
+          echo "7586c02a2926f619a0b16a9ae32e85bb3605798aa177155b065fffb48a1ee0b8 *instantclient-basiclite-windows.x64-23.26.4.0.0.zip" | sha256sum -c
+          echo "e3600a5a56cf174232731f0874cf9f9cb4a6b0334a68fae9b585dc40ab244b05 *instantclient-sqlplus-windows.x64-23.26.4.0.0.zip" | sha256sum -c
+          7z x -y instantclient-basiclite-*.zip > /dev/null
+          7z x -y instantclient-sqlplus-*.zip > /dev/null
+          ls instantclient_*/sqlplus.exe
+      - shell: bash
+        run: |
+          cd tools/diag-terminal && cargo build
+          ./target/debug/diag-terminal.exe "$(cygpath -w "$(ls -d "$RUNNER_TEMP"/ic/instantclient_*)")"
