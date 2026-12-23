@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 const SECRET: &str = "s3cr3t-fictif";
 
-fn run(name: &str, dir: &str, pattern: Option<&str>, cpr: Option<u64>, typed: Option<&str>) {
+fn run(nls: &str, name: &str, dir: &str, pattern: Option<&str>, cpr: Option<u64>, typed: Option<&str>) {
     println!("\n===== {name} (motif {pattern:?}, réponse du curseur {cpr:?} ms)");
     let exe = if cfg!(windows) { "sqlplus.exe" } else { "sqlplus" };
     let var = if cfg!(windows) { "PATH" } else { "LD_LIBRARY_PATH" };
@@ -14,7 +14,7 @@ fn run(name: &str, dir: &str, pattern: Option<&str>, cpr: Option<u64>, typed: Op
     let mut command = Command::new(std::path::Path::new(dir).join(exe))
         .args(["-L", "hr@\"//127.0.0.1:9/X\""])
         .env(var, format!("{dir}{sep}{old}"))
-        .env("NLS_LANG", if cfg!(windows) { ".WE8MSWIN1252" } else { ".AL32UTF8" });
+        .env("NLS_LANG", nls);
     if let Some(p) = pattern {
         command = command.answer(Prompt::new(p, SECRET));
     }
@@ -26,7 +26,7 @@ fn run(name: &str, dir: &str, pattern: Option<&str>, cpr: Option<u64>, typed: Op
     .unwrap();
     let (mut asked, mut replied, mut prompt_at, mut sent) = (None, false, None::<Instant>, false);
     let mut all = Vec::new();
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_secs(8);
     while Instant::now() < end {
         if let (Some(at), Some(delay), false) = (asked, cpr, replied) {
             if Instant::now() >= at + Duration::from_millis(delay) {
@@ -70,11 +70,13 @@ fn run(name: &str, dir: &str, pattern: Option<&str>, cpr: Option<u64>, typed: Op
 
 fn main() {
     let dir = std::env::args().nth(1).expect("dossier d'Instant Client");
-    let typed = format!("{SECRET}\r");
-    run("comme aujourd'hui", &dir, Some("enter password:"), Some(0), None);
-    run("réponse tardive", &dir, Some("enter password:"), Some(1500), None);
-    run("sans réponse", &dir, Some("enter password:"), None, None);
-    run("motif « : »", &dir, Some(":"), Some(0), None);
-    run("tapé à la main", &dir, None, Some(0), Some(&typed));
-    run("mot de passe vide", &dir, None, Some(0), Some("\r"));
+    for (nls, p) in [
+        ("FRENCH_FRANCE.WE8MSWIN1252", "Entrez le mot de passe :"),
+        ("SPANISH_SPAIN.WE8MSWIN1252", "Introduzca la contraseña:"),
+        ("DANISH_DENMARK.WE8MSWIN1252", "Angiv password   :"),
+        ("BRAZILIAN PORTUGUESE_BRAZIL.WE8MSWIN1252", "Informe a senha:"),
+        ("FRENCH_FRANCE.WE8MSWIN1252", "enter password:"),
+    ] {
+        run(nls, nls, &dir, Some(p), Some(0), None);
+    }
 }
