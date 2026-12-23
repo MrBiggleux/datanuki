@@ -6,7 +6,7 @@ and by `npm run publication` (GitHub releases, Bestiaire site). One section per 
 one line per visible change. Translated in `src/help/changelog/fr.md` and `sr.md`: same
 versions, sections and items in the same order (checked by `src/lib/releaseNotes.test.ts`).
 
-## 0.9.1
+## 0.9.1 (2026-12-23)
 
 ### ✨ New features
 

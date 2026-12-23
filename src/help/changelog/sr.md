@@ -6,7 +6,7 @@
   prikazuje se na engleskom.
 -->
 
-## 0.9.1
+## 0.9.1 (2026-12-23)
 
 ### ✨ Novosti
 
