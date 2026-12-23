@@ -3,6 +3,7 @@
 //!
 //! Fichiers chiffrés : le SQLite compilé est celui de SQLCipher. La clé (phrase secrète ou clé
 //! brute) arrive comme un mot de passe ; la version du format (4 à 1) est trouvée à l'essai.
+//! Coffre Vaultee : la clé est tirée du keystore voisin (`vaultee.rs`).
 
 use std::io::Read;
 use std::path::Path;
@@ -15,7 +16,7 @@ use rusqlite::{Connection, InterruptHandle, OpenFlags};
 use crate::driver::{missing, opens_transaction, Canceller, Driver};
 use crate::plan::{self, Plan};
 use crate::types::*;
-use crate::{err, Error, ErrorCode, Result};
+use crate::{err, vaultee, Error, ErrorCode, Result};
 
 pub struct SqliteDriver {
     conn: Arc<Mutex<Connection>>,
@@ -145,7 +146,8 @@ fn keys(password: &str) -> Vec<String> {
 }
 
 fn open_encrypted(path: &str, password: &str) -> Result<Connection> {
-    for key in keys(password) {
+    let vault = vaultee::raw_key(path, password);
+    for key in vault.into_iter().chain(keys(password)) {
         for format in FORMATS {
             match unlock(path, &key, format) {
                 Err(e) if e.code == ErrorCode::DatabaseKeyRejected => {}

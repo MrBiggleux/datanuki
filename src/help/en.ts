@@ -129,7 +129,7 @@ export const en: HelpContent = {
         { type: 'h', text: 'Encrypted SQLite (SQLCipher)' },
         {
           type: 'p',
-          text: "Tick “**Encrypted database (SQLCipher)**” under the file (ticked by itself when the file chosen with “Browse…” is encrypted), then give its **passphrase**, or its **raw key** of 64 hexadecimal digits (`x'…'` and `0x…` accepted). It is stored in the system keychain, or asked for each time. Files of SQLCipher versions 1 to 4, with their default settings, are recognized without choosing anything; those with custom settings (page size, iterations…) do not open. DuckDB and `sqlite3` cannot read these files: they cannot be attached to a DuckDB tab and have no connected terminal.",
+          text: "Tick “**Encrypted database (SQLCipher)**” under the file (ticked by itself when the file chosen with “Browse…” is encrypted), then give its **passphrase**, or its **raw key** of 64 hexadecimal digits (`x'…'` and `0x…` accepted). It is stored in the system keychain, or asked for each time. Files of SQLCipher versions 1 to 4, with their default settings, are recognized without choosing anything; those with custom settings (page size, iterations…) do not open. Some applications encrypt their database with a key of their own, different from the passphrase you type in them: that passphrase is then rejected here, the raw key is needed. **Vaultee vaults** are the exception: the passphrase or the recovery key is enough, as long as `vaultee.keystore.json` is next to the database (or above the `backups` folder). DuckDB and `sqlite3` cannot read these files: they cannot be attached to a DuckDB tab and have no connected terminal.",
         },
         { type: 'h', text: 'Azure SQL and Microsoft Entra ID' },
         {

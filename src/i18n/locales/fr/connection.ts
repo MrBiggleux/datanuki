@@ -163,7 +163,7 @@ export const connection = {
     label: 'Base chiffrée (SQLCipher)',
     key: 'Phrase secrète ou clé',
     keyHelp:
-      'Phrase secrète du fichier, ou clé brute de 64 chiffres hexadécimaux. La version de SQLCipher est reconnue toute seule.',
+      'Phrase secrète du fichier, ou clé brute de 64 chiffres hexadécimaux. La version de SQLCipher est reconnue toute seule. Coffre Vaultee : sa phrase secrète ou sa clé de secours.',
     missing: 'Saisissez la phrase secrète ou la clé du fichier pour vérifier la connexion.',
     keep: 'Laisser vide pour garder la clé enregistrée',
     save: 'Enregistrer la clé dans le trousseau du système',

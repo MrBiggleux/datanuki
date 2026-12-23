@@ -947,6 +947,34 @@ async fn sqlite_encrypted_refusals() {
     assert_eq!(error.code, ErrorCode::DatabaseNotEncrypted);
 }
 
+/// Coffre Vaultee : phrase secrète ou clé de secours du keystore voisin, ou clé de la base.
+#[tokio::test]
+async fn sqlite_vaultee() {
+    use crate::vaultee::sample::{KEY, KEYSTORE, PHRASE, RECOVERY};
+    let sessions = Sessions::new();
+    let dir = tempfile::tempdir().unwrap();
+    let config = encrypted_file(&dir, "vaultee.db", KEY, 4);
+    let keystore = dir.path().join("vaultee.keystore.json");
+    let error = sessions.open(&config, Some(PHRASE)).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::DatabaseKeyRejected);
+    std::fs::write(&keystore, KEYSTORE).unwrap();
+    for secret in [PHRASE, RECOVERY, KEY] {
+        let id = sessions
+            .open(&config, Some(secret))
+            .await
+            .unwrap()
+            .session_id;
+        let tables = sessions.completion(&id, "main").await.unwrap();
+        assert!(tables.iter().any(|t| t.table == "secrets"));
+        sessions.close(&id);
+    }
+    let error = sessions.open(&config, Some("autre")).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::DatabaseKeyRejected);
+    // Base voisine d'un keystore qui n'est pas le sien : sa propre phrase secrète suffit.
+    let other = encrypted_file(&dir, "autre.db", PHRASE, 4);
+    sessions.open(&other, Some(PHRASE)).await.unwrap();
+}
+
 /// Fichier vide déclaré chiffré : ce qui y est écrit l'est.
 #[tokio::test]
 async fn sqlite_encrypted_from_empty() {

@@ -10,6 +10,7 @@
 
 ### ✨ Novosti
 
+* Vaultee trezori: `vaultee.db` se otvara tajnom frazom ili rezervnim ključem trezora, uz fajl `vaultee.keystore.json` pored njega, umesto da bude odbijen; ključ baze nikad ne napušta aplikaciju
 * Panel Terminal: kada nijedan terminal nije otvoren, dostupni interpreteri i alati baza prikazani su kao liste, sa programom koji svaki pokreće ili razlogom zbog kog nije dostupan
 
 ### 🐛 Ispravke

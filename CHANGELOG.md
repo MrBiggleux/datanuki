@@ -10,6 +10,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 
 ### ✨ New features
 
+* Vaultee vaults: `vaultee.db` opens with the vault’s passphrase or recovery key, read with the `vaultee.keystore.json` file next to it, instead of being rejected; the database key never leaves the engine
 * Terminal panel: with no terminal open, the available shells and database tools are shown as lists, with the program each one runs or the reason it is unavailable
 
 ### 🐛 Fixes

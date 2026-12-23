@@ -10,6 +10,7 @@
 
 ### ✨ Nouveautés
 
+* Coffres Vaultee : `vaultee.db` s’ouvre avec la phrase secrète ou la clé de secours du coffre, grâce au fichier `vaultee.keystore.json` placé à côté, au lieu d’être refusé ; la clé de la base ne quitte jamais le moteur
 * Panneau Terminal : sans terminal ouvert, les interpréteurs et les outils des bases disponibles sont présentés en listes, avec le programme lancé par chacun ou la raison pour laquelle il est indisponible
 
 ### 🐛 Corrections
