@@ -6,6 +6,12 @@
   encore traduite s'affiche en anglais.
 -->
 
+## 0.9.1
+
+### ✨ Nouveautés
+
+* Coffres Vaultee : `vaultee.db` s’ouvre avec la phrase secrète ou la clé de secours du coffre, grâce au fichier `vaultee.keystore.json` placé à côté, au lieu d’être refusé ; la clé de la base ne quitte jamais le moteur
+
 ## 0.9.0 (2026-12-23)
 
 ### ✨ Nouveautés

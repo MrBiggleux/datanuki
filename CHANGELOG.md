@@ -6,6 +6,12 @@ and by `npm run publication` (GitHub releases, Bestiaire site). One section per 
 one line per visible change. Translated in `src/help/changelog/fr.md` and `sr.md`: same
 versions, sections and items in the same order (checked by `src/lib/releaseNotes.test.ts`).
 
+## 0.9.1
+
+### ✨ New features
+
+* Vaultee vaults: `vaultee.db` opens with the vault’s passphrase or recovery key, read with the `vaultee.keystore.json` file next to it, instead of being rejected; the database key never leaves the engine
+
 ## 0.9.0 (2026-12-23)
 
 ### ✨ New features

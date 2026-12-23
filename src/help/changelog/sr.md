@@ -6,6 +6,12 @@
   prikazuje se na engleskom.
 -->
 
+## 0.9.1
+
+### ✨ Novosti
+
+* Vaultee trezori: `vaultee.db` se otvara tajnom frazom ili rezervnim ključem trezora, uz fajl `vaultee.keystore.json` pored njega, umesto da bude odbijen; ključ baze nikad ne napušta aplikaciju
+
 ## 0.9.0 (2026-12-23)
 
 ### ✨ Novosti

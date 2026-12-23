@@ -300,7 +300,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `store/paramLabels.ts` (readable column chosen per table).
 - Encrypted SQLite (SQLCipher): `ConnectionConfig.encrypted` (`is_encrypted_file`, mirrored by `isEncryptedFile`),
   its passphrase or raw key being the connection's password (`needs_password`); `drivers/sqlite.rs` (tested:
-  `content`, `keys`, `open_encrypted` tries the formats 4 to 1; never the key in an error), codes
+  `content`, `keys`, `open_encrypted` tries the formats 4 to 1; never the key in an error), Vaultee vaults
+  (`vaultee.rs`, tested on a keystore written with Vaultee's libraries: raw key unwrapped from the neighboring
+  `vaultee.keystore.json` by the passphrase or recovery key; format owned by the Vaultee repository), codes
   `databaseEncrypted`, `databaseKeyRejected`, `databaseNotEncrypted`; command `sqlite_encrypted` for a chosen file;
   no DuckDB attachment nor `sqlite3` terminal. rusqlite features per target in `Cargo.toml` (CommonCrypto on Apple,
   else a static OpenSSL: Perl needed to build).

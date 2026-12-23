@@ -163,7 +163,7 @@ export const connection: Messages['connection'] = {
     label: 'Encrypted database (SQLCipher)',
     key: 'Passphrase or key',
     keyHelp:
-      'Passphrase of the file, or raw key of 64 hexadecimal digits. The SQLCipher version is recognized by itself.',
+      'Passphrase of the file, or raw key of 64 hexadecimal digits. The SQLCipher version is recognized by itself. Vaultee vault: its passphrase or recovery key.',
     missing: 'Enter the passphrase or key of the file to check the connection.',
     keep: 'Leave empty to keep the saved key',
     save: 'Save the key in the system keychain',

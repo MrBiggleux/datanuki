@@ -63,6 +63,11 @@ russh = { version = "0.66.2", default-features = false, features = [
 ] }
 # Anonymisation d'une extraction (HMAC-SHA-256 à clé jetable) : déjà compilé pour rustls et russh.
 ring = "0.17"
+# Coffres Vaultee : clé de la base SQLCipher enveloppée sous la phrase secrète (Argon2id,
+# XChaCha20-Poly1305) dans le fichier `.keystore.json` voisin.
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+base64 = "0.22"
 # Export des résultats et lecture des plans SQL Server (XML).
 csv = "1.4"
 # Import de données : classeurs Excel et OpenDocument (lecture), encodages des CSV.
