@@ -69,7 +69,10 @@
     their key (`ConnectionConfig.encrypted`, key in the keyring like a password). `content` tells a
     plain file from another by its first bytes; `open_encrypted` tries the key (raw, then as a
     passphrase when it could be both) with the formats 4 to 1 of SQLCipher, each checked by a first
-    read since SQLCipher accepts any key until then; errors never quote the key. Cryptography:
+    read since SQLCipher accepts any key until then; errors never quote the key. A Vaultee
+    vault encrypts its database with a random key, wrapped under the passphrase and the recovery key
+    in `vaultee.keystore.json` (Argon2id, XChaCha20-Poly1305): `vaultee.rs` unwraps it first when
+    that file is there (or above a `backups` folder), and the key stays in the engine. Cryptography:
     CommonCrypto on macOS and iPadOS, elsewhere a static OpenSSL built with the application (Perl
     needed; on Windows, NASM on the `PATH` adds the AES instructions of the processor).
   - **PostgreSQL**: tokio-postgres; values read in binary format and decoded for all common

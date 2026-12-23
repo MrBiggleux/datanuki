@@ -31,6 +31,7 @@ pub mod ssh;
 pub mod subset;
 pub mod tns;
 pub mod types;
+mod vaultee;
 
 pub use error::{Error, ErrorCode, Result};
 pub use session::{connection_schemas, test_connection, Sessions};

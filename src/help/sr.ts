@@ -129,7 +129,7 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Šifrovani SQLite (SQLCipher)' },
         {
           type: 'p',
-          text: "Označite „**Šifrovana baza (SQLCipher)**” ispod fajla (označava se samo kada je fajl izabran preko „Pregledaj…” šifrovan), pa unesite njegovu **tajnu frazu** ili **sirovi ključ** od 64 heksadecimalne cifre (prihvataju se i `x'…'` i `0x…`). Čuva se u sistemskom privesku ključeva ili se traži pri svakom otvaranju. Fajlovi SQLCipher verzija 1 do 4, sa podrazumevanim podešavanjima, prepoznaju se bez ikakvog izbora; oni sa posebnim podešavanjima (veličina stranice, iteracije…) ne otvaraju se. DuckDB i `sqlite3` ne umeju da čitaju ove fajlove: ne priključuju se DuckDB kartici i nemaju povezan terminal.",
+          text: "Označite „**Šifrovana baza (SQLCipher)**” ispod fajla (označava se samo kada je fajl izabran preko „Pregledaj…” šifrovan), pa unesite njegovu **tajnu frazu** ili **sirovi ključ** od 64 heksadecimalne cifre (prihvataju se i `x'…'` i `0x…`). Čuva se u sistemskom privesku ključeva ili se traži pri svakom otvaranju. Fajlovi SQLCipher verzija 1 do 4, sa podrazumevanim podešavanjima, prepoznaju se bez ikakvog izbora; oni sa posebnim podešavanjima (veličina stranice, iteracije…) ne otvaraju se. Neke aplikacije šifruju svoju bazu sopstvenim ključem, različitim od tajne fraze koju u njima kucate: ta fraza se ovde tada odbija i potreban je sirovi ključ. **Vaultee trezori** su izuzetak: dovoljna je tajna fraza ili rezervni ključ, dok god je `vaultee.keystore.json` pored baze (ili iznad foldera `backups`). DuckDB i `sqlite3` ne umeju da čitaju ove fajlove: ne priključuju se DuckDB kartici i nemaju povezan terminal.",
         },
         { type: 'h', text: 'Azure SQL i Microsoft Entra ID' },
         {

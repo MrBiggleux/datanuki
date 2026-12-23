@@ -163,7 +163,7 @@ export const connection: Messages['connection'] = {
     label: 'Šifrovana baza (SQLCipher)',
     key: 'Tajna fraza ili ključ',
     keyHelp:
-      'Tajna fraza fajla ili sirovi ključ od 64 heksadecimalne cifre. Verzija SQLCipher-a se prepoznaje sama.',
+      'Tajna fraza fajla ili sirovi ključ od 64 heksadecimalne cifre. Verzija SQLCipher-a se prepoznaje sama. Vaultee trezor: njegova tajna fraza ili rezervni ključ.',
     missing: 'Unesite tajnu frazu ili ključ fajla da biste proverili vezu.',
     keep: 'Ostavite prazno da biste zadržali sačuvani ključ',
     save: 'Sačuvaj ključ u sistemskom privesku ključeva',
