@@ -3,6 +3,8 @@ export const terminal = {
   empty: 'Aucun terminal ouvert',
   emptyHint:
     'Interpréteur du système, ou outil de la base de l’onglet (SQL*Plus, psql, sqlcmd, mysql, sqlite3), ouvert dans votre dossier personnel. Afficher ou replier le panneau : {key}.',
+  groups: { shells: 'Interpréteurs de commandes', databases: 'Bases de données' },
+  default: 'par défaut',
   noShell: 'Aucun interpréteur de commandes trouvé sur ce poste.',
   disabled: 'Terminaux indisponibles',
   disabledPolicy: 'Les terminaux sont désactivés sur ce poste (DATANUKI_TERMINAL=off).',
@@ -19,6 +21,10 @@ export const terminal = {
   toolConnected: '{tool} · {name}',
   sessionNote:
     '{tool} connecté à « {name} » : session à part, ses transactions ne sont pas celles des feuilles.',
+  passwordMissing:
+    'Aucun mot de passe enregistré pour « {name} » : tapez-le ici si {tool} le demande. Enregistré dans la connexion, il sera transmis tout seul.',
+  passwordUnreadable:
+    'Trousseau du système illisible : le mot de passe de « {name} » n’a pas pu être transmis, tapez-le ici si {tool} le demande.',
   productionTitle: 'Ouvrir {tool} sur la production ?',
   productionMessage:
     '« {name} » est une base de production. {tool} exécute tout ce que vous tapez, sans les garde-fous des feuilles (lecture des instructions risquées, confirmation avant validation).',

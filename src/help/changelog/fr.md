@@ -6,6 +6,17 @@
   encore traduite s'affiche en anglais.
 -->
 
+## 0.9.1
+
+### ✨ Nouveautés
+
+* Panneau Terminal : sans terminal ouvert, les interpréteurs et les outils des bases disponibles sont présentés en listes, avec le programme lancé par chacun ou la raison pour laquelle il est indisponible
+
+### 🐛 Corrections
+
+* SQL*Plus ouvert depuis une connexion reçoit son mot de passe dans trois cas où il le demandait ou le refusait : mot de passe saisi à l’ouverture de la connexion sans être enregistré (aussi pour psql, sqlcmd et mysql), SQL*Plus dans une autre langue que l’anglais (`NLS_LANG=FRENCH_…`), mot de passe contenant `@`, `/`, une espace ou un autre caractère spécial
+* Quand il n’y a aucun mot de passe à transmettre, le terminal le dit au lieu de laisser deviner
+
 ## 0.9.0 (2026-12-23)
 
 ### ✨ Nouveautés

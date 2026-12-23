@@ -613,8 +613,10 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   profile `sqlplus`, generic (`/nolog`) or connected to a saved connection (`connection` of `terminal_open`:
   the engine reads the connection and its keyring password itself); command line built by
   `datanuki_core::sqlplus` (tested: `-L user@"address"`, privilege, start script for the current schema,
-  `NLS_LANG` charset, `console_charset`: Instant Client Light refuses the OEM code pages of Windows consoles, ORA-12735, so the start script moves the console to 1252 or UTF-8 first; never a password), password written at `Enter password:` by the kit's `Prompt`
-  once echo is off (real SQL*Plus checked by an ignored test, `DATANUKI_TEST_SQLPLUS`); refused for
+  `NLS_LANG` charset, `console_charset`: Instant Client Light refuses the OEM code pages of Windows consoles, ORA-12735, so the start script moves the console to 1252 or UTF-8 first; never a password), password (`password_of`: the one the tab's session was opened with, `Sessions::password` through `session` of
+  `terminal_open`, else the keyring's; none: event `no-password`, note in the terminal) written by the kit's
+  `Prompt` once echo is off, at the prompt of SQL*Plus's language (`password_prompt`: texts recorded per
+  `NLS_LANG` language; `prompt_end` on a Windows console whose accents are garbled) and quoted when needed (`password_answer`: `@`, `/`, spaces are CONNECT syntax) (real SQL*Plus checked by an ignored test, `DATANUKI_TEST_SQLPLUS`); refused for
   read-only or masked connections and under `DATANUKI_MASK=force`, production only with `confirmed`
   (`check_connected`, mirrored by `connectedRefusal` / `terminalChoices` in `lib/terminal.ts`, tested);
   SQL*Plus found in the settings' Instant Client folder, Datanuki's own client, `ORACLE_HOME/bin`, then

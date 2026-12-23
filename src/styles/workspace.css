@@ -6332,12 +6332,120 @@ button.profile-row:hover .profile-filter {
 .terminal-panel > .empty {
   flex: 1;
 }
-.terminal-profiles {
+.terminal-start {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+}
+.terminal-start-head {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin: 4px 0 8px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+/* Côte à côte dans le panneau du bas (large et peu haut), l'une sous l'autre dans un étroit. */
+.terminal-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 14px 22px;
+  max-width: 1040px;
+  margin-top: 14px;
+}
+.terminal-groups h4 {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.terminal-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+.terminal-choices li {
+  animation: terminal-choice-in 0.22s ease both;
+  animation-delay: calc(var(--i) * 28ms);
+}
+.terminal-choices li + li {
+  border-top: 1px solid var(--border);
+}
+@keyframes terminal-choice-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal-choices li {
+    animation: none;
+  }
+}
+.terminal-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.terminal-choice:hover:enabled {
+  background: var(--bg-hover);
+}
+.terminal-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.terminal-choice:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+.terminal-choice-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+.terminal-choice:disabled .terminal-choice-icon {
+  color: var(--text-faint);
+}
+.terminal-choice-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.terminal-choice-text > .mono,
+.terminal-choice-why {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.terminal-choice-name,
+.terminal-choice-text > .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terminal-choice-go {
+  flex: none;
+  color: var(--text-faint);
+  transition: transform 0.15s ease;
+}
+.terminal-choice:hover:enabled .terminal-choice-go {
+  transform: translateX(2px);
+}
+.terminal-choices .terminal-install {
+  padding: 9px 10px;
 }
 .terminal-install {
   display: flex;

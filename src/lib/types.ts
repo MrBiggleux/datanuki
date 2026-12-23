@@ -1750,6 +1750,11 @@ export interface TerminalInfo {
 export interface TerminalOpenOptions {
   /** Connexion enregistrée (le moteur lit son adresse et son mot de passe lui-même). */
   connection?: string;
+  /**
+   * Session ouverte de l'onglet : son mot de passe (gardé par le moteur) sert quand il n'est
+   * pas enregistré dans le trousseau.
+   */
+  session?: string;
   /** Base de production : l'utilisateur a confirmé. */
   confirmed?: boolean;
   /** « Exécuter dans SQL*Plus » : script lancé par SQL*Plus à son ouverture. */
@@ -1769,7 +1774,10 @@ export interface TerminalScript {
 
 /** Évènement d'un terminal (la sortie arrive à part, en octets). */
 export type TerminalEvent =
-  { kind: 'answered' } | { kind: 'exit'; code: number | null; signal: string | null };
+  | { kind: 'answered' }
+  /** Outil connecté sans mot de passe à lui donner (`unreadable` : trousseau illisible). */
+  | { kind: 'no-password'; unreadable: boolean }
+  | { kind: 'exit'; code: number | null; signal: string | null };
 
 /* Mises à jour automatiques (moteur : src-tauri/src/updates.rs) */
 

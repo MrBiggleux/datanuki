@@ -104,11 +104,16 @@ pub struct TerminalScript {
     pub dir: Option<String>,
 }
 
-/// Fin d'un terminal, ou invite reconnue (outils des bases, plus tard).
+/// Fin d'un terminal, invite reconnue, ou mot de passe à taper soi-même.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum TerminalEvent {
     Answered,
+    /// Outil connecté sans mot de passe à lui donner : pas enregistré, ou (`unreadable`)
+    /// trousseau illisible. Envoyé avant le lancement.
+    NoPassword {
+        unreadable: bool,
+    },
     #[serde(rename_all = "camelCase")]
     Exit {
         code: Option<u32>,
@@ -712,8 +717,69 @@ fn with_start(
     }
 }
 
+/// Programme prêt à lancer.
+#[cfg(desktop)]
+struct Launch {
+    command: bestiaire_terminal::Command,
+    /// Script de départ temporaire, à retirer à la fin du terminal.
+    start: Option<PathBuf>,
+    /// Aucun mot de passe à donner (`TerminalEvent::NoPassword`).
+    no_password: Option<TerminalEvent>,
+}
+
+/// Mot de passe d'une connexion pour un outil connecté : celui avec lequel la session de
+/// l'onglet s'est ouverte (saisi à l'ouverture, il n'est pas toujours enregistré), sinon celui
+/// du trousseau. S'il en faut un et qu'il n'y en a pas, de quoi le dire à l'utilisateur.
+#[cfg(desktop)]
+fn password_of(
+    state: &crate::commands::AppState,
+    config: &ConnectionConfig,
+    session: Option<&str>,
+) -> (Option<String>, Option<TerminalEvent>) {
+    let opened = session.and_then(|s| state.sessions.password(s, &config.id));
+    if opened.is_some() {
+        return (opened, None);
+    }
+    let saved = state.connections.password(&config.id);
+    let unreadable = saved.is_err();
+    let password = saved.ok().flatten().filter(|p| !p.is_empty());
+    let missing = password.is_none() && datanuki_core::check::needs_password(config);
+    (
+        password,
+        missing.then_some(TerminalEvent::NoPassword { unreadable }),
+    )
+}
+
+/// Invite du mot de passe de ce SQL*Plus : dans la langue du `NLS_LANG` qu'il reçoit, si ses
+/// messages y sont (client complet : `ORACLE_HOME/sqlplus/mesg`, langues choisies à
+/// l'installation ; Instant Client : toutes, dans sa bibliothèque). Console pas encore sur la page
+/// de code de SQL*Plus : sa fin sans accent.
+#[cfg(desktop)]
+fn sqlplus_prompt(
+    sqlplus: &SqlPlus,
+    console: Option<datanuki_core::sqlplus::ConsoleCharset>,
+) -> &'static str {
+    let messages = sqlplus
+        .program
+        .parent()
+        .and_then(Path::parent)
+        .map(|home| home.join("sqlplus").join("mesg"))
+        .filter(|dir| dir.is_dir());
+    let language = std::env::var("NLS_LANG").ok();
+    let prompt = datanuki_core::sqlplus::password_prompt(language.as_deref(), |suffix| {
+        messages
+            .as_ref()
+            .is_none_or(|dir| dir.join(format!("sp2{suffix}.msb")).is_file())
+    });
+    if console.is_some_and(|c| c.switch) {
+        datanuki_core::sqlplus::prompt_end(prompt)
+    } else {
+        prompt
+    }
+}
+
 /// Programme et arguments d'un profil : interpréteur, ou SQL*Plus (générique, ou connecté à
-/// `connection` : mot de passe du trousseau écrit à l'invite, script du schéma courant, puis
+/// `connection` : mot de passe (`password_of`) écrit à l'invite, script du schéma courant, puis
 /// `script` s'il y en a un).
 #[cfg(desktop)]
 async fn profile_command(
@@ -721,26 +787,28 @@ async fn profile_command(
     state: &crate::commands::AppState,
     profile: &str,
     connection: Option<&str>,
+    session: Option<&str>,
     confirmed: bool,
     script: Option<&TerminalScript>,
-) -> CmdResult<(bestiaire_terminal::Command, Option<PathBuf>)> {
+) -> CmdResult<Launch> {
     if let Some(id) = profile.strip_prefix("shell:") {
         let shell = shell_profiles()
             .into_iter()
             .find(|(p, _)| p.shell == id)
             .map(|(_, shell)| shell)
             .ok_or_else(|| err!(TerminalProfile).subject(profile))?;
-        return Ok((shell.command().env("TERM_PROGRAM", "Datanuki"), None));
+        return Ok(Launch {
+            command: shell.command().env("TERM_PROGRAM", "Datanuki"),
+            start: None,
+            no_password: None,
+        });
     }
     if let Some(id) = profile.strip_prefix("tool:") {
         let tool = datanuki_core::dbcli::Tool::from_id(id)
             .ok_or_else(|| err!(TerminalProfile).subject(profile))?;
         // Toujours connecté : sans connexion, un interpréteur suffit.
         let connection = connection.ok_or_else(|| err!(TerminalProfile).subject(profile))?;
-        return Ok((
-            tool_command(state, tool, connection, confirmed).await?,
-            None,
-        ));
+        return tool_command(state, tool, connection, session, confirmed).await;
     }
     if profile != "sqlplus" {
         return Err(err!(TerminalProfile).subject(profile));
@@ -750,17 +818,16 @@ async fn profile_command(
     let command = sqlplus_command(&sqlplus, console);
     let Some(id) = connection else {
         let command = command.args(datanuki_core::sqlplus::generic_args());
-        return with_start(command, console, None, script);
+        let (command, start) = with_start(command, console, None, script)?;
+        return Ok(Launch {
+            command,
+            start,
+            no_password: None,
+        });
     };
     let saved = state.connections.get(id)?;
     check_connected(&saved.config, confirmed, datanuki_core::masking::forced())?;
-    // Trousseau illisible : SQL*Plus demandera le mot de passe, comme sans mot de passe.
-    let password = state
-        .connections
-        .password(id)
-        .ok()
-        .flatten()
-        .filter(|p| !p.is_empty());
+    let (password, no_password) = password_of(state, &saved.config, session);
     let config = datanuki_core::ssh::tunneled(&saved.config)
         .await?
         .unwrap_or(saved.config);
@@ -768,23 +835,29 @@ async fn profile_command(
     let mut command = command.args(&login.args);
     if let (true, Some(password)) = (login.password, password) {
         command = command.answer(bestiaire_terminal::Prompt::new(
-            datanuki_core::sqlplus::PASSWORD_PROMPT,
-            password,
+            sqlplus_prompt(&sqlplus, console),
+            datanuki_core::sqlplus::password_answer(&password),
         ));
     }
-    with_start(command, console, login.start.as_deref(), script)
+    let (command, start) = with_start(command, console, login.start.as_deref(), script)?;
+    Ok(Launch {
+        command,
+        start,
+        no_password,
+    })
 }
 
 /// Outil `tool` connecté à la connexion enregistrée `id` : refus de `check_connected`, mot de
-/// passe du trousseau dans l'environnement ou à l'invite, tunnel SSH, options selon la famille
+/// passe (`password_of`) dans l'environnement ou à l'invite, tunnel SSH, options selon la famille
 /// du programme trouvé.
 #[cfg(desktop)]
 async fn tool_command(
     state: &crate::commands::AppState,
     tool: datanuki_core::dbcli::Tool,
     id: &str,
+    session: Option<&str>,
     confirmed: bool,
-) -> CmdResult<bestiaire_terminal::Command> {
+) -> CmdResult<Launch> {
     use datanuki_core::dbcli::{self, SecretSlot};
     let saved = state.connections.get(id)?;
     check_connected(&saved.config, confirmed, datanuki_core::masking::forced())?;
@@ -793,13 +866,7 @@ async fn tool_command(
     }
     let program = find_tool(tool, Some(saved.config.provider))
         .ok_or_else(|| err!(TerminalToolMissing).subject(tool.id()))?;
-    // Trousseau illisible : l'outil demandera le mot de passe, comme sans mot de passe.
-    let password = state
-        .connections
-        .password(id)
-        .ok()
-        .flatten()
-        .filter(|p| !p.is_empty());
+    let (password, no_password) = password_of(state, &saved.config, session);
     let config = datanuki_core::ssh::tunneled(&saved.config)
         .await?
         .unwrap_or(saved.config);
@@ -829,14 +896,19 @@ async fn tool_command(
         }
         _ => {}
     }
-    Ok(command)
+    Ok(Launch {
+        command,
+        start: None,
+        no_password,
+    })
 }
 
 /// Ouvre un terminal du profil `profile` (connecté à `connection` pour SQL*Plus), de
 /// `cols` × `rows` caractères, dans le dossier personnel : rend son identifiant. Sortie sur
 /// `on_output` (octets), invite reconnue et fin sur `on_event`. `confirmed` : connexion à une
 /// base de production confirmée par l'utilisateur. `script` : SQL*Plus l'exécute à son
-/// ouverture (dossier de travail : celui du script).
+/// ouverture (dossier de travail : celui du script). `session` : celle de l'onglet, dont le mot
+/// de passe sert s'il n'est pas dans le trousseau.
 #[cfg(desktop)]
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -846,6 +918,7 @@ pub async fn terminal_open(
     app_state: State<'_, crate::commands::AppState>,
     profile: String,
     connection: Option<String>,
+    session: Option<String>,
     confirmed: Option<bool>,
     cols: u16,
     rows: u16,
@@ -855,17 +928,25 @@ pub async fn terminal_open(
 ) -> CmdResult<u64> {
     check_allowed()?;
     let folder = script_folder(&app_state, &profile, script.as_ref())?;
-    let (mut command, script) = profile_command(
+    let Launch {
+        mut command,
+        start: script,
+        no_password,
+    } = profile_command(
         &app,
         &app_state,
         &profile,
         connection.as_deref(),
+        session.as_deref(),
         confirmed.unwrap_or(false),
         script.as_ref(),
     )
     .await?;
     if let Some(dir) = folder.or_else(|| app.path().home_dir().ok()) {
         command = command.cwd(dir);
+    }
+    if let Some(event) = no_password {
+        let _ = on_event.send(event);
     }
     let size = bestiaire_terminal::Size::new(rows, cols);
     let cleanup = script.clone();
@@ -977,6 +1058,10 @@ mod tests {
             serde_json::to_value(TerminalEvent::Answered).unwrap(),
             serde_json::json!({ "kind": "answered" })
         );
+        assert_eq!(
+            serde_json::to_value(TerminalEvent::NoPassword { unreadable: true }).unwrap(),
+            serde_json::json!({ "kind": "no-password", "unreadable": true })
+        );
     }
 
     #[cfg(all(desktop, unix))]
@@ -1034,38 +1119,65 @@ mod tests {
             program: dir.join("sqlplus"),
             client: Some(dir),
         };
-        let config = oracle(serde_json::json!({ "host": "127.0.0.1", "port": 9, "schema": "app" }));
-        let login = datanuki_core::sqlplus::connected(&config).unwrap();
-        let secret = "s3cr3t-Datanuki";
-        let command = sqlplus_command(&sqlplus, console_of(&sqlplus))
-            .args(&login.args)
-            .answer(bestiaire_terminal::Prompt::new(
-                datanuki_core::sqlplus::PASSWORD_PROMPT,
-                secret,
-            ));
-        let (tx, rx) = std::sync::mpsc::channel();
-        let _terminal = bestiaire_terminal::Terminal::spawn(
-            command,
-            bestiaire_terminal::Size::new(24, 100),
-            move |e| {
-                let _ = tx.send(e);
-            },
-        )
-        .unwrap();
-        let (mut output, mut answered) = (Vec::new(), false);
-        loop {
-            match rx.recv_timeout(std::time::Duration::from_secs(90)).unwrap() {
-                bestiaire_terminal::Event::Output(bytes) => output.extend(bytes),
-                bestiaire_terminal::Event::Answered => answered = true,
-                bestiaire_terminal::Event::Exit(_) => break,
+        // Sortie jusqu'à la fin du programme (« exit » tapé une fois connecté).
+        let run = |config: &ConnectionConfig, nls: &str, secret: &str| {
+            let login = datanuki_core::sqlplus::connected(config).unwrap();
+            let command = sqlplus_command(&sqlplus, console_of(&sqlplus))
+                .env("NLS_LANG", nls)
+                .args(&login.args)
+                .answer(bestiaire_terminal::Prompt::new(
+                    datanuki_core::sqlplus::password_prompt(Some(nls), |_| true),
+                    datanuki_core::sqlplus::password_answer(secret),
+                ));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let terminal = bestiaire_terminal::Terminal::spawn(
+                command,
+                bestiaire_terminal::Size::new(24, 100),
+                move |e| {
+                    let _ = tx.send(e);
+                },
+            )
+            .unwrap();
+            let (mut output, mut answered, mut left) = (Vec::new(), false, false);
+            loop {
+                match rx.recv_timeout(std::time::Duration::from_secs(90)).unwrap() {
+                    bestiaire_terminal::Event::Output(bytes) => output.extend(bytes),
+                    bestiaire_terminal::Event::Answered => answered = true,
+                    bestiaire_terminal::Event::Exit(_) => break,
+                }
+                if !left && String::from_utf8_lossy(&output).contains("SQL>") {
+                    left = true;
+                    terminal.write(b"exit\r").unwrap();
+                }
             }
+            let text = String::from_utf8_lossy(&output).into_owned();
+            assert!(answered, "{nls} : {text}");
+            assert!(!text.contains(secret), "{nls} : {text}");
+            text
+        };
+        let nobody = oracle(serde_json::json!({ "host": "127.0.0.1", "port": 9, "schema": "app" }));
+        for (nls, prompt) in [
+            (".AL32UTF8", "Enter password:"),
+            ("FRENCH_FRANCE.AL32UTF8", "Entrez le mot de passe :"),
+            ("SPANISH_SPAIN.AL32UTF8", "Introduzca la contraseña:"),
+            ("BRAZILIAN PORTUGUESE_BRAZIL.AL32UTF8", "Informe a senha:"),
+            ("JAPANESE_JAPAN.AL32UTF8", "パスワードを入力してください:"),
+        ] {
+            let text = run(&nobody, nls, "s3cr3t-Datanuki");
+            assert!(text.contains(prompt), "{text}");
+            assert!(text.contains("ORA-"), "{text}");
         }
-        let text = String::from_utf8_lossy(&output);
-        println!("{text}");
-        assert!(answered, "{text}");
-        assert!(text.contains("Enter password:"), "{text}");
-        assert!(text.contains("ORA-"), "{text}");
-        assert!(!text.contains(secret), "{text}");
+        // Vrai serveur : réellement connecté (compte au mot de passe `p@ss/1`, par exemple).
+        let Ok(server) = std::env::var("DATANUKI_TEST_ORACLE") else {
+            return;
+        };
+        let p: Vec<&str> = server.split(':').collect();
+        let config = oracle(serde_json::json!({
+            "host": p[0], "port": p[1].parse::<u16>().unwrap(),
+            "username": p[2], "database": p[5],
+        }));
+        let text = run(&config, "FRENCH_FRANCE.AL32UTF8", p[3]);
+        assert!(text.contains("SQL>"), "{text}");
     }
 
     /// Vrai SQL*Plus sans connexion (`DATANUKI_TEST_SQLPLUS`) qui exécute un script de départ,
