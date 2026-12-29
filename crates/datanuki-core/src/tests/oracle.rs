@@ -648,20 +648,17 @@ async fn oracle_taches() {
         )
         .await
         .unwrap();
-    // La session de la tâche se ferme avec elle, sauf arrêt par `force` : elle irait alors au bout
-    // de son bloc (ORA-01940 d'ici là). Elle est au nom de qui l'a créée : son processus (J000…)
-    // et son schéma la désignent.
-    let mut open = None;
+    // Le processus de la tâche tient encore le schéma un instant (ORA-01940), déjà repassé au nom de
+    // SYS : v$session ne le montre plus, seule la suppression le dit. (Arrêt par `force` : la tâche
+    // irait au bout de son bloc.)
+    let mut dropped = sessions.execute(&id, "DROP USER DNK_JOBS CASCADE", 1).await;
     for _ in 0..40 {
-        let sql = "SELECT COUNT(*) FROM v$session
-                   WHERE schemaname = 'DNK_JOBS' AND program LIKE '%(J%)'";
-        let outcome = sessions.execute(&id, sql, 1).await.unwrap();
-        open = Some(outcome.first_rows[0][0].clone());
-        if open == Some(text("0")) {
+        let busy = |e: &crate::Error| e.detail.as_deref().is_some_and(|d| d.contains("ORA-01940"));
+        if !dropped.as_ref().is_err_and(busy) {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        dropped = sessions.execute(&id, "DROP USER DNK_JOBS CASCADE", 1).await;
     }
-    assert_eq!(open, Some(text("0")), "la tâche arrêtée tourne encore");
-    drop_schema(&sessions, &id, "DNK_JOBS").await;
+    dropped.unwrap();
 }
