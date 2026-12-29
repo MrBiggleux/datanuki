@@ -643,19 +643,25 @@ async fn oracle_taches() {
     sessions
         .execute(
             &id,
-            "BEGIN DBMS_SCHEDULER.STOP_JOB('DNK_JOBS.EN_COURS', force => TRUE); END;",
+            "BEGIN DBMS_SCHEDULER.STOP_JOB('DNK_JOBS.EN_COURS'); END;",
             1,
         )
         .await
         .unwrap();
-    // La session de la tâche arrêtée met un instant à se fermer (ORA-01940 d'ici là).
+    // La session de la tâche se ferme avec elle, sauf arrêt par `force` : elle irait alors au bout
+    // de son bloc (ORA-01940 d'ici là). Elle est au nom de qui l'a créée : son processus (J000…)
+    // et son schéma la désignent.
+    let mut open = None;
     for _ in 0..40 {
-        let sql = "SELECT COUNT(*) FROM v$session WHERE username = 'DNK_JOBS'";
-        let open = sessions.execute(&id, sql, 1).await.unwrap();
-        if open.first_rows[0][0] == Value::Int(0) {
+        let sql = "SELECT COUNT(*) FROM v$session
+                   WHERE schemaname = 'DNK_JOBS' AND program LIKE '%(J%)'";
+        let outcome = sessions.execute(&id, sql, 1).await.unwrap();
+        open = Some(outcome.first_rows[0][0].clone());
+        if open == Some(text("0")) {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
+    assert_eq!(open, Some(text("0")), "la tâche arrêtée tourne encore");
     drop_schema(&sessions, &id, "DNK_JOBS").await;
 }
