@@ -192,7 +192,23 @@ export const sr: HelpContent = {
             'Za prijem: meni „+” › **Uvezi deljenje…** (ili meni „Fajl” na početnoj strani), pa nalepite tekst, otvorite primljenu datoteku, fotografiju ili snimak QR koda, ili nalepite kopiranu sliku. Tekst deljenja nalepljen direktno na početnu stranu takođe otvara ovaj prozor.',
             'Preko nekoliko veza deljenje je predugačko za QR kod: kopirajte tekst ili ga **sačuvajte kao datoteku**. Za deljenje više veza primaocu je potreban Datanuki 0.10 ili noviji.',
             'Od više primljenih veza označite one koje uvozite i po potrebi ih preimenujte; vraćaju se u svoju fasciklu. Tajna SSH tunela se nikad ne deli: primalac je sam unosi.',
+            'Veza koju već imate (ranije primljena, čak i preimenovana, ili sa istom adresom i nalogom) **ažurira se** umesto da se doda drugi put: prozor kaže šta se menja, a vaš naziv, fascikla, oznake i zaštite ostaju. „Dodaj kao novu” čuva zasebnu kopiju.',
             'Primljena veza se prikazuje pre uvoza (lozinka se nikad ne prikazuje); pri uvozu njena lozinka odlazi u sistemski privezak ključeva.',
+          ],
+        },
+        { type: 'h', text: 'Veze tima' },
+        {
+          type: 'p',
+          text: '**Zbirka** veza u fascikli koju tim deli: klon Git repozitorijuma, mrežna ili sinhronizovana fascikla. Meni „Fajl” na početnoj strani › **Veze tima…**: izaberite fasciklu, pa napravite zbirku ili je otvorite tajnom frazom tima, koja se čuva u sistemskom privesku ključeva.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Sve je šifrovano, i nazivi i serveri: sama fascikla ne otkriva ništa. Uz Git, Datanuki upisuje fajlove; slanje (commit, push) ostaje na vama.',
+            '**Objavi u zbirci tima…**: meni veze ili fascikle, ili izbor na početnoj strani. Lozinke se šalju samo ako to tražite; bez njih svako zadržava svoj nalog. Tajna SSH tunela i Salesforce ovlašćenje se nikad ne šalju.',
+            'Zbirka se ponovo čita pri pokretanju i pri povratku na prozor. Dugme na početnoj strani broji novosti; ništa se ne primenjuje bez vas: označite veze koje treba dodati ili ažurirati.',
+            'Veza koju ste izmenili je istaknuta: objavite svoju verziju ili preuzmite verziju tima. Ako je kolega u međuvremenu objavio, ništa se ne prepisuje: zbirka se ponovo čita.',
+            'Neko napušta tim: **Promeni tajnu frazu…** ponovo šifruje sve. Promenite i lozinke baza, koje je možda zadržao.',
           ],
         },
         { type: 'h', text: 'Provera' },

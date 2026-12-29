@@ -22,6 +22,84 @@ pub struct SavedConnection {
     /// Secret du tunnel SSH enregistré (mot de passe ou phrase de passe de la clé).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_ssh_secret: bool,
+    /// D'où vient la connexion (partage reçu, collection d'équipe) ; tenue par le moteur : une
+    /// modification dans l'interface la garde.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+}
+
+/// Provenance d'une connexion : reconnue quand elle est reçue de nouveau, même renommée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Origin {
+    /// Identifiant de la connexion chez qui l'a partagée, repris par la collection d'équipe.
+    pub id: String,
+    /// Version prise dans la collection d'équipe, ou publiée (`Entry::updated_at`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+}
+
+impl SavedConnection {
+    /// Identifiant sous lequel la connexion voyage : celui d'origine, sinon le sien.
+    pub fn shared_id(&self) -> &str {
+        self.origin.as_ref().map_or(&self.config.id, |o| &o.id)
+    }
+}
+
+/// Même serveur, même compte, même niveau de chiffrement : un secret enregistré pour l'une vaut
+/// pour l'autre. Au moindre écart, il ne doit pas partir vers un autre serveur.
+pub(crate) fn same_server(a: &ConnectionConfig, b: &ConnectionConfig) -> bool {
+    a.provider == b.provider
+        && a.host.trim().eq_ignore_ascii_case(b.host.trim())
+        && a.port == b.port
+        && a.file == b.file
+        && a.raw_connection_string() == b.raw_connection_string()
+        && a.username == b.username
+        && a.ssl == b.ssl
+        && a.entra == b.entra
+        && a.client_id == b.client_id
+        && same_tunnel(a, b)
+}
+
+fn same_tunnel(a: &ConnectionConfig, b: &ConnectionConfig) -> bool {
+    match (&a.ssh, &b.ssh) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            (&a.host, a.port, &a.username, a.auth) == (&b.host, b.port, &b.username, b.auth)
+        }
+        _ => false,
+    }
+}
+
+/// Connexion du poste mise à jour par celle reçue : comment se connecter vient de la reçue ; le
+/// rangement (nom, dossier, étiquettes, couleur, schémas affichés) reste celui du poste, et ses
+/// protections (lecture seule, masquage, environnement signalé) ne sont jamais levées. Sans mot
+/// de passe partagé, chacun a son compte : celui du poste est gardé.
+fn updated(local: &ConnectionConfig, received: ConnectionConfig, shared: bool) -> ConnectionConfig {
+    let keep_account = !shared && !local.username.trim().is_empty();
+    let mut ssh = received.ssh;
+    // La clé privée est un fichier du poste : son chemin n'a de sens qu'ici.
+    if let (Some(ssh), Some(own)) = (ssh.as_mut(), &local.ssh) {
+        ssh.key_file = own.key_file.clone().or(ssh.key_file.take());
+    }
+    ConnectionConfig {
+        ssh,
+        id: local.id.clone(),
+        name: local.name.clone(),
+        folder: local.folder.clone(),
+        tags: local.tags.clone(),
+        color: local.color.clone(),
+        schema_filter: local.schema_filter.clone().or(received.schema_filter),
+        username: if keep_account {
+            local.username.clone()
+        } else {
+            received.username
+        },
+        read_only: local.read_only || received.read_only,
+        masking: local.masking.clone().or(received.masking),
+        environment: received.environment.or(local.environment),
+        ..received
+    }
 }
 
 pub struct ConnectionStore {
@@ -149,10 +227,15 @@ impl ConnectionStore {
         if let Some(ssh) = config.ssh.as_mut() {
             ssh.secret = None;
         }
+        let origin = list
+            .iter()
+            .find(|c| c.config.id == config.id)
+            .and_then(|c| c.origin.clone());
         let saved = SavedConnection {
             config,
             has_password,
             has_ssh_secret,
+            origin,
         };
         match list.iter_mut().find(|c| c.config.id == saved.config.id) {
             Some(existing) => *existing = saved.clone(),
@@ -160,6 +243,53 @@ impl ConnectionStore {
         }
         self.persist(&list)?;
         Ok(saved)
+    }
+
+    /// Note la provenance d'une connexion (`None` : la connexion est née ici).
+    pub fn set_origin(&self, id: &str, origin: Option<Origin>) -> Result<SavedConnection, Error> {
+        let mut list = self.lock();
+        let saved = list
+            .iter_mut()
+            .find(|c| c.config.id == id)
+            .ok_or_else(|| err!(SessionNotFound).subject(id))?;
+        saved.origin = origin;
+        let result = saved.clone();
+        self.persist(&list)?;
+        Ok(result)
+    }
+
+    /// Enregistre une connexion reçue (partage, collection d'équipe) : une nouvelle, ou la mise à
+    /// jour de `replace` (voir `updated`). Les secrets déjà au trousseau ne sont gardés que si le
+    /// serveur et le compte n'ont pas changé.
+    pub fn receive(
+        &self,
+        mut config: ConnectionConfig,
+        password: Option<String>,
+        origin: Option<Origin>,
+        replace: Option<&str>,
+    ) -> Result<SavedConnection, Error> {
+        let password = password.filter(|p| !p.is_empty());
+        let Some(id) = replace else {
+            config.id = String::new();
+            let saved = self.save(config, password)?;
+            return self.set_origin(&saved.config.id, origin);
+        };
+        let local = self
+            .lock()
+            .iter()
+            .find(|c| c.config.id == id)
+            .cloned()
+            .ok_or_else(|| err!(SessionNotFound).subject(id))?;
+        let config = updated(&local.config, config, password.is_some());
+        let password = match password {
+            None if !same_server(&local.config, &config) => Some(String::new()),
+            other => other,
+        };
+        if local.has_ssh_secret && !same_tunnel(&local.config, &config) {
+            self.set_ssh_secret(id, Some(String::new()))?;
+        }
+        self.save(config, password)?;
+        self.set_origin(id, origin.or(local.origin))
     }
 
     pub fn delete(&self, id: &str) -> Result<(), Error> {
@@ -289,6 +419,71 @@ mod tests {
         store.save(again, None).unwrap();
         assert!(!store.set_ssh_secret(&id, None).unwrap().has_ssh_secret);
         assert_eq!(store.ssh_secret(&id).unwrap(), None);
+    }
+
+    #[test]
+    fn received_over_an_existing_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("connections.json");
+        let store = ConnectionStore::load(path.clone(), Arc::new(MemoryStore::default()));
+        let origin = |at| {
+            Some(Origin {
+                id: "chez-lea".into(),
+                at,
+            })
+        };
+        let first = store
+            .receive(config("ignoré"), Some("s3cret".into()), origin(None), None)
+            .unwrap();
+        let id = first.config.id.clone();
+        assert_ne!(id, "ignoré");
+        assert_eq!(
+            (first.origin.clone(), first.shared_id()),
+            (origin(None), "chez-lea")
+        );
+
+        // Rangée et protégée ici ; la provenance survit à une modification dans l'interface.
+        let mut mine = first.config.clone();
+        mine.name = "Ma prod".into();
+        mine.folder = Some("Clients".into());
+        mine.username = "moi".into();
+        mine.read_only = true;
+        assert_eq!(store.save(mine, None).unwrap().origin, origin(None));
+
+        // Reçue de nouveau, sans mot de passe : même serveur, rien n'est perdu.
+        let mut again = config("");
+        again.database = "shop2".into();
+        let saved = store
+            .receive(again.clone(), None, origin(Some(5)), Some(&id))
+            .unwrap();
+        assert_eq!(store.list().len(), 1);
+        assert_eq!(saved.config.database, "shop2");
+        assert_eq!(
+            (saved.config.name.as_str(), saved.config.username.as_str()),
+            ("Ma prod", "moi")
+        );
+        assert_eq!(saved.config.folder.as_deref(), Some("Clients"));
+        assert!(saved.config.read_only && saved.has_password);
+        assert_eq!(saved.origin, origin(Some(5)));
+
+        // Autre serveur : le mot de passe d'ici ne partira pas chez lui.
+        again.host = "ailleurs.local".into();
+        let moved = store.receive(again.clone(), None, None, Some(&id)).unwrap();
+        assert!(!moved.has_password);
+        assert_eq!(store.password(&id).unwrap(), None);
+        assert_eq!(moved.origin, origin(Some(5)));
+
+        // Avec un mot de passe : le compte partagé va avec lui.
+        let shared = store
+            .receive(again, Some("autre".into()), None, Some(&id))
+            .unwrap();
+        assert_eq!(shared.config.username, "app");
+        assert_eq!(store.password(&id).unwrap().as_deref(), Some("autre"));
+        assert!(store
+            .receive(config(""), None, None, Some("absente"))
+            .is_err());
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("autre\"") && text.contains("chez-lea"));
     }
 
     #[test]

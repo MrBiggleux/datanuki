@@ -74,7 +74,16 @@
   when the share is short enough (a few connections); the passphrase is sent through another channel.
   Received through "Import a share…" ("+" menu, home page): pasted text, file, photo or
   screenshot of the QR code read in the app; connections shown before import (choose and rename
-  them), never displaying the passwords, which go to the keyring.
+  them), never displaying the passwords, which go to the keyring. A connection already on the
+  computer is updated rather than duplicated (what changes is shown; name, folder, tags, color and
+  protections stay), or added as a new one.
+- **Team connections**: a collection of connections in a shared folder (clone of a Git repository,
+  network share, synchronized folder), one encrypted file each (`datanuki-connections/`, AES-256-GCM,
+  key wrapped by the team's passphrase, kept in the keyring): names, servers and accounts are
+  unreadable without it. Connections published from their menu, a folder's menu or the selection
+  (passwords on request only, never an SSH tunnel's secret); what is new, updated or changed here is
+  listed by state, and applied only when chosen. Passphrase change re-encrypting everything,
+  concurrent publications detected, no Git embedded.
 - **Displayed schemas** per connection (tree, schema pickers, comparison): the
   account's schema (one account, one schema in Oracle) and chosen schemas; "Show only
   this schema" or "Hide this schema" from the tree, the others remain usable

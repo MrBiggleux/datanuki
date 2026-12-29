@@ -208,6 +208,16 @@ export const tauriBackend: Backend = {
   inspectShare: (text, passphrase) => call<never>('inspect_share')({ text, passphrase }),
   importShare: (text, passphrase, picks) =>
     call<never>('import_share')({ text, passphrase, picks }),
+  readCollection: (dir) => call<never>('read_collection')({ dir }),
+  openCollection: (dir, passphrase, create) =>
+    call<void>('open_collection')({ dir, passphrase, create }),
+  changeCollectionPassphrase: (dir, passphrase) =>
+    call<void>('change_collection_passphrase')({ dir, passphrase }),
+  forgetCollection: (dir) => call<void>('forget_collection')({ dir }),
+  publishConnections: (dir, items, includePasswords) =>
+    call<never>('publish_connections')({ dir, items, includePasswords }),
+  takeConnections: (dir, picks) => call<never>('take_connections')({ dir, picks }),
+  removeFromCollection: (dir, ids) => call<void>('remove_from_collection')({ dir, ids }),
   pickKeyFile: (title) => pickFile(title),
   pickEnvironmentFile: (title) => pickFile(title, [{ name: 'Datanuki', extensions: ['datanuki'] }]),
   exportEnvironment: (path, password, secrets, ui) =>

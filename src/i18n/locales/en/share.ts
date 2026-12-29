@@ -84,4 +84,28 @@ export const share: Messages['share'] = {
   importFailed: 'Could not import',
   importFailedFor: '“{name}” could not be imported',
   change: 'Another share',
+  // Connection already here
+  known: 'You already have this connection',
+  updateKnown: 'Update “{name}”',
+  addNew: 'Add as a new one',
+  mode: 'What to do with “{name}”',
+  identical: 'Identical to the one you have',
+  changes: 'Changes: {list}',
+  onlyPassword: 'Only the password is taken',
+  changed: {
+    server: 'server',
+    database: 'database',
+    account: 'account',
+    encryption: 'encryption',
+    ssh: 'SSH tunnel',
+    protection: 'protections',
+    options: 'options',
+  },
+  updateHint:
+    'An update keeps the name, folder, tags, color and protections (read-only, masking) of your connection. If the server changes and no password is shared, the one you had saved is forgotten.',
+  applyCount: {
+    one: 'Apply to {count} connection',
+    other: 'Apply to {count} connections',
+  },
+  done: 'Added: {added}, updated: {updated}',
 };

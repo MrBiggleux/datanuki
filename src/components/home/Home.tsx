@@ -18,6 +18,8 @@ import {
   List,
   Plus,
   QrCode,
+  LockKeyhole,
+  UsersRound,
   Search,
   Wrench,
   X,
@@ -48,11 +50,13 @@ import { createFolder } from '../../lib/folderActions';
 import { connectionTarget } from '../../lib/format';
 import { comboKeys, shortcutText } from '../../lib/shortcuts';
 import type { SavedConnection } from '../../lib/types';
+import { useCollection, useCollectionNews } from '../../store/collection';
 import { useConnections } from '../../store/connections';
 import { useHistory } from '../../store/history';
 import { useHome, type HomeView } from '../../store/home';
 import { useHomeDrag } from '../../store/homeDrag';
 import { useHomeSelection } from '../../store/homeSelection';
+import { useSettings } from '../../store/settings';
 import { useUi } from '../../store/ui';
 import { openMenuBelow, type MenuItem } from '../Menu';
 import { ProviderBadge } from '../objectIcons';
@@ -97,6 +101,12 @@ const fileMenu = (t: Translate): MenuItem[] => [
     icon: <QrCode size={15} />,
     onClick: () => useUi.getState().open({ kind: 'import-share' }),
   },
+  {
+    label: t('collection.menu'),
+    title: t('collection.menuHint'),
+    icon: <UsersRound size={15} />,
+    onClick: () => useUi.getState().open({ kind: 'collection' }),
+  },
 ];
 
 /**
@@ -127,6 +137,26 @@ const toolsMenu = (t: Translate): MenuItem[] => [
     onClick: () => useUi.getState().open({ kind: 'prerequisites' }),
   },
 ];
+
+/** Collection d'équipe, une fois choisie : un clic l'ouvre ; ses nouveautés sont comptées. */
+function CollectionButton() {
+  const t = useT();
+  const configured = useSettings((s) => !!s.teamConnections.trim());
+  const locked = useCollection((s) => !!s.view?.locked || !!s.error);
+  const news = useCollectionNews();
+  if (!configured) return null;
+  return (
+    <button
+      type="button"
+      className="btn"
+      title={news ? t('collection.news', { count: news }) : t('collection.menuHint')}
+      onClick={() => useUi.getState().open({ kind: 'collection' })}
+    >
+      {locked ? <LockKeyhole size={15} /> : <UsersRound size={15} />} {t('collection.title')}
+      {news > 0 && <span className="badge accent">{news}</span>}
+    </button>
+  );
+}
 
 /**
  * Accueil : connexions enregistrées, rangées dans des dossiers imbriqués (glisser-déposer,
@@ -253,6 +283,7 @@ export function Home() {
             >
               <FolderOpen size={15} /> {t('home.fileMenu')} <ChevronDown size={13} />
             </button>
+            <CollectionButton />
             <button
               type="button"
               className="btn"

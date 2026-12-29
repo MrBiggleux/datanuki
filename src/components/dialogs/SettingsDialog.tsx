@@ -653,6 +653,15 @@ function ConnectionSettings() {
           onChange={(reconnectOnStart) => s.set({ reconnectOnStart })}
         />
       </Setting>
+      <Setting title={t('collection.title')} desc={s.teamConnections || t('collection.menuHint')}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => useUi.getState().open({ kind: 'collection' })}
+        >
+          {t('collection.menu')}
+        </button>
+      </Setting>
       <h3>{t('dialogs.settings.groups.transactions')}</h3>
       <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
         <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />

@@ -16,6 +16,8 @@
 * Stablo objekata, Oracle: zakazani zadaci (DBMS_SCHEDULER) imaju svoju fasciklu, sa rasporedom i stanjem: u toku, neuspešan, isključen; iz menija se pokreću, zaustavljaju, uključuju, isključuju ili brišu
 * Stablo objekata: samo se osvežava posle naredbi CREATE, ALTER, DROP, COMMENT… izvršenih u radnom listu, kao i posle COMMIT ili ROLLBACK takve izmene
 * Deljenje veza: više njih odjednom u jednom šifrovanom deljenju, iz izbora na početnoj strani ili iz menija fascikle; primalac bira koje će uvesti i pod kojim nazivom, a svaka se vraća u svoju fasciklu. Deljenje se može sačuvati i kao datoteka, kada je predugačko za QR kod. Deljenje jedne veze i dalje čitaju prethodne verzije; za deljenje više veza potrebna je ova verzija
+* Deljenje veza: primljena veza koju već imate se ažurira umesto da se doda kao „(2)”; prozor kaže šta se menja, vaš naziv, fascikla, oznake, boja i zaštite ostaju, a „Dodaj kao novu” je i dalje moguće. Sačuvana lozinka se nikad ne zadržava za server koji se promenio
+* Veze tima: zbirka veza u deljenoj fascikli (klon Git repozitorijuma, mrežna ili sinhronizovana fascikla), u celini šifrovana tajnom frazom tima, koja se čuva u sistemskom privesku ključeva. Veze se u njoj objavljuju iz svog menija, menija fascikle ili izbora, sa lozinkama samo ako to tražite; kolege na početnoj strani vide šta je novo ili ažurirano i biraju šta će primeniti. Promena tajne fraze ponovo šifruje sve, a istovremena objavljivanja se otkrivaju
 
 ## 0.9.1 (2026-12-23)
 

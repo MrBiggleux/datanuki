@@ -23,6 +23,8 @@ const MIN_PASSPHRASE = 8;
 interface SharedConnection {
   config: ConnectionConfig;
   password?: string;
+  /** Identifiant chez qui la partage. */
+  origin?: string;
 }
 
 /** Contenu d'un partage, comme `Shared` du moteur. */
@@ -124,8 +126,8 @@ export async function openShare(
     const content = JSON.parse(new TextDecoder().decode(plain)) as DemoShared | SharedOne;
     if ('connections' in content) shared = content;
     else {
-      const { config, password, ...dates } = content;
-      shared = { connections: [{ config, password }], ...dates };
+      const { config, password, origin, ...dates } = content;
+      shared = { connections: [{ config, password, origin }], ...dates };
     }
   } catch {
     throw engineError('wrongPassword');
@@ -135,9 +137,10 @@ export async function openShare(
 }
 
 export const sharePreview = (shared: DemoShared): SharePreview => ({
-  connections: shared.connections.map(({ config, password }) => ({
+  connections: shared.connections.map(({ config, password, origin }) => ({
     config,
     hasPassword: !!password,
+    ...(origin ? { origin } : {}),
   })),
   sharedAt: shared.sharedAt,
   ...(shared.expiresAt !== undefined ? { expiresAt: shared.expiresAt } : {}),

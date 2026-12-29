@@ -102,4 +102,29 @@ export const share: Messages['share'] = {
   importFailed: 'Uvoz nije uspeo',
   importFailedFor: 'Veza „{name}” nije uvezena',
   change: 'Drugo deljenje',
+  // Veza koja već postoji
+  known: 'Ovu vezu već imate',
+  updateKnown: 'Ažuriraj „{name}”',
+  addNew: 'Dodaj kao novu',
+  mode: 'Šta uraditi sa vezom „{name}”',
+  identical: 'Ista je kao ona koju imate',
+  changes: 'Menja se: {list}',
+  onlyPassword: 'Preuzima se samo lozinka',
+  changed: {
+    server: 'server',
+    database: 'baza',
+    account: 'nalog',
+    encryption: 'šifrovanje',
+    ssh: 'SSH tunel',
+    protection: 'zaštite',
+    options: 'opcije',
+  },
+  updateHint:
+    'Ažuriranje čuva naziv, fasciklu, oznake, boju i zaštite (samo za čitanje, maskiranje) vaše veze. Ako se server promeni, a lozinka nije podeljena, ona koju ste sačuvali se zaboravlja.',
+  applyCount: {
+    one: 'Primeni na {count} vezu',
+    few: 'Primeni na {count} veze',
+    other: 'Primeni na {count} veza',
+  },
+  done: 'Dodato: {added}, ažurirano: {updated}',
 };

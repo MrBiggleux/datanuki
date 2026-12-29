@@ -130,6 +130,8 @@ export interface SettingsState {
    * aucune. Lu et écrit par le moteur (`library.rs`), Git reste à l'utilisateur.
    */
   teamLibrary: string;
+  /** Collection d'équipe : dossier des connexions partagées, chiffrées ; vide : aucune. */
+  teamConnections: string;
   /** Source de la bibliothèque d'équipe : un dossier (`teamLibrary`) ou une table d'une base. */
   teamLibrarySource: 'folder' | 'database';
   /** Source « base » : connexion enregistrée et table (vide : `DATANUKI_SNIPPETS`). */
@@ -296,6 +298,7 @@ export const useSettings = create<SettingsState>()(
       tnsDirectory: '',
       oracleClientDirectory: '',
       teamLibrary: '',
+      teamConnections: '',
       teamLibrarySource: 'folder',
       teamLibraryConnection: '',
       teamLibraryTable: '',

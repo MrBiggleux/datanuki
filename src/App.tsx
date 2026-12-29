@@ -23,6 +23,7 @@ import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
 import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
+import { useCollection } from './store/collection';
 import { useSnippets } from './store/snippets';
 import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
@@ -77,6 +78,11 @@ export function App() {
   useEffect(() => {
     void useSnippets.getState().loadTeam();
   }, [teamLibrary]);
+  // Collection d'équipe : de même, et au retour sur la fenêtre (plus bas).
+  const teamConnections = useSettings((s) => s.teamConnections);
+  useEffect(() => {
+    void useCollection.getState().load();
+  }, [teamConnections]);
 
   // Langue du document : lecteurs d'écran, césure.
   useEffect(() => {
@@ -116,6 +122,7 @@ export function App() {
     const onFocus = () => {
       void checkChangedFiles();
       void useSnippets.getState().loadTeam(true);
+      void useCollection.getState().load();
     };
     window.addEventListener('focus', onFocus);
     return () => {

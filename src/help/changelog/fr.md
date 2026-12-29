@@ -16,6 +16,8 @@
 * Arborescence, Oracle : les tâches planifiées (DBMS_SCHEDULER) ont leur dossier, avec leur planification et leur état : en cours, en échec, désactivée ; leur menu les lance, les arrête, les active, les désactive ou les supprime
 * Arborescence : à jour d’elle-même après un CREATE, ALTER, DROP, COMMENT… exécuté dans une feuille, et après le COMMIT ou le ROLLBACK d’un tel changement
 * Partage de connexions : plusieurs à la fois dans un seul partage chiffré, depuis la sélection de l’accueil ou le menu d’un dossier ; le destinataire choisit celles qu’il importe et sous quel nom, chacune retrouvant son dossier. Un partage s’enregistre aussi en fichier, quand il est trop long pour un QR code. Le partage d’une seule connexion reste lisible par les versions précédentes ; celui de plusieurs demande cette version
+* Partage de connexions : une connexion reçue que vous avez déjà est mise à jour au lieu d’être ajoutée en « (2) » ; la fenêtre dit ce qui change, votre nom, votre dossier, vos étiquettes, votre couleur et vos protections restent, et « Ajouter comme nouvelle » reste possible. Un mot de passe enregistré n’est jamais gardé pour un serveur qui a changé
+* Connexions d’équipe : une collection de connexions dans un dossier partagé (clone d’un dépôt Git, partage réseau, dossier synchronisé), chiffrée en entier par la phrase de passe de l’équipe, retenue dans le trousseau du système. On y publie ses connexions depuis leur menu, celui d’un dossier ou la sélection, avec leurs mots de passe seulement si on le demande ; les collègues voient sur l’accueil ce qui est nouveau ou mis à jour et choisissent quoi appliquer. Changer la phrase de passe chiffre tout de nouveau, et les publications simultanées sont détectées
 
 ## 0.9.1 (2026-12-23)
 

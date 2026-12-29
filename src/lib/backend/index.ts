@@ -88,6 +88,9 @@ import type {
   EnvironmentSummary,
   ImportedShare,
   SharePick,
+  CollectionPick,
+  CollectionView,
+  Publication,
   SharePreview,
   SalesforceDeviceCode,
   SalesforcePoll,
@@ -367,6 +370,24 @@ export interface Backend {
   inspectShare(text: string, passphrase: string): Promise<SharePreview>;
   /** Importe les connexions choisies d'un partage, leurs mots de passe au trousseau. */
   importShare(text: string, passphrase: string, picks: SharePick[]): Promise<ImportedShare>;
+  /* Collection d'équipe : connexions chiffrées dans un dossier partagé (`collection.rs`) */
+  /** État et contenu de la collection du dossier (phrase de passe lue au trousseau). */
+  readCollection(dir: string): Promise<CollectionView>;
+  /** Crée la collection (`create`) ou ouvre celle du dossier ; la phrase va au trousseau. */
+  openCollection(dir: string, passphrase: string, create: boolean): Promise<void>;
+  /** Nouvelle phrase de passe (et nouvelle clé) pour toute l'équipe. */
+  changeCollectionPassphrase(dir: string, passphrase: string): Promise<void>;
+  /** Oublie la collection sur ce poste ; ses fichiers restent. */
+  forgetCollection(dir: string): Promise<void>;
+  /** Publie des connexions du poste ; version dépassée entre-temps : erreur `conflict`. */
+  publishConnections(
+    dir: string,
+    items: Publication[],
+    includePasswords: boolean,
+  ): Promise<ImportedShare>;
+  /** Ajoute au poste, ou met à jour, des connexions de la collection. */
+  takeConnections(dir: string, picks: CollectionPick[]): Promise<ImportedShare>;
+  removeFromCollection(dir: string, ids: string[]): Promise<void>;
   /** Fichier d'environnement à importer. */
   pickEnvironmentFile(title: string): Promise<string | null>;
   /**

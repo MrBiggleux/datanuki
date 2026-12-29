@@ -192,7 +192,23 @@ export const fr: HelpContent = {
             'Pour le recevoir : menu « + » › **Importer un partage…** (ou le menu « Fichier » de l’accueil), puis collez le texte, ouvrez le fichier reçu, une photo ou une capture du QR code, ou collez l’image copiée. Un texte de partage collé directement sur l’accueil ouvre aussi cette fenêtre.',
             'Au-delà de quelques connexions, le partage est trop long pour un QR code : copiez le texte ou **enregistrez-le en fichier**. Un partage de plusieurs connexions demande Datanuki 0.10 ou plus récent chez le destinataire.',
             'De plusieurs connexions reçues, cochez celles à importer et renommez-les au besoin ; elles retrouvent leur dossier. Le secret d’un tunnel SSH n’est jamais partagé : il est à saisir par le destinataire.',
+            'Une connexion que vous avez déjà (déjà reçue, même renommée, ou de même adresse et de même compte) est **mise à jour** au lieu d’être ajoutée une seconde fois : la fenêtre dit ce qui change, et votre nom, votre dossier, vos étiquettes et vos protections restent. « Ajouter comme nouvelle » en garde une copie à part.',
             'La connexion reçue est montrée avant l’import (sans jamais afficher le mot de passe) ; à l’import, son mot de passe rejoint le trousseau du système.',
+          ],
+        },
+        { type: 'h', text: 'Connexions d’équipe' },
+        {
+          type: 'p',
+          text: 'Une **collection** de connexions, dans un dossier que l’équipe partage : clone d’un dépôt Git, partage réseau, dossier synchronisé. Menu « Fichier » de l’accueil › **Connexions d’équipe…** : choisissez le dossier, puis créez la collection ou ouvrez-la avec la phrase de passe de l’équipe, retenue dans le trousseau du système.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Tout est chiffré, noms et serveurs compris : le dossier seul ne révèle rien. Avec Git, Datanuki écrit les fichiers ; l’envoi (commit, push) reste à vous.',
+            '**Publier dans la collection d’équipe…** : menu d’une connexion ou d’un dossier, ou sélection de l’accueil. Les mots de passe ne partent que si vous le demandez ; sans eux, chacun garde son compte. Le secret d’un tunnel SSH et l’autorisation Salesforce ne partent jamais.',
+            'La collection est relue au démarrage et au retour sur la fenêtre. Le bouton de l’accueil compte les nouveautés ; rien n’est appliqué sans vous : cochez les connexions à ajouter ou à mettre à jour.',
+            'Une connexion modifiée chez vous est signalée : publiez votre version, ou reprenez celle de l’équipe. Si un collègue a publié entre-temps, rien n’est écrasé : la collection est relue.',
+            'Quelqu’un quitte l’équipe : **Changer la phrase de passe…** chiffre tout de nouveau. Changez aussi les mots de passe des bases, qu’il a pu garder.',
           ],
         },
         { type: 'h', text: 'Vérifier' },

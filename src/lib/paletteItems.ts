@@ -62,6 +62,9 @@ function commands(): PaletteItem[] {
     command('import-connections', t('palette.commands.importConnections'), () =>
       ui.open({ kind: 'import-connections' }),
     ),
+    command('team-connections', t('collection.menu'), () => ui.open({ kind: 'collection' }), {
+      keywords: 'team equipe tim shared partage collection connexions',
+    }),
     command('check-connections', t('palette.commands.checkConnections'), () =>
       ui.open({ kind: 'check-connections' }),
     ),

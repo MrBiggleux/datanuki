@@ -63,6 +63,18 @@ import { COMMENTS } from '../ddl/comment';
 import { triggerHeader } from '../ddl/trigger';
 import { demoComment, interceptComment, seedComments } from './demoComments';
 import { copyDdl, rememberCopy, replayCopies } from './demoCopy';
+import {
+  changeDemoPassphrase,
+  forgetDemoCollection,
+  openDemoCollection,
+  publishDemo,
+  readDemoCollection,
+  receiveDemo,
+  removeFromDemoCollection,
+  takeDemo,
+  type SaveDemo,
+} from './demoCollection';
+import { sharedId } from '../receivedConnections';
 import { demoJobSource, demoTreeJobs } from './demoAdminJobs';
 import { demoStateChange, withDemoState } from './demoStates';
 import { demoPlan, type QueryPlanRow } from './demoPlan';
@@ -1243,6 +1255,18 @@ function nextMinor(version: string): string {
   return `${major}.${minor + 1}.0`;
 }
 
+/** Connexion reçue (partage, collection) enregistrée avec sa provenance. */
+const saveReceived: SaveDemo = async (config, password, origin) => {
+  const saved = await demoBackend.saveConnection(config, password);
+  const demo = DEMO_DATABASES.find((d) => d.connection.id === saved.id);
+  if (demo) demo.connection.origin = origin;
+  else {
+    const list = userConnections();
+    saveUserConnections(list.map((c) => (c.id === saved.id ? { ...c, origin } : c)));
+  }
+  return { ...saved, origin };
+};
+
 export const demoBackend: Backend = {
   kind: 'demo',
   // Dans le navigateur, un fichier ne peut pas être relu par son chemin.
@@ -1438,8 +1462,11 @@ export const demoBackend: Backend = {
       return { ...demo.connection };
     }
     const list = userConnections();
+    const known = list.find((c) => c.id === config.id)?.origin;
     const saved: SavedConnection = {
       ...config,
+      // Tenue par le « moteur » : ce que l'interface en dit ne compte pas.
+      origin: known,
       // Tiré au hasard : un partage importé en enregistre plusieurs dans la même milliseconde.
       id: config.id || `user-${crypto.randomUUID()}`,
       hasPassword:
@@ -1588,8 +1615,9 @@ export const demoBackend: Backend = {
     const connections = ids.map((id) => {
       const saved = list.find((c) => c.id === id);
       if (!saved) throw engineError('objectNotFound', undefined, id);
-      const { hasPassword, ...config } = saved;
+      const { hasPassword, hasSshSecret: _ssh, origin: _origin, ...config } = saved;
       return {
+        origin: sharedId(saved),
         config: { ...config, id: '' },
         // Démonstration : les mots de passe ne sont pas gardés ; celui des bases est « demo ».
         ...(includePasswords && hasPassword ? { password: 'demo' } : {}),
@@ -1611,16 +1639,48 @@ export const demoBackend: Backend = {
   async importShare(text, passphrase, picks) {
     const shared = await openShare(text, passphrase);
     const saved: SavedConnection[] = [];
-    for (const { index, name } of picks) {
-      const { config, password } = shared.connections[index];
+    for (const { index, name, replace } of picks) {
+      const { config, password, origin } = shared.connections[index];
       saved.push(
-        await this.saveConnection(
-          { ...config, id: '', name: name.trim() || config.name },
-          password,
+        await receiveDemo(
+          {
+            config: { ...config, name: name.trim() || config.name },
+            password,
+            ...(origin ? { origin: { id: origin } } : {}),
+          },
+          replace,
+          await this.listConnections(),
+          saveReceived,
         ),
       );
     }
     return { saved, failed: [] };
+  },
+  async readCollection(dir) {
+    await latency(60);
+    return readDemoCollection(dir);
+  },
+  async openCollection(dir, passphrase, create) {
+    await latency(200);
+    openDemoCollection(dir, passphrase, create);
+  },
+  async changeCollectionPassphrase(dir, passphrase) {
+    await latency(200);
+    changeDemoPassphrase(dir, passphrase);
+  },
+  async forgetCollection(dir) {
+    forgetDemoCollection(dir);
+  },
+  async publishConnections(dir, items, includePasswords) {
+    await latency(150);
+    return publishDemo(dir, items, includePasswords, await this.listConnections(), saveReceived);
+  },
+  async takeConnections(dir, picks) {
+    await latency(150);
+    return takeDemo(dir, picks, await this.listConnections(), saveReceived);
+  },
+  async removeFromCollection(dir, ids) {
+    removeFromDemoCollection(dir, ids);
   },
   // Démonstration : pas de fichiers du poste, le chemin habituel est proposé.
   pickKeyFile: async () => '~/.ssh/id_ed25519',

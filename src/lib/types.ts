@@ -279,6 +279,11 @@ export interface SavedConnection extends ConnectionConfig {
   hasPassword: boolean;
   /** Secret du tunnel SSH enregistré au trousseau. */
   hasSshSecret?: boolean;
+  /**
+   * Provenance (partage reçu, collection d'équipe), tenue par le moteur : `at`, version prise
+   * dans la collection ou publiée.
+   */
+  origin?: { id: string; at?: number };
 }
 
 /** Encodage d'un fichier .sql, conservé à l'enregistrement. */
@@ -428,6 +433,8 @@ export interface EnvironmentSummary {
 export interface PreviewConnection {
   config: ConnectionConfig;
   hasPassword: boolean;
+  /** Identifiant chez qui la partage (absent d'un partage d'avant 0.10). */
+  origin?: string;
 }
 
 /** Partage lu avant l'import (phrase de passe vérifiée) : une connexion ou plusieurs. */
@@ -439,10 +446,45 @@ export interface SharePreview {
   expiresAt?: number;
 }
 
-/** Connexion choisie à l'import d'un partage : son rang, et le nom qu'elle prendra. */
+/**
+ * Connexion choisie à l'import d'un partage : son rang, et le nom qu'elle prendra, ou la connexion
+ * du poste qu'elle met à jour (`replace` : identifiant, son nom ne change pas).
+ */
 export interface SharePick {
   index: number;
   name: string;
+  replace?: string;
+}
+
+/** Connexion de la collection d'équipe (moteur : `collection.rs`), sans son mot de passe. */
+export interface CollectionEntry {
+  id: string;
+  config: ConnectionConfig;
+  hasPassword: boolean;
+  /** Date de publication (millisecondes) : sa version. */
+  updatedAt: number;
+}
+
+/** Dossier de la collection : absente, verrouillée (phrase à donner), ou son contenu. */
+export interface CollectionView {
+  exists: boolean;
+  locked: boolean;
+  entries: CollectionEntry[];
+  /** Fichiers illisibles : abîmés, ou en conflit de fusion. */
+  unreadable: number;
+}
+
+/** Connexion prise dans la collection : nouvelle (`name`), ou mise à jour de `replace`. */
+export interface CollectionPick {
+  id: string;
+  name?: string;
+  replace?: string;
+}
+
+/** Connexion publiée ; `expected` : version affichée (absente : pas encore dans la collection). */
+export interface Publication {
+  connectionId: string;
+  expected?: number;
 }
 
 /** Partage importé : connexions ajoutées, et celles qui n'ont pas pu l'être. */

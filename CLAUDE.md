@@ -714,6 +714,21 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `Compartment` rebuilt when the setting changes; global keys go through `matchesShortcut`
   (`useShortcuts`, silent while `isCapturing`). A new command key: `SHORTCUTS`, `REBINDABLE`,
   its binding through `editorKeys` / `matchesShortcut`, `shortcutNames` of the help.
+- Received connections (no duplicates): `SavedConnection.origin` (`Origin`, id and version at the sender's or
+  in the collection, held by the engine: kept by `save` whatever the UI sends), `shared_id`,
+  `ConnectionStore::receive` / `updated` in `connections.rs` (tested: name, folder, tags, color, protections stay
+  local; a local password never follows a changed server, account, TLS mode or tunnel), mirrored by
+  `lib/receivedConnections.ts` (tested: `matchAll`, `receivedChanges`; a new field of `ConnectionConfig`: its
+  group in `CHANGE_GROUPS`, and `updated` on both sides if it stays local), `SharePick.replace`.
+- Team connections (setting `teamConnections`, a folder; no Git embedded): engine `src-tauri/src/collection.rs`
+  (tested: `datanuki-connections/collection.json` + one `<id>.dnkc` per connection, content key wrapped by the
+  passphrase, entry bound to its collection and id; `expected` version → `Conflict`; `change_passphrase` rotates
+  the key), passphrase in the keyring (`collection_key` of `secrets.rs`), commands `read_collection`,
+  `open_collection`, `change_collection_passphrase`, `forget_collection`, `publish_connections`,
+  `take_connections`, `remove_from_collection`; passwords from and to the keyring by the engine, only on request;
+  never an SSH secret nor a Salesforce grant. UI `collectionRows` / `collectionNews` / `publishable` of
+  `lib/receivedConnections.ts` (states `update`, `new`, `edited`, `same`), `store/collection.ts` (read at startup, on
+  window focus; `seen` persisted), `CollectionDialog`, `CollectionButton` of `Home`; demo `demoCollection.ts` (tested).
 - Environment transfer (Settings › Transfer): `src-tauri/src/environment.rs` (encryption through
   ring, tested), commands `export_environment`, `inspect_environment`, `import_environment`,
   `RecordStore::import`; `lib/environmentActions.ts` (local-storage settings),

@@ -632,7 +632,7 @@ async fn oracle_taches() {
     assert_eq!(jobs[0].detail.as_deref(), Some("FREQ=DAILY;BYHOUR=3"));
     assert_eq!(jobs[0].comment.as_deref(), Some("Purge"));
 
-    let source = sessions.source(&id, &jobs[0]).await.unwrap();
+    let source = sessions.source(&id, &jobs[0], None).await.unwrap();
     assert!(
         source.to_lowercase().contains("dbms_scheduler.create_job"),
         "{source}"
@@ -648,5 +648,14 @@ async fn oracle_taches() {
         )
         .await
         .unwrap();
+    // La session de la tâche arrêtée met un instant à se fermer (ORA-01940 d'ici là).
+    for _ in 0..40 {
+        let sql = "SELECT COUNT(*) FROM v$session WHERE username = 'DNK_JOBS'";
+        let open = sessions.execute(&id, sql, 1).await.unwrap();
+        if open.first_rows[0][0] == Value::Int(0) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
     drop_schema(&sessions, &id, "DNK_JOBS").await;
 }

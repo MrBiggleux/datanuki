@@ -192,7 +192,23 @@ export const en: HelpContent = {
             'To receive it: “+” menu › **Import a share…** (or the home page “File” menu), then paste the text, open the file you received, a photo or screenshot of the QR code, or paste the copied image. Share text pasted straight onto the home page opens this window too.',
             'Beyond a few connections, the share is too long for a QR code: copy the text or **save it as a file**. A share of several connections needs Datanuki 0.10 or later on the recipient’s side.',
             'When several connections are received, tick the ones to import and rename them if needed; they go back to their folder. The secret of an SSH tunnel is never shared: the recipient types it.',
+            'A connection you already have (received before, even renamed, or with the same address and account) is **updated** instead of being added a second time: the window tells what changes, and your name, folder, tags and protections stay. “Add as a new one” keeps a separate copy.',
             'The received connection is shown before importing (the password is never displayed); on import, its password goes to the system keychain.',
+          ],
+        },
+        { type: 'h', text: 'Team connections' },
+        {
+          type: 'p',
+          text: 'A **collection** of connections, in a folder the team shares: clone of a Git repository, network share, synchronized folder. Home page “File” menu › **Team connections…**: choose the folder, then create the collection or open it with the team’s passphrase, kept in the system keychain.',
+        },
+        {
+          type: 'list',
+          items: [
+            'Everything is encrypted, names and servers included: the folder alone reveals nothing. With Git, Datanuki writes the files; sending them (commit, push) stays with you.',
+            '**Publish to the team collection…**: menu of a connection or a folder, or the home page selection. Passwords only leave if you ask for it; without them, everyone keeps their own account. The secret of an SSH tunnel and the Salesforce authorization never leave.',
+            'The collection is read again at startup and when you come back to the window. The home page button counts what is new; nothing is applied without you: tick the connections to add or update.',
+            'A connection you changed is pointed out: publish your version, or take the team’s. If a colleague published in the meantime, nothing is overwritten: the collection is read again.',
+            'Someone leaves the team: **Change the passphrase…** encrypts everything again. Change the database passwords too, which they may have kept.',
           ],
         },
         { type: 'h', text: 'Check' },

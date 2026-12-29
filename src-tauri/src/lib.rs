@@ -9,6 +9,7 @@ mod applog;
 mod assist;
 mod azure;
 mod checkups;
+mod collection;
 mod commands;
 mod connections;
 mod copilot;
@@ -137,10 +138,9 @@ pub fn run() {
             );
             // Clés des serveurs SSH approuvées dans Datanuki (tunnels).
             datanuki_core::ssh::set_known_hosts(config.join("known_hosts"));
-            let connections = ConnectionStore::load(
-                config.join("connections.json"),
-                Arc::new(KeyringStore::new()),
-            );
+            let secrets = Arc::new(KeyringStore::new());
+            let connections =
+                ConnectionStore::load(config.join("connections.json"), secrets.clone());
             // Fichiers lisibles par l'interface ; au premier lancement de cette version, ceux
             // des feuilles déjà liées à un fichier le restent.
             let (file_access, fresh) =
@@ -164,6 +164,7 @@ pub fn run() {
                 grants: Default::default(),
                 import_vault: Default::default(),
                 file_access,
+                collection: collection::CollectionState::new(secrets),
             });
             // macOS : ⌘Q, le « Quitter » du Dock ou la fin de session ferment la fenêtre,
             // donc passent par la confirmation des transactions ouvertes.
@@ -265,6 +266,13 @@ pub fn run() {
             commands::azure_add_firewall_rule,
             commands::inspect_share,
             commands::import_share,
+            commands::read_collection,
+            commands::open_collection,
+            commands::change_collection_passphrase,
+            commands::forget_collection,
+            commands::publish_connections,
+            commands::take_connections,
+            commands::remove_from_collection,
             commands::save_ai_answer,
             commands::delete_ai_answer,
             commands::clear_ai_answers,
