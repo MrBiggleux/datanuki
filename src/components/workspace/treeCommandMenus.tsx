@@ -8,24 +8,46 @@
 // composants : le menu les dessine. Pas de hook ici, elles s'appellent donc n'importe où, y
 // compris dans un gestionnaire d'événement comme `onContextMenu`.
 
-import { Gauge, Hammer, Power, PowerOff, RefreshCcw, Wrench } from 'lucide-react';
+import {
+  Gauge,
+  Hammer,
+  CalendarClock,
+  Play,
+  Square,
+  Trash2,
+  Power,
+  PowerOff,
+  RefreshCcw,
+  ShieldCheck,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Translate } from '../../i18n';
+import type { JobAction } from '../../lib/admin/jobs';
+import { openAdministration } from '../../lib/adminActions';
 import { canDisableTrigger } from '../../lib/ddl/trigger';
 import { COMPILE_TYPES } from '../../lib/invalidObjects';
+import { bulkCommands, type BulkId } from '../../lib/bulkCommands';
 import { gatherStatsScript } from '../../lib/tableStats';
 import {
   canToggleConstraints,
+  jobStatements,
   rebuildIndex,
   rebuildTableIndexes,
   refreshMaterializedView,
   toggleConstraints,
+  toggleEvents,
   toggleTableTriggers,
   toggleTriggers,
   toggleableConstraint,
+  validateConstraint,
 } from '../../lib/treeCommands';
 import {
   folderObjects,
+  runBulkCommand,
   runTreeCommand,
+  rereadJobs,
   scriptStatements,
   tableObjects,
 } from '../../lib/treeCommandActions';
@@ -214,6 +236,83 @@ function rebuildItems(
   ];
 }
 
+/** Tâche planifiée (Oracle) : la lancer ou l'arrêter, l'activer ou la désactiver, la supprimer. */
+function jobItems(t: Translate, tabId: string, provider: Provider, job: DbObject): MenuItem[] {
+  if (!jobStatements(provider, [job], 'run').length) return [];
+  const running = job.states?.includes('running');
+  const disabled = job.states?.includes('disabled');
+  const item = (action: JobAction, label: string, icon: ReactNode, danger = false): MenuItem => ({
+    label,
+    icon,
+    danger,
+    onClick: () =>
+      void runTreeCommand(tabId, provider, {
+        title: `${label.replace(/…$/, '')} — ${job.name}`,
+        statements: jobStatements(provider, [job], action),
+        refresh: { schema: job.schema, kinds: ['job'] },
+        danger: danger || action === 'stop',
+      }).then(() => {
+        if (action === 'run') rereadJobs(tabId, job.schema);
+      }),
+  });
+  return [
+    running
+      ? item('stop', t('treeCommands.stopJob'), <Square size={15} />)
+      : item('run', t('treeCommands.runJob'), <Play size={15} />),
+    disabled
+      ? item('enable', t('treeCommands.enableJob'), <Power size={15} />)
+      : item('disable', t('treeCommands.disableJob'), <PowerOff size={15} />),
+    {
+      label: t('treeCommands.jobsAdmin'),
+      icon: <CalendarClock size={15} />,
+      onClick: () => openAdministration(tabId, 'jobs'),
+    },
+    item('drop', t('treeCommands.dropJob'), <Trash2 size={15} />, true),
+  ];
+}
+
+const BULK_ICONS: Record<BulkId, LucideIcon> = {
+  recompile: Hammer,
+  enableTriggers: Power,
+  disableTriggers: PowerOff,
+  enableConstraints: Power,
+  validateConstraints: ShieldCheck,
+  enableEvents: Power,
+  enableJobs: Power,
+  runJobs: Play,
+  stopJobs: Square,
+  rebuildIndexes: Wrench,
+  refreshViews: RefreshCcw,
+};
+
+/** Actions groupées sur les objets que montre le filtre par état. */
+export function bulkItems(
+  t: Translate,
+  tabId: string,
+  provider: Provider,
+  objects: DbObject[],
+): MenuItem[] {
+  return bulkCommands(provider, objects).flatMap((command) => {
+    const Icon = BULK_ICONS[command.id];
+    // La fenêtre de recompilation porte sur un schéma : une entrée pour chacun.
+    const schemas = [...new Set(command.objects.map((o) => o.schema))];
+    const parts =
+      command.id === 'recompile' && schemas.length > 1
+        ? schemas.map((schema) => ({
+            ...command,
+            objects: command.objects.filter((o) => o.schema === schema),
+          }))
+        : [command];
+    return parts.map((part) => ({
+      label: `${t(`treeCommands.bulk.${part.id}`, { count: part.objects.length })}${
+        parts.length > 1 ? ` (${part.objects[0].schema})` : ''
+      }`,
+      icon: <Icon size={15} />,
+      onClick: () => void runBulkCommand(tabId, provider, part),
+    }));
+  });
+}
+
 /** Menu d'un objet (table, déclencheur, index, contrainte, vue matérialisée). */
 export function objectCommands(
   t: Translate,
@@ -268,21 +367,55 @@ export function objectCommands(
           ]
         : [];
     }
-    case 'foreign-key':
-    case 'constraint':
-      if (!toggleableConstraint(provider, object) || !parent) return [];
+    case 'job':
+      return jobItems(t, tabId, provider, object);
+    case 'event':
+      if (!toggleEvents(provider, [object], true).length) return [];
       return togglePair(
-        {
-          enable: t('treeCommands.enableConstraint'),
-          disable: t('treeCommands.disableConstraint'),
-        },
+        { enable: t('treeCommands.enableEvent'), disable: t('treeCommands.disableEvent') },
         (enabled) =>
           void runTreeCommand(tabId, provider, {
-            title: `${t(enabled ? 'treeCommands.enableConstraint' : 'treeCommands.disableConstraint')} ${name}`,
-            statements: toggleConstraints(provider, schema, parent, [name], enabled),
-            refresh: { schema, kinds: [], table: parent },
+            title: `${t(enabled ? 'treeCommands.enableEvent' : 'treeCommands.disableEvent')} ${name}`,
+            statements: toggleEvents(provider, [object], enabled),
+            refresh: { schema, kinds: ['event'] },
           }),
       );
+    case 'foreign-key':
+    case 'constraint': {
+      const validate =
+        object.states?.includes('not-validated') &&
+        !object.states.includes('disabled') &&
+        validateConstraint(provider, schema, parent, name);
+      const items: MenuItem[] = validate
+        ? [
+            {
+              label: t('treeCommands.validateConstraint'),
+              icon: <ShieldCheck size={15} />,
+              onClick: () =>
+                void runTreeCommand(tabId, provider, {
+                  title: `${t('treeCommands.validateConstraint')} ${name}`,
+                  statements: [validate],
+                  refresh: { schema, kinds: [], table: parent },
+                }),
+            },
+          ]
+        : [];
+      if (!toggleableConstraint(provider, object) || !parent) return items;
+      return items.concat(
+        togglePair(
+          {
+            enable: t('treeCommands.enableConstraint'),
+            disable: t('treeCommands.disableConstraint'),
+          },
+          (enabled) =>
+            void runTreeCommand(tabId, provider, {
+              title: `${t(enabled ? 'treeCommands.enableConstraint' : 'treeCommands.disableConstraint')} ${name}`,
+              statements: toggleConstraints(provider, schema, parent, [name], enabled),
+              refresh: { schema, kinds: [], table: parent },
+            }),
+        ),
+      );
+    }
     case 'materialized-view': {
       const statement = refreshMaterializedView(provider, schema, name);
       return statement

@@ -56,6 +56,7 @@ export const OBJECT_ICONS: Record<ObjectKind | 'schema', { icon: LucideIcon; col
   type: { icon: Shapes, color: 'var(--ft-cyan)' },
   synonym: { icon: ArrowRightLeft, color: 'var(--ft-grey)' },
   event: { icon: CalendarClock, color: 'var(--ft-orange)' },
+  job: { icon: CalendarClock, color: 'var(--ft-purple)' },
 };
 
 export function ObjectIcon({ kind, size = 15 }: { kind: ObjectKind | 'schema'; size?: number }) {

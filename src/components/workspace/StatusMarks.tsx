@@ -2,6 +2,8 @@ import {
   Ban,
   CircleAlert,
   CircleCheck,
+  CirclePlay,
+  CircleX,
   ClockAlert,
   PowerOff,
   ShieldQuestionMark,
@@ -19,6 +21,8 @@ const ICONS: Record<StatusChoice, LucideIcon> = {
   disabled: PowerOff,
   'not-validated': ShieldQuestionMark,
   stale: ClockAlert,
+  running: CirclePlay,
+  failed: CircleX,
   normal: CircleCheck,
 };
 

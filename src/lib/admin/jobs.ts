@@ -693,15 +693,18 @@ export function jobActions(provider: Provider, j: ServerJob): JobAction[] {
 }
 
 /** Nom d'une tâche Oracle dans un appel de DBMS_SCHEDULER : `'"HR"."PURGE"'`. */
-const oracleJobName = (j: ServerJob) =>
+const oracleJobName = (j: JobRef) =>
   sqlString('oracle', `"${(j.owner ?? '').replace(/"/g, '""')}"."${j.name.replace(/"/g, '""')}"`);
 
-const eventName = (provider: Provider, j: ServerJob) =>
+const eventName = (provider: Provider, j: JobRef) =>
   `${quoteIdent(provider, j.owner ?? '')}.${quoteIdent(provider, j.name)}`;
+
+/** Ce qu'il faut d'une tâche pour agir sur elle (`id` : pg_cron seulement). */
+export type JobRef = Pick<ServerJob, 'owner' | 'name' | 'running'> & { id?: string };
 
 export function jobScript(
   context: AdminContext,
-  j: ServerJob,
+  j: JobRef,
   action: JobAction,
   probe: Pick<JobsProbe, 'cronVersion'> = {},
 ): AdminScript {

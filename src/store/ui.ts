@@ -128,6 +128,8 @@ export type Dialog =
       tabId: string;
       schema: string;
       kinds?: ObjectKind[];
+      /** Ces objets seulement (`sorte|nom`), choisis par le filtre de l'arborescence. */
+      only?: string[];
       autoRun?: boolean;
     }
   | {

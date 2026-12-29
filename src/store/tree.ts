@@ -73,7 +73,21 @@ interface TreeState {
    * commentaire (infobulle) mis à jour dans la liste de sa catégorie, sans la recharger.
    */
   refreshObject: (tabId: string, object: DbObject) => void;
+  /** Relit ce qui est chargé et touché par un changement de structure (DDL d'une feuille). */
+  refreshChanged: (tabId: string, change: SchemaChange) => void;
   collapseAll: (tabId: string) => void;
+}
+
+/** Changement de la structure d'un schéma (`lib/ddlRefresh.ts`). */
+export interface SchemaChange {
+  schema: string;
+  kinds: ObjectKind[];
+  /** Tables et vues dont les colonnes, index, clés ou déclencheurs ont pu changer. */
+  tables: string[];
+  /** Tables et vues supprimées ou renommées : leur contenu est oublié. */
+  gone: string[];
+  /** Objets rangés sous une table qui n'est pas connue (index ou déclencheur modifié seul). */
+  names: string[];
 }
 
 export const objectsKey = (schema: string, kind: ObjectKind) => `${schema}|${kind}`;
@@ -88,6 +102,8 @@ export const useTree = create<TreeState>()((set, get) => {
       return { byTab: { ...s.byTab, [tabId]: { ...current, ...f(current) } } };
     });
 
+  const tickets = new Map<string, number>();
+
   /** Charge une liste dans `objects`, `columns` ou `tableStates` sous la clé donnée. */
   async function load<T>(
     tabId: string,
@@ -101,11 +117,18 @@ export const useTree = create<TreeState>()((set, get) => {
     if (!sessionId || (existing && existing.status !== 'error' && !force)) return;
     const put = (value: Loaded<T>) =>
       update(tabId, (t) => ({ [field]: { ...t[field], [key]: value } }) as Partial<TreeTab>);
+    // Relue avant la fin d'une première lecture : la plus récente l'emporte, quel que soit
+    // l'ordre des réponses.
+    const slot = `${tabId}|${field}|${key}`;
+    const ticket = (tickets.get(slot) ?? 0) + 1;
+    tickets.set(slot, ticket);
+    const last = () => tickets.get(slot) === ticket;
     put({ status: 'loading', items: existing?.items ?? [] });
     try {
-      put({ status: 'done', items: await fetch(sessionId) });
+      const items = await fetch(sessionId);
+      if (last()) put({ status: 'done', items });
     } catch (error) {
-      put({ status: 'error', items: [], error });
+      if (last()) put({ status: 'error', items: [], error });
     }
   }
 
@@ -221,6 +244,42 @@ export const useTree = create<TreeState>()((set, get) => {
         )
         // Commentaire illisible (droits) : l'infobulle garde l'ancien.
         .catch(() => undefined);
+    },
+    refreshChanged(tabId, { schema, kinds, tables, gone, names }) {
+      const lost = gone.map((name) => `${schema}|${name}|`);
+      if (lost.length) {
+        const kept = <T>(map: Record<string, T>, of = (key: string) => key) =>
+          Object.fromEntries(
+            Object.entries(map).filter(([key]) => !lost.some((p) => of(key).startsWith(p))),
+          );
+        // Clés dépliées : `x|schéma|sorte|nom` et `f|schéma|nom|sorte`, signets compris.
+        const table = (key: string) => {
+          const [type, owner, a, ...rest] = key.split('|');
+          if (type === 'f' || type === 'bf') return `${owner}|${a}|`;
+          return type === 'x' ? `${owner}|${rest.join('|')}|` : `${owner}|${rest[0]}|`;
+        };
+        update(tabId, (t) => ({
+          objects: kept(t.objects),
+          columns: kept(t.columns),
+          expanded: kept(t.expanded, (key) => (/^b?[xf]\|/.test(key) ? table(key) : '')),
+        }));
+      }
+      const current = tab(tabId);
+      for (const kind of kinds)
+        if (current.objects[objectsKey(schema, kind)])
+          void get().loadObjects(tabId, schema, kind, true);
+      const wanted = new Set(names);
+      for (const [key, loaded] of Object.entries(current.objects)) {
+        const child = TABLE_CHILDREN.find((kind) => key.endsWith(`|${kind}`));
+        if (!child || !key.startsWith(`${schema}|`) || key === objectsKey(schema, child)) continue;
+        const table = key.slice(schema.length + 1, -child.length - 1);
+        if (tables.includes(table) || loaded.items.some((o) => wanted.has(o.name)))
+          void get().loadTableObjects(tabId, schema, table, child, true);
+      }
+      for (const table of tables)
+        if (current.columns[tableKey(schema, table)])
+          void get().loadColumns(tabId, schema, table, true);
+      if (tables.length || names.length) refreshTableStates(tabId, schema);
     },
     collapseAll: (tabId) => update(tabId, () => ({ expanded: {} })),
   };

@@ -234,7 +234,16 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `filterObjects`), `StatusMarks`; filter `statuses` of `store/tree.ts`; constraints, keys and indexes with a
   status for the whole schema: `Driver::table_states` (command `table_states`, read only while filtering); demo
   `demoStates.ts`; tests on real servers `*_etats`. A new `ObjectState`: engine, `types.ts`, `STATUS_CHOICES`,
-  icon, `objectState` names and hints.
+  icon, `objectState` names and hints. Bulk actions on the objects shown by the filter or of a folder:
+  `lib/bulkCommands.ts` (tested: `shownObjects`, `bulkCommands`), `runBulkCommand` (a failure is named, the others
+  go on), `bulkItems` of `treeCommandMenus.tsx`.
+- Tree refreshed after DDL: `lib/sql/ddlTargets.ts` (tested: kinds changed by a statement, PL/SQL calls in `CALLS`),
+  `lib/ddlRefresh.ts` (tested: `afterDdl`, called by every path that runs statements; `afterTransaction`),
+  `refreshChanged` of `store/tree.ts` (lists already loaded only).
+- Oracle scheduled jobs in the tree (`ObjectKind::Job`): `JOBS` in `drivers/oracle.rs` (ALL_SCHEDULER_JOBS, last
+  run in ALL_SCHEDULER_JOB_RUN_DETAILS), states `running` / `failed` / `disabled`, source through DBMS_METADATA
+  `PROCOBJ`; actions written by `jobStatements` (`lib/treeCommands.ts`) from `lib/admin/jobs.ts`; left out of the
+  schema comparison and export; demo `demoTreeJobs`.
 - Object names in the editor (setting `objectNames`: `none` by default, `colors`, `icons`):
   `lib/sql/objectNames.ts` (tested: names of the visible lines, schemas written before them, `localNames`:
   aliases, cursors, variables and WITH queries left alone, no color when in doubt), `hooks/useObjectNames.ts`

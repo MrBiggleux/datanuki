@@ -5,10 +5,12 @@
 import { t } from '../i18n';
 import { useSessions } from '../store/sessions';
 import { useTree } from '../store/tree';
-import { notify } from '../store/toasts';
-import { confirm } from '../store/ui';
+import { errorText, notify } from '../store/toasts';
+import { confirm, useUi } from '../store/ui';
 import { backend } from './backend';
-import { refreshSchema, runScript } from './ddlActions';
+import type { BulkCommand } from './bulkCommands';
+import { refreshSchema, runScript, type ScriptFailure } from './ddlActions';
+import { afterDdl } from './ddlRefresh';
 import { PROVIDER_DIALECTS } from './sql/dialect';
 import { splitStatements } from './sql/split';
 import { TABLE_CHILDREN, type DbObject, type ObjectKind, type Provider } from './types';
@@ -19,6 +21,23 @@ export interface CommandRefresh {
   kinds: ObjectKind[];
   table?: string;
 }
+
+/** Confirmation d'une commande, script affiché. */
+const confirmScript = (
+  provider: Provider,
+  command: { title: string; statements: string[]; danger?: boolean },
+) =>
+  new Promise<boolean>((resolve) =>
+    confirm({
+      title: command.title,
+      message: t('treeCommands.confirm', { count: command.statements.length }),
+      confirm: t('treeCommands.run'),
+      danger: command.danger,
+      script: { dialect: PROVIDER_DIALECTS[provider], statements: command.statements },
+      onConfirm: () => resolve(true),
+      onCancel: () => resolve(false),
+    }),
+  );
 
 /**
  * Confirme puis exécute `statements` ; `title` : titre de la confirmation et de la
@@ -33,18 +52,7 @@ export async function runTreeCommand(
     notify.flash(t('treeCommands.nothing'));
     return;
   }
-  const ok = await new Promise<boolean>((resolve) =>
-    confirm({
-      title: command.title,
-      message: t('treeCommands.confirm', { count: command.statements.length }),
-      confirm: t('treeCommands.run'),
-      danger: command.danger,
-      script: { dialect: PROVIDER_DIALECTS[provider], statements: command.statements },
-      onConfirm: () => resolve(true),
-      onCancel: () => resolve(false),
-    }),
-  );
-  if (!ok) return;
+  if (!(await confirmScript(provider, command))) return;
   const failure = await runScript(tabId, command.statements);
   // Index 0 : rien d'envoyé (garde-fous refusés, session absente).
   if (failure)
@@ -61,6 +69,53 @@ export async function runTreeCommand(
   if (table)
     for (const kind of TABLE_CHILDREN.slice(1))
       void useTree.getState().loadTableObjects(tabId, schema, table, kind, true);
+}
+
+/**
+ * Action groupée du filtre par état : confirmée, puis exécutée objet par objet ; un échec (une
+ * contrainte que des lignes ne respectent pas) n'arrête pas les autres et il est nommé. Ce qui a
+ * changé est relu dans l'arborescence.
+ */
+export async function runBulkCommand(tabId: string, provider: Provider, command: BulkCommand) {
+  const { id, objects, statements } = command;
+  const title = t(`treeCommands.bulk.${id}`, { count: objects.length });
+  if (id === 'recompile') {
+    useUi.getState().open({
+      kind: 'invalid-objects',
+      tabId,
+      schema: objects[0].schema,
+      only: objects.map((o) => `${o.kind}|${o.name}`),
+      autoRun: true,
+    });
+    return;
+  }
+  const danger = id === 'disableTriggers' || id === 'stopJobs';
+  if (!(await confirmScript(provider, { title, statements, danger }))) return;
+  const failures: ScriptFailure[] = [];
+  const stopped = await runScript(tabId, statements, (failure) => failures.push(failure));
+  if (stopped?.index === 0) {
+    notify.error(title, stopped.error ?? undefined);
+    return;
+  }
+  afterDdl(tabId, provider, statements, { failed: failures.length > 0 });
+  if (id === 'runJobs') rereadJobs(tabId, objects[0].schema);
+  if (!failures.length) {
+    notify.success(title, t('treeCommands.done', { count: statements.length }));
+    return;
+  }
+  // Une instruction par objet, dans le même ordre.
+  const lines = failures.map(
+    ({ index, error }) => `${objects[index - 1]?.name ?? index} : ${errorText(error)}`,
+  );
+  notify.error(
+    title,
+    `${t('treeCommands.bulk.failed', { count: failures.length })}\n${lines.join('\n')}`,
+  );
+}
+
+/** Une tâche lancée démarre en arrière-plan : son état est relu un peu plus tard. */
+export function rereadJobs(tabId: string, schema: string) {
+  setTimeout(() => void useTree.getState().loadObjects(tabId, schema, 'job', true), 2500);
 }
 
 /** Instructions d'un script (bloc PL/SQL terminé par `/` compris), découpées selon la base. */

@@ -76,6 +76,7 @@ export const common: Messages['common'] = {
     type: 'Tip',
     synonym: 'Sinonim',
     event: 'Događaj',
+    job: 'Zakazani zadatak',
   },
   folders: {
     table: 'Tabele',
@@ -94,6 +95,7 @@ export const common: Messages['common'] = {
     type: 'Tipovi',
     synonym: 'Sinonimi',
     event: 'Događaji',
+    job: 'Zakazani zadaci',
   },
   colors: {
     red: 'Crvena',

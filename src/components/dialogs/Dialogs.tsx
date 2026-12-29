@@ -127,6 +127,7 @@ export function Dialogs() {
           tabId={dialog.tabId}
           schema={dialog.schema}
           kinds={dialog.kinds}
+          only={dialog.only}
           autoRun={dialog.autoRun}
           onClose={close}
         />

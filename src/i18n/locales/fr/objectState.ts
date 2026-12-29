@@ -13,6 +13,8 @@ export const objectState = {
     disabled: 'Désactivé',
     'not-validated': 'Non validé',
     stale: 'En retard',
+    running: 'En cours',
+    failed: 'En échec',
     normal: 'Actif et valide',
   },
   hints: {
@@ -22,6 +24,8 @@ export const objectState = {
     disabled: 'ne s’applique plus tant qu’il n’est pas réactivé',
     'not-validated': 'les lignes déjà présentes n’ont pas été vérifiées',
     stale: 'ses tables ont changé depuis son dernier rafraîchissement',
+    running: 's’exécute en ce moment',
+    failed: 'sa dernière exécution a échoué',
     normal: 'rien à signaler',
   },
 };

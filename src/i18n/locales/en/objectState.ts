@@ -14,6 +14,8 @@ export const objectState: Messages['objectState'] = {
     disabled: 'Disabled',
     'not-validated': 'Not validated',
     stale: 'Stale',
+    running: 'Running',
+    failed: 'Failed',
     normal: 'Enabled and valid',
   },
   hints: {
@@ -23,6 +25,8 @@ export const objectState: Messages['objectState'] = {
     disabled: 'no longer applies until it is enabled again',
     'not-validated': 'the existing rows have not been checked',
     stale: 'its tables have changed since its last refresh',
+    running: 'running right now',
+    failed: 'its last run failed',
     normal: 'nothing to report',
   },
 };

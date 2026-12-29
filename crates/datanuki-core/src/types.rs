@@ -67,6 +67,7 @@ impl Provider {
                 Synonym,
                 Type,
                 Index,
+                Job,
             ],
             Provider::Mysql => &[Table, View, Procedure, Function, Trigger, Event],
             Provider::Mariadb => &[Table, View, Procedure, Function, Trigger, Event, Sequence],
@@ -311,6 +312,8 @@ pub enum ObjectKind {
     Synonym,
     /// Évènement planifié (MySQL, MariaDB).
     Event,
+    /// Tâche planifiée de DBMS_SCHEDULER (Oracle).
+    Job,
 }
 
 /// Clé étrangère : colonnes d'une table qui référencent celles d'une autre (diagrammes,
@@ -631,7 +634,7 @@ pub struct DbObject {
 pub enum ObjectState {
     /// Erreurs de compilation (Oracle) : le recompiler ne suffit pas.
     Error,
-    /// Déclencheur, contrainte, index ou évènement désactivé.
+    /// Déclencheur, contrainte, index, évènement ou tâche désactivé.
     Disabled,
     /// Index à reconstruire, vue matérialisée jamais remplie.
     Unusable,
@@ -639,6 +642,10 @@ pub enum ObjectState {
     NotValidated,
     /// Vue matérialisée en retard sur ses tables.
     Stale,
+    /// Tâche planifiée en cours d'exécution.
+    Running,
+    /// Tâche planifiée dont la dernière exécution a échoué.
+    Failed,
 }
 
 impl ObjectState {
@@ -650,6 +657,8 @@ impl ObjectState {
             "unusable" => Self::Unusable,
             "not-validated" => Self::NotValidated,
             "stale" => Self::Stale,
+            "running" => Self::Running,
+            "failed" => Self::Failed,
             _ => return None,
         })
     }

@@ -571,3 +571,82 @@ async fn oracle_etats() {
     assert_eq!(states_of(all)[1..3], checks);
     drop_schema(&sessions, &id, "DNK_ETATS").await;
 }
+
+/// Tâches de DBMS_SCHEDULER : planification, états, et bloc qui les recrée.
+#[tokio::test]
+async fn oracle_taches() {
+    let sessions = Sessions::new();
+    let Some(id) = fresh_schema(&sessions, "DNK_JOBS").await else {
+        return;
+    };
+    let job = |name: &str, action: &str, more: &str| {
+        format!(
+            "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name => 'DNK_JOBS.{name}', job_type => 'PLSQL_BLOCK',
+               job_action => '{action}', {more}); END;"
+        )
+    };
+    let daily = "repeat_interval => 'FREQ=DAILY;BYHOUR=3', start_date => SYSTIMESTAMP + 1";
+    for sql in [
+        "CREATE TABLE t (id NUMBER)".to_string(),
+        job(
+            "ACTIVE",
+            "BEGIN NULL; END;",
+            &format!("{daily}, enabled => TRUE, comments => 'Purge'"),
+        ),
+        job("ARRETEE", "BEGIN NULL; END;", daily),
+        job(
+            "RATEE",
+            "BEGIN RAISE_APPLICATION_ERROR(-20001, ''x''); END;",
+            &format!("{daily}, enabled => TRUE"),
+        ),
+        job(
+            "EN_COURS",
+            "BEGIN DBMS_SESSION.SLEEP(60); END;",
+            &format!("{daily}, enabled => TRUE"),
+        ),
+        "BEGIN DBMS_SCHEDULER.RUN_JOB('DNK_JOBS.RATEE', use_current_session => FALSE); END;".into(),
+        "BEGIN DBMS_SCHEDULER.RUN_JOB('DNK_JOBS.EN_COURS', use_current_session => FALSE); END;"
+            .into(),
+    ] {
+        sessions.execute(&id, &sql, 1).await.unwrap();
+    }
+    use ObjectState::*;
+    let expected = [
+        state("ARRETEE", false, &[Disabled]),
+        state("EN_COURS", false, &[Running]),
+        state("RATEE", false, &[Failed]),
+    ];
+    // Les exécutions partent en arrière-plan : quelques secondes au plus.
+    let mut jobs = Vec::new();
+    for _ in 0..60 {
+        jobs = sessions
+            .objects(&id, "DNK_JOBS", ObjectKind::Job)
+            .await
+            .unwrap();
+        if states_of(jobs.clone()) == expected {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    assert_eq!(states_of(jobs.clone()), expected);
+    assert_eq!(jobs[0].detail.as_deref(), Some("FREQ=DAILY;BYHOUR=3"));
+    assert_eq!(jobs[0].comment.as_deref(), Some("Purge"));
+
+    let source = sessions.source(&id, &jobs[0]).await.unwrap();
+    assert!(
+        source.to_lowercase().contains("dbms_scheduler.create_job"),
+        "{source}"
+    );
+    assert!(source.trim_end().ends_with("END;\n/"), "{source}");
+
+    // Absentes d'une comparaison de schémas : elles tiennent au serveur, pas à la structure.
+    sessions
+        .execute(
+            &id,
+            "BEGIN DBMS_SCHEDULER.STOP_JOB('DNK_JOBS.EN_COURS', force => TRUE); END;",
+            1,
+        )
+        .await
+        .unwrap();
+    drop_schema(&sessions, &id, "DNK_JOBS").await;
+}

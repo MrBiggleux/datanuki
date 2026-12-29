@@ -12,7 +12,17 @@ export type StatusChoice = ObjectStatus | 'normal';
 
 /** Choix proposés par base, du plus au moins grave ; vide : la base n'a pas ces états. */
 export const STATUS_CHOICES: Record<Provider, StatusChoice[]> = {
-  oracle: ['error', 'invalid', 'unusable', 'disabled', 'not-validated', 'stale', 'normal'],
+  oracle: [
+    'error',
+    'invalid',
+    'failed',
+    'unusable',
+    'disabled',
+    'not-validated',
+    'stale',
+    'running',
+    'normal',
+  ],
   postgres: ['invalid', 'unusable', 'disabled', 'not-validated', 'normal'],
   'sql-server': ['disabled', 'not-validated', 'normal'],
   mysql: ['disabled', 'normal'],

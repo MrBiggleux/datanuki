@@ -75,6 +75,7 @@ export const common = {
     type: 'Type',
     synonym: 'Synonyme',
     event: 'Événement',
+    job: 'Tâche planifiée',
   },
   /** Dossiers de l'arborescence (au pluriel). */
   folders: {
@@ -94,6 +95,7 @@ export const common = {
     type: 'Types',
     synonym: 'Synonymes',
     event: 'Événements',
+    job: 'Tâches planifiées',
   },
   colors: {
     red: 'Rouge',

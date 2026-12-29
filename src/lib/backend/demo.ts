@@ -63,6 +63,7 @@ import { COMMENTS } from '../ddl/comment';
 import { triggerHeader } from '../ddl/trigger';
 import { demoComment, interceptComment, seedComments } from './demoComments';
 import { copyDdl, rememberCopy, replayCopies } from './demoCopy';
+import { demoJobSource, demoTreeJobs } from './demoAdminJobs';
 import { demoStateChange, withDemoState } from './demoStates';
 import { demoPlan, type QueryPlanRow } from './demoPlan';
 import {
@@ -2445,6 +2446,7 @@ export const demoBackend: Backend = {
     await latency(30);
     if (schema !== demo.schema) return [];
     const provider = demo.connection.provider;
+    if (kind === 'job') return demoTreeJobs(provider, schema);
     const fromSqlite: Partial<Record<ObjectKind, string>> = {
       table: 'table',
       view: 'view',
@@ -2601,6 +2603,11 @@ export const demoBackend: Backend = {
   async objectSource(sessionId, object, part) {
     const { db, demo } = session(sessionId);
     await latency(40);
+    if (object.kind === 'job') {
+      const job = demoJobSource(demo.connection.provider, object.schema, object.name);
+      if (!job) throw engineError('objectNotFound', undefined, object.name);
+      return job;
+    }
     const extra = demo.extra.find((o) => o.name === object.name && o.kind === object.kind);
     if (extra) {
       const text = part ? demoPart(extra.source, part) : extra.source;

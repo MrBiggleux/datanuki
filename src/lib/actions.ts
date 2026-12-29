@@ -32,6 +32,7 @@ import { backend } from './backend';
 import { withConstants } from './constantActions';
 import { useConstants } from '../store/constants';
 import { afterCompile } from './compileActions';
+import { afterDdl } from './ddlRefresh';
 import { digest } from './gridLayout';
 import { changeCount } from './gridEdit';
 import { mayCloseRuns, mayDropEdits } from './pendingEdits';
@@ -572,6 +573,9 @@ async function executeStatements(
   useTabs.getState().pinSheet(tabId, sheetId);
   /** Instructions de la feuille qui ont créé un objet compilé (Oracle), réussies ou non. */
   const compiledSql: string[] = [];
+  /** Instructions envoyées à la base : celles qui changent la structure relisent l'arborescence. */
+  const sent: string[] = [];
+  let failures = false;
   const queue: Pending[] = statements.map((sql) => ({ sql, depth: 0 }));
   let ok = 0;
   let count = 0;
@@ -977,6 +981,7 @@ async function executeStatements(
         // Images, PDF… : leur contenu n'est lu qu'à l'ouverture.
         described ? null : documentsOf(tabId, executed),
       );
+      sent.push(executed);
       const object = oracle ? compiledObject(executed) : null;
       if (object) compiled.set(info.sessionId, object);
       if (object && pending.depth === 0) compiledSql.push(executed);
@@ -1058,6 +1063,9 @@ async function executeStatements(
       store.patchRun(sheetId, run.id, { status: 'error', error });
       const cancelled = isCancelled(error);
       if (!cancelled) failed(error, sql);
+      // Un lot de SQL Server en échec a pu exécuter ses premières instructions.
+      sent.push(sql);
+      failures = true;
       // Création avec erreurs de compilation : SHOW ERRORS la désigne aussi.
       const object = oracle ? compiledObject(sql) : null;
       if (object) compiled.set(info.sessionId, object);
@@ -1086,6 +1094,8 @@ async function executeStatements(
   const stopped = queue.length > 0;
   // Erreurs de compilation montrées dans le code (ou effacées une fois corrigées).
   if (compiledSql.length) void afterCompile(tabId, sheetId, compiledSql);
+  // Objet créé, modifié ou supprimé par ces instructions : ses dossiers de l'arborescence relus.
+  afterDdl(tabId, provider, sent, { failed: failures });
   // Valeurs secrètes oubliées : une exécution suivante de la feuille les redemanderait.
   for (const name of options.secrets ?? []) variables.values.delete(name.toUpperCase());
   if (script) {

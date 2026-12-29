@@ -12,6 +12,9 @@
 
 * Stablo objekata: svaki objekat prikazuje svoje stanje, po potrebi i više njih odjednom: sa greškama pri kompajliranju, neispravan (treba ga ponovo kompajlirati), isključen (okidač, ograničenje, indeks, MySQL događaj), neupotrebljiv indeks, neprovereno ograničenje, zastareo materijalizovani pogled; u zavisnosti od toga šta baza ume da kaže (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB)
 * Stablo objekata: filter po stanju (dugme sa levkom), jedno ili više odjednom, uz filter po nazivu; tabela se pojavljuje kada neko njeno ograničenje, strani ključ ili indeks ima izabrano stanje, a oni su navedeni odmah ispod nje
+* Stablo objekata: jedna radnja nad svime što filter prikazuje, ili nad fasciklom: ponovno kompajliranje, uključivanje okidača, ograničenja, događaja ili zakazanih zadataka, provera ograničenja, ponovna izgradnja indeksa, osvežavanje materijalizovanih pogleda. Skripta se prvo prikaže, a jedan neuspeh ne zaustavlja ostale
+* Stablo objekata, Oracle: zakazani zadaci (DBMS_SCHEDULER) imaju svoju fasciklu, sa rasporedom i stanjem: u toku, neuspešan, isključen; iz menija se pokreću, zaustavljaju, uključuju, isključuju ili brišu
+* Stablo objekata: samo se osvežava posle naredbi CREATE, ALTER, DROP, COMMENT… izvršenih u radnom listu, kao i posle COMMIT ili ROLLBACK takve izmene
 * Deljenje veza: više njih odjednom u jednom šifrovanom deljenju, iz izbora na početnoj strani ili iz menija fascikle; primalac bira koje će uvesti i pod kojim nazivom, a svaka se vraća u svoju fasciklu. Deljenje se može sačuvati i kao datoteka, kada je predugačko za QR kod. Deljenje jedne veze i dalje čitaju prethodne verzije; za deljenje više veza potrebna je ova verzija
 
 ## 0.9.1 (2026-12-23)

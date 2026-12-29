@@ -484,7 +484,8 @@ export type ObjectKind =
   | 'sequence'
   | 'type'
   | 'synonym'
-  | 'event';
+  | 'event'
+  | 'job';
 
 /** Catégories d'objets d'un schéma, dans l'ordre de l'arborescence (Provider::categories). */
 export const CATEGORIES: Record<Provider, ObjectKind[]> = {
@@ -521,6 +522,7 @@ export const CATEGORIES: Record<Provider, ObjectKind[]> = {
     'synonym',
     'type',
     'index',
+    'job',
   ],
   mysql: ['table', 'view', 'procedure', 'function', 'trigger', 'event'],
   mariadb: ['table', 'view', 'procedure', 'function', 'trigger', 'event', 'sequence'],
@@ -545,9 +547,11 @@ export interface SchemaInfo {
 
 /**
  * État particulier d'un objet (`ObjectState` du moteur) : erreurs de compilation, désactivé,
- * à reconstruire ou rafraîchir, contrainte aux lignes non vérifiées, vue en retard.
+ * à reconstruire ou rafraîchir, contrainte aux lignes non vérifiées, vue en retard, tâche
+ * planifiée en cours ou en échec.
  */
-export type ObjectState = 'error' | 'disabled' | 'unusable' | 'not-validated' | 'stale';
+export type ObjectState =
+  'error' | 'disabled' | 'unusable' | 'not-validated' | 'stale' | 'running' | 'failed';
 
 export interface DbObject {
   schema: string;

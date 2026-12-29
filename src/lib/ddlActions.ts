@@ -3,11 +3,12 @@
 
 import { t } from '../i18n';
 import { backend } from './backend';
+import { afterDdl } from './ddlRefresh';
 import { allowStatements } from './safeguards';
 import { emitSchemaChanged } from './schemaEvents';
 import type { ObjectKind } from './types';
 import { useHistory } from '../store/history';
-import { useSessions } from '../store/sessions';
+import { sessionOf, useSessions } from '../store/sessions';
 import { tabById } from '../store/tabs';
 import { useTree } from '../store/tree';
 import { refreshTransaction } from './transactions';
@@ -18,10 +19,15 @@ export interface ScriptFailure {
   error: unknown;
 }
 
-/** Exécute les instructions ; s'arrête à la première erreur, renvoyée. */
+/**
+ * Exécute les instructions ; s'arrête à la première erreur, renvoyée. `onFailure` : actions
+ * indépendantes les unes des autres, la suite s'exécute malgré un échec (la première erreur est
+ * renvoyée), sauf dans une transaction de PostgreSQL, qui refuse tout après une erreur.
+ */
 export async function runScript(
   tabId: string,
   statements: string[],
+  onFailure?: (failure: ScriptFailure) => void,
 ): Promise<ScriptFailure | null> {
   // Garde-fous de la connexion : refus dit dans la fenêtre comme une erreur, rien d'envoyé.
   if (!(await allowStatements(tabId, statements)))
@@ -29,6 +35,8 @@ export async function runScript(
   const info = await useSessions.getState().ensure(tabId);
   const connectionId = tabById(tabId)?.connectionId;
   if (!info || !connectionId) return { index: 0, error: null };
+  let first: ScriptFailure | null = null;
+  const blocked = info.provider === 'postgres' && !sessionOf(tabId)?.autoCommit;
   for (const [i, sql] of statements.entries()) {
     const started = Date.now();
     try {
@@ -37,13 +45,17 @@ export async function runScript(
       useHistory.getState().add(connectionId, { sql, ms: Date.now() - started, ok: true });
     } catch (error) {
       useHistory.getState().add(connectionId, { sql, ms: Date.now() - started, ok: false });
-      void refreshTransaction(tabId);
-      return { index: i + 1, error };
+      const failure = { index: i + 1, error };
+      first ??= failure;
+      onFailure?.(failure);
+      if (onFailure && !blocked) continue;
+      break;
     }
   }
+  afterDdl(tabId, info.provider, statements, { later: true });
   // Validation manuelle : le script attend Valider ou Annuler (indicateur de la barre).
   void refreshTransaction(tabId);
-  return null;
+  return first;
 }
 
 /** Recharge les dossiers d'un schéma (et les colonnes d'une table) après une modification. */

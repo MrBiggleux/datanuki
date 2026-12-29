@@ -6,7 +6,7 @@
 
 import { adminIdOf } from '../admin/model';
 import type { CheckRow } from '../checkup/model';
-import type { ColumnMeta, Provider, Row } from '../types';
+import type { ColumnMeta, DbObject, ObjectState, Provider, Row } from '../types';
 
 type Answer = { columns: ColumnMeta[]; rows: Row[] };
 
@@ -767,6 +767,48 @@ function stateOf(provider: Provider): State {
     STATES.set(provider, state);
   }
   return state;
+}
+
+/** Tâches d'un schéma pour l'arborescence (Oracle), dans l'état que montre l'administration. */
+export function demoTreeJobs(provider: Provider, schema: string): DbObject[] {
+  if (provider !== 'oracle') return [];
+  return stateOf(provider)
+    .jobs.filter((j) => j.owner === schema)
+    .map((j): DbObject => {
+      // Arrêtée à la demande (ORA-27365) : ce n'est pas un échec.
+      const last = j.runs.at(-1);
+      const failed = !j.running && last?.ok === false && !last.message?.startsWith('ORA-27365');
+      const states: ObjectState[] = [
+        ...(j.running ? (['running'] as const) : j.enabled ? [] : (['disabled'] as const)),
+        ...(failed ? (['failed'] as const) : []),
+      ];
+      return {
+        schema,
+        name: j.name,
+        kind: 'job',
+        ...(j.schedule ? { detail: j.schedule } : {}),
+        ...(j.description ? { comment: j.description } : {}),
+        ...(states.length ? { states } : {}),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Bloc qui recrée une tâche, comme DBMS_METADATA (« PROCOBJ »). */
+export function demoJobSource(provider: Provider, schema: string, name: string): string | null {
+  const j = stateOf(provider).jobs.find((x) => x.owner === schema && x.name === name);
+  if (provider !== 'oracle' || !j) return null;
+  const quote = (text: string) => `'${text.replace(/'/g, "''")}'`;
+  return `BEGIN
+  dbms_scheduler.create_job('"${name}"',
+    job_type => 'PLSQL_BLOCK',
+    job_action => ${quote(j.command ?? '')},
+    repeat_interval => ${quote(j.schedule ?? '')},
+    comments => ${j.description ? quote(j.description) : 'NULL'});
+${j.enabled ? `  dbms_scheduler.enable('"${name}"');\n` : ''}  COMMIT;
+END;
+/
+`;
 }
 
 function probeRow(provider: Provider, state: State): CheckRow {
