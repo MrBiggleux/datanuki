@@ -513,6 +513,7 @@ export const fr: HelpContent = {
             'Raccourcis : {key:toggleObjects} (objets), {key:toggleResults} (résultats), {key:toggleConsole} (console), {key:toggleTerminal} (terminal).',
             'Bouton « Panneaux » de la barre d’outils : rouvrir un panneau fermé, ou revenir à la disposition d’origine.',
             '**Affichage allégé** (Réglages › Apparence › Accessibilité) : sans flou, grandes ombres ni animations, pour rester fluide quand tout est dessiné par le processeur. **Automatique** l’active sans carte graphique (machine virtuelle, serveur) ou dans une session Bureau à distance ; **Activé** et **Désactivé** le forcent. La description du réglage dit ce qui a été détecté. Sous Linux, sans carte graphique ou avec le pilote propriétaire NVIDIA, Datanuki désactive aussi le rendu DMABUF de WebKitGTK, source de grosses lenteurs (sauf si `WEBKIT_DISABLE_DMABUF_RENDERER` est déjà définie).',
+            '**Affichage tactile** (Réglages › Apparence) : boutons, menus et lignes plus grands, barres d’outils qui défilent au doigt. **Selon l’écran** l’active sur une tablette ; un portable à écran tactile garde sa présentation, sauf **Toujours**. Au doigt, un **appui long** ouvre le menu du clic droit.',
           ],
         },
         { type: 'h', text: 'Palette de commandes et « Aller à… »' },

@@ -387,7 +387,8 @@
   Easter, otherwise the season) with a discreet animated sky; the logo wears the occasion's
   accessory all year round; accent, density, code font; animations (can be turned off). **Accessibility**:
   light and dark **high-contrast** themes (automatic when the system asks for it, Windows
-  high-contrast mode included), stronger focus. Interface in **French, English and
+  high-contrast mode included), stronger focus. **Touch display** on a tablet or a touch screen
+  (larger targets, long press for the right-click menus). Interface in **French, English and
   Serbian**.
 
 ## Installation

@@ -985,6 +985,9 @@ textarea {
   z-index: 1000;
   min-width: 210px;
   max-width: 340px;
+  /* Plus long que la fenêtre (tablette, petite fenêtre) : il défile. */
+  max-height: calc(100vh - 12px);
+  overflow-y: auto;
   padding: 5px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);

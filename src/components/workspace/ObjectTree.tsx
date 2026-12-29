@@ -101,7 +101,7 @@ import {
 import { useAiEnabled } from '../../store/assist';
 import { setSchemaFilter, useConnections } from '../../store/connections';
 import { startObjectDrag } from '../../store/objectDrag';
-import { ROW_HEIGHTS, useSettings } from '../../store/settings';
+import { useRowHeight } from '../../hooks/useTouch';
 import { backend, realEngine } from '../../lib/backend';
 import { isDataConnection } from '../../lib/dataFiles';
 import { useSessions } from '../../store/sessions';
@@ -409,8 +409,7 @@ export function ObjectTree({
     [connection],
   );
   const connected = useSessions((s) => s.byTab[tabId]?.status === 'connected');
-  const density = useSettings((s) => s.density);
-  const rowHeight = ROW_HEIGHTS[density];
+  const rowHeight = useRowHeight();
   const scrollRef = useRef<HTMLDivElement>(null);
   const bookmarks = useBookmarks((s) => bookmarksOf(s, connectionId));
   const rows = useMemo(

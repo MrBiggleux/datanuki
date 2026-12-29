@@ -23,6 +23,7 @@ import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
 import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
+import { startLongPress } from './lib/touch';
 import { useCollection } from './store/collection';
 import { useSnippets } from './store/snippets';
 import { useWorksheets } from './store/worksheets';
@@ -117,6 +118,8 @@ export function App() {
     const stopAutoSave = startAutoSave();
     // Sessions inactives vérifiées régulièrement (rouvertes si coupées, pastille juste).
     const stopHealthChecks = startHealthChecks();
+    // Appui long au doigt : menus du clic droit.
+    const stopLongPress = startLongPress();
     // Retour sur la fenêtre : fichiers modifiés ailleurs, bibliothèque d'équipe mise à jour
     // (un `git pull` fait entre-temps).
     const onFocus = () => {
@@ -130,6 +133,7 @@ export function App() {
       stopClose();
       stopAutoSave();
       stopHealthChecks();
+      stopLongPress();
       window.removeEventListener('focus', onFocus);
     };
   }, []);

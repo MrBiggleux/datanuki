@@ -513,6 +513,7 @@ export const sr: HelpContent = {
             'Prečice: {key:toggleObjects} (objekti), {key:toggleResults} (rezultati), {key:toggleConsole} (konzola), {key:toggleTerminal} (terminal).',
             'Dugme „Paneli” na traci sa alatkama: ponovo otvorite zatvoreni panel ili se vratite na prvobitni raspored.',
             '**Lakši prikaz** (Podešavanja › Izgled › Pristupačnost): bez zamućenja, velikih senki i animacija, da sve ostane glatko kada sve iscrtava procesor. **Automatski** ga uključuje bez grafičke kartice (virtuelna mašina, server) ili u sesiji udaljene radne površine; **Uključen** i **Isključen** ga nameću. Opis podešavanja kaže šta je otkriveno. Na Linuxu, bez grafičke kartice ili sa vlasničkim NVIDIA drajverom, Datanuki isključuje i DMABUF iscrtavanje WebKitGTK-a, izvor velikih usporenja (osim ako je `WEBKIT_DISABLE_DMABUF_RENDERER` već postavljena).',
+            '**Prikaz za dodir** (Podešavanja › Izgled): veća dugmad, meniji i redovi, trake alata koje se pomeraju prstom. **Prema ekranu** ga uključuje na tabletu; laptop sa ekranom na dodir zadržava svoj izgled, osim uz **Uvek**. Prstom, **dug pritisak** otvara meni desnog klika.',
           ],
         },
         { type: 'h', text: 'Paleta komandi i „Idi na…”' },

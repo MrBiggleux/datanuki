@@ -1,3 +1,4 @@
+import { TOUCH_MODES, type TouchMode } from '../lib/touch';
 import { isOccasion, type FeastCalendar, type Hemisphere } from '@bestiaire/seasons';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -48,6 +49,8 @@ export interface SettingsState {
   /** Couleur d'accent personnalisée (vide : celle du thème). */
   accent: string;
   density: Density;
+  /** Cibles agrandies pour le doigt (`auto` : selon l'écran). */
+  touchMode: TouchMode;
   codeFont: CodeFont;
   codeSize: number;
   /** Animations de l'interface (désactivées aussi si le système le demande). */
@@ -260,6 +263,7 @@ export function mergeSettings(stored: unknown, current: SettingsState): Settings
     seasonHemisphere: HEMISPHERES.includes(state.seasonHemisphere)
       ? state.seasonHemisphere
       : 'north',
+    touchMode: TOUCH_MODES.includes(state.touchMode) ? state.touchMode : 'auto',
     objectNames: OBJECT_NAMES_MODES.includes(state.objectNames) ? state.objectNames : 'none',
     seasonCalendar: FEAST_CALENDARS.includes(state.seasonCalendar)
       ? state.seasonCalendar
@@ -276,6 +280,7 @@ export const useSettings = create<SettingsState>()(
       lightTheme: DEFAULT_THEMES.light,
       accent: '',
       density: 'normal',
+      touchMode: 'auto',
       codeFont: 'system',
       codeSize: 13,
       animations: true,

@@ -759,6 +759,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   render budget of docs/ARCHITECTURE.md: never subscribe to the whole `useTabs` store (the text
   of a sheet changes on every keystroke): `useTabShape`, `useSheetValue`, `useSheet`; grid cells
   memoized with `cellHandlers`. Check with Chromium without GPU and a 4× CPU slowdown.
+- Touch (iPad, touch screens; docs/TABLET.md, plan of the tablet version): setting `touchMode`, `useTouch` /
+  `useRowHeight` (`hooks/useTouch.ts`: every list with a fixed row height goes through it), `data-touch` on <html>,
+  `styles/touch.css` (targets of 36 to 44 px; anything shown on hover only: listed there, visible);
+  `lib/touch.ts` (tested: long press sent as `contextmenu`, which iOS never sends). A new right-click menu needs
+  nothing more; a new drag by pointer leaves the scrolling to the finger (`touch-action`) and has a menu entry.
 - Modal windows: `Modal` in `components/ui.tsx`; maximize (button, double-click on the title)
   and resize (corner) for every window, size kept by `useModalSize` (`datanuki.modal.<key>`, key:
   `resizable` or the window's first class: give every window one; taken from Gitsune). Main area
