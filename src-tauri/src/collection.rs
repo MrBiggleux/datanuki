@@ -20,7 +20,7 @@ use base64::Engine;
 use datanuki_core::types::ConnectionConfig;
 use datanuki_core::{err, Error};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
-use ring::rand::{SecureRandom, SystemRandom};
+use ring::rand::{generate, SystemRandom};
 use serde::{Deserialize, Serialize};
 
 use crate::environment::{key as derive, ITERATIONS};
@@ -88,11 +88,8 @@ fn b64() -> base64::engine::GeneralPurpose {
 }
 
 fn random<const N: usize>() -> Result<[u8; N], Error> {
-    let mut bytes = [0u8; N];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .map_err(|_| err!(Task))?;
-    Ok(bytes)
+    let bytes = generate(&SystemRandom::new()).map_err(|_| err!(Task))?;
+    Ok(bytes.expose())
 }
 
 fn cipher(key: &[u8]) -> Result<LessSafeKey, Error> {
@@ -528,7 +525,7 @@ mod tests {
         assert_eq!(id_of(dir).unwrap(), None);
         assert_eq!(code(open(dir, &secret)), ErrorCode::FileNotFound);
         assert_eq!(
-            code(create(dir, "court", FAST)),
+            code(create(dir, &secret[..MIN_PASSPHRASE - 1], FAST)),
             ErrorCode::MissingParameter
         );
         let mine = create(dir, &secret, FAST).unwrap();
