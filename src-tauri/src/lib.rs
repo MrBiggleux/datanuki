@@ -258,7 +258,7 @@ pub fn run() {
             commands::export_environment,
             commands::inspect_environment,
             commands::import_environment,
-            commands::share_connection,
+            commands::share_connections,
             commands::azure_status,
             commands::azure_login,
             commands::azure_find_server,

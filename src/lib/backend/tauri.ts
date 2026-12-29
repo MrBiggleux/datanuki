@@ -198,16 +198,16 @@ export const tauriBackend: Backend = {
     call<never>('salesforce_device_start')({ host, clientId }),
   salesforceDevicePoll: (host, clientId, deviceCode) =>
     call<never>('salesforce_device_poll')({ host, clientId, deviceCode }),
-  shareConnection: (id, passphrase, includePassword, expiresInHours) =>
-    call<never>('share_connection')({ id, passphrase, includePassword, expiresInHours }),
+  shareConnections: (ids, passphrase, includePasswords, expiresInHours) =>
+    call<never>('share_connections')({ ids, passphrase, includePasswords, expiresInHours }),
   azureStatus: () => invoke('azure_status'),
   azureLogin: () => call<never>('azure_login')(),
   azureFindServer: (host) => call<never>('azure_find_server')({ host }),
   azureAddFirewallRule: (serverId, name, startIp, endIp) =>
     call<never>('azure_add_firewall_rule')({ serverId, name, startIp, endIp }),
   inspectShare: (text, passphrase) => call<never>('inspect_share')({ text, passphrase }),
-  importShare: (text, passphrase, name) =>
-    call<never>('import_share')({ text, passphrase, name: name ?? null }),
+  importShare: (text, passphrase, picks) =>
+    call<never>('import_share')({ text, passphrase, picks }),
   pickKeyFile: (title) => pickFile(title),
   pickEnvironmentFile: (title) => pickFile(title, [{ name: 'Datanuki', extensions: ['datanuki'] }]),
   exportEnvironment: (path, password, secrets, ui) =>

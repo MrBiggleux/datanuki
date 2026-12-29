@@ -33,7 +33,7 @@ import { ImportConnectionsDialog } from './ImportConnectionsDialog';
 import { ImportShareDialog } from './ImportShareDialog';
 import { BlobViewer } from '../workspace/BlobViewer';
 import { EditJournalDialog } from '../workspace/EditJournalView';
-import { ShareConnectionDialog } from './ShareConnectionDialog';
+import { ShareConnectionsDialog } from './ShareConnectionsDialog';
 import { GridFormatDialog } from './GridFormatDialog';
 import { ImportDataDialog } from './ImportDataDialog';
 import { CopyTablesDialog } from './CopyTablesDialog';
@@ -200,8 +200,8 @@ export function Dialogs() {
         />
       )}
       {dialog?.kind === 'import-connections' && <ImportConnectionsDialog onClose={close} />}
-      {dialog?.kind === 'share-connection' && (
-        <ShareConnectionDialog connection={dialog.connection} onClose={close} />
+      {dialog?.kind === 'share-connections' && (
+        <ShareConnectionsDialog connections={dialog.connections} onClose={close} />
       )}
       {dialog?.kind === 'import-share' && <ImportShareDialog text={dialog.text} onClose={close} />}
       {dialog?.kind === 'blob' && (

@@ -109,7 +109,7 @@ export const sr: HelpContent = {
           items: [
             '**Zakačite** vezu (čioda na njenoj pločici, jednim klikom, ili njen meni): prelazi na vrh svoje fascikle i u Jump List-u / meni Dock-a.',
             '**Ugnežđene fascikle** („Produkcija/Klijenti”): pravljenje, preimenovanje, skupljanje i prevlačenje veza iz jedne fascikle u drugu.',
-            '**Izbor** („Izaberi” na traci, ili {key:mod} + klik; Shift + klik za opseg, polje fascikle za ceo njen sadržaj, {key:mod} + A za sve prikazano): dodavanje ili uklanjanje oznaka, okruženje, fascikla, boja, kačenje, provera ili brisanje svih označenih veza odjednom; prevlačenje označene veze nosi ceo izbor u fasciklu ili van fascikli. Escape završava izbor.',
+            '**Izbor** („Izaberi” na traci, ili {key:mod} + klik; Shift + klik za opseg, polje fascikle za ceo njen sadržaj, {key:mod} + A za sve prikazano): dodavanje ili uklanjanje oznaka, okruženje, fascikla, boja, kačenje, provera, deljenje ili brisanje svih označenih veza odjednom; prevlačenje označene veze nosi ceo izbor u fasciklu ili van fascikli. Escape završava izbor.',
             'Veze su poređane **abecedno** u svakoj fascikli (zakačene na vrhu).',
             '**Oznake**: filter na početnoj strani, menjaju se iz menija veze.',
             '**Boja**: vizuelna oznaka kartica (na primer, crvena za produkciju).',
@@ -183,13 +183,15 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Deljenje sa kolegom' },
         {
           type: 'p',
-          text: 'Meni veze › **Podeli…**: veza, i njena lozinka ako želite, **šifruje se** lozinkom za deljenje (predložena, može se izmeniti) i postaje tekst za kopiranje ili **QR kod** za prikaz ili čuvanje kao slika. Deljenje može da istekne posle 1 sata, 24 sata ili 7 dana.',
+          text: 'Meni veze › **Podeli…**: veza, i njena lozinka ako želite, **šifruje se** lozinkom za deljenje (predložena, može se izmeniti) i postaje tekst za kopiranje ili **QR kod** za prikaz ili čuvanje kao slika. Deljenje može da istekne posle 1 sata, 24 sata ili 7 dana. **Više veza** deli se zajedno: izaberite ih na početnoj strani pa **Podeli…**, ili meni fascikle › **Podeli veze iz fascikle…**.',
         },
         {
           type: 'list',
           items: [
             'Tekst ili QR kod pošaljite jednim kanalom, a **lozinku za deljenje drugim** (telefon, druga aplikacija za poruke): jedno bez drugog ne otkriva ništa.',
-            'Za prijem: meni „+” › **Uvezi deljenje…** (ili meni „Fajl” na početnoj strani), pa nalepite tekst, otvorite fotografiju ili snimak QR koda, ili nalepite kopiranu sliku. Tekst deljenja nalepljen direktno na početnu stranu takođe otvara ovaj prozor.',
+            'Za prijem: meni „+” › **Uvezi deljenje…** (ili meni „Fajl” na početnoj strani), pa nalepite tekst, otvorite primljenu datoteku, fotografiju ili snimak QR koda, ili nalepite kopiranu sliku. Tekst deljenja nalepljen direktno na početnu stranu takođe otvara ovaj prozor.',
+            'Preko nekoliko veza deljenje je predugačko za QR kod: kopirajte tekst ili ga **sačuvajte kao datoteku**. Za deljenje više veza primaocu je potreban Datanuki 0.10 ili noviji.',
+            'Od više primljenih veza označite one koje uvozite i po potrebi ih preimenujte; vraćaju se u svoju fasciklu. Tajna SSH tunela se nikad ne deli: primalac je sam unosi.',
             'Primljena veza se prikazuje pre uvoza (lozinka se nikad ne prikazuje); pri uvozu njena lozinka odlazi u sistemski privezak ključeva.',
           ],
         },

@@ -1,24 +1,33 @@
-import { Check, Download, ImageUp, KeyRound, LockKeyhole, RotateCcw, Unlock } from 'lucide-react';
+import { Check, Download, FileUp, KeyRound, LockKeyhole, RotateCcw, Unlock } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRef, useState, type ClipboardEvent } from 'react';
 import { currentLocale, useT } from '../../i18n';
 import { isEngineError } from '../../i18n/errors';
 import { backend } from '../../lib/backend';
 import { connectionTarget } from '../../lib/format';
-import { extractShare, readQrImage, uniqueName } from '../../lib/share';
-import type { SharePreview } from '../../lib/types';
+import { extractShare, readShareFile, SHARE_EXTENSION, uniqueNames } from '../../lib/share';
+import type { PreviewConnection, SharePreview } from '../../lib/types';
 import { useConnections } from '../../store/connections';
 import { notify } from '../../store/toasts';
 import { ProviderBadge } from '../objectIcons';
 import { Field, Modal, Spinner } from '../ui';
 
-type ImageState = 'idle' | 'reading' | 'read';
+type FileState = 'idle' | 'reading' | 'read';
+
+/** Connexion reçue : à importer ou non, sous quel nom. */
+interface Pick {
+  on: boolean;
+  name: string;
+}
+
+const targetOf = (c: PreviewConnection) => ({ ...c.config, hasPassword: c.hasPassword });
 
 /**
- * Importer une connexion partagée : texte collé (même au milieu d'un message) ou QR code lu
- * dans une image (fichier ouvert ou image collée), puis la phrase de passe. Le moteur
- * déchiffre et montre d'abord ce que contient le partage (jamais le mot de passe) ; à
- * l'import, la connexion est ajoutée et son mot de passe va au trousseau du système.
+ * Importer des connexions partagées : texte collé (même au milieu d'un message), fichier
+ * reçu, ou QR code lu dans une image (ouverte ou collée), puis la phrase de passe. Le moteur
+ * déchiffre et montre d'abord ce que contient le partage (jamais les mots de passe) ; à
+ * l'import, les connexions choisies sont ajoutées et leurs mots de passe vont au trousseau
+ * du système.
  */
 export function ImportShareDialog({
   text: initial,
@@ -30,37 +39,43 @@ export function ImportShareDialog({
   const t = useT();
   const [text, setText] = useState(initial ?? '');
   const [passphrase, setPassphrase] = useState('');
-  const [image, setImage] = useState<ImageState>('idle');
+  const [file, setFile] = useState<FileState>('idle');
   const [preview, setPreview] = useState<SharePreview | null>(null);
-  const [name, setName] = useState('');
+  const [picks, setPicks] = useState<Pick[]>([]);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const share = extractShare(text);
+  const chosen = picks.flatMap((p, index) => (p.on ? [{ index, name: p.name }] : []));
+  const ready = chosen.length > 0 && chosen.every((p) => p.name.trim());
+  // Astuce React : l'état n'est jamais modifié sur place ; `map` rend un nouveau tableau, où
+  // seule la ligne touchée change.
+  const change = (index: number, patch: Partial<Pick>) =>
+    setPicks((all) => all.map((p, i) => (i === index ? { ...p, ...patch } : p)));
 
-  const readImage = async (blob: Blob) => {
-    setImage('reading');
+  const readFile = async (received: File) => {
+    setFile('reading');
     try {
-      const found = await readQrImage(blob);
+      const found = await readShareFile(received);
       if (!found) {
-        setImage('idle');
-        notify.error(t('share.noQr'));
+        setFile('idle');
+        notify.error(t(received.type.startsWith('image/') ? 'share.noQr' : 'share.notShareFile'));
         return;
       }
       setText(found);
       setPreview(null);
-      setImage('read');
+      setFile('read');
     } catch (error) {
-      setImage('idle');
-      notify.error(t('share.imageFailed'), error);
+      setFile('idle');
+      notify.error(t('share.fileFailed'), error);
     }
   };
 
-  // Une image copiée (capture d'écran) collée n'importe où dans la fenêtre.
+  // Une image (capture d'écran) ou un fichier copié, collé n'importe où dans la fenêtre.
   const onPaste = (e: ClipboardEvent) => {
-    const file = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
-    if (!file) return;
+    const received = e.clipboardData.files[0];
+    if (!received) return;
     e.preventDefault();
-    void readImage(file);
+    void readFile(received);
   };
 
   const open = async () => {
@@ -69,12 +84,11 @@ export function ImportShareDialog({
     try {
       const found = await backend.inspectShare(share, passphrase);
       setPreview(found);
-      setName(
-        uniqueName(
-          found.config.name,
-          useConnections.getState().list.map((c) => c.name),
-        ),
+      const names = uniqueNames(
+        found.connections.map((c) => c.config.name),
+        useConnections.getState().list.map((c) => c.name),
       );
+      setPicks(names.map((name) => ({ on: true, name })));
     } catch (error) {
       // « Fichier abîmé » ne parle pas ici : c'est la phrase, ou un texte mal copié.
       const wrong = isEngineError(error) && error.code === 'wrongPassword';
@@ -88,10 +102,16 @@ export function ImportShareDialog({
     if (!share) return;
     setBusy(true);
     try {
-      const saved = await backend.importShare(share, passphrase, name);
-      // La liste relue : la connexion ajoutée apparaît sur l'accueil.
+      const { saved, failed } = await backend.importShare(share, passphrase, chosen);
+      // La liste relue : les connexions ajoutées apparaissent sur l'accueil.
       await useConnections.getState().load();
-      notify.success(t('share.imported'), saved.name);
+      for (const { name, error } of failed)
+        notify.error(t('share.importFailedFor', { name }), error);
+      if (saved.length)
+        notify.success(
+          t('share.imported', { count: saved.length }),
+          saved.map((c) => c.name).join(', '),
+        );
       onClose();
     } catch (error) {
       notify.error(t('share.importFailed'), error);
@@ -103,8 +123,11 @@ export function ImportShareDialog({
     setPreview(null);
     setText('');
     setPassphrase('');
-    setImage('idle');
+    setFile('idle');
   };
+
+  const one = preview?.connections.length === 1 ? preview.connections[0] : null;
+  const secrets = preview?.connections.filter((c) => c.hasPassword).length ?? 0;
 
   return (
     <Modal
@@ -112,7 +135,7 @@ export function ImportShareDialog({
       title={t('share.importTitle')}
       icon={<Download size={16} />}
       onClose={onClose}
-      width={560}
+      width={one || !preview ? 560 : 720}
       className="share-dialog"
       footer={
         <>
@@ -129,10 +152,13 @@ export function ImportShareDialog({
             <button
               type="button"
               className="btn primary"
-              disabled={busy || !name.trim()}
+              disabled={busy || !ready}
               onClick={() => void run()}
             >
-              {busy ? <Spinner size={13} /> : <Check size={14} />} {t('share.import')}
+              {busy ? <Spinner size={13} /> : <Check size={14} />}{' '}
+              {picks.length > 1
+                ? t('share.importCount', { count: chosen.length })
+                : t('share.import')}
             </button>
           ) : (
             <button
@@ -163,7 +189,7 @@ export function ImportShareDialog({
                 autoFocus={!initial}
                 onChange={(e) => {
                   setText(e.target.value);
-                  setImage('idle');
+                  setFile('idle');
                 }}
               />
             </Field>
@@ -171,32 +197,32 @@ export function ImportShareDialog({
               <button
                 type="button"
                 className="btn"
-                disabled={image === 'reading'}
+                disabled={file === 'reading'}
                 onClick={() => fileInput.current?.click()}
               >
-                {image === 'reading' ? <Spinner size={13} /> : <ImageUp size={14} />}{' '}
-                {image === 'reading' ? t('share.readingImage') : t('share.openImage')}
+                {file === 'reading' ? <Spinner size={13} /> : <FileUp size={14} />}{' '}
+                {file === 'reading' ? t('share.readingFile') : t('share.openFile')}
               </button>
-              {image === 'read' && (
+              {file === 'read' && (
                 <motion.span
                   className="share-read"
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                 >
-                  <Check size={14} /> {t('share.imageRead')}
+                  <Check size={14} /> {t('share.fileRead')}
                 </motion.span>
               )}
-              {/* Sélecteur de fichiers du système, sans passer par le moteur : l'image n'est
-                  lue que dans l'interface. */}
+              {/* Sélecteur de fichiers du système, sans passer par le moteur : le fichier
+                  n'est lu que dans l'interface. */}
               <input
                 ref={fileInput}
                 type="file"
-                accept="image/*"
+                accept={`image/*,.${SHARE_EXTENSION},.txt`}
                 hidden
                 onChange={(e) => {
-                  const file = e.target.files?.[0];
+                  const received = e.target.files?.[0];
                   e.target.value = '';
-                  if (file) void readImage(file);
+                  if (received) void readFile(received);
                 }}
               />
             </div>
@@ -224,20 +250,80 @@ export function ImportShareDialog({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16 }}
           >
-            <h4>{t('share.preview')}</h4>
-            <div className="share-head">
-              <ProviderBadge provider={preview.config.provider} size={26} />
-              <div className="grow">
-                <strong>{preview.config.name}</strong>
-                <div className="faint mono ellipsis">
-                  {connectionTarget({ ...preview.config, hasPassword: preview.hasPassword })}
+            {one ? (
+              <>
+                <h4>{t('share.preview')}</h4>
+                <div className="share-head">
+                  <ProviderBadge provider={one.config.provider} size={26} />
+                  <div className="grow">
+                    <strong>{one.config.name}</strong>
+                    <div className="faint mono ellipsis">{connectionTarget(targetOf(one))}</div>
+                  </div>
                 </div>
-              </div>
-            </div>
-            <p className={`share-password${preview.hasPassword ? ' on' : ''}`}>
-              <LockKeyhole size={14} />
-              {preview.hasPassword ? t('share.withPassword') : t('share.withoutPassword')}
-            </p>
+                <p className={`share-password${one.hasPassword ? ' on' : ''}`}>
+                  <LockKeyhole size={14} />
+                  {one.hasPassword ? t('share.withPassword') : t('share.withoutPassword')}
+                </p>
+              </>
+            ) : (
+              <>
+                <label className="share-all">
+                  <input
+                    type="checkbox"
+                    checked={chosen.length === picks.length}
+                    // Astuce React : « partielle » n'est pas un attribut HTML ; on la règle
+                    // sur l'élément par une ref.
+                    ref={(box) => {
+                      if (box)
+                        box.indeterminate = chosen.length > 0 && chosen.length < picks.length;
+                    }}
+                    onChange={(e) =>
+                      setPicks((all) => all.map((p) => ({ ...p, on: e.target.checked })))
+                    }
+                  />
+                  <h4>{t('share.previewMany', { count: picks.length })}</h4>
+                </label>
+                <ul className="share-list">
+                  {preview.connections.map((c, i) => (
+                    <li key={i} className={`share-row${picks[i].on ? '' : ' off'}`}>
+                      <input
+                        type="checkbox"
+                        checked={picks[i].on}
+                        aria-label={t('share.pick', { name: c.config.name })}
+                        onChange={(e) => change(i, { on: e.target.checked })}
+                      />
+                      <ProviderBadge provider={c.config.provider} size={18} />
+                      <input
+                        className={`input share-row-input${picks[i].on && !picks[i].name.trim() ? ' invalid' : ''}`}
+                        value={picks[i].name}
+                        disabled={!picks[i].on}
+                        aria-label={t('share.name')}
+                        onChange={(e) => change(i, { name: e.target.value })}
+                      />
+                      <span className="grow share-row-target">
+                        {c.config.folder && (
+                          <span className="ellipsis">{c.config.folder.replaceAll('/', ' / ')}</span>
+                        )}
+                        <span className="faint mono ellipsis">{connectionTarget(targetOf(c))}</span>
+                      </span>
+                      {c.hasPassword && (
+                        <LockKeyhole
+                          size={13}
+                          className="share-row-lock"
+                          aria-label={t('share.secret')}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className={`share-password${secrets ? ' on' : ''}`}>
+                  <LockKeyhole size={14} />
+                  {secrets
+                    ? t('share.withPasswords', { count: secrets, total: picks.length })
+                    : t('share.withoutPasswords')}
+                </p>
+              </>
+            )}
             <p className="faint">
               {t('share.sharedOn', {
                 date: new Date(preview.sharedAt).toLocaleString(currentLocale()),
@@ -249,17 +335,19 @@ export function ImportShareDialog({
                     date: new Date(preview.expiresAt).toLocaleString(currentLocale()),
                   })}
             </p>
-            <Field label={t('share.name')}>
-              <input
-                className="input"
-                value={name}
-                autoFocus
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && name.trim()) void run();
-                }}
-              />
-            </Field>
+            {one && (
+              <Field label={t('share.name')}>
+                <input
+                  className="input"
+                  value={picks[0].name}
+                  autoFocus
+                  onChange={(e) => change(0, { name: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && ready) void run();
+                  }}
+                />
+              </Field>
+            )}
           </motion.div>
         )}
       </div>

@@ -1,5 +1,5 @@
-// Démonstration : partage d'une connexion au même format que le moteur (`share.rs` :
-// `DNK1.` + base64url des itérations, du sel, du nonce et du chiffré AES-256-GCM ; clé
+// Démonstration : partage de connexions aux mêmes formats que le moteur (`share.rs` : `DNK1.`
+// pour une seule, `DNK2.` pour plusieurs, puis base64url des itérations, du sel, du nonce et du chiffré AES-256-GCM ; clé
 // PBKDF2-HMAC-SHA256), par WebCrypto. Un texte produit par l'application s'ouvre ici, et
 // inversement.
 
@@ -12,23 +12,31 @@ const engineError = (code: string, detail?: string, subject?: string): EngineErr
   subject,
 });
 
-const PREFIX = 'DNK1.';
-const AAD = new TextEncoder().encode('datanuki-share-v1');
+/** Préfixe du texte et données authentifiées avec lui : une connexion seule, ou plusieurs. */
+const ONE = { prefix: 'DNK1.', aad: new TextEncoder().encode('datanuki-share-v1') };
+const MANY = { prefix: 'DNK2.', aad: new TextEncoder().encode('datanuki-share-v2') };
 const ITERATIONS = 600_000;
 const SALT_LEN = 16;
 const NONCE_LEN = 12;
 const MIN_PASSPHRASE = 8;
 
-/** Contenu chiffré, comme `Shared` du moteur. */
-export interface DemoShared {
+interface SharedConnection {
   config: ConnectionConfig;
   password?: string;
+}
+
+/** Contenu d'un partage, comme `Shared` du moteur. */
+export interface DemoShared {
+  connections: SharedConnection[];
   sharedAt: number;
   expiresAt?: number;
 }
 
+/** Contenu chiffré au format `DNK1` : la connexion à la racine. */
+type SharedOne = SharedConnection & Omit<DemoShared, 'connections'>;
+
 const toBase64Url = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes))
+  btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
@@ -61,13 +69,17 @@ async function key(passphrase: string, salt: BufferSource, iterations: number) {
 export async function sealShare(shared: DemoShared, passphrase: string): Promise<string> {
   if ([...passphrase].length < MIN_PASSPHRASE)
     throw engineError('missingParameter', undefined, 'passphrase');
+  const { connections, ...dates } = shared;
+  if (!connections.length) throw engineError('missingParameter', undefined, 'connections');
+  const { prefix, aad } = connections.length === 1 ? ONE : MANY;
+  const content = connections.length === 1 ? { ...connections[0], ...dates } : shared;
   const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LEN));
   const data = new Uint8Array(
     await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv: nonce, additionalData: AAD },
+      { name: 'AES-GCM', iv: nonce, additionalData: aad },
       await key(passphrase, salt, ITERATIONS),
-      new TextEncoder().encode(JSON.stringify(shared)),
+      new TextEncoder().encode(JSON.stringify(content)),
     ),
   );
   const bytes = new Uint8Array(4 + SALT_LEN + NONCE_LEN + data.length);
@@ -75,7 +87,7 @@ export async function sealShare(shared: DemoShared, passphrase: string): Promise
   bytes.set(salt, 4);
   bytes.set(nonce, 4 + SALT_LEN);
   bytes.set(data, 4 + SALT_LEN + NONCE_LEN);
-  return PREFIX + toBase64Url(bytes);
+  return prefix + toBase64Url(bytes);
 }
 
 /** Déchiffre un partage (blancs ignorés) ; mêmes erreurs que le moteur. */
@@ -85,10 +97,11 @@ export async function openShare(
   now = Date.now(),
 ): Promise<DemoShared> {
   const compact = text.replace(/\s+/g, '');
-  if (!compact.startsWith(PREFIX)) throw engineError('unsupported', undefined, 'DNK1');
+  const format = [ONE, MANY].find((f) => compact.startsWith(f.prefix));
+  if (!format) throw engineError('unsupported', undefined, 'DNK1');
   let bytes: Uint8Array<ArrayBuffer>;
   try {
-    bytes = fromBase64Url(compact.slice(PREFIX.length));
+    bytes = fromBase64Url(compact.slice(format.prefix.length));
   } catch {
     throw engineError('unsupported', undefined, 'DNK1');
   }
@@ -103,12 +116,17 @@ export async function openShare(
       {
         name: 'AES-GCM',
         iv: bytes.slice(4 + SALT_LEN, 4 + SALT_LEN + NONCE_LEN),
-        additionalData: AAD,
+        additionalData: format.aad,
       },
       await key(passphrase, bytes.slice(4, 4 + SALT_LEN), iterations),
       bytes.slice(4 + SALT_LEN + NONCE_LEN),
     );
-    shared = JSON.parse(new TextDecoder().decode(plain)) as DemoShared;
+    const content = JSON.parse(new TextDecoder().decode(plain)) as DemoShared | SharedOne;
+    if ('connections' in content) shared = content;
+    else {
+      const { config, password, ...dates } = content;
+      shared = { connections: [{ config, password }], ...dates };
+    }
   } catch {
     throw engineError('wrongPassword');
   }
@@ -117,8 +135,10 @@ export async function openShare(
 }
 
 export const sharePreview = (shared: DemoShared): SharePreview => ({
-  config: shared.config,
-  hasPassword: !!shared.password,
+  connections: shared.connections.map(({ config, password }) => ({
+    config,
+    hasPassword: !!password,
+  })),
   sharedAt: shared.sharedAt,
   ...(shared.expiresAt !== undefined ? { expiresAt: shared.expiresAt } : {}),
 });

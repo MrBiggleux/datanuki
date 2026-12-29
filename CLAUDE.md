@@ -165,12 +165,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (`forget_import_secrets`); never return a third-party password to the UI. Encrypted
   SQLcl / SQL Developer archive (`.backup`): `src-tauri/src/sqlcl_archive.rs`, tested on
   `src-tauri/testdata/sqlcl-exemple.backup` (fictitious, produced by SQLcl).
-- Encrypted sharing of a connection (`DNK1.…` text, QR code): engine `src-tauri/src/share.rs`
-  (key from `environment.rs`, encrypted expiry, tested; same format as `demoShare.ts`, a text
-  from one opens in the other), commands `share_connection`, `inspect_share`, `import_share`
-  (password read from and returned to the keyring by the engine, never to the UI);
-  `lib/share.ts` (tested: passphrase, pasted text, QR through qrcode-generator, image reading
-  through jsQR loaded on demand), `ShareConnectionDialog`, `ImportShareDialog`.
+- Encrypted sharing of connections (text, QR code, `.dnk` file): `DNK1.…` for a single one, still read by
+  versions before 0.10, `DNK2.…` for several (never change `DNK1`); engine `src-tauri/src/share.rs`
+  (key from `environment.rs`, encrypted expiry, tested; same formats as `demoShare.ts`, a text
+  from one opens in the other), commands `share_connections`, `inspect_share`, `import_share`
+  (`SharePick`: connections chosen and renamed; passwords read from and returned to the keyring by the
+  engine, never to the UI; the SSH tunnel's secret is never shared); `lib/share.ts` (tested: passphrase, pasted
+  text or file `readShareFile`, QR through qrcode-generator up to `MAX_QR_LENGTH`, image reading
+  through jsQR loaded on demand, `uniqueNames`), `ShareConnectionsDialog` (connection and folder menus,
+  `SelectionBar`), `ImportShareDialog`.
 - Splitting scripts into statements (`src/lib/sql/split.ts`, tested): UI side, for "run the
   statement under the cursor"; `;` optional (`implicitEnd`: blank line or a line starting a
   new statement, never inside parentheses, a block or after/before a continuation word); the engine runs one statement at a time. SQL*Plus commands

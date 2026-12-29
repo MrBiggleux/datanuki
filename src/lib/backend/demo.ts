@@ -1439,7 +1439,8 @@ export const demoBackend: Backend = {
     const list = userConnections();
     const saved: SavedConnection = {
       ...config,
-      id: config.id || `user-${Date.now().toString(36)}`,
+      // Tiré au hasard : un partage importé en enregistre plusieurs dans la même milliseconde.
+      id: config.id || `user-${crypto.randomUUID()}`,
       hasPassword:
         password === undefined ? !!list.find((c) => c.id === config.id)?.hasPassword : !!password,
       hasSshSecret:
@@ -1581,16 +1582,22 @@ export const demoBackend: Backend = {
     if (!azureAccount) throw engineError('azureLogin');
     azureRules.set(serverId.split('/').pop() ?? '', Date.now());
   },
-  async shareConnection(id, passphrase, includePassword, expiresInHours) {
-    const saved = (await this.listConnections()).find((c) => c.id === id);
-    if (!saved) throw engineError('objectNotFound', undefined, id);
-    const { hasPassword, ...config } = saved;
+  async shareConnections(ids, passphrase, includePasswords, expiresInHours) {
+    const list = await this.listConnections();
+    const connections = ids.map((id) => {
+      const saved = list.find((c) => c.id === id);
+      if (!saved) throw engineError('objectNotFound', undefined, id);
+      const { hasPassword, ...config } = saved;
+      return {
+        config: { ...config, id: '' },
+        // Démonstration : les mots de passe ne sont pas gardés ; celui des bases est « demo ».
+        ...(includePasswords && hasPassword ? { password: 'demo' } : {}),
+      };
+    });
     const sharedAt = Date.now();
     return sealShare(
       {
-        config: { ...config, id: '' },
-        // Démonstration : les mots de passe ne sont pas gardés ; celui des bases est « demo ».
-        ...(includePassword && hasPassword ? { password: 'demo' } : {}),
+        connections,
         sharedAt,
         ...(expiresInHours !== null ? { expiresAt: sharedAt + expiresInHours * 3_600_000 } : {}),
       },
@@ -1600,10 +1607,19 @@ export const demoBackend: Backend = {
   async inspectShare(text, passphrase) {
     return sharePreview(await openShare(text, passphrase));
   },
-  async importShare(text, passphrase, name) {
+  async importShare(text, passphrase, picks) {
     const shared = await openShare(text, passphrase);
-    const config = { ...shared.config, id: '', name: name?.trim() || shared.config.name };
-    return this.saveConnection(config, shared.password ?? undefined);
+    const saved: SavedConnection[] = [];
+    for (const { index, name } of picks) {
+      const { config, password } = shared.connections[index];
+      saved.push(
+        await this.saveConnection(
+          { ...config, id: '', name: name.trim() || config.name },
+          password,
+        ),
+      );
+    }
+    return { saved, failed: [] };
   },
   // Démonstration : pas de fichiers du poste, le chemin habituel est proposé.
   pickKeyFile: async () => '~/.ssh/id_ed25519',

@@ -86,6 +86,8 @@ import type {
   SavedCheckupSnapshot,
   EnvironmentSecrets,
   EnvironmentSummary,
+  ImportedShare,
+  SharePick,
   SharePreview,
   SalesforceDeviceCode,
   SalesforcePoll,
@@ -337,14 +339,14 @@ export interface Backend {
   /** Salesforce : état de l'autorisation commencée. */
   salesforceDevicePoll(host: string, clientId: string, deviceCode: string): Promise<SalesforcePoll>;
   /**
-   * Partage d'une connexion : texte `DNK1.…` chiffré par `passphrase` (mot de passe du
-   * trousseau compris si `includePassword`), valable `expiresInHours` heures (`null` : sans
-   * limite). Le texte tient dans un QR code.
+   * Partage de connexions : texte `DNK1.…` (une seule) ou `DNK2.…` (plusieurs) chiffré par
+   * `passphrase` (mots de passe du trousseau compris si `includePasswords`), valable
+   * `expiresInHours` heures (`null` : sans limite).
    */
-  shareConnection(
-    id: string,
+  shareConnections(
+    ids: string[],
     passphrase: string,
-    includePassword: boolean,
+    includePasswords: boolean,
     expiresInHours: number | null,
   ): Promise<string>;
   /* Pare-feu Azure SQL (session d'Azure CLI ; jeton gardé par le moteur) */
@@ -363,8 +365,8 @@ export interface Backend {
   ): Promise<void>;
   /** Contenu d'un partage (phrase vérifiée, expiration contrôlée), avant l'import. */
   inspectShare(text: string, passphrase: string): Promise<SharePreview>;
-  /** Importe un partage en nouvelle connexion (sous `name` si donné), mot de passe au trousseau. */
-  importShare(text: string, passphrase: string, name?: string): Promise<SavedConnection>;
+  /** Importe les connexions choisies d'un partage, leurs mots de passe au trousseau. */
+  importShare(text: string, passphrase: string, picks: SharePick[]): Promise<ImportedShare>;
   /** Fichier d'environnement à importer. */
   pickEnvironmentFile(title: string): Promise<string | null>;
   /**

@@ -12,6 +12,7 @@
 
 * Arborescence : chaque objet montre son état, plusieurs à la fois au besoin : en erreur de compilation, invalide (à recompiler), désactivé (déclencheur, contrainte, index, évènement MySQL), index inutilisable, contrainte non validée, vue matérialisée en retard ; selon ce que chaque base sait dire (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB)
 * Arborescence : filtre par état (bouton entonnoir), un ou plusieurs à la fois, combiné au filtre par nom ; une table apparaît quand une de ses contraintes, clés étrangères ou un de ses index a l’état choisi, listés juste dessous
+* Partage de connexions : plusieurs à la fois dans un seul partage chiffré, depuis la sélection de l’accueil ou le menu d’un dossier ; le destinataire choisit celles qu’il importe et sous quel nom, chacune retrouvant son dossier. Un partage s’enregistre aussi en fichier, quand il est trop long pour un QR code. Le partage d’une seule connexion reste lisible par les versions précédentes ; celui de plusieurs demande cette version
 
 ## 0.9.1 (2026-12-23)
 

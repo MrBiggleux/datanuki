@@ -109,7 +109,7 @@ export const fr: HelpContent = {
           items: [
             '**Épingler** une connexion (punaise de sa tuile, en un clic, ou son menu) : elle passe en tête de son dossier et dans la Jump List / le menu du Dock.',
             '**Dossiers imbriqués** (« Production/Clients ») : créés, renommés, repliés, et connexions glissées d’un dossier à l’autre.',
-            '**Sélection** (« Sélectionner » de la barre, ou {key:mod} + clic ; Maj + clic pour une plage, la case d’un dossier pour tout son contenu, {key:mod} + A pour tout ce qui est affiché) : étiquettes ajoutées ou retirées, environnement, dossier, couleur, épingles, vérification ou suppression de toutes les connexions cochées en une fois ; glisser une connexion cochée emporte toute la sélection vers un dossier, ou hors dossier. Échap termine la sélection.',
+            '**Sélection** (« Sélectionner » de la barre, ou {key:mod} + clic ; Maj + clic pour une plage, la case d’un dossier pour tout son contenu, {key:mod} + A pour tout ce qui est affiché) : étiquettes ajoutées ou retirées, environnement, dossier, couleur, épingles, vérification, partage ou suppression de toutes les connexions cochées en une fois ; glisser une connexion cochée emporte toute la sélection vers un dossier, ou hors dossier. Échap termine la sélection.',
             'Les connexions sont rangées par **ordre alphabétique** dans chaque dossier (les épinglées en tête).',
             '**Étiquettes** : filtre de l’accueil, modifiables depuis le menu d’une connexion.',
             '**Couleur** : repère des onglets (la production en rouge, par exemple).',
@@ -183,13 +183,15 @@ export const fr: HelpContent = {
         { type: 'h', text: 'Partager avec un collègue' },
         {
           type: 'p',
-          text: 'Menu d’une connexion › **Partager…** : la connexion, et son mot de passe si vous le souhaitez, est **chiffrée** par une phrase de passe (proposée, modifiable) et devient un texte à copier ou un **QR code** à montrer ou à enregistrer en image. Le partage peut expirer après 1 heure, 24 heures ou 7 jours.',
+          text: 'Menu d’une connexion › **Partager…** : la connexion, et son mot de passe si vous le souhaitez, est **chiffrée** par une phrase de passe (proposée, modifiable) et devient un texte à copier ou un **QR code** à montrer ou à enregistrer en image. Le partage peut expirer après 1 heure, 24 heures ou 7 jours. **Plusieurs connexions** se partagent ensemble : sélectionnez-les sur l’accueil puis **Partager…**, ou menu d’un dossier › **Partager les connexions du dossier…**.',
         },
         {
           type: 'list',
           items: [
             'Envoyez le texte ou le QR code par un canal, et la **phrase de passe par un autre** (téléphone, autre messagerie) : l’un sans l’autre ne révèle rien.',
-            'Pour le recevoir : menu « + » › **Importer un partage…** (ou le menu « Fichier » de l’accueil), puis collez le texte, ouvrez une photo ou une capture du QR code, ou collez l’image copiée. Un texte de partage collé directement sur l’accueil ouvre aussi cette fenêtre.',
+            'Pour le recevoir : menu « + » › **Importer un partage…** (ou le menu « Fichier » de l’accueil), puis collez le texte, ouvrez le fichier reçu, une photo ou une capture du QR code, ou collez l’image copiée. Un texte de partage collé directement sur l’accueil ouvre aussi cette fenêtre.',
+            'Au-delà de quelques connexions, le partage est trop long pour un QR code : copiez le texte ou **enregistrez-le en fichier**. Un partage de plusieurs connexions demande Datanuki 0.10 ou plus récent chez le destinataire.',
+            'De plusieurs connexions reçues, cochez celles à importer et renommez-les au besoin ; elles retrouvent leur dossier. Le secret d’un tunnel SSH n’est jamais partagé : il est à saisir par le destinataire.',
             'La connexion reçue est montrée avant l’import (sans jamais afficher le mot de passe) ; à l’import, son mot de passe rejoint le trousseau du système.',
           ],
         },

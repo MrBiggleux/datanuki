@@ -424,14 +424,31 @@ export interface EnvironmentSummary {
 }
 
 /** Options d'un export ou d'un import : secrets du trousseau compris ou non. */
-/** Connexion partagée, lue avant l'import (phrase de passe vérifiée) : jamais le mot de passe. */
-export interface SharePreview {
+/** Connexion d'un partage, lue avant l'import : jamais le mot de passe. */
+export interface PreviewConnection {
   config: ConnectionConfig;
   hasPassword: boolean;
+}
+
+/** Partage lu avant l'import (phrase de passe vérifiée) : une connexion ou plusieurs. */
+export interface SharePreview {
+  connections: PreviewConnection[];
   /** Date du partage, en millisecondes. */
   sharedAt: number;
   /** Fin de validité, en millisecondes ; absente : sans limite. */
   expiresAt?: number;
+}
+
+/** Connexion choisie à l'import d'un partage : son rang, et le nom qu'elle prendra. */
+export interface SharePick {
+  index: number;
+  name: string;
+}
+
+/** Partage importé : connexions ajoutées, et celles qui n'ont pas pu l'être. */
+export interface ImportedShare {
+  saved: SavedConnection[];
+  failed: { name: string; error: unknown }[];
 }
 
 export interface EnvironmentSecrets {

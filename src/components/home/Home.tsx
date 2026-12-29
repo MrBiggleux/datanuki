@@ -211,7 +211,7 @@ export function Home() {
   }, [selecting]);
   const tags = useMemo(() => tagCounts(list), [list]);
 
-  // Un partage reçu (texte `DNK1.…`) collé sur l'accueil, hors d'un champ : fenêtre d'import.
+  // Un partage reçu (texte `DNK1.…` ou `DNK2.…`) collé sur l'accueil, hors d'un champ : fenêtre d'import.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;

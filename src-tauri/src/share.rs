@@ -1,10 +1,13 @@
-//! Partage d'une connexion avec un collègue : sa configuration et, à la demande, son mot de
+//! Partage de connexions avec un collègue : leur configuration et, à la demande, leur mot de
 //! passe (lu dans le trousseau, jamais envoyé à l'interface), chiffrés par une phrase de
 //! passe (PBKDF2-HMAC-SHA256, 600 000 itérations, sel aléatoire ; AES-256-GCM authentifié),
 //! avec une date d'expiration chiffrée elle aussi. Le texte produit est compact
-//! (`DNK1.` + base64url du sel, du nonce et du chiffré) pour tenir dans un QR code ; la
-//! phrase de passe se transmet par un autre canal. À l'import, le mot de passe retourne au
-//! trousseau.
+//! (base64url du sel, du nonce et du chiffré) pour tenir dans un QR code ; la phrase de passe
+//! se transmet par un autre canal. À l'import, les mots de passe retournent au trousseau.
+//!
+//! Deux formats : `DNK1.` pour une connexion seule, lu aussi par les versions qui ne
+//! connaissent que lui ; `DNK2.` pour plusieurs, qu'elles refusent comme un texte inconnu
+//! plutôt que d'accuser la phrase de passe.
 
 use base64::Engine;
 use datanuki_core::types::ConnectionConfig;
@@ -15,21 +18,29 @@ use serde::{Deserialize, Serialize};
 
 use crate::environment::{key, ITERATIONS};
 
-/// Préfixe du texte partagé (format et version).
-const PREFIX: &str = "DNK1.";
-const AAD: &[u8] = b"datanuki-share-v1";
+/// Préfixe du texte partagé (format et version) et données authentifiées avec lui : une
+/// connexion seule, ou plusieurs.
+const ONE: (&str, &[u8]) = ("DNK1.", b"datanuki-share-v1");
+const MANY: (&str, &[u8]) = ("DNK2.", b"datanuki-share-v2");
 const SALT_LEN: usize = 16;
 /// Longueur minimale d'une phrase de passe choisie à la main.
 pub const MIN_PASSPHRASE: usize = 8;
 
-/// Contenu chiffré d'un partage.
+/// Connexion partagée.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Shared {
-    /// Configuration de la connexion, sans son identifiant (une nouvelle connexion à l'import).
+pub struct SharedConnection {
+    /// Configuration, sans son identifiant (une nouvelle connexion à l'import).
     pub config: ConnectionConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+}
+
+/// Contenu d'un partage ; chiffré tel quel au format `DNK2`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shared {
+    pub connections: Vec<SharedConnection>,
     /// Date du partage (millisecondes depuis 1970).
     pub shared_at: i64,
     /// Fin de validité (millisecondes), `None` : sans limite.
@@ -37,24 +48,109 @@ pub struct Shared {
     pub expires_at: Option<i64>,
 }
 
-/// Aperçu montré avant l'import : jamais le mot de passe lui-même.
+/// Contenu chiffré au format `DNK1` : la connexion à la racine.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedOne {
+    #[serde(flatten)]
+    connection: SharedConnection,
+    shared_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expires_at: Option<i64>,
+}
+
+/// Connexion montrée avant l'import : jamais le mot de passe lui-même.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewConnection {
+    pub config: ConnectionConfig,
+    pub has_password: bool,
+}
+
+/// Aperçu montré avant l'import.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SharePreview {
-    pub config: ConnectionConfig,
-    pub has_password: bool,
+    pub connections: Vec<PreviewConnection>,
     pub shared_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<i64>,
 }
 
+/// Connexion choisie à l'import : son rang dans le partage, et le nom qu'elle prendra.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SharePick {
+    pub index: usize,
+    pub name: String,
+}
+
 impl Shared {
     pub fn preview(&self) -> SharePreview {
         SharePreview {
-            config: self.config.clone(),
-            has_password: self.password.as_deref().is_some_and(|p| !p.is_empty()),
+            connections: self
+                .connections
+                .iter()
+                .map(|c| PreviewConnection {
+                    config: c.config.clone(),
+                    has_password: c.password.as_deref().is_some_and(|p| !p.is_empty()),
+                })
+                .collect(),
             shared_at: self.shared_at,
             expires_at: self.expires_at,
+        }
+    }
+
+    /// Connexions choisies, renommées et sans identifiant : prêtes à être enregistrées.
+    pub fn pick(self, picks: &[SharePick]) -> Result<Vec<SharedConnection>, Error> {
+        if picks.is_empty() {
+            return Err(err!(MissingParameter).subject("connections"));
+        }
+        picks
+            .iter()
+            .map(|pick| {
+                let mut chosen = self
+                    .connections
+                    .get(pick.index)
+                    .cloned()
+                    .ok_or_else(|| err!(MissingParameter).subject("connections"))?;
+                chosen.config.id = String::new();
+                let name = pick.name.trim();
+                if !name.is_empty() {
+                    chosen.config.name = name.to_string();
+                }
+                Ok(chosen)
+            })
+            .collect()
+    }
+
+    /// Format du partage, et contenu à chiffrer.
+    fn encode(&self) -> Result<(&'static str, &'static [u8], Vec<u8>), Error> {
+        let (format, data) = match self.connections.as_slice() {
+            [] => return Err(err!(MissingParameter).subject("connections")),
+            [connection] => (
+                ONE,
+                serde_json::to_vec(&SharedOne {
+                    connection: connection.clone(),
+                    shared_at: self.shared_at,
+                    expires_at: self.expires_at,
+                }),
+            ),
+            _ => (MANY, serde_json::to_vec(self)),
+        };
+        Ok((
+            format.0,
+            format.1,
+            data.map_err(|e| err!(Export).detail(e))?,
+        ))
+    }
+}
+
+impl From<SharedOne> for Shared {
+    fn from(one: SharedOne) -> Self {
+        Shared {
+            connections: vec![one.connection],
+            shared_at: one.shared_at,
+            expires_at: one.expires_at,
         }
     }
 }
@@ -73,11 +169,11 @@ pub fn seal(shared: &Shared, passphrase: &str, iterations: u32) -> Result<String
     let mut nonce = [0u8; NONCE_LEN];
     rng.fill(&mut salt).map_err(|_| err!(Task))?;
     rng.fill(&mut nonce).map_err(|_| err!(Task))?;
-    let mut data = serde_json::to_vec(shared).map_err(|e| err!(Export).detail(e))?;
+    let (prefix, aad, mut data) = shared.encode()?;
     key(passphrase, &salt, iterations)?
         .seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce),
-            Aad::from(AAD),
+            Aad::from(aad),
             &mut data,
         )
         .map_err(|_| err!(Task))?;
@@ -86,7 +182,7 @@ pub fn seal(shared: &Shared, passphrase: &str, iterations: u32) -> Result<String
     bytes.extend_from_slice(&salt);
     bytes.extend_from_slice(&nonce);
     bytes.extend_from_slice(&data);
-    Ok(format!("{PREFIX}{}", b64().encode(bytes)))
+    Ok(format!("{prefix}{}", b64().encode(bytes)))
 }
 
 /// Déchiffre un partage (texte collé, espaces et retours à la ligne ignorés) ; phrase fausse
@@ -94,8 +190,9 @@ pub fn seal(shared: &Shared, passphrase: &str, iterations: u32) -> Result<String
 /// `ShareExpired`.
 pub fn open(text: &str, passphrase: &str, now: i64) -> Result<Shared, Error> {
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    let body = compact
-        .strip_prefix(PREFIX)
+    let (body, aad) = [ONE, MANY]
+        .iter()
+        .find_map(|(prefix, aad)| Some((compact.strip_prefix(prefix)?, *aad)))
         .ok_or_else(|| err!(Unsupported).subject("DNK1"))?;
     let bytes = b64()
         .decode(body)
@@ -116,12 +213,16 @@ pub fn open(text: &str, passphrase: &str, now: i64) -> Result<Shared, Error> {
     let plain = key(passphrase, salt, iterations)?
         .open_in_place(
             Nonce::assume_unique_for_key(nonce),
-            Aad::from(AAD),
+            Aad::from(aad),
             &mut data,
         )
         .map_err(|_| err!(WrongPassword))?;
-    let shared: Shared =
-        serde_json::from_slice(plain).map_err(|e| err!(WrongPassword).detail(e))?;
+    let shared = if aad == ONE.1 {
+        serde_json::from_slice::<SharedOne>(plain).map(Shared::from)
+    } else {
+        serde_json::from_slice::<Shared>(plain)
+    }
+    .map_err(|e| err!(WrongPassword).detail(e))?;
     if shared.expires_at.is_some_and(|end| end < now) {
         return Err(err!(ShareExpired));
     }
@@ -134,25 +235,43 @@ mod tests {
     use datanuki_core::types::Provider;
     use datanuki_core::ErrorCode;
 
-    fn sample(expires_at: Option<i64>) -> Shared {
+    fn connection(name: &str, password: Option<&str>) -> SharedConnection {
         let config: ConnectionConfig = serde_json::from_value(serde_json::json!({
-            "id": "", "name": "Ventes", "provider": "postgres", "host": "db.exemple.fr",
+            "id": "", "name": name, "provider": "postgres", "host": "db.exemple.fr",
             "port": 5432, "database": "ventes", "username": "lecture",
         }))
         .unwrap();
         assert_eq!(config.provider, Provider::Postgres);
-        Shared {
+        SharedConnection {
             config,
-            password: Some("s3cret!".into()),
+            password: password.map(Into::into),
+        }
+    }
+
+    fn sample(expires_at: Option<i64>) -> Shared {
+        Shared {
+            connections: vec![connection("Ventes", Some("s3cret!"))],
             shared_at: 1_000,
             expires_at,
+        }
+    }
+
+    fn several() -> Shared {
+        Shared {
+            connections: vec![
+                connection("Ventes", Some("s3cret!")),
+                connection("Achats", None),
+                connection("Stocks", Some("")),
+            ],
+            shared_at: 1_000,
+            expires_at: None,
         }
     }
 
     #[test]
     fn sealed_then_opened() {
         let text = seal(&sample(Some(5_000)), "phrase de passe", 1_000).unwrap();
-        assert!(text.starts_with(PREFIX));
+        assert!(text.starts_with("DNK1."));
         // Rien de lisible : ni le mot de passe, ni l'hôte.
         assert!(!text.contains("s3cret") && !text.contains("exemple"));
         // Compact : tient dans un QR code.
@@ -166,7 +285,47 @@ mod tests {
             .join("\n");
         let opened = open(&wrapped, "phrase de passe", 2_000).unwrap();
         assert_eq!(opened, sample(Some(5_000)));
-        assert!(opened.preview().has_password);
+        assert!(opened.preview().connections[0].has_password);
+    }
+
+    #[test]
+    fn several_connections() {
+        let text = seal(&several(), "phrase de passe", 1_000).unwrap();
+        assert!(text.starts_with("DNK2."));
+        let opened = open(&text, "phrase de passe", 2_000).unwrap();
+        assert_eq!(opened, several());
+        let preview = opened.preview();
+        let passwords: Vec<_> = preview.connections.iter().map(|c| c.has_password).collect();
+        assert_eq!(passwords, [true, false, false]);
+        assert!(!serde_json::to_string(&preview).unwrap().contains("s3cret"));
+        // Le préfixe est authentifié : un format ne se fait pas passer pour l'autre.
+        let forged = text.replacen("DNK2.", "DNK1.", 1);
+        assert_eq!(
+            open(&forged, "phrase de passe", 2_000).unwrap_err().code,
+            ErrorCode::WrongPassword
+        );
+        // Rien à partager.
+        let empty = Shared {
+            connections: Vec::new(),
+            ..several()
+        };
+        assert!(seal(&empty, "phrase de passe", 1_000).is_err());
+    }
+
+    #[test]
+    fn picked_connections() {
+        let pick = |index, name: &str| SharePick {
+            index,
+            name: name.into(),
+        };
+        let chosen = several()
+            .pick(&[pick(2, " Stocks (2) "), pick(0, " ")])
+            .unwrap();
+        let names: Vec<_> = chosen.iter().map(|c| c.config.name.as_str()).collect();
+        assert_eq!(names, ["Stocks (2)", "Ventes"]);
+        assert_eq!(chosen[1].password.as_deref(), Some("s3cret!"));
+        assert!(several().pick(&[pick(3, "Absente")]).is_err());
+        assert!(several().pick(&[]).is_err());
     }
 
     #[test]
