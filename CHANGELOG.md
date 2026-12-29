@@ -6,6 +6,13 @@ and by `npm run publication` (GitHub releases, Bestiaire site). One section per 
 one line per visible change. Translated in `src/help/changelog/fr.md` and `sr.md`: same
 versions, sections and items in the same order (checked by `src/lib/releaseNotes.test.ts`).
 
+## 0.10.0
+
+### ✨ New features
+
+* Object tree: each object shows its status, several at once if needed: with compilation errors, invalid (to recompile), disabled (trigger, constraint, index, MySQL event), unusable index, constraint not validated, stale materialized view; what each database can tell (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB)
+* Object tree: a filter by status (funnel button), one or several at a time, combined with the name filter; a table appears when one of its constraints, foreign keys or indexes has the chosen status, listed right below it
+
 ## 0.9.1 (2026-12-23)
 
 ### ✨ New features

@@ -224,6 +224,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Code folding: `lib/sql/folds.ts` (tested: sections of a text per dialect), `workspace/sqlFolding.ts`
   (ranges mapped while typing, recomputed after a pause; `editorLanguage` of `lib/sql/codemirror.ts` drops
   lang-sql's own folding, wrong in PL/SQL), keys `foldToggle` / `foldAll` / `unfoldAll`.
+- Object status in the tree (disabled, invalid, compilation errors, unusable, not validated, stale): read with the
+  objects (`DbObject.invalid` + `DbObject.states`, `ObjectState`, written by the catalog queries and set by
+  `DbObject::state`; Oracle: `INDEX_STATE` since ALL_OBJECTS calls an unusable index VALID, `mark_errors` tells
+  errors from "to recompile"), `lib/objectState.ts` (tested: `STATUS_CHOICES` per database, `statusesOf`,
+  `filterObjects`), `StatusMarks`; filter `statuses` of `store/tree.ts`; constraints, keys and indexes with a
+  status for the whole schema: `Driver::table_states` (command `table_states`, read only while filtering); demo
+  `demoStates.ts`; tests on real servers `*_etats`. A new `ObjectState`: engine, `types.ts`, `STATUS_CHOICES`,
+  icon, `objectState` names and hints.
 - Object names in the editor (setting `objectNames`: `none` by default, `colors`, `icons`):
   `lib/sql/objectNames.ts` (tested: names of the visible lines, schemas written before them, `localNames`:
   aliases, cursors, variables and WITH queries left alone, no color when in doubt), `hooks/useObjectNames.ts`

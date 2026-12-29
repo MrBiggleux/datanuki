@@ -274,6 +274,7 @@ export const tauriBackend: Backend = {
   schemaColumns: (sessionId, schema) => call<never>('schema_columns')({ sessionId, schema }),
   tableObjects: (sessionId, schema, table, kind) =>
     call<never>('table_objects')({ sessionId, schema, table, kind }),
+  tableStates: (sessionId, schema) => call<never>('table_states')({ sessionId, schema }),
   completion: (sessionId, schema) => call<never>('completion')({ sessionId, schema }),
   routines: (sessionId, schema) => call<never>('routines')({ sessionId, schema }),
   relations: (sessionId, schema) => call<never>('relations')({ sessionId, schema }),

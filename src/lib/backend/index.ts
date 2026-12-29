@@ -493,6 +493,11 @@ export interface Backend {
     table: string,
     kind: ObjectKind,
   ): Promise<DbObject[]>;
+  /**
+   * Contraintes, clés étrangères et index (hors catégorie à part) des tables d'un schéma qui
+   * ont un état à signaler, leur table en `parent` : filtre par état de l'arborescence.
+   */
+  tableStates(sessionId: string, schema: string): Promise<DbObject[]>;
   completion(sessionId: string, schema: string): Promise<TableColumns[]>;
   /** Fonctions, procédures, packages et leurs membres (auto-complétion). */
   routines(sessionId: string, schema: string): Promise<RoutineName[]>;

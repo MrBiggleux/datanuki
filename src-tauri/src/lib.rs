@@ -244,6 +244,7 @@ pub fn run() {
             commands::objects,
             commands::columns,
             commands::table_objects,
+            commands::table_states,
             commands::completion,
             commands::routines,
             commands::object_source,

@@ -611,6 +611,10 @@ pub struct DbObject {
     /// Objet invalide (Oracle : package ou vue à recompiler).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub invalid: bool,
+    /// Autres états à signaler, plusieurs à la fois (déclencheur désactivé et en erreur) ; vide
+    /// pour un objet actif et valide.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<ObjectState>,
     /// Commentaire d'une table ou d'une vue (infobulle de l'arborescence).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
@@ -618,6 +622,37 @@ pub struct DbObject {
     /// chacun ; vide pour un objet dont le code est d'un seul tenant.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<ObjectPart>,
+}
+
+/// État particulier d'un objet, lu dans le catalogue avec lui (icône et filtre de
+/// l'arborescence) ; « invalide » est à part (`DbObject::invalid`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ObjectState {
+    /// Erreurs de compilation (Oracle) : le recompiler ne suffit pas.
+    Error,
+    /// Déclencheur, contrainte, index ou évènement désactivé.
+    Disabled,
+    /// Index à reconstruire, vue matérialisée jamais remplie.
+    Unusable,
+    /// Contrainte active dont les lignes existantes n'ont pas été vérifiées.
+    NotValidated,
+    /// Vue matérialisée en retard sur ses tables.
+    Stale,
+}
+
+impl ObjectState {
+    /// État écrit par une requête du catalogue (mêmes noms que pour l'interface).
+    fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "error" => Self::Error,
+            "disabled" => Self::Disabled,
+            "unusable" => Self::Unusable,
+            "not-validated" => Self::NotValidated,
+            "stale" => Self::Stale,
+            _ => return None,
+        })
+    }
 }
 
 /// Partie du code d'un package ou d'un type : spécification (en-tête) ou corps.
@@ -646,9 +681,20 @@ impl DbObject {
             parent: None,
             detail: None,
             invalid: false,
+            states: Vec::new(),
             comment: None,
             parts: Vec::new(),
         }
+    }
+
+    /// État d'une ligne du catalogue (NULL : rien à signaler) ; « invalid » marque l'objet.
+    pub fn state(mut self, state: Option<&str>) -> Self {
+        match state {
+            Some("invalid") => self.invalid = true,
+            Some(text) => self.states.extend(ObjectState::parse(text)),
+            None => {}
+        }
+        self
     }
 
     pub fn parent(mut self, parent: impl Into<String>) -> Self {

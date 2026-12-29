@@ -526,6 +526,12 @@ export interface SchemaInfo {
   isSystem: boolean;
 }
 
+/**
+ * État particulier d'un objet (`ObjectState` du moteur) : erreurs de compilation, désactivé,
+ * à reconstruire ou rafraîchir, contrainte aux lignes non vérifiées, vue en retard.
+ */
+export type ObjectState = 'error' | 'disabled' | 'unusable' | 'not-validated' | 'stale';
+
 export interface DbObject {
   schema: string;
   name: string;
@@ -533,6 +539,8 @@ export interface DbObject {
   parent?: string;
   detail?: string;
   invalid?: boolean;
+  /** Autres états à signaler, plusieurs à la fois ; absent d'un objet actif et valide. */
+  states?: ObjectState[];
   /** Commentaire d'une table ou d'une vue (infobulle de l'arborescence). */
   comment?: string | null;
   /**

@@ -1024,9 +1024,15 @@ fn array(element: &Type, raw: &[u8]) -> Option<String> {
 /* ── Pilote ──────────────────────────────────────────────────────────────── */
 
 const SCHEMA_RELKIND: &str = "
-    SELECT c.relname, obj_description(c.oid, 'pg_class')
+    SELECT c.relname, obj_description(c.oid, 'pg_class'),
+      CASE WHEN c.relkind = 'm' AND NOT c.relispopulated THEN 'unusable' END
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = $1 AND c.relkind::text = ANY($2) ORDER BY c.relname";
+
+/// État d'une contrainte `con` de `pg_constraint`. NOT ENFORCED : colonne de PostgreSQL 18
+/// seulement, lue par JSON pour que la requête passe aussi sur les versions d'avant.
+const CONSTRAINT_STATE: &str = "CASE WHEN con.convalidated THEN NULL
+    WHEN to_jsonb(con)->>'conenforced' = 'false' THEN 'disabled' ELSE 'not-validated' END";
 
 /// Dépendances d'un objet par `pg_depend` : la cible (`$3` : relation, routine, déclencheur
 /// ou type ; `$4` table d'un déclencheur, `$5` signature d'une routine), les parties qui
@@ -1440,7 +1446,11 @@ impl Driver for PostgresDriver {
             let rows = self.rows(SCHEMA_RELKIND, &[&schema, &relkinds]).await?;
             return Ok(rows
                 .iter()
-                .map(|r| DbObject::new(schema, r.get::<_, String>(0), kind).comment(r.get(1)))
+                .map(|r| {
+                    DbObject::new(schema, r.get::<_, String>(0), kind)
+                        .comment(r.get(1))
+                        .state(r.get(2))
+                })
                 .collect());
         }
         match kind {
@@ -1491,7 +1501,8 @@ impl Driver for PostgresDriver {
             ObjectKind::Trigger => {
                 let rows = self
                     .rows(
-                        "SELECT t.tgname, c.relname FROM pg_trigger t
+                        "SELECT t.tgname, c.relname,
+                           CASE WHEN t.tgenabled = 'D' THEN 'disabled' END FROM pg_trigger t
                          JOIN pg_class c ON c.oid = t.tgrelid
                          JOIN pg_namespace n ON n.oid = c.relnamespace
                          WHERE n.nspname = $1 AND NOT t.tgisinternal ORDER BY t.tgname",
@@ -1503,6 +1514,7 @@ impl Driver for PostgresDriver {
                     .map(|r| {
                         DbObject::new(schema, r.get::<_, String>(0), kind)
                             .parent(r.get::<_, String>(1))
+                            .state(r.get(2))
                     })
                     .collect())
             }
@@ -1599,7 +1611,8 @@ impl Driver for PostgresDriver {
                 let sql = format!(
                     "SELECT i.relname, ix.indisprimary, ix.indisunique,
                             array_to_string(array(SELECT pg_get_indexdef(ix.indexrelid, k + 1, true)
-                              FROM generate_subscripts(ix.indkey, 1) k ORDER BY k), ', ')
+                              FROM generate_subscripts(ix.indkey, 1) k ORDER BY k), ', '),
+                            CASE WHEN NOT ix.indisvalid THEN 'invalid' END
                      FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid
                      WHERE ix.indrelid = {RELATION} ORDER BY ix.indisprimary DESC, i.relname"
                 );
@@ -1622,6 +1635,7 @@ impl Driver for PostgresDriver {
                         DbObject::new(schema, r.get::<_, String>(0), kind)
                             .parent(table)
                             .detail(detail)
+                            .state(r.get(4))
                     })
                     .collect())
             }
@@ -1632,8 +1646,8 @@ impl Driver for PostgresDriver {
                     vec!["c".into(), "u".into(), "x".into()]
                 };
                 let sql = format!(
-                    "SELECT conname, pg_get_constraintdef(oid, true) FROM pg_constraint
-                     WHERE conrelid = {RELATION} AND contype::text = ANY($3) ORDER BY conname"
+                    "SELECT conname, pg_get_constraintdef(oid, true), {CONSTRAINT_STATE}
+                     FROM pg_constraint con WHERE conrelid = {RELATION} AND contype::text = ANY($3) ORDER BY conname"
                 );
                 let rows = self.rows(&sql, &[&schema, &table, &types]).await?;
                 Ok(rows
@@ -1642,22 +1656,59 @@ impl Driver for PostgresDriver {
                         DbObject::new(schema, r.get::<_, String>(0), kind)
                             .parent(table)
                             .detail(r.get::<_, String>(1))
+                            .state(r.get(2))
                     })
                     .collect())
             }
             ObjectKind::Trigger => {
                 let sql = format!(
-                    "SELECT tgname FROM pg_trigger WHERE tgrelid = {RELATION}
+                    "SELECT tgname, CASE WHEN tgenabled = 'D' THEN 'disabled' END
+                     FROM pg_trigger WHERE tgrelid = {RELATION}
                      AND NOT tgisinternal ORDER BY tgname"
                 );
                 let rows = self.rows(&sql, &[&schema, &table]).await?;
                 Ok(rows
                     .iter()
-                    .map(|r| DbObject::new(schema, r.get::<_, String>(0), kind).parent(table))
+                    .map(|r| {
+                        DbObject::new(schema, r.get::<_, String>(0), kind)
+                            .parent(table)
+                            .state(r.get(1))
+                    })
                     .collect())
             }
             _ => Ok(Vec::new()),
         }
+    }
+
+    async fn table_states(&mut self, schema: &str) -> Result<Vec<DbObject>> {
+        let sql = format!(
+            "SELECT c.relname, con.conname, con.contype::text, pg_get_constraintdef(con.oid, true),
+                    {CONSTRAINT_STATE}
+             FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = $1 AND NOT con.convalidated AND con.contype IN ('f', 'c')
+             UNION ALL
+             SELECT c.relname, i.relname, 'index', NULL, 'invalid'
+             FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid
+             JOIN pg_class c ON c.oid = ix.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = $1 AND NOT ix.indisvalid
+             ORDER BY 1, 2"
+        );
+        let rows = self.rows(&sql, &[&schema]).await?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let kind = match r.get::<_, &str>(2) {
+                    "f" => ObjectKind::ForeignKey,
+                    "index" => ObjectKind::Index,
+                    _ => ObjectKind::Constraint,
+                };
+                DbObject::new(schema, r.get::<_, String>(1), kind)
+                    .parent(r.get::<_, String>(0))
+                    .detail(r.get::<_, Option<String>>(3).unwrap_or_default())
+                    .state(r.get(4))
+            })
+            .collect())
     }
 
     async fn completion(&mut self, schema: &str) -> Result<Vec<TableColumns>> {

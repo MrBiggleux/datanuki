@@ -6,6 +6,13 @@
   encore traduite s'affiche en anglais.
 -->
 
+## 0.10.0
+
+### ✨ Nouveautés
+
+* Arborescence : chaque objet montre son état, plusieurs à la fois au besoin : en erreur de compilation, invalide (à recompiler), désactivé (déclencheur, contrainte, index, évènement MySQL), index inutilisable, contrainte non validée, vue matérialisée en retard ; selon ce que chaque base sait dire (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB)
+* Arborescence : filtre par état (bouton entonnoir), un ou plusieurs à la fois, combiné au filtre par nom ; une table apparaît quand une de ses contraintes, clés étrangères ou un de ses index a l’état choisi, listés juste dessous
+
 ## 0.9.1 (2026-12-23)
 
 ### ✨ Nouveautés

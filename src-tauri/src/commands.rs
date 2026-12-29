@@ -1239,6 +1239,15 @@ pub async fn table_objects(
 }
 
 #[tauri::command]
+pub async fn table_states(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+) -> CmdResult<Vec<DbObject>> {
+    state.sessions.table_states(&session_id, &schema).await
+}
+
+#[tauri::command]
 pub async fn completion(
     state: State<'_, AppState>,
     session_id: String,

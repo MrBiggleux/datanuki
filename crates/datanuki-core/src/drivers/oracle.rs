@@ -735,6 +735,29 @@ impl OracleDriver {
         self.rows_within(sql, params, None).await
     }
 
+    /// Distingue, parmi les objets invalides, ceux qui ont des erreurs de compilation (à
+    /// corriger) de ceux qu'il suffit de recompiler. ALL_ERRORS n'est lue que s'il y en a ;
+    /// illisible ou trop lente, ils restent « invalides ».
+    async fn mark_errors(&self, schema: &str, object_type: &str, objects: &mut [DbObject]) {
+        if !objects.iter().any(|o| o.invalid) {
+            return;
+        }
+        let rows = self
+            .rows_within(
+                "SELECT DISTINCT name FROM all_errors
+                 WHERE owner = :1 AND type IN (:2, :3) AND attribute = 'ERROR'",
+                vec![
+                    schema.into(),
+                    object_type.into(),
+                    format!("{object_type} BODY"),
+                ],
+                Some(Duration::from_secs(5)),
+            )
+            .await
+            .unwrap_or_default();
+        set_errors(objects, &rows);
+    }
+
     /// Comme `rows`, avec un délai par appel au serveur (client Oracle 18 et plus ; ignoré
     /// par les plus anciens) : une vue du dictionnaire lente ne bloque pas le reste.
     async fn rows_within(
@@ -1047,6 +1070,21 @@ pub(crate) fn compile_statement(schema: &str, name: &str, object_type: &str) -> 
     Some(sql)
 }
 
+/// État d'un index `i` d'ALL_INDEXES : ALL_OBJECTS le dit VALID même inutilisable. L'état d'un
+/// index partitionné (« N/A ») est celui de ses partitions.
+const INDEX_STATE: &str = "CASE
+    WHEN i.status = 'UNUSABLE' THEN 'unusable'
+    WHEN i.status = 'N/A' AND (EXISTS (SELECT 1 FROM all_ind_partitions ip
+           WHERE ip.index_owner = i.owner AND ip.index_name = i.index_name AND ip.status = 'UNUSABLE')
+         OR EXISTS (SELECT 1 FROM all_ind_subpartitions sp
+           WHERE sp.index_owner = i.owner AND sp.index_name = i.index_name AND sp.status = 'UNUSABLE'))
+      THEN 'unusable'
+    WHEN i.funcidx_status = 'DISABLED' THEN 'disabled' END";
+
+/// État d'une contrainte `k` d'ALL_CONSTRAINTS (désactivée, elle n'est jamais validée).
+const CONSTRAINT_STATE: &str = "CASE WHEN k.status = 'DISABLED' THEN 'disabled'
+    WHEN k.validated = 'NOT VALIDATED' THEN 'not-validated' END";
+
 /// Genre d'objet de l'arborescence pour un type Oracle recompilable.
 fn invalid_kind(object_type: &str) -> Option<ObjectKind> {
     Some(match object_type {
@@ -1089,6 +1127,19 @@ fn object_with_body(schema: &str, kind: ObjectKind, r: &[Option<String>]) -> DbO
             .to_vec();
     }
     object
+}
+
+/// Marque en erreur les objets invalides nommés dans `errors` (une ligne par nom).
+fn set_errors(objects: &mut [DbObject], errors: &[Vec<Option<String>>]) {
+    let names: HashSet<&str> = errors.iter().filter_map(|r| r[0].as_deref()).collect();
+    for object in objects {
+        if object.invalid
+            && names.contains(object.name.as_str())
+            && !object.states.contains(&ObjectState::Error)
+        {
+            object.states.insert(0, ObjectState::Error);
+        }
+    }
 }
 
 /// Unités d'un objet (type, état) dans l'ordre de `types`, chacune avec ses erreurs (type,
@@ -2198,31 +2249,44 @@ impl Driver for OracleDriver {
         };
         let sql = match kind {
             ObjectKind::Trigger => {
-                "SELECT o.object_name, o.status, t.table_name FROM all_objects o
+                "SELECT o.object_name, o.status, t.table_name,
+                   CASE WHEN t.status = 'DISABLED' THEN 'disabled' END FROM all_objects o
                  JOIN all_triggers t ON t.owner = o.owner AND t.trigger_name = o.object_name
                  WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+                    .to_string()
             }
             ObjectKind::Index => {
-                "SELECT o.object_name, o.status, i.table_name FROM all_objects o
-                 JOIN all_indexes i ON i.owner = o.owner AND i.index_name = o.object_name
-                 WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+                format!(
+                    "SELECT o.object_name, o.status, i.table_name, {INDEX_STATE} FROM all_objects o
+                     JOIN all_indexes i ON i.owner = o.owner AND i.index_name = o.object_name
+                     WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+                )
             }
             ObjectKind::Synonym => {
-                "SELECT o.object_name, o.status, s.table_owner || '.' || s.table_name FROM all_objects o
+                "SELECT o.object_name, o.status, s.table_owner || '.' || s.table_name, NULL FROM all_objects o
                  JOIN all_synonyms s ON s.owner = o.owner AND s.synonym_name = o.object_name
                  WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+                    .to_string()
             }
             // Tables et vues : avec leur commentaire.
             ObjectKind::Table | ObjectKind::View => {
-                "SELECT o.object_name, o.status, c.comments FROM all_objects o
+                "SELECT o.object_name, o.status, c.comments, NULL FROM all_objects o
                  LEFT JOIN all_tab_comments c ON c.owner = o.owner AND c.table_name = o.object_name
                  WHERE o.owner = :1 AND o.object_type = :2 AND o.object_name NOT LIKE 'BIN$%'
                  ORDER BY o.object_name"
+                    .to_string()
             }
+            // Erreur de compilation d'une vue matérialisée : absente d'ALL_ERRORS.
             ObjectKind::MaterializedView => {
-                "SELECT o.object_name, o.status, c.comments FROM all_objects o
+                "SELECT o.object_name, o.status, c.comments,
+                   CASE WHEN v.compile_state = 'COMPILATION_ERROR' THEN 'error'
+                     WHEN v.staleness = 'UNUSABLE' THEN 'unusable'
+                     WHEN v.staleness = 'STALE' THEN 'stale' END
+                 FROM all_objects o
+                 LEFT JOIN all_mviews v ON v.owner = o.owner AND v.mview_name = o.object_name
                  LEFT JOIN all_mview_comments c ON c.owner = o.owner AND c.mview_name = o.object_name
                  WHERE o.owner = :1 AND o.object_type = :2 ORDER BY o.object_name"
+                    .to_string()
             }
             // Packages et types : avec l'état de leur corps, une autre ligne d'ALL_OBJECTS.
             ObjectKind::Package | ObjectKind::Type => {
@@ -2242,24 +2306,28 @@ impl Driver for OracleDriver {
                         ],
                     )
                     .await?;
-                return Ok(rows
+                let mut objects: Vec<DbObject> = rows
                     .iter()
                     .map(|r| object_with_body(schema, kind, r))
-                    .collect());
+                    .collect();
+                self.mark_errors(schema, object_type, &mut objects).await;
+                return Ok(objects);
             }
             _ => {
-                "SELECT object_name, status, NULL FROM all_objects
+                "SELECT object_name, status, NULL, NULL FROM all_objects
                  WHERE owner = :1 AND object_type = :2 AND object_name NOT LIKE 'BIN$%'
                  ORDER BY object_name"
+                    .to_string()
             }
         };
         let rows = self
             .rows(sql, vec![schema.into(), object_type.into()])
             .await?;
-        Ok(rows
+        let mut objects: Vec<DbObject> = rows
             .into_iter()
             .map(|r| {
-                let mut object = DbObject::new(schema, r[0].clone().unwrap_or_default(), kind);
+                let mut object = DbObject::new(schema, r[0].clone().unwrap_or_default(), kind)
+                    .state(r[3].as_deref());
                 object.invalid = r[1].as_deref() == Some("INVALID");
                 match kind {
                     ObjectKind::Trigger | ObjectKind::Index => {
@@ -2270,6 +2338,48 @@ impl Driver for OracleDriver {
                     }
                     _ => object.detail(r[2].clone().unwrap_or_default()),
                 }
+            })
+            .collect();
+        self.mark_errors(schema, object_type, &mut objects).await;
+        Ok(objects)
+    }
+
+    async fn table_states(&mut self, schema: &str) -> Result<Vec<DbObject>> {
+        // Une clé primaire désactivée n'a plus d'index : montrée comme une contrainte. Les
+        // CHECK sans nom choisi sont les NOT NULL des colonnes, laissés de côté.
+        let rows = self
+            .rows(
+                format!(
+                    "SELECT k.constraint_name, k.constraint_type, k.table_name, {CONSTRAINT_STATE},
+                       r.owner || '.' || r.table_name
+                     FROM all_constraints k
+                     LEFT JOIN all_constraints r
+                       ON r.owner = k.r_owner AND r.constraint_name = k.r_constraint_name
+                     WHERE k.owner = :1 AND k.constraint_type IN ('P', 'U', 'R', 'C')
+                       AND (k.status = 'DISABLED' OR k.validated = 'NOT VALIDATED')
+                       AND k.table_name NOT LIKE 'BIN$%'
+                       AND NOT (k.constraint_type = 'C' AND k.constraint_name LIKE 'SYS_C%')
+                     ORDER BY k.table_name, k.constraint_name"
+                ),
+                vec![schema.into()],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let (kind, detail) = match r[1].as_deref() {
+                    Some("R") => (
+                        ObjectKind::ForeignKey,
+                        format!("→ {}", r[4].as_deref().unwrap_or_default()),
+                    ),
+                    Some("P") => (ObjectKind::Constraint, "PRIMARY KEY".into()),
+                    Some("U") => (ObjectKind::Constraint, "UNIQUE".into()),
+                    _ => (ObjectKind::Constraint, "CHECK".into()),
+                };
+                DbObject::new(schema, r[0].clone().unwrap_or_default(), kind)
+                    .parent(r[2].clone().unwrap_or_default())
+                    .detail(detail)
+                    .state(r[3].as_deref())
             })
             .collect())
     }
@@ -2379,31 +2489,35 @@ impl Driver for OracleDriver {
         kind: ObjectKind,
     ) -> Result<Vec<DbObject>> {
         let sql = match kind {
-            ObjectKind::Index => {
+            ObjectKind::Index => format!(
                 "SELECT i.index_name,
                    CASE WHEN EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.owner
                      AND k.index_name = i.index_name AND k.constraint_type = 'P') THEN 'P'
                    WHEN i.uniqueness = 'UNIQUE' THEN 'U' ELSE 'N' END,
                    (SELECT LISTAGG(ic.column_name, ', ') WITHIN GROUP (ORDER BY ic.column_position)
-                    FROM all_ind_columns ic WHERE ic.index_owner = i.owner AND ic.index_name = i.index_name)
+                    FROM all_ind_columns ic WHERE ic.index_owner = i.owner AND ic.index_name = i.index_name),
+                   {INDEX_STATE}
                  FROM all_indexes i WHERE i.table_owner = :1 AND i.table_name = :2
                  ORDER BY 2, i.index_name"
-            }
-            ObjectKind::ForeignKey => {
-                "SELECT k.constraint_name, 'N', r.owner || '.' || r.table_name
+            ),
+            ObjectKind::ForeignKey => format!(
+                "SELECT k.constraint_name, 'N', r.owner || '.' || r.table_name, {CONSTRAINT_STATE}
                  FROM all_constraints k JOIN all_constraints r
                    ON r.owner = k.r_owner AND r.constraint_name = k.r_constraint_name
                  WHERE k.owner = :1 AND k.table_name = :2 AND k.constraint_type = 'R'
                  ORDER BY k.constraint_name"
-            }
-            ObjectKind::Constraint => {
-                "SELECT constraint_name, constraint_type, NULL FROM all_constraints
-                 WHERE owner = :1 AND table_name = :2 AND constraint_type IN ('C', 'U')
-                   AND constraint_name NOT LIKE 'SYS_C%' ORDER BY constraint_name"
-            }
+            ),
+            ObjectKind::Constraint => format!(
+                "SELECT k.constraint_name, k.constraint_type, NULL, {CONSTRAINT_STATE}
+                 FROM all_constraints k
+                 WHERE k.owner = :1 AND k.table_name = :2 AND k.constraint_type IN ('C', 'U')
+                   AND k.constraint_name NOT LIKE 'SYS_C%' ORDER BY k.constraint_name"
+            ),
             ObjectKind::Trigger => {
-                "SELECT trigger_name, 'N', triggering_event FROM all_triggers
+                "SELECT trigger_name, 'N', triggering_event,
+                   CASE WHEN status = 'DISABLED' THEN 'disabled' END FROM all_triggers
                  WHERE table_owner = :1 AND table_name = :2 ORDER BY trigger_name"
+                    .to_string()
             }
             _ => return Ok(Vec::new()),
         };
@@ -2453,6 +2567,7 @@ impl Driver for OracleDriver {
                 DbObject::new(schema, r[0].clone().unwrap_or_default(), object_kind)
                     .parent(table)
                     .detail(detail)
+                    .state(r[3].as_deref())
             })
             .collect())
     }
@@ -3288,6 +3403,12 @@ mod tests {
         // Package de constantes : pas de corps, pas de sous-niveau.
         let constants = object_with_body("HR", ObjectKind::Package, &[s("K"), s("VALID"), None]);
         assert!(!constants.invalid && constants.parts.is_empty());
+        // En erreur : invalide et cité par ALL_ERRORS (qui garde aussi des avertissements levés).
+        let names = [pkg.name.clone(), constants.name.clone()].map(|name| vec![Some(name)]);
+        let mut objects = [pkg, constants];
+        set_errors(&mut objects, &names);
+        assert_eq!(objects[0].states, [ObjectState::Error]);
+        assert!(objects[1].states.is_empty());
 
         let units = compiled_units(
             &["PACKAGE", "PACKAGE BODY"],

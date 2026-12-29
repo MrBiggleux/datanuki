@@ -6,6 +6,13 @@
   prikazuje se na engleskom.
 -->
 
+## 0.10.0
+
+### ✨ Novosti
+
+* Stablo objekata: svaki objekat prikazuje svoje stanje, po potrebi i više njih odjednom: sa greškama pri kompajliranju, neispravan (treba ga ponovo kompajlirati), isključen (okidač, ograničenje, indeks, MySQL događaj), neupotrebljiv indeks, neprovereno ograničenje, zastareo materijalizovani pogled; u zavisnosti od toga šta baza ume da kaže (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB)
+* Stablo objekata: filter po stanju (dugme sa levkom), jedno ili više odjednom, uz filter po nazivu; tabela se pojavljuje kada neko njeno ograničenje, strani ključ ili indeks ima izabrano stanje, a oni su navedeni odmah ispod nje
+
 ## 0.9.1 (2026-12-23)
 
 ### ✨ Novosti

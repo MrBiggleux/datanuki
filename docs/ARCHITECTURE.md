@@ -278,6 +278,10 @@
   names), saved with the connection; `lib/schemaFilter.ts` (tested) filters the lists without
   affecting loading (`store/tree.ts` keeps every schema, the tree shows how many are hidden),
   selectors keeping the current schema; `SchemaFilterDialog` window.
+- **Object status**: read by the catalog queries themselves (`DbObject.invalid`, `states`), never
+  deduced by the UI. The filter by status (`lib/objectState.ts`, tested) works on the lists already
+  loaded; tables have no status of their own, so the constraints, keys and indexes of the schema
+  that have one are read in one query, only while the filter is on (`Driver::table_states`).
 - **Connection import** (`lib/connectionImport/`, tested on the fictitious files in
   `samples.ts`): `detectTool` recognizes the format from the name and content, one reader per
   tool (`tools.ts`: JSON, XML through `@xmldom/xmldom`, JDBC URLs and ADO strings in

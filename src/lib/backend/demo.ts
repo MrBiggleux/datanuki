@@ -18,6 +18,7 @@ import type {
   MaskingConfig,
   ExportOptions,
   ObjectKind,
+  ObjectState,
   Provider,
   Row,
   SavedConnection,
@@ -37,7 +38,7 @@ import type {
   InvalidObject,
   LaunchAction,
 } from '../types';
-import { needsPassword } from '../types';
+import { CATEGORIES, needsPassword } from '../types';
 import { demoTerminal, setDemoConnectionLookup } from './demoTerminal';
 import { textDependencies } from '../dependencies';
 import {
@@ -62,6 +63,7 @@ import { COMMENTS } from '../ddl/comment';
 import { triggerHeader } from '../ddl/trigger';
 import { demoComment, interceptComment, seedComments } from './demoComments';
 import { copyDdl, rememberCopy, replayCopies } from './demoCopy';
+import { demoStateChange, withDemoState } from './demoStates';
 import { demoPlan, type QueryPlanRow } from './demoPlan';
 import {
   procedureCall,
@@ -187,6 +189,19 @@ function demoCompiled(demo: DemoDatabase, object: DemoObject) {
 
 /** Objets PL/SQL de la démonstration (ceux qui se compilent). */
 const COMPILED_KINDS: ObjectKind[] = ['package', 'type', 'procedure', 'function', 'trigger'];
+
+/** L'objet avec ses états : erreurs de compilation, déclencheur désactivé, clé, index. */
+function demoState(demo: DemoDatabase, object: DbObject): DbObject {
+  const states: ObjectState[] = [];
+  const code = object.invalid && demo.extra.find((o) => o.name === object.name);
+  if (code && demoCompiled(demo, code).some((unit) => unit.errors.length)) states.push('error');
+  if (
+    object.kind === 'trigger' &&
+    disabledTriggers.get(demo.connection.id)?.has(object.name.toLowerCase())
+  )
+    states.push('disabled');
+  return states.length ? { ...object, states } : withDemoState(demo.connection.id, object);
+}
 
 function demoInvalid(demo: DemoDatabase): InvalidObject[] {
   return demo.extra
@@ -962,7 +977,9 @@ const TOGGLE_TABLE_TRIGGERS =
 const MAINTENANCE =
   /^\s*(?:alter\s+index\s+.+\s+rebuild|reindex\b|alter\s+table\s+\S+\s+(?:(?:enable|disable)\s+constraint|(?:with\s+check\s+)?(?:no)?check\s+constraint)\b|optimize\s+table\b|analyze\b|update\s+statistics\b|refresh\s+materialized\s+view\b)/i;
 /** Déclencheurs désactivés de la démonstration (SQLite ne sait pas le faire), par connexion. */
-const disabledTriggers = new Map<string, Set<string>>();
+const disabledTriggers = new Map<string, Set<string>>([
+  ['demo-oracle', new Set(['secure_employees'])],
+]);
 const keyId = (k: { table: string; name: string }) =>
   `${k.table.toLowerCase()}|${k.name.toLowerCase()}`;
 const kept = (connectionId: string) => {
@@ -2156,7 +2173,10 @@ export const demoBackend: Backend = {
     });
     // Corrections du bilan de santé : la réponse du contrôle relancé change.
     if (demoCheckupFix(provider, sql)) return done(null);
-    if (MAINTENANCE.test(sql)) return done(null);
+    if (MAINTENANCE.test(sql)) {
+      demoStateChange(demo.connection.id, sql);
+      return done(null);
+    }
     // Tous les déclencheurs d'une table, retenus un par un.
     const tableToggle = TOGGLE_TABLE_TRIGGERS.exec(sql);
     if (tableToggle) {
@@ -2167,7 +2187,10 @@ export const demoBackend: Backend = {
         [table],
       );
       const set = disabledTriggers.get(demo.connection.id) ?? new Set<string>();
-      for (const [name] of names[0]?.values ?? []) {
+      const extra = demo.extra.filter(
+        (o) => o.kind === 'trigger' && o.parent?.toLowerCase() === table.toLowerCase(),
+      );
+      for (const name of [...(names[0]?.values.flat() ?? []), ...extra.map((o) => o.name)]) {
         if (action === 'disable') set.add(String(name).toLowerCase());
         else set.delete(String(name).toLowerCase());
       }
@@ -2437,7 +2460,7 @@ export const demoBackend: Backend = {
         const parts = demoParts(units);
         return { ...object, invalid: units.some((u) => !u.valid), ...(parts ? { parts } : {}) };
       });
-    return [...objects, ...extra];
+    return [...objects, ...extra].map((o) => demoState(demo, o));
   },
   async columns(sessionId, _schema, table) {
     const { db, demo } = session(sessionId);
@@ -2487,31 +2510,48 @@ export const demoBackend: Backend = {
           upper(provider, String(c[2])),
         );
         const pk = r[3] === 'pk';
-        return {
+        return demoState(demo, {
           schema,
           name: upper(provider, pk ? `${name}_pkey` : index),
           kind: pk ? ('primary-key' as const) : ('index' as const),
           parent: table,
           detail: `${r[2] === 1 && !pk ? 'UNIQUE ' : ''}(${cols.join(', ')})`,
-        };
+        });
       });
     }
     if (kind === 'foreign-key') {
       const list = db.exec(`PRAGMA foreign_key_list("${name}")`)[0]?.values ?? [];
-      return list.map((r) => ({
-        schema,
-        name: upper(provider, `fk_${name}_${String(r[2])}`),
-        kind,
-        parent: table,
-        detail: `${upper(provider, String(r[3]))} → ${upper(provider, String(r[2]))}(${upper(provider, String(r[4] ?? ''))})`,
-      }));
+      return list.map((r) =>
+        demoState(demo, {
+          schema,
+          name: upper(provider, `fk_${name}_${String(r[2])}`),
+          kind,
+          parent: table,
+          detail: `${upper(provider, String(r[3]))} → ${upper(provider, String(r[2]))}(${upper(provider, String(r[4] ?? ''))})`,
+        }),
+      );
     }
     if (kind === 'trigger') {
-      return sqliteObjects(db, 'trigger')
-        .filter((t) => t.table === name)
-        .map((t) => ({ schema, name: upper(provider, t.name), kind, parent: table }));
+      const triggers = await demoBackend.objects(sessionId, schema, 'trigger');
+      return triggers.filter((t) => t.parent?.toLowerCase() === name);
     }
     return [];
+  },
+  async tableStates(sessionId, schema) {
+    const { db, demo } = session(sessionId);
+    if (schema !== demo.schema) return [];
+    // Index : seulement quand ils n'ont pas leur propre catégorie, comme le moteur.
+    const kinds: ObjectKind[] = CATEGORIES[demo.connection.provider].includes('index')
+      ? ['foreign-key']
+      : ['foreign-key', 'index'];
+    const lists = await Promise.all(
+      sqliteObjects(db, 'table').flatMap(({ name }) =>
+        kinds.map((kind) =>
+          demoBackend.tableObjects(sessionId, schema, upper(demo.connection.provider, name), kind),
+        ),
+      ),
+    );
+    return lists.flat().filter((o) => o.states?.length);
   },
   async completion(sessionId, schema) {
     const { db, demo } = session(sessionId);
@@ -2750,8 +2790,11 @@ export const demoBackend: Backend = {
           `SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND lower(tbl_name) = lower(?) ORDER BY name`,
           [table],
         )[0]?.values ?? [];
-      // Script SQLite tel quel : la démonstration n'a pas d'autre texte.
-      const triggers = rows.map(([name, sql]): TriggerInfo => {
+      // Script SQLite tel quel, ou code PL/SQL de la démonstration.
+      const extra = demo.extra
+        .filter((o) => o.kind === 'trigger' && o.parent === table)
+        .map((o) => [o.name, o.source.replace(/\s*\/\s*$/, '')]);
+      const triggers = [...rows, ...extra].map(([name, sql]): TriggerInfo => {
         const { timing, events } = triggerHeader(String(sql));
         return {
           name: upper(provider, String(name)),

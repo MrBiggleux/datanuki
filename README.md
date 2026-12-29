@@ -99,8 +99,9 @@
   scripts, Windows-1252), reloaded when another application changes them, recent files.
 - **Object tree**, colored and virtualized: schemas, tables, views, materialized views, columns
   (icon by type, primary key), indexes, foreign keys, constraints, triggers,
-  functions, procedures, packages, sequences, types, synonyms, MySQL events; invalid
-  objects flagged; source code or definition in a double-click. Catalog read on separate
+  functions, procedures, packages, sequences, types, synonyms, MySQL events; status of each
+  object (compilation errors, invalid, disabled, unusable, not validated, stale) with a filter
+  by status; source code or definition in a double-click. Catalog read on separate
   connections: categories loaded in parallel, without waiting for a running query.
 - **Data import** (table menu: "Import data…"): CSV file
   (separator and encoding detected) or Excel / OpenDocument workbook (sheet of your choice),
