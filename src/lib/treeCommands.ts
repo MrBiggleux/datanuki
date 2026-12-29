@@ -4,6 +4,7 @@
 // (confirmée, script affiché) est dans `treeCommandActions.ts`.
 
 import { canDisableTrigger, triggerStatements } from './ddl/trigger';
+import { jobScript, type JobAction } from './admin/jobs';
 import { qualifiedName, quoteIdent } from './sql/ident';
 import type { DbObject, Provider } from './types';
 
@@ -87,6 +88,65 @@ export function toggleConstraints(
         return [];
     }
   });
+}
+
+/**
+ * Vérification des lignes déjà présentes d'une contrainte active (« non validée ») ; `null` pour
+ * une base sans cette commande.
+ */
+export function validateConstraint(
+  provider: Provider,
+  schema: string,
+  table: string | undefined,
+  name: string,
+): string | null {
+  if (!table) return null;
+  const target = qualifiedName(provider, { schema, name: table });
+  const constraint = quoteIdent(provider, name);
+  switch (provider) {
+    case 'oracle':
+      return `ALTER TABLE ${target} ENABLE VALIDATE CONSTRAINT ${constraint}`;
+    case 'postgres':
+      return `ALTER TABLE ${target} VALIDATE CONSTRAINT ${constraint}`;
+    case 'sql-server':
+      return toggleConstraints(provider, schema, table, [name], true)[0];
+    default:
+      return null;
+  }
+}
+
+/** Activation d'événements planifiés (MySQL, MariaDB). */
+export function toggleEvents(
+  provider: Provider,
+  events: Pick<DbObject, 'schema' | 'name'>[],
+  enabled: boolean,
+): string[] {
+  if (provider !== 'mysql' && provider !== 'mariadb') return [];
+  return events.map(
+    (event) => `ALTER EVENT ${qualifiedName(provider, event)} ${enabled ? 'ENABLE' : 'DISABLE'}`,
+  );
+}
+
+/**
+ * Action sur des tâches planifiées de l'arborescence (Oracle), écrite comme dans l'écran
+ * d'administration (`admin/jobs.ts`).
+ */
+export function jobStatements(
+  provider: Provider,
+  jobs: Pick<DbObject, 'schema' | 'name' | 'kind' | 'states'>[],
+  action: JobAction,
+): string[] {
+  if (provider !== 'oracle') return [];
+  return jobs
+    .filter((job) => job.kind === 'job')
+    .flatMap(
+      ({ schema, name, states }) =>
+        jobScript(
+          { provider, version: null },
+          { owner: schema, name, running: !!states?.includes('running') },
+          action,
+        ).statements,
+    );
 }
 
 /**

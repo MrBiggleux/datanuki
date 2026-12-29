@@ -13,6 +13,7 @@ import {
   Plus,
   Share2,
   Tags,
+  UsersRound,
   Trash2,
 } from 'lucide-react';
 import type { Translate } from '../../i18n';
@@ -114,6 +115,11 @@ export function connectionMenu(
         useUi.getState().open({ kind: 'share-connections', connections: [connection] }),
     },
     {
+      label: t('collection.publishMenu'),
+      icon: <UsersRound size={15} />,
+      onClick: () => useUi.getState().open({ kind: 'collection', publish: [connection.id] }),
+    },
+    {
       label: t('home.tags.edit'),
       icon: <Tags size={15} />,
       onClick: () => openTagEditor(connection.id, anchor),
@@ -174,6 +180,13 @@ export function folderMenu(t: Translate, path: string, anchor: HTMLElement): Men
       icon: <Share2 size={15} />,
       disabled: !inside.length,
       onClick: () => useUi.getState().open({ kind: 'share-connections', connections: inside }),
+    },
+    {
+      label: t('collection.publishMenu'),
+      icon: <UsersRound size={15} />,
+      disabled: !inside.length,
+      onClick: () =>
+        useUi.getState().open({ kind: 'collection', publish: inside.map((c) => c.id) }),
     },
     '-',
     {

@@ -12,7 +12,17 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 
 * Object tree: each object shows its status, several at once if needed: with compilation errors, invalid (to recompile), disabled (trigger, constraint, index, MySQL event), unusable index, constraint not validated, stale materialized view; what each database can tell (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB)
 * Object tree: a filter by status (funnel button), one or several at a time, combined with the name filter; a table appears when one of its constraints, foreign keys or indexes has the chosen status, listed right below it
+* Object tree: act on everything the filter shows, or on a folder, in one go: recompile, enable the triggers, constraints, events or scheduled jobs, validate the constraints, rebuild the indexes, refresh the materialized views. The script is shown first, and one failure does not stop the others
+* Object tree, Oracle: the scheduled jobs (DBMS_SCHEDULER) have their own folder, with their schedule and status: running, failed, disabled; run, stop, enable, disable or drop them from their menu
+* Object tree: up to date by itself after a CREATE, ALTER, DROP, COMMENT… run in a worksheet, and after the COMMIT or ROLLBACK of such a change
 * Sharing connections: several at once in a single encrypted share, from the home page selection or a folder’s menu; the recipient chooses which ones to import and under which name, each going back to its folder. A share can also be saved as a file, for when it is too long for a QR code. Sharing a single connection stays readable by earlier versions; a share of several needs this one
+* Sharing connections: a received connection that you already have is updated instead of being added as “(2)”; the window tells what changes, your name, folder, tags, color and protections stay, and “Add as a new one” remains possible. A saved password is never kept for a server that changed
+* Team connections: a collection of connections in a shared folder (clone of a Git repository, network share, synchronized folder), encrypted as a whole with the team’s passphrase, kept in the system keychain. Publish connections to it from their menu, a folder’s menu or the selection, with their passwords only if you ask for it; colleagues see what is new or updated on the home page and choose what to apply. Changing the passphrase encrypts everything again, and concurrent publications are detected
+* Touch display (Settings › Appearance): on a tablet or a touch screen, larger buttons, menus and rows, toolbars that scroll instead of being cut off, and the right-click menus open with a long press. Automatic on a tablet, on request elsewhere
+
+### 🐛 Fixes
+
+* A menu taller than the window scrolls instead of being cut off at the bottom
 
 ## 0.9.1 (2026-12-23)
 

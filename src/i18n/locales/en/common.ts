@@ -76,6 +76,7 @@ export const common: Messages['common'] = {
     type: 'Type',
     synonym: 'Synonym',
     event: 'Event',
+    job: 'Scheduled job',
   },
   folders: {
     table: 'Tables',
@@ -94,6 +95,7 @@ export const common: Messages['common'] = {
     type: 'Types',
     synonym: 'Synonyms',
     event: 'Events',
+    job: 'Scheduled jobs',
   },
   colors: {
     red: 'Red',

@@ -106,6 +106,11 @@ pub fn password_key(connection: &str) -> String {
     format!("connection:{connection}:password")
 }
 
+/// Clé du trousseau pour la phrase de passe d'une collection d'équipe (`collection.rs`).
+pub fn collection_key(collection: &str) -> String {
+    format!("collection:{collection}:passphrase")
+}
+
 /// Clé du secret SSH d'une connexion (mot de passe SSH ou phrase de passe de sa clé privée).
 pub fn ssh_key(connection: &str) -> String {
     format!("connection:{connection}:ssh")

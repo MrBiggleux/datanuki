@@ -6,6 +6,7 @@ import {
   Server,
   Bug,
   TableProperties,
+  ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   CircleAlert,
@@ -45,6 +46,7 @@ import {
   Braces,
   ScrollText,
   Waypoints,
+  Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useT, type Translate } from '../../i18n';
@@ -70,6 +72,7 @@ import {
   statusesOf,
   type StatusChoice,
 } from '../../lib/objectState';
+import { shownObjects } from '../../lib/bulkCommands';
 import { recompileObject } from '../../lib/invalidActions';
 import { runPackageTests } from '../../lib/utplsqlActions';
 import {
@@ -98,7 +101,7 @@ import {
 import { useAiEnabled } from '../../store/assist';
 import { setSchemaFilter, useConnections } from '../../store/connections';
 import { startObjectDrag } from '../../store/objectDrag';
-import { ROW_HEIGHTS, useSettings } from '../../store/settings';
+import { useRowHeight } from '../../hooks/useTouch';
 import { backend, realEngine } from '../../lib/backend';
 import { isDataConnection } from '../../lib/dataFiles';
 import { useSessions } from '../../store/sessions';
@@ -123,6 +126,7 @@ import { ColumnIcon, ObjectIcon } from '../objectIcons';
 import { Spinner } from '../ui';
 import { StatusIcon, StatusMarks } from './StatusMarks';
 import {
+  bulkItems,
   categoryCommands,
   objectCommands,
   schemaCommands,
@@ -405,8 +409,7 @@ export function ObjectTree({
     [connection],
   );
   const connected = useSessions((s) => s.byTab[tabId]?.status === 'connected');
-  const density = useSettings((s) => s.density);
-  const rowHeight = ROW_HEIGHTS[density];
+  const rowHeight = useRowHeight();
   const scrollRef = useRef<HTMLDivElement>(null);
   const bookmarks = useBookmarks((s) => bookmarksOf(s, connectionId));
   const rows = useMemo(
@@ -612,6 +615,27 @@ export function ObjectTree({
               </button>
             );
           })}
+          <button
+            type="button"
+            className="tree-status-chip tree-bulk"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const items = bulkItems(
+                t,
+                tabId,
+                provider,
+                shownObjects(tree, provider, openSchemas(tree, schemaFilter)),
+              );
+              openMenuBelow(
+                e.currentTarget,
+                items.length ? items : [`#${t('treeCommands.bulk.nothing')}`],
+              );
+            }}
+          >
+            <Zap size={12} aria-hidden />
+            {t('treeCommands.bulk.menu')}
+            <ChevronDown size={11} aria-hidden />
+          </button>
         </div>
       )}
       <div className="tree-scroll" ref={scrollRef} role="tree">
@@ -637,6 +661,13 @@ export function ObjectTree({
     </div>
   );
 }
+
+/** Schémas dépliés et affichés : ceux où le filtre par état montre des objets. */
+const openSchemas = (tree: TreeTab, filter: SchemaFilter | null | undefined) =>
+  (tree.schemas?.items ?? [])
+    .filter((s) => isShown(s, filter) && tree.expanded[`s|${s.name}`])
+    .filter((s) => !s.isSystem || tree.expanded.sys)
+    .map((s) => s.name);
 
 /** Ajoute ou retire un état du filtre, gardés dans l'ordre du menu. */
 function toggleStatus(tabId: string, provider: Provider, choice: StatusChoice) {
@@ -915,6 +946,11 @@ function TreeRowView({
               row.kind,
               row.loaded?.status === 'done' ? row.loaded.items : undefined,
             );
+            // Filtre par état : d'abord ce qui se fait des seuls objets affichés.
+            const tree = useTree.getState().byTab[tabId];
+            const bulk = tree
+              ? bulkItems(t, tabId, provider, shownObjects(tree, provider, [row.schema], row.kind))
+              : [];
             // Rafraîchissement partiel : cette catégorie seulement (et ses objets dépliés).
             openMenu(e, [
               {
@@ -929,6 +965,9 @@ function TreeRowView({
                 onClick: () =>
                   openCopy(tabId, { kind: 'tables', schema: row.schema, selected: [] }),
               },
+              ...(bulk.length
+                ? ['-' as const, `#${t('treeCommands.bulk.menu')}` as const, ...bulk]
+                : []),
               ...(commands.length ? ['-' as const, ...commands] : []),
               ...(items.length ? ['-' as const, ...items] : []),
             ]);

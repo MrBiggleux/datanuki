@@ -167,8 +167,8 @@ pub async fn snapshot(
         step(SnapshotStep::Objects);
         let mut found: Vec<DbObject> = Vec::new();
         for &kind in provider.categories() {
-            // Index : lus avec la conception des tables.
-            if RELATIONS.contains(&kind) || kind == ObjectKind::Index {
+            // Index : lus avec la conception des tables. Tâches planifiées : propres à un serveur.
+            if RELATIONS.contains(&kind) || matches!(kind, ObjectKind::Index | ObjectKind::Job) {
                 continue;
             }
             // Sorte d'objets que ce serveur ne connaît pas (version) : ignorée.

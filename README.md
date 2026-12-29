@@ -74,7 +74,16 @@
   when the share is short enough (a few connections); the passphrase is sent through another channel.
   Received through "Import a share…" ("+" menu, home page): pasted text, file, photo or
   screenshot of the QR code read in the app; connections shown before import (choose and rename
-  them), never displaying the passwords, which go to the keyring.
+  them), never displaying the passwords, which go to the keyring. A connection already on the
+  computer is updated rather than duplicated (what changes is shown; name, folder, tags, color and
+  protections stay), or added as a new one.
+- **Team connections**: a collection of connections in a shared folder (clone of a Git repository,
+  network share, synchronized folder), one encrypted file each (`datanuki-connections/`, AES-256-GCM,
+  key wrapped by the team's passphrase, kept in the keyring): names, servers and accounts are
+  unreadable without it. Connections published from their menu, a folder's menu or the selection
+  (passwords on request only, never an SSH tunnel's secret); what is new, updated or changed here is
+  listed by state, and applied only when chosen. Passphrase change re-encrypting everything,
+  concurrent publications detected, no Git embedded.
 - **Displayed schemas** per connection (tree, schema pickers, comparison): the
   account's schema (one account, one schema in Oracle) and chosen schemas; "Show only
   this schema" or "Hide this schema" from the tree, the others remain usable
@@ -101,9 +110,10 @@
   scripts, Windows-1252), reloaded when another application changes them, recent files.
 - **Object tree**, colored and virtualized: schemas, tables, views, materialized views, columns
   (icon by type, primary key), indexes, foreign keys, constraints, triggers,
-  functions, procedures, packages, sequences, types, synonyms, MySQL events; status of each
-  object (compilation errors, invalid, disabled, unusable, not validated, stale) with a filter
-  by status; source code or definition in a double-click. Catalog read on separate
+  functions, procedures, packages, sequences, types, synonyms, MySQL events, Oracle scheduled jobs; status of each
+  object (compilation errors, invalid, disabled, unusable, not validated, stale, running, failed)
+  with a filter by status and bulk actions on the objects shown (recompile, enable, validate,
+  rebuild, refresh); refreshed by itself after DDL run in a worksheet; source code or definition in a double-click. Catalog read on separate
   connections: categories loaded in parallel, without waiting for a running query.
 - **Data import** (table menu: "Import data…"): CSV file
   (separator and encoding detected) or Excel / OpenDocument workbook (sheet of your choice),
@@ -377,7 +387,8 @@
   Easter, otherwise the season) with a discreet animated sky; the logo wears the occasion's
   accessory all year round; accent, density, code font; animations (can be turned off). **Accessibility**:
   light and dark **high-contrast** themes (automatic when the system asks for it, Windows
-  high-contrast mode included), stronger focus. Interface in **French, English and
+  high-contrast mode included), stronger focus. **Touch display** on a tablet or a touch screen
+  (larger targets, long press for the right-click menus). Interface in **French, English and
   Serbian**.
 
 ## Installation

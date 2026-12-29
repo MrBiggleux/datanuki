@@ -20,7 +20,7 @@ use datanuki_core::drivers::salesforce;
 
 use crate::answers::{AiAnswer, AnswerStore};
 use crate::checkups::{CheckupSnapshot, CheckupStore};
-use crate::connections::{ConnectionStore, SavedConnection};
+use crate::connections::{ConnectionStore, Origin, SavedConnection};
 use crate::diagrams::{Diagram, DiagramStore};
 use crate::environment::{self, Environment, EnvironmentSummary};
 use crate::files::{self, FileEncoding, FileInfo, SqlFile};
@@ -51,6 +51,8 @@ pub struct AppState {
     pub import_vault: crate::import_vault::ImportVault,
     /// Fichiers que l'interface peut faire lire (choisis, trouvés ou écrits par le moteur).
     pub file_access: crate::file_access::FileAccess,
+    /// Collection d'équipe : connexions partagées dans un dossier, chiffrées.
+    pub collection: crate::collection::CollectionState,
 }
 
 /// Préfixe d'une autorisation Salesforce passée à la place d'un mot de passe.
@@ -738,9 +740,14 @@ pub async fn share_connections(
         } else {
             None
         };
+        let origin = Some(saved.shared_id().to_string());
         let mut config = saved.config;
         config.id = String::new();
-        connections.push(SharedConnection { config, password });
+        connections.push(SharedConnection {
+            config,
+            password,
+            origin,
+        });
     }
     let now = chrono::Utc::now().timestamp_millis();
     let shared = Shared {
@@ -784,8 +791,8 @@ pub struct FailedImport {
     pub error: Error,
 }
 
-/// Importe les connexions choisies d'un partage, leurs mots de passe au trousseau. Une
-/// connexion refusée (trousseau verrouillé…) n'empêche pas les autres.
+/// Importe les connexions choisies d'un partage, leurs mots de passe au trousseau : nouvelles, ou
+/// mises à jour de connexions du poste (`SharePick::replace`). Une connexion refusée (trousseau verrouillé…) n'empêche pas les autres.
 #[tauri::command]
 pub async fn import_share(
     state: State<'_, AppState>,
@@ -798,17 +805,269 @@ pub async fn import_share(
         saved: Vec::new(),
         failed: Vec::new(),
     };
-    for connection in chosen {
+    for (connection, pick) in chosen.into_iter().zip(&picks) {
         let name = connection.config.name.clone();
-        match state
-            .connections
-            .save(connection.config, connection.password)
-        {
+        let origin = connection.origin.map(|id| Origin { id, at: None });
+        match state.connections.receive(
+            connection.config,
+            connection.password,
+            origin,
+            pick.replace.as_deref(),
+        ) {
             Ok(saved) => imported.saved.push(saved),
             Err(error) => imported.failed.push(FailedImport { name, error }),
         }
     }
     Ok(imported)
+}
+
+/* ── Collection d'équipe (`collection.rs`) ─────────────────────────────────────── */
+
+/// Connexion de la collection, sans son mot de passe.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionEntry {
+    pub id: String,
+    pub config: datanuki_core::types::ConnectionConfig,
+    pub has_password: bool,
+    pub updated_at: i64,
+}
+
+/// État du dossier : pas de collection (`exists` faux), phrase de passe à donner (`locked`), ou
+/// son contenu.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionView {
+    pub exists: bool,
+    pub locked: bool,
+    pub entries: Vec<CollectionEntry>,
+    pub unreadable: usize,
+}
+
+/// Lecture et déchiffrement hors du fil des commandes (PBKDF2, dossier réseau).
+async fn in_collection<T: Send + 'static>(
+    state: &AppState,
+    work: impl FnOnce(crate::collection::CollectionState) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    let collection = state.collection.clone();
+    tauri::async_runtime::spawn_blocking(move || work(collection))
+        .await
+        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+}
+
+#[tauri::command]
+pub async fn read_collection(state: State<'_, AppState>, dir: String) -> CmdResult<CollectionView> {
+    in_collection(&state, move |collection| {
+        let dir = Path::new(&dir);
+        let mut view = CollectionView {
+            exists: crate::collection::id_of(dir)?.is_some(),
+            locked: false,
+            entries: Vec::new(),
+            unreadable: 0,
+        };
+        if !view.exists {
+            return Ok(view);
+        }
+        match collection.with(dir, |c| c.read()) {
+            Ok(contents) => {
+                view.unreadable = contents.unreadable;
+                view.entries = contents
+                    .entries
+                    .into_iter()
+                    .map(|(id, entry)| CollectionEntry {
+                        id,
+                        config: entry.config,
+                        has_password: entry.password.is_some_and(|p| !p.is_empty()),
+                        updated_at: entry.updated_at,
+                    })
+                    .collect();
+            }
+            Err(e) if e.code == datanuki_core::ErrorCode::WrongPassword => view.locked = true,
+            Err(e) => return Err(e),
+        }
+        Ok(view)
+    })
+    .await
+}
+
+/// Crée la collection du dossier, ou ouvre celle qui s'y trouve ; la phrase de passe est
+/// retenue dans le trousseau du système.
+#[tauri::command]
+pub async fn open_collection(
+    state: State<'_, AppState>,
+    dir: String,
+    passphrase: String,
+    create: bool,
+) -> CmdResult<()> {
+    in_collection(&state, move |collection| {
+        let dir = Path::new(&dir);
+        let opened = if create {
+            crate::collection::create(dir, &passphrase, environment::ITERATIONS)?
+        } else {
+            crate::collection::open(dir, &passphrase)?
+        };
+        collection.remember(opened, &passphrase)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn change_collection_passphrase(
+    state: State<'_, AppState>,
+    dir: String,
+    passphrase: String,
+) -> CmdResult<()> {
+    in_collection(&state, move |collection| {
+        collection.change_passphrase(Path::new(&dir), &passphrase)
+    })
+    .await
+}
+
+/// Oublie la collection sur ce poste (phrase de passe retirée du trousseau).
+#[tauri::command]
+pub async fn forget_collection(state: State<'_, AppState>, dir: String) -> CmdResult<()> {
+    in_collection(&state, move |collection| collection.forget(Path::new(&dir))).await
+}
+
+/// Connexion à publier : `expected`, version que l'interface a montrée (absente : nouvelle).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Publication {
+    pub connection_id: String,
+    #[serde(default)]
+    pub expected: Option<i64>,
+}
+
+/// Publie des connexions du poste dans la collection. Mots de passe seulement à la demande ;
+/// jamais le secret du tunnel SSH, ni le jeton Salesforce, propre à chacun.
+#[tauri::command]
+pub async fn publish_connections(
+    state: State<'_, AppState>,
+    dir: String,
+    items: Vec<Publication>,
+    include_passwords: bool,
+) -> CmdResult<ImportedShare> {
+    let mut done = ImportedShare {
+        saved: Vec::new(),
+        failed: Vec::new(),
+    };
+    for item in items {
+        let saved = state.connections.get(&item.connection_id)?;
+        let personal = saved.config.provider == Provider::Salesforce;
+        let password = if include_passwords && saved.has_password && !personal {
+            state.connections.password(&item.connection_id)?
+        } else {
+            None
+        };
+        let id = match saved.shared_id() {
+            id if crate::collection::valid_id(id) => id.to_string(),
+            _ => uuid::Uuid::new_v4().to_string(),
+        };
+        let name = saved.config.name.clone();
+        let mut config = saved.config;
+        config.id = String::new();
+        if let Some(ssh) = config.ssh.as_mut() {
+            ssh.secret = None;
+        }
+        let entry = crate::collection::Entry {
+            config,
+            password,
+            updated_at: chrono::Utc::now().timestamp_millis(),
+        };
+        let (path, entry_id) = (dir.clone(), id.clone());
+        let published = in_collection(&state, move |collection| {
+            collection.with(Path::new(&path), |c| {
+                c.publish(&entry_id, entry, item.expected, |a, b| {
+                    crate::connections::same_server(a, b)
+                })
+            })
+        })
+        .await;
+        let kept = published.and_then(|entry| {
+            let origin = Origin {
+                id,
+                at: Some(entry.updated_at),
+            };
+            state
+                .connections
+                .set_origin(&item.connection_id, Some(origin))
+        });
+        match kept {
+            Ok(saved) => done.saved.push(saved),
+            Err(error) => done.failed.push(FailedImport { name, error }),
+        }
+    }
+    Ok(done)
+}
+
+/// Connexion prise dans la collection : nouvelle, ou mise à jour de `replace`.
+#[derive(serde::Deserialize)]
+pub struct CollectionPick {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub replace: Option<String>,
+}
+
+/// Ajoute au poste, ou met à jour, des connexions de la collection ; leurs mots de passe vont au
+/// trousseau.
+#[tauri::command]
+pub async fn take_connections(
+    state: State<'_, AppState>,
+    dir: String,
+    picks: Vec<CollectionPick>,
+) -> CmdResult<ImportedShare> {
+    let ids: Vec<String> = picks.iter().map(|p| p.id.clone()).collect();
+    let entries = in_collection(&state, move |collection| {
+        collection.with(Path::new(&dir), |c| {
+            Ok(ids.iter().map(|id| c.get(id)).collect::<Vec<_>>())
+        })
+    })
+    .await?;
+    let mut done = ImportedShare {
+        saved: Vec::new(),
+        failed: Vec::new(),
+    };
+    for (entry, pick) in entries.into_iter().zip(picks) {
+        let mut name = pick.name.clone().unwrap_or_else(|| pick.id.clone());
+        let received = entry.and_then(|mut entry| {
+            match &pick.name {
+                Some(chosen) => entry.config.name.clone_from(chosen),
+                None => name.clone_from(&entry.config.name),
+            }
+            let origin = Origin {
+                id: pick.id,
+                at: Some(entry.updated_at),
+            };
+            state.connections.receive(
+                entry.config,
+                entry.password,
+                Some(origin),
+                pick.replace.as_deref(),
+            )
+        });
+        match received {
+            Ok(saved) => done.saved.push(saved),
+            Err(error) => done.failed.push(FailedImport { name, error }),
+        }
+    }
+    Ok(done)
+}
+
+/// Retire des connexions de la collection ; celles des postes restent.
+#[tauri::command]
+pub async fn remove_from_collection(
+    state: State<'_, AppState>,
+    dir: String,
+    ids: Vec<String>,
+) -> CmdResult<()> {
+    in_collection(&state, move |collection| {
+        collection.with(Path::new(&dir), |c| {
+            ids.iter().try_for_each(|id| c.remove(id))
+        })
+    })
+    .await
 }
 
 async fn read_environment(
@@ -860,7 +1119,11 @@ pub async fn import_environment(
     for connection in env.connections {
         let id = connection.config.id.clone();
         let pw = passwords.then(|| env.passwords.get(&id).cloned()).flatten();
+        let (id, origin) = (connection.config.id.clone(), connection.origin);
         state.connections.save(connection.config, pw)?;
+        if origin.is_some() {
+            state.connections.set_origin(&id, origin)?;
+        }
         let ssh = passwords
             .then(|| env.ssh_secrets.get(&id).cloned())
             .flatten();

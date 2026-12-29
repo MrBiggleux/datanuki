@@ -758,6 +758,22 @@ impl OracleDriver {
         set_errors(objects, &rows);
     }
 
+    /// Tâches de DBMS_SCHEDULER d'un schéma, celles que le compte peut voir (ALL_…). Une tâche
+    /// désactivée peut aussi avoir échoué : les deux états sont gardés.
+    async fn jobs(&self, schema: &str) -> Result<Vec<DbObject>> {
+        let rows = self.rows(JOBS, vec![schema.into()]).await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                DbObject::new(schema, r[0].clone().unwrap_or_default(), ObjectKind::Job)
+                    .detail(r[1].clone().unwrap_or_default())
+                    .comment(r[2].clone())
+                    .state(r[3].as_deref())
+                    .state(r[4].as_deref())
+            })
+            .collect())
+    }
+
     /// Comme `rows`, avec un délai par appel au serveur (client Oracle 18 et plus ; ignoré
     /// par les plus anciens) : une vue du dictionnaire lente ne bloque pas le reste.
     async fn rows_within(
@@ -1766,6 +1782,17 @@ pub(crate) fn output_lines(conn: &Connection) -> Vec<String> {
     lines
 }
 
+/// Tâches planifiées d'un schéma : planification, commentaire, activité, dernière exécution
+/// (ou reprise après des échecs) ratée. Une tâche arrêtée volontairement n'a pas échoué.
+const JOBS: &str = "SELECT j.job_name, NVL(j.repeat_interval, j.schedule_name), j.comments,
+       CASE WHEN j.state = 'RUNNING' THEN 'running' WHEN j.enabled = 'FALSE' THEN 'disabled' END,
+       CASE WHEN j.state = 'RUNNING' THEN NULL
+         WHEN j.state IN ('BROKEN', 'FAILED', 'RETRY SCHEDULED', 'CHAIN_STALLED') THEN 'failed'
+         WHEN (SELECT MAX(d.status) KEEP (DENSE_RANK LAST ORDER BY d.log_id)
+                 FROM all_scheduler_job_run_details d
+                WHERE d.owner = j.owner AND d.job_name = j.job_name) = 'FAILED' THEN 'failed' END
+     FROM all_scheduler_jobs j WHERE j.owner = :1 ORDER BY j.job_name";
+
 const OBJECT_TYPES: &[(ObjectKind, &str)] = &[
     (ObjectKind::Table, "TABLE"),
     (ObjectKind::View, "VIEW"),
@@ -1778,6 +1805,7 @@ const OBJECT_TYPES: &[(ObjectKind, &str)] = &[
     (ObjectKind::Synonym, "SYNONYM"),
     (ObjectKind::Type, "TYPE"),
     (ObjectKind::Index, "INDEX"),
+    (ObjectKind::Job, "JOB"),
 ];
 
 /// Valeur par défaut d'une colonne, `data_default` (un LONG, lu tel quel) : sans les blancs
@@ -2244,6 +2272,9 @@ impl Driver for OracleDriver {
     }
 
     async fn objects(&mut self, schema: &str, kind: ObjectKind) -> Result<Vec<DbObject>> {
+        if kind == ObjectKind::Job {
+            return self.jobs(schema).await;
+        }
         let Some(object_type) = object_type(kind) else {
             return Ok(Vec::new());
         };
@@ -3093,7 +3124,13 @@ impl Driver for OracleDriver {
         else {
             return Err(err!(Unsupported).subject(&object.name));
         };
-        let object_type = object_type.replace(' ', "_");
+        // Tâche planifiée : un « objet procédural », rendu comme un bloc PL/SQL qui la recrée.
+        let job = object.kind == ObjectKind::Job;
+        let object_type = if job {
+            "PROCOBJ".to_string()
+        } else {
+            object_type.replace(' ', "_")
+        };
         self.with(move |conn| {
             let ddl: Option<String> = conn
                 .query_row_as(
@@ -3101,8 +3138,11 @@ impl Driver for OracleDriver {
                     &[&object_type, &name, &schema],
                 )
                 .map_err(sql_error)?;
-            ddl.map(|d| format!("{};\n", d.trim().trim_end_matches(';')))
-                .ok_or_else(|| err!(ObjectNotFound).subject(name))
+            ddl.map(|d| match job {
+                true => format!("{}\n/\n", d.trim().trim_end_matches('/').trim_end()),
+                false => format!("{};\n", d.trim().trim_end_matches(';')),
+            })
+            .ok_or_else(|| err!(ObjectNotFound).subject(name))
         })
         .await
     }

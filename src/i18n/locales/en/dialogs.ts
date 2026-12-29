@@ -47,6 +47,10 @@ export const dialogs: Messages['dialogs'] = {
     densityCompact: 'Compact',
     densityNormal: 'Normal',
     densityComfortable: 'Comfortable',
+    touch: 'Touch display',
+    touchDesc:
+      'Larger buttons, menus and rows for fingers; a long press opens the right-click menu',
+    touchModes: { auto: 'Follow the screen', on: 'Always', off: 'Never' },
     codeFont: 'Code font',
     codeFontDesc: 'SQL editor, results and plans',
     codeFontSystem: 'System font',

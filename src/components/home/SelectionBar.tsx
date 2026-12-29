@@ -10,6 +10,7 @@ import {
   PinOff,
   Plus,
   Share2,
+  UsersRound,
   Tags,
   Trash2,
   X,
@@ -248,6 +249,16 @@ export function SelectionBar({ visible }: { visible: string[] }) {
         onClick={() => useUi.getState().open({ kind: 'share-connections', connections: chosen })}
       >
         <Share2 size={14} /> <span className="selection-label">{t('share.menu')}</span>
+      </button>
+      <button
+        title={t('collection.publishMenu')}
+        aria-label={t('collection.publishMenu')}
+        type="button"
+        className="btn small"
+        disabled={none}
+        onClick={() => useUi.getState().open({ kind: 'collection', publish: ids })}
+      >
+        <UsersRound size={14} />
       </button>
       <button
         title={t('home.selection.delete')}

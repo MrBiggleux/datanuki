@@ -11,6 +11,7 @@ import { tabById, useTabs, type SessionTab } from '../store/tabs';
 import { errorText, notify } from '../store/toasts';
 import { askChoice } from '../store/ui';
 import { backend } from './backend';
+import { afterTransaction } from './ddlRefresh';
 import { hasPendingEdits, mayCloseSheets, sheetsOf } from './pendingEdits';
 import { allowCommit } from './safeguards';
 
@@ -25,6 +26,7 @@ export async function refreshTransaction(tabId: string) {
   try {
     const transaction = await backend.inTransaction(info.sessionId);
     useSessions.getState().setTransaction(tabId, { transaction });
+    if (!transaction) afterTransaction(tabId);
   } catch (error) {
     // Connexion coupée puis rouverte : plus de transaction, ce qui est dit (les modifications
     // sont perdues). Autre erreur (session perdue, pas de réponse) : l'indicateur garde sa
@@ -53,6 +55,7 @@ async function end(
   try {
     await backend[action](info.sessionId);
     useSessions.getState().setTransaction(tabId, { transaction: false });
+    afterTransaction(tabId);
     const sheet = sheetId ?? tabById(tabId)?.activeSheet;
     if (sheet)
       useResults.getState().log(sheet, {

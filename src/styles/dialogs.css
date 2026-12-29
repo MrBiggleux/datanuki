@@ -2891,6 +2891,128 @@ button.dep-node:focus-visible {
   color: var(--ok);
 }
 
+/* Connexion reçue que le poste a déjà : la mettre à jour, ou en ajouter une autre. */
+.share-row-choice {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 300px;
+}
+.share-row-choice .share-row-input {
+  width: 100%;
+}
+.share-known {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.received-changes {
+  color: var(--warn);
+}
+
+/* Collection d'équipe (CollectionDialog). */
+.collection-dialog .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.collection-dialog h4,
+.collection-dialog p {
+  margin: 0;
+}
+.collection-start {
+  align-self: flex-start;
+}
+.collection-loading {
+  display: grid;
+  min-height: 120px;
+  place-items: center;
+}
+.collection-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 3px 6px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12px;
+}
+.collection-folder .grow {
+  min-width: 0;
+}
+.collection-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--warn);
+}
+.collection-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.collection-filter .input {
+  flex: 1;
+}
+.collection-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 420px;
+  overflow: auto;
+}
+.collection-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 7px 4px;
+  font-size: 12px;
+}
+.collection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.collection-publish {
+  max-height: 320px;
+  overflow: auto;
+}
+.collection-publish .share-row {
+  cursor: pointer;
+}
+.collection-publish .share-row:hover {
+  background: var(--bg-hover);
+}
+.collection-name {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+}
+.collection-name .mono {
+  font-size: 11px;
+}
+.collection-changes {
+  flex: none;
+  max-width: 220px;
+  font-size: 11.5px;
+  text-align: right;
+}
+
 /* Visionneuse des valeurs binaires (BlobViewer). */
 /* Visionneuses des valeurs binaires et des textes longs : barre d'outils, puis le contenu
    qui prend toute la place (fenêtre agrandie ou redimensionnée comprise). */

@@ -23,6 +23,8 @@ import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
 import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
+import { startLongPress } from './lib/touch';
+import { useCollection } from './store/collection';
 import { useSnippets } from './store/snippets';
 import { useWorksheets } from './store/worksheets';
 import { useDiagrams } from './store/diagrams';
@@ -77,6 +79,11 @@ export function App() {
   useEffect(() => {
     void useSnippets.getState().loadTeam();
   }, [teamLibrary]);
+  // Collection d'équipe : de même, et au retour sur la fenêtre (plus bas).
+  const teamConnections = useSettings((s) => s.teamConnections);
+  useEffect(() => {
+    void useCollection.getState().load();
+  }, [teamConnections]);
 
   // Langue du document : lecteurs d'écran, césure.
   useEffect(() => {
@@ -111,11 +118,14 @@ export function App() {
     const stopAutoSave = startAutoSave();
     // Sessions inactives vérifiées régulièrement (rouvertes si coupées, pastille juste).
     const stopHealthChecks = startHealthChecks();
+    // Appui long au doigt : menus du clic droit.
+    const stopLongPress = startLongPress();
     // Retour sur la fenêtre : fichiers modifiés ailleurs, bibliothèque d'équipe mise à jour
     // (un `git pull` fait entre-temps).
     const onFocus = () => {
       void checkChangedFiles();
       void useSnippets.getState().loadTeam(true);
+      void useCollection.getState().load();
     };
     window.addEventListener('focus', onFocus);
     return () => {
@@ -123,6 +133,7 @@ export function App() {
       stopClose();
       stopAutoSave();
       stopHealthChecks();
+      stopLongPress();
       window.removeEventListener('focus', onFocus);
     };
   }, []);

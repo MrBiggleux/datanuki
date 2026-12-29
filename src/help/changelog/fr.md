@@ -12,7 +12,17 @@
 
 * Arborescence : chaque objet montre son état, plusieurs à la fois au besoin : en erreur de compilation, invalide (à recompiler), désactivé (déclencheur, contrainte, index, évènement MySQL), index inutilisable, contrainte non validée, vue matérialisée en retard ; selon ce que chaque base sait dire (Oracle, SQL Server, PostgreSQL, MySQL, MariaDB)
 * Arborescence : filtre par état (bouton entonnoir), un ou plusieurs à la fois, combiné au filtre par nom ; une table apparaît quand une de ses contraintes, clés étrangères ou un de ses index a l’état choisi, listés juste dessous
+* Arborescence : agir d’un coup sur tout ce que le filtre affiche, ou sur un dossier : recompiler, activer les déclencheurs, contraintes, évènements ou tâches planifiées, valider les contraintes, reconstruire les index, rafraîchir les vues matérialisées. Le script est montré avant, et un échec n’arrête pas les autres
+* Arborescence, Oracle : les tâches planifiées (DBMS_SCHEDULER) ont leur dossier, avec leur planification et leur état : en cours, en échec, désactivée ; leur menu les lance, les arrête, les active, les désactive ou les supprime
+* Arborescence : à jour d’elle-même après un CREATE, ALTER, DROP, COMMENT… exécuté dans une feuille, et après le COMMIT ou le ROLLBACK d’un tel changement
 * Partage de connexions : plusieurs à la fois dans un seul partage chiffré, depuis la sélection de l’accueil ou le menu d’un dossier ; le destinataire choisit celles qu’il importe et sous quel nom, chacune retrouvant son dossier. Un partage s’enregistre aussi en fichier, quand il est trop long pour un QR code. Le partage d’une seule connexion reste lisible par les versions précédentes ; celui de plusieurs demande cette version
+* Partage de connexions : une connexion reçue que vous avez déjà est mise à jour au lieu d’être ajoutée en « (2) » ; la fenêtre dit ce qui change, votre nom, votre dossier, vos étiquettes, votre couleur et vos protections restent, et « Ajouter comme nouvelle » reste possible. Un mot de passe enregistré n’est jamais gardé pour un serveur qui a changé
+* Connexions d’équipe : une collection de connexions dans un dossier partagé (clone d’un dépôt Git, partage réseau, dossier synchronisé), chiffrée en entier par la phrase de passe de l’équipe, retenue dans le trousseau du système. On y publie ses connexions depuis leur menu, celui d’un dossier ou la sélection, avec leurs mots de passe seulement si on le demande ; les collègues voient sur l’accueil ce qui est nouveau ou mis à jour et choisissent quoi appliquer. Changer la phrase de passe chiffre tout de nouveau, et les publications simultanées sont détectées
+* Affichage tactile (Réglages › Apparence) : sur une tablette ou un écran tactile, boutons, menus et lignes plus grands, barres d’outils qui défilent au lieu d’être coupées, et menus du clic droit ouverts par un appui long. Automatique sur une tablette, à la demande ailleurs
+
+### 🐛 Corrections
+
+* Un menu plus haut que la fenêtre défile au lieu d’être coupé en bas
 
 ## 0.9.1 (2026-12-23)
 

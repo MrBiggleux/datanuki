@@ -32,6 +32,7 @@ import { chart } from './chart';
 import { snippets } from './snippets';
 import { constants } from './constants';
 import { gridFormat } from './gridFormat';
+import { collection } from './collection';
 import { share } from './share';
 import { invalid } from './invalid';
 import { objectState } from './objectState';
@@ -100,6 +101,7 @@ export const sr: Messages = {
   snippets,
   constants,
   gridFormat,
+  collection,
   share,
   compile,
   invalid,

@@ -30,4 +30,77 @@ export const treeCommands: Messages['treeCommands'] = {
   recompileInvalid: 'Ponovo kompajliraj neispravne objekte',
   recompileInvalidHint:
     'Ponovo kompajlira sve neispravne objekte ovog foldera, u više prolaza, na posebnoj konekciji',
+  bulk: {
+    menu: 'Radnje nad prikazanim objektima',
+    nothing: 'Nema radnji za ove objekte',
+    recompile: {
+      one: 'Ponovo kompajliraj {count} objekat',
+      few: 'Ponovo kompajliraj {count} objekta',
+      other: 'Ponovo kompajliraj {count} objekata',
+    },
+    enableTriggers: {
+      one: 'Uključi {count} okidač',
+      few: 'Uključi {count} okidača',
+      other: 'Uključi {count} okidača',
+    },
+    disableTriggers: {
+      one: 'Isključi {count} okidač',
+      few: 'Isključi {count} okidača',
+      other: 'Isključi {count} okidača',
+    },
+    enableConstraints: {
+      one: 'Uključi {count} ograničenje',
+      few: 'Uključi {count} ograničenja',
+      other: 'Uključi {count} ograničenja',
+    },
+    validateConstraints: {
+      one: 'Proveri {count} ograničenje',
+      few: 'Proveri {count} ograničenja',
+      other: 'Proveri {count} ograničenja',
+    },
+    enableEvents: {
+      one: 'Uključi {count} događaj',
+      few: 'Uključi {count} događaja',
+      other: 'Uključi {count} događaja',
+    },
+    rebuildIndexes: {
+      one: 'Ponovo izgradi {count} indeks',
+      few: 'Ponovo izgradi {count} indeksa',
+      other: 'Ponovo izgradi {count} indeksa',
+    },
+    refreshViews: {
+      one: 'Osveži {count} materijalizovani pogled',
+      few: 'Osveži {count} materijalizovana pogleda',
+      other: 'Osveži {count} materijalizovanih pogleda',
+    },
+    enableJobs: {
+      one: 'Uključi {count} zadatak',
+      few: 'Uključi {count} zadatka',
+      other: 'Uključi {count} zadataka',
+    },
+    runJobs: {
+      one: 'Ponovo pokreni {count} neuspešan zadatak',
+      few: 'Ponovo pokreni {count} neuspešna zadatka',
+      other: 'Ponovo pokreni {count} neuspešnih zadataka',
+    },
+    stopJobs: {
+      one: 'Zaustavi {count} zadatak u toku',
+      few: 'Zaustavi {count} zadatka u toku',
+      other: 'Zaustavi {count} zadataka u toku',
+    },
+    failed: {
+      one: '{count} neuspeh:',
+      few: '{count} neuspeha:',
+      other: '{count} neuspeha:',
+    },
+  },
+  enableEvent: 'Uključi događaj',
+  disableEvent: 'Isključi događaj',
+  validateConstraint: 'Proveri ograničenje',
+  runJob: 'Pokreni odmah',
+  stopJob: 'Zaustavi izvršavanje',
+  enableJob: 'Uključi zadatak',
+  disableJob: 'Isključi zadatak',
+  dropJob: 'Obriši zadatak…',
+  jobsAdmin: 'Istorija i detalji (Administracija)',
 };

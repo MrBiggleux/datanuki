@@ -357,6 +357,9 @@ button.compile-error:hover .compile-error-line {
   font-variant-numeric: tabular-nums;
 }
 .tree-detail {
+  /* Le nom d'abord : le détail cède la place avant lui (planification d'une tâche…). */
+  flex: 0 100 auto;
+  min-width: 0;
   margin-left: auto;
   padding-left: 8px;
   overflow: hidden;
@@ -395,13 +398,13 @@ button.compile-error:hover .compile-error-line {
   flex: none;
   color: var(--text-muted);
 }
-.status-icon:is(.is-error, .is-unusable) {
+.status-icon:is(.is-error, .is-unusable, .is-failed) {
   color: var(--error);
 }
 .status-icon:is(.is-invalid, .is-not-validated, .is-stale) {
   color: var(--warn);
 }
-.status-icon.is-normal {
+.status-icon:is(.is-normal, .is-running) {
   color: var(--ok);
 }
 /* Filtre par état : pastilles sous la barre, un clic en retire une. */
@@ -430,6 +433,21 @@ button.compile-error:hover .compile-error-line {
 }
 .tree-status-chip:hover {
   border-color: var(--accent);
+  color: var(--text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .status-icon.is-running {
+    animation: status-running 1.6s ease-in-out infinite;
+  }
+}
+@keyframes status-running {
+  50% {
+    opacity: 0.45;
+  }
+}
+.tree-bulk {
+  border-color: transparent;
+  background: var(--accent-soft);
   color: var(--text);
 }
 @keyframes tree-status-chip-in {

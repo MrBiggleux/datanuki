@@ -53,6 +53,7 @@ import { TransferSettings } from './TransferSettings';
 import { UpdateSettings } from './UpdateSettings';
 import { LanguageSelect } from './LanguageSelect';
 import { SeasonsSettings } from './SeasonsSettings';
+import { TOUCH_MODES, type TouchMode } from '../../lib/touch';
 import { useUi, type SettingsSection } from '../../store/ui';
 import { connectionItems } from '../connectionItems';
 import { Select, type SelectItem } from '../Select';
@@ -304,6 +305,16 @@ function Appearance() {
             { value: 'normal', label: t('dialogs.settings.densityNormal') },
             { value: 'comfortable', label: t('dialogs.settings.densityComfortable') },
           ]}
+        />
+      </Setting>
+      <Setting title={t('dialogs.settings.touch')} desc={t('dialogs.settings.touchDesc')}>
+        <Segmented<TouchMode>
+          value={s.touchMode}
+          onChange={(touchMode) => s.set({ touchMode })}
+          options={TOUCH_MODES.map((value) => ({
+            value,
+            label: t(`dialogs.settings.touchModes.${value}`),
+          }))}
         />
       </Setting>
       <Setting title={t('dialogs.settings.codeFont')} desc={t('dialogs.settings.codeFontDesc')}>
@@ -652,6 +663,15 @@ function ConnectionSettings() {
           on={s.reconnectOnStart}
           onChange={(reconnectOnStart) => s.set({ reconnectOnStart })}
         />
+      </Setting>
+      <Setting title={t('collection.title')} desc={s.teamConnections || t('collection.menuHint')}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => useUi.getState().open({ kind: 'collection' })}
+        >
+          {t('collection.menu')}
+        </button>
       </Setting>
       <h3>{t('dialogs.settings.groups.transactions')}</h3>
       <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>

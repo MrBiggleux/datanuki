@@ -87,4 +87,28 @@ export const share = {
   importFailed: 'Import impossible',
   importFailedFor: '« {name} » n’a pas pu être importée',
   change: 'Autre partage',
+  // Connexion déjà présente
+  known: 'Vous avez déjà cette connexion',
+  updateKnown: 'Mettre à jour « {name} »',
+  addNew: 'Ajouter comme nouvelle',
+  mode: 'Que faire de « {name} »',
+  identical: 'Identique à celle que vous avez',
+  changes: 'Change : {list}',
+  onlyPassword: 'Seul le mot de passe est repris',
+  changed: {
+    server: 'serveur',
+    database: 'base',
+    account: 'compte',
+    encryption: 'chiffrement',
+    ssh: 'tunnel SSH',
+    protection: 'protections',
+    options: 'options',
+  },
+  updateHint:
+    'Une mise à jour garde le nom, le dossier, les étiquettes, la couleur et les protections (lecture seule, masquage) de votre connexion. Si le serveur change sans mot de passe partagé, celui que vous aviez enregistré est oublié.',
+  applyCount: {
+    one: 'Appliquer à {count} connexion',
+    other: 'Appliquer à {count} connexions',
+  },
+  done: 'Ajoutées : {added}, mises à jour : {updated}',
 };

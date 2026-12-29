@@ -234,7 +234,16 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `filterObjects`), `StatusMarks`; filter `statuses` of `store/tree.ts`; constraints, keys and indexes with a
   status for the whole schema: `Driver::table_states` (command `table_states`, read only while filtering); demo
   `demoStates.ts`; tests on real servers `*_etats`. A new `ObjectState`: engine, `types.ts`, `STATUS_CHOICES`,
-  icon, `objectState` names and hints.
+  icon, `objectState` names and hints. Bulk actions on the objects shown by the filter or of a folder:
+  `lib/bulkCommands.ts` (tested: `shownObjects`, `bulkCommands`), `runBulkCommand` (a failure is named, the others
+  go on), `bulkItems` of `treeCommandMenus.tsx`.
+- Tree refreshed after DDL: `lib/sql/ddlTargets.ts` (tested: kinds changed by a statement, PL/SQL calls in `CALLS`),
+  `lib/ddlRefresh.ts` (tested: `afterDdl`, called by every path that runs statements; `afterTransaction`),
+  `refreshChanged` of `store/tree.ts` (lists already loaded only).
+- Oracle scheduled jobs in the tree (`ObjectKind::Job`): `JOBS` in `drivers/oracle.rs` (ALL_SCHEDULER_JOBS, last
+  run in ALL_SCHEDULER_JOB_RUN_DETAILS), states `running` / `failed` / `disabled`, source through DBMS_METADATA
+  `PROCOBJ`; actions written by `jobStatements` (`lib/treeCommands.ts`) from `lib/admin/jobs.ts`; left out of the
+  schema comparison and export; demo `demoTreeJobs`.
 - Object names in the editor (setting `objectNames`: `none` by default, `colors`, `icons`):
   `lib/sql/objectNames.ts` (tested: names of the visible lines, schemas written before them, `localNames`:
   aliases, cursors, variables and WITH queries left alone, no color when in doubt), `hooks/useObjectNames.ts`
@@ -705,6 +714,21 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `Compartment` rebuilt when the setting changes; global keys go through `matchesShortcut`
   (`useShortcuts`, silent while `isCapturing`). A new command key: `SHORTCUTS`, `REBINDABLE`,
   its binding through `editorKeys` / `matchesShortcut`, `shortcutNames` of the help.
+- Received connections (no duplicates): `SavedConnection.origin` (`Origin`, id and version at the sender's or
+  in the collection, held by the engine: kept by `save` whatever the UI sends), `shared_id`,
+  `ConnectionStore::receive` / `updated` in `connections.rs` (tested: name, folder, tags, color, protections stay
+  local; a local password never follows a changed server, account, TLS mode or tunnel), mirrored by
+  `lib/receivedConnections.ts` (tested: `matchAll`, `receivedChanges`; a new field of `ConnectionConfig`: its
+  group in `CHANGE_GROUPS`, and `updated` on both sides if it stays local), `SharePick.replace`.
+- Team connections (setting `teamConnections`, a folder; no Git embedded): engine `src-tauri/src/collection.rs`
+  (tested: `datanuki-connections/collection.json` + one `<id>.dnkc` per connection, content key wrapped by the
+  passphrase, entry bound to its collection and id; `expected` version → `Conflict`; `change_passphrase` rotates
+  the key), passphrase in the keyring (`collection_key` of `secrets.rs`), commands `read_collection`,
+  `open_collection`, `change_collection_passphrase`, `forget_collection`, `publish_connections`,
+  `take_connections`, `remove_from_collection`; passwords from and to the keyring by the engine, only on request;
+  never an SSH secret nor a Salesforce grant. UI `collectionRows` / `collectionNews` / `publishable` of
+  `lib/receivedConnections.ts` (states `update`, `new`, `edited`, `same`), `store/collection.ts` (read at startup, on
+  window focus; `seen` persisted), `CollectionDialog`, `CollectionButton` of `Home`; demo `demoCollection.ts` (tested).
 - Environment transfer (Settings › Transfer): `src-tauri/src/environment.rs` (encryption through
   ring, tested), commands `export_environment`, `inspect_environment`, `import_environment`,
   `RecordStore::import`; `lib/environmentActions.ts` (local-storage settings),
@@ -735,6 +759,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   render budget of docs/ARCHITECTURE.md: never subscribe to the whole `useTabs` store (the text
   of a sheet changes on every keystroke): `useTabShape`, `useSheetValue`, `useSheet`; grid cells
   memoized with `cellHandlers`. Check with Chromium without GPU and a 4× CPU slowdown.
+- Touch (iPad, touch screens; docs/TABLET.md, plan of the tablet version): setting `touchMode`, `useTouch` /
+  `useRowHeight` (`hooks/useTouch.ts`: every list with a fixed row height goes through it), `data-touch` on <html>,
+  `styles/touch.css` (targets of 36 to 44 px; anything shown on hover only: listed there, visible);
+  `lib/touch.ts` (tested: long press sent as `contextmenu`, which iOS never sends). A new right-click menu needs
+  nothing more; a new drag by pointer leaves the scrolling to the finger (`touch-action`) and has a menu entry.
 - Modal windows: `Modal` in `components/ui.tsx`; maximize (button, double-click on the title)
   and resize (corner) for every window, size kept by `useModalSize` (`datanuki.modal.<key>`, key:
   `resizable` or the window's first class: give every window one; taken from Gitsune). Main area

@@ -2,7 +2,8 @@ import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { liteActive, useRenderEnv } from '../lib/renderMode';
 import { skyState, type SkyState } from '../lib/seasons';
 import { HIGH_CONTRAST_THEMES, seasonalPalette, themeFor, type ThemeKind } from '../lib/themes';
-import { CODE_FONTS, ROW_HEIGHTS, useSettings } from '../store/settings';
+import { useRowHeight, useTouch } from './useTouch';
+import { CODE_FONTS, useSettings } from '../store/settings';
 import { useOccasion } from './useSeason';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -94,7 +95,9 @@ export function useSkyState(): SkyState {
  * renforcé (`data-focus`) et variables CSS.
  */
 export function useTheme(): ThemeKind {
-  const { accent, density, codeFont, codeSize, strongFocus } = useSettings();
+  const { accent, codeFont, codeSize, strongFocus } = useSettings();
+  const rowHeight = useRowHeight();
+  const touch = useTouch();
   const animations = useAnimations();
   const lite = useLiteMode();
   const kind = useThemeKind();
@@ -111,18 +114,22 @@ export function useTheme(): ThemeKind {
     // Affichage allégé : sans flou ni grandes ombres (styles/app.css, styles/themes.css).
     if (lite) root.dataset.lite = 'on';
     else delete root.dataset.lite;
+    // Au doigt : cibles agrandies (styles/touch.css).
+    if (touch) root.dataset.touch = 'on';
+    else delete root.dataset.touch;
     root.dataset.focus = strongFocus || highContrast ? 'strong' : 'normal';
     // Accent personnalisé ignoré en contraste élevé : celui du thème est choisi pour être lisible.
     if (accent && !highContrast) root.style.setProperty('--accent', accent);
     else root.style.removeProperty('--accent');
     root.style.setProperty('--font-code', CODE_FONTS[codeFont] ?? CODE_FONTS.system);
     root.style.setProperty('--code-size', `${codeSize}px`);
-    root.style.setProperty('--row-height', `${ROW_HEIGHTS[density]}px`);
+    root.style.setProperty('--row-height', `${rowHeight}px`);
   }, [
     kind,
     palette,
     accent,
-    density,
+    rowHeight,
+    touch,
     codeFont,
     codeSize,
     animations,

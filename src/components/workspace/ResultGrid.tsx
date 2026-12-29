@@ -143,7 +143,8 @@ import {
   type GridChanges,
 } from '../../lib/gridEdit';
 import { quoteIdent } from '../../lib/sql/ident';
-import { ROW_HEIGHTS, useSettings } from '../../store/settings';
+import { useRowHeight } from '../../hooks/useTouch';
+import { useSettings } from '../../store/settings';
 import { notify } from '../../store/toasts';
 import { useGridSearch } from '../../store/gridSearch';
 import { linkValues, type ResultLink } from '../../lib/foreignKeys';
@@ -320,7 +321,6 @@ export const ResultGrid = memo(function ResultGrid({
   onRecord?: (on: boolean) => void;
 }) {
   const t = useT();
-  const density = useSettings((s) => s.density);
   const codeSize = useSettings((s) => s.codeSize);
   const localTimes = useSettings((s) => s.localTimes);
   // Colonnes datées avec fuseau, montrées dans celui du poste (`lib/timeZones.ts`).
@@ -328,7 +328,7 @@ export const ResultGrid = memo(function ResultGrid({
     () => columns.map((c) => localTimes && isZonedType(c.typeName)),
     [columns, localTimes],
   );
-  const rowHeight = ROW_HEIGHTS[density];
+  const rowHeight = useRowHeight();
   const scrollRef = useRef<HTMLDivElement>(null);
   // Tri, filtres, sélection… laissés à la dernière visite de ce résultat. Astuce React : l'état
   // d'un composant disparaît avec lui ; ce qui doit lui survivre est gardé dehors, et relu par

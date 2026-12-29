@@ -6,18 +6,25 @@ import { isEngineError } from '../../i18n/errors';
 import { backend } from '../../lib/backend';
 import { connectionTarget } from '../../lib/format';
 import { extractShare, readShareFile, SHARE_EXTENSION, uniqueNames } from '../../lib/share';
-import type { PreviewConnection, SharePreview } from '../../lib/types';
+import { matchAll, receivedChanges, type ChangeGroup } from '../../lib/receivedConnections';
+import type { PreviewConnection, SavedConnection, SharePick, SharePreview } from '../../lib/types';
 import { useConnections } from '../../store/connections';
 import { notify } from '../../store/toasts';
 import { ProviderBadge } from '../objectIcons';
-import { Field, Modal, Spinner } from '../ui';
+import { Select } from '../Select';
+import { Field, Modal, Segmented, Spinner } from '../ui';
+import { ReceivedChanges } from './ReceivedChanges';
 
 type FileState = 'idle' | 'reading' | 'read';
 
-/** Connexion reçue : à importer ou non, sous quel nom. */
+/** Connexion reçue : à importer ou non ; nouvelle sous ce nom, ou mise à jour d'une du poste. */
 interface Pick {
   on: boolean;
   name: string;
+  mode: 'update' | 'new';
+  /** Connexion du poste reconnue, et ce qui changerait chez elle. */
+  known?: SavedConnection;
+  changes: ChangeGroup[];
 }
 
 const targetOf = (c: PreviewConnection) => ({ ...c.config, hasPassword: c.hasPassword });
@@ -45,8 +52,19 @@ export function ImportShareDialog({
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const share = extractShare(text);
-  const chosen = picks.flatMap((p, index) => (p.on ? [{ index, name: p.name }] : []));
-  const ready = chosen.length > 0 && chosen.every((p) => p.name.trim());
+  const chosen = picks.flatMap((p, index): SharePick[] =>
+    p.on
+      ? [
+          {
+            index,
+            name: p.name,
+            ...(p.mode === 'update' && p.known ? { replace: p.known.id } : {}),
+          },
+        ]
+      : [],
+  );
+  const ready = chosen.length > 0 && chosen.every((p) => p.replace || p.name.trim());
+  const updates = chosen.filter((p) => p.replace).length;
   // Astuce React : l'état n'est jamais modifié sur place ; `map` rend un nouveau tableau, où
   // seule la ligne touchée change.
   const change = (index: number, patch: Partial<Pick>) =>
@@ -84,11 +102,26 @@ export function ImportShareDialog({
     try {
       const found = await backend.inspectShare(share, passphrase);
       setPreview(found);
+      const { list } = useConnections.getState();
       const names = uniqueNames(
         found.connections.map((c) => c.config.name),
-        useConnections.getState().list.map((c) => c.name),
+        list.map((c) => c.name),
       );
-      setPicks(names.map((name) => ({ on: true, name })));
+      const known = matchAll(found.connections, list);
+      setPicks(
+        found.connections.map((c, i): Pick => {
+          const local = known[i];
+          const changes = local ? receivedChanges(local, c) : [];
+          return {
+            // Rien à reprendre d'une connexion identique : décochée, au choix de l'utilisateur.
+            on: !local || changes.length > 0 || c.hasPassword,
+            name: names[i],
+            mode: local ? 'update' : 'new',
+            known: local,
+            changes,
+          };
+        }),
+      );
     } catch (error) {
       // « Fichier abîmé » ne parle pas ici : c'est la phrase, ou un texte mal copié.
       const wrong = isEngineError(error) && error.code === 'wrongPassword';
@@ -109,7 +142,9 @@ export function ImportShareDialog({
         notify.error(t('share.importFailedFor', { name }), error);
       if (saved.length)
         notify.success(
-          t('share.imported', { count: saved.length }),
+          updates
+            ? t('share.done', { added: chosen.length - updates, updated: updates })
+            : t('share.imported', { count: saved.length }),
           saved.map((c) => c.name).join(', '),
         );
       onClose();
@@ -156,9 +191,11 @@ export function ImportShareDialog({
               onClick={() => void run()}
             >
               {busy ? <Spinner size={13} /> : <Check size={14} />}{' '}
-              {picks.length > 1
-                ? t('share.importCount', { count: chosen.length })
-                : t('share.import')}
+              {updates
+                ? t('share.applyCount', { count: chosen.length })
+                : picks.length > 1
+                  ? t('share.importCount', { count: chosen.length })
+                  : t('share.import')}
             </button>
           ) : (
             <button
@@ -293,14 +330,35 @@ export function ImportShareDialog({
                         onChange={(e) => change(i, { on: e.target.checked })}
                       />
                       <ProviderBadge provider={c.config.provider} size={18} />
-                      <input
-                        className={`input share-row-input${picks[i].on && !picks[i].name.trim() ? ' invalid' : ''}`}
-                        value={picks[i].name}
-                        disabled={!picks[i].on}
-                        aria-label={t('share.name')}
-                        onChange={(e) => change(i, { name: e.target.value })}
-                      />
+                      <div className="share-row-choice">
+                        {picks[i].known && (
+                          <Select<Pick['mode']>
+                            value={picks[i].mode}
+                            aria-label={t('share.mode', { name: c.config.name })}
+                            options={[
+                              {
+                                value: 'update',
+                                label: t('share.updateKnown', { name: picks[i].known.name }),
+                              },
+                              { value: 'new', label: t('share.addNew') },
+                            ]}
+                            onChange={(mode) => change(i, { mode, on: true })}
+                          />
+                        )}
+                        {picks[i].mode === 'new' && (
+                          <input
+                            className={`input share-row-input${picks[i].on && !picks[i].name.trim() ? ' invalid' : ''}`}
+                            value={picks[i].name}
+                            disabled={!picks[i].on}
+                            aria-label={t('share.name')}
+                            onChange={(e) => change(i, { name: e.target.value })}
+                          />
+                        )}
+                      </div>
                       <span className="grow share-row-target">
+                        {picks[i].mode === 'update' && (
+                          <ReceivedChanges changes={picks[i].changes} hasPassword={c.hasPassword} />
+                        )}
                         {c.config.folder && (
                           <span className="ellipsis">{c.config.folder.replaceAll('/', ' / ')}</span>
                         )}
@@ -335,7 +393,29 @@ export function ImportShareDialog({
                     date: new Date(preview.expiresAt).toLocaleString(currentLocale()),
                   })}
             </p>
-            {one && (
+            {one && picks[0].known && (
+              <div className="share-known">
+                <strong>{t('share.known')}</strong>
+                <Segmented<Pick['mode']>
+                  value={picks[0].mode}
+                  options={[
+                    {
+                      value: 'update',
+                      label: t('share.updateKnown', { name: picks[0].known.name }),
+                    },
+                    { value: 'new', label: t('share.addNew') },
+                  ]}
+                  onChange={(mode) => change(0, { mode, on: true })}
+                />
+                {picks[0].mode === 'update' && (
+                  <ReceivedChanges changes={picks[0].changes} hasPassword={one.hasPassword} />
+                )}
+              </div>
+            )}
+            {picks.some((p) => p.known && p.mode === 'update') && (
+              <p className="faint">{t('share.updateHint')}</p>
+            )}
+            {one && picks[0].mode === 'new' && (
               <Field label={t('share.name')}>
                 <input
                   className="input"

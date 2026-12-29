@@ -14,6 +14,8 @@ export const objectState: Messages['objectState'] = {
     disabled: 'Isključen',
     'not-validated': 'Neproveren',
     stale: 'Zastareo',
+    running: 'U toku',
+    failed: 'Neuspešno',
     normal: 'Uključen i ispravan',
   },
   hints: {
@@ -24,6 +26,8 @@ export const objectState: Messages['objectState'] = {
     disabled: 'ne primenjuje se dok se ponovo ne uključi',
     'not-validated': 'postojeći redovi nisu provereni',
     stale: 'njegove tabele su se promenile od poslednjeg osvežavanja',
+    running: 'izvršava se upravo sada',
+    failed: 'poslednje izvršavanje nije uspelo',
     normal: 'nema šta da se prijavi',
   },
 };

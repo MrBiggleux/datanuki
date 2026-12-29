@@ -34,6 +34,10 @@ pub struct SharedConnection {
     pub config: ConnectionConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    /// Identifiant de la connexion chez qui la partage : la même, reçue de nouveau, est reconnue
+    /// (absent des partages des versions précédentes, ignoré par elles).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 /// Contenu d'un partage ; chiffré tel quel au format `DNK2`.
@@ -65,6 +69,8 @@ struct SharedOne {
 pub struct PreviewConnection {
     pub config: ConnectionConfig,
     pub has_password: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 /// Aperçu montré avant l'import.
@@ -77,11 +83,14 @@ pub struct SharePreview {
     pub expires_at: Option<i64>,
 }
 
-/// Connexion choisie à l'import : son rang dans le partage, et le nom qu'elle prendra.
+/// Connexion choisie à l'import : son rang dans le partage, et le nom qu'elle prendra, ou la
+/// connexion du poste qu'elle met à jour (`replace`, son nom ne change pas).
 #[derive(Debug, Clone, Deserialize)]
 pub struct SharePick {
     pub index: usize,
     pub name: String,
+    #[serde(default)]
+    pub replace: Option<String>,
 }
 
 impl Shared {
@@ -92,6 +101,7 @@ impl Shared {
                 .iter()
                 .map(|c| PreviewConnection {
                     config: c.config.clone(),
+                    origin: c.origin.clone(),
                     has_password: c.password.as_deref().is_some_and(|p| !p.is_empty()),
                 })
                 .collect(),
@@ -245,6 +255,7 @@ mod tests {
         SharedConnection {
             config,
             password: password.map(Into::into),
+            origin: Some("chez-lea".into()),
         }
     }
 
@@ -318,6 +329,7 @@ mod tests {
         let pick = |index, name: &str| SharePick {
             index,
             name: name.into(),
+            replace: None,
         };
         let chosen = several()
             .pick(&[pick(2, " Stocks (2) "), pick(0, " ")])
@@ -361,6 +373,9 @@ mod tests {
     fn opened_from_interface() {
         const TEXT: &str = "DNK1.AAknwGz5iCtGStHb4RTGX2UU2OoLIf1HbVMqBRML2nFQXxPzwYuyTkhziAZwDBSly_vdDRg3wnEaIWOmFcnBSW5aAmC8hp05J5uM_6T0v8b8K73S3AgeUZ6L_5F_H5Lv5g1nc-P0Il6IyeAbi4fFnKKcN2SDNJDyitUKI56Qr1EwbbGwrQqOJ96ODFVHQZjqRhGONYIFIRUfSyT4SJh6SeZwi4Agszx72c6FJotsewHW_APL0k11Lcc09py1wfDkfvUY0ka5U92SfjX81ZaupVlq3jNthnQhizjv";
         let opened = open(TEXT, "phrase de passe", 2_000).unwrap();
-        assert_eq!(opened, sample(None));
+        // Partage d'avant 0.10 : sans identifiant d'origine.
+        let mut expected = sample(None);
+        expected.connections[0].origin = None;
+        assert_eq!(opened, expected);
     }
 }

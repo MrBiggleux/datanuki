@@ -32,6 +32,7 @@ export function InvalidObjectsDialog({
   tabId,
   schema,
   kinds,
+  only,
   autoRun = false,
   onClose,
 }: {
@@ -39,6 +40,8 @@ export function InvalidObjectsDialog({
   schema: string;
   /** Dossier de l'arborescence (Packages, Types, Déclencheurs…) : ces objets seulement. */
   kinds?: ObjectKind[];
+  /** Objets montrés par le filtre de l'arborescence (`sorte|nom`) : eux seulement. */
+  only?: string[];
   /** « Recompiler les objets invalides » : « Tout recompiler » lancé dès la lecture. */
   autoRun?: boolean;
   onClose: () => void;
@@ -66,7 +69,13 @@ export function InvalidObjectsDialog({
       })
       .then((list) => {
         if (!live) return;
-        setObjects(kinds ? list.filter((o) => kinds.includes(o.object.kind)) : list);
+        setObjects(
+          list.filter(
+            ({ object }) =>
+              (!kinds || kinds.includes(object.kind)) &&
+              (!only || only.includes(`${object.kind}|${object.name}`)),
+          ),
+        );
         setLoad({ status: 'done' });
       })
       .catch((error: unknown) => live && setLoad({ status: 'error', error: errorText(error) }));

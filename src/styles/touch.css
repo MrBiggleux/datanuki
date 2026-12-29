@@ -1,0 +1,165 @@
+/* Présentation pour le doigt (`data-touch`, hooks/useTouch.ts) : cibles d'au moins 36 à 44 px, ce
+   qui n'apparaissait qu'au survol reste visible, le défilement prime sur le glisser-déposer (les
+   menus, ouverts par un appui long, déplacent aussi). */
+[data-touch='on'] {
+  --tabstrip-height: 52px;
+  /* Pas de zoom par double appui : il ouvre, comme un double-clic. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-touch='on'] body {
+  /* Appui long d'iOS : le menu de l'application, pas l'aperçu ni la loupe. */
+  -webkit-touch-callout: none;
+}
+
+[data-touch='on'] {
+  .btn,
+  .icon-btn,
+  .input,
+  .select {
+    min-height: 40px;
+  }
+  .btn.small,
+  .icon-btn.small {
+    min-height: 36px;
+  }
+  .icon-btn {
+    min-width: 40px;
+  }
+  .icon-btn.small {
+    min-width: 36px;
+  }
+  .menu-item {
+    height: 44px;
+    font-size: 14px;
+  }
+  .menu-title {
+    padding-block: 8px;
+  }
+  .segmented button {
+    height: 36px;
+    padding-inline: 14px;
+  }
+  .tab {
+    height: 40px;
+  }
+  .sheet-tab,
+  .results-tab,
+  .dock-tab {
+    min-height: 40px;
+  }
+  .switch {
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+  }
+  .switch::after {
+    width: 22px;
+    height: 22px;
+  }
+  .switch.on::after {
+    transform: translateX(20px);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 22px;
+    height: 22px;
+  }
+  /* iOS agrandit la page quand un champ de moins de 16 px prend la saisie. */
+  .input,
+  .home-search input,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Barres trop longues : elles défilent au doigt au lieu d'être coupées. */
+  .sheet-bar {
+    height: 48px;
+  }
+  .sheet-toolbar,
+  .dock-head .run-info,
+  .dock-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sheet-toolbar > *,
+  .dock-head .run-info > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .dock-head {
+    height: 44px;
+  }
+  .rows-mode,
+  .tx-mode,
+  .safeguard-lock {
+    height: 36px;
+    padding-inline: 12px;
+  }
+  .select.toolbar-select {
+    height: 40px;
+  }
+  .run-split .run-menu-btn {
+    padding-inline: 10px;
+  }
+  .tab-close,
+  .tree-bookmark-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+  }
+
+  .home-folder-head,
+  .connection-table-row,
+  .snippet-list [data-snippet-drag] {
+    touch-action: pan-y;
+  }
+  .dock-tab {
+    touch-action: pan-x;
+  }
+
+  .connection-card-menu,
+  .home-folder-menu,
+  .connection-table-menu,
+  .dock-hide,
+  .grid-filter-button,
+  .terminal-tab-close,
+  .watch-actions,
+  .profile-filter,
+  .tree-bookmark-btn {
+    opacity: 1;
+  }
+
+  /* Poignée large, trait inchangé. */
+  .splitter.vertical {
+    width: 21px;
+    margin: 0 -10px;
+  }
+  .splitter.vertical::after {
+    left: 9px;
+  }
+  .splitter.horizontal {
+    height: 21px;
+    margin: -10px 0;
+  }
+  .splitter.horizontal::after {
+    top: 9px;
+  }
+}
+/* Tablette : les feuilles sur leur propre ligne, la barre d'outils dessous. */
+@container (max-width: 1000px) {
+  [data-touch='on'] .sheet-bar {
+    flex-wrap: wrap;
+    row-gap: 0;
+    height: auto;
+    padding-block: 4px;
+  }
+  [data-touch='on'] .sheet-tabs {
+    flex: 1 0 100%;
+  }
+  [data-touch='on'] .sheet-toolbar {
+    max-width: 100%;
+  }
+}

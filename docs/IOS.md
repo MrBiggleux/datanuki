@@ -17,8 +17,9 @@ published (no App Store, no TestFlight) and is installed from a Mac with Xcode.
   but every connection fails when the client is loaded.
 - No folder picker on iOS (`pick_folder` behaves as if cancelled): team library folder, TNS
   folder, Instant Client folder are unavailable.
-- The interface is the desktop one (dockable panels, menus, shortcuts): usable with a keyboard
-  and a trackpad, cramped by touch only. The iPhone is not targeted.
+- The interface is the desktop one (dockable panels, menus, shortcuts), with the touch display on
+  by itself: larger targets, long press for the right-click menus (`docs/TABLET.md`, also the plan
+  of what comes next). The iPhone is not targeted.
 
 ## Icon
 

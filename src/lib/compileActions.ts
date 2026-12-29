@@ -6,7 +6,6 @@ import { connectionById } from '../store/connections';
 import { compiledOf, sameObject, useCompile } from '../store/compile';
 import { sessionOf } from '../store/sessions';
 import { tabById, useTabs, type Sheet, type SheetSource } from '../store/tabs';
-import { treeOf, objectsKey, useTree } from '../store/tree';
 import { backend } from './backend';
 import { digest } from './gridLayout';
 import { normalizeLineEndings } from './lineEndings';
@@ -89,8 +88,8 @@ export async function loadCompileState(tabId: string, sheetId: string, source: S
 
 /**
  * Après l'exécution de CREATE dans une feuille, réussis ou non : erreurs de chaque objet, dans
- * cette feuille et dans les autres qui montrent son code (relu s'il n'y a pas été modifié),
- * et indicateurs de l'arborescence.
+ * cette feuille et dans les autres qui montrent son code (relu s'il n'y a pas été modifié).
+ * L'arborescence est relue à part (`ddlRefresh.ts`).
  */
 export async function afterCompile(tabId: string, sheetId: string, statements: string[]) {
   const current = sessionOf(tabId)?.info?.server.defaultSchema ?? '';
@@ -105,7 +104,6 @@ export async function afterCompile(tabId: string, sheetId: string, statements: s
     };
     if (!objects.some((o) => sameObject(o, object))) objects.push(object);
   }
-  refreshInvalid(tabId, objects);
   // Les derniers créés : ceux dont on attend les erreurs.
   for (const object of objects.slice(-MAX_OBJECTS)) {
     const units = await readState(tabId, object);
@@ -144,17 +142,5 @@ async function refreshOthers(
         source: { ...source, digest: digest(text) },
       });
     show(tabId, sheet.id, object, units, true);
-  }
-}
-
-/** Catégories de ces objets relues dans l'arborescence, si elles y sont chargées. */
-function refreshInvalid(tabId: string, objects: Compiled[]) {
-  const tree = treeOf(tabId);
-  const keys = new Set<string>();
-  for (const { schema, kind } of objects) {
-    const key = objectsKey(schema, kind);
-    if (keys.has(key) || tree.objects[key]?.status !== 'done') continue;
-    keys.add(key);
-    void useTree.getState().loadObjects(tabId, schema, kind, true);
   }
 }

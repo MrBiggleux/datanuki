@@ -282,6 +282,24 @@
   deduced by the UI. The filter by status (`lib/objectState.ts`, tested) works on the lists already
   loaded; tables have no status of their own, so the constraints, keys and indexes of the schema
   that have one are read in one query, only while the filter is on (`Driver::table_states`).
+  Bulk actions (`lib/bulkCommands.ts`, tested) are built from the objects the filter shows.
+- **Tree refreshed after DDL**: `lib/sql/ddlTargets.ts` (tested) reads which kinds of objects a
+  statement changes, from its tokens; `lib/ddlRefresh.ts` (tested) reads again only the lists
+  already loaded, once per run, and again after COMMIT / ROLLBACK where DDL is transactional.
+- **Received connections** (share, team collection): each connection keeps where it came from
+  (`SavedConnection.origin`: id and version at the sender's, written by the engine only), so a
+  later share finds it again even renamed; otherwise the same address and account match.
+  `ConnectionStore::receive` updates it: how to connect comes from the received one, name,
+  organization and protections stay local, and a password saved here is erased when the server, the
+  account, the TLS mode or the tunnel changes without a new one, so it is never sent elsewhere.
+- **Team connections** (`src-tauri/src/collection.rs`, tested): `datanuki-connections/` in a folder the
+  team shares. `collection.json` holds a random id, the PBKDF2 salt and the content key wrapped by
+  the passphrase; each connection is one `<id>.dnkc` file (AES-256-GCM, bound to the collection and
+  to its own id, so that a file cannot stand in for another), which keeps Git merges apart. The
+  passphrase lives in the keyring of each member; changing it draws a new content key and rewrites
+  every file. A publication names the version it replaces: a newer one gives `Conflict`, nothing is
+  overwritten. Whoever has the passphrase can write to the collection: updates are therefore shown
+  and applied on request, never by themselves.
 - **Connection import** (`lib/connectionImport/`, tested on the fictitious files in
   `samples.ts`): `detectTool` recognizes the format from the name and content, one reader per
   tool (`tools.ts`: JSON, XML through `@xmldom/xmldom`, JDBC URLs and ADO strings in

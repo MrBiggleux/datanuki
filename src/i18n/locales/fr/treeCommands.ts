@@ -23,4 +23,38 @@ export const treeCommands = {
   recompileInvalid: 'Recompiler les objets invalides',
   recompileInvalidHint:
     'Recompile tous les objets invalides de ce dossier, en plusieurs passes, sur une connexion à part',
+  bulk: {
+    menu: 'Agir sur les objets affichés',
+    nothing: 'Aucune action pour ces objets',
+    recompile: { one: 'Recompiler {count} objet', other: 'Recompiler {count} objets' },
+    enableTriggers: { one: 'Activer {count} déclencheur', other: 'Activer {count} déclencheurs' },
+    disableTriggers: {
+      one: 'Désactiver {count} déclencheur',
+      other: 'Désactiver {count} déclencheurs',
+    },
+    enableConstraints: { one: 'Activer {count} contrainte', other: 'Activer {count} contraintes' },
+    validateConstraints: {
+      one: 'Valider {count} contrainte',
+      other: 'Valider {count} contraintes',
+    },
+    enableEvents: { one: 'Activer {count} événement', other: 'Activer {count} événements' },
+    rebuildIndexes: { one: 'Reconstruire {count} index', other: 'Reconstruire {count} index' },
+    refreshViews: {
+      one: 'Rafraîchir {count} vue matérialisée',
+      other: 'Rafraîchir {count} vues matérialisées',
+    },
+    enableJobs: { one: 'Activer {count} tâche', other: 'Activer {count} tâches' },
+    runJobs: { one: 'Relancer {count} tâche en échec', other: 'Relancer {count} tâches en échec' },
+    stopJobs: { one: 'Arrêter {count} tâche en cours', other: 'Arrêter {count} tâches en cours' },
+    failed: { one: '{count} échec :', other: '{count} échecs :' },
+  },
+  enableEvent: 'Activer l’événement',
+  disableEvent: 'Désactiver l’événement',
+  validateConstraint: 'Valider la contrainte',
+  runJob: 'Lancer maintenant',
+  stopJob: 'Arrêter l’exécution',
+  enableJob: 'Activer la tâche',
+  disableJob: 'Désactiver la tâche',
+  dropJob: 'Supprimer la tâche…',
+  jobsAdmin: 'Historique et détails (Administration)',
 };

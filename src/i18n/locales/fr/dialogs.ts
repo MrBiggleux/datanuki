@@ -45,6 +45,10 @@ export const dialogs = {
     densityCompact: 'Compacte',
     densityNormal: 'Normale',
     densityComfortable: 'Aérée',
+    touch: 'Affichage tactile',
+    touchDesc:
+      'Boutons, menus et lignes plus grands pour le doigt ; un appui long ouvre le menu du clic droit',
+    touchModes: { auto: 'Selon l’écran', on: 'Toujours', off: 'Jamais' },
     codeFont: 'Police du code',
     codeFontDesc: 'Éditeur SQL, résultats et plans',
     codeFontSystem: 'Police du système',

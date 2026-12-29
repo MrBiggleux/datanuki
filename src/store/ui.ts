@@ -59,6 +59,8 @@ export type Dialog =
     }
   /** Import de connexions partagées ; `text` : texte déjà collé. */
   | { kind: 'import-share'; text?: string }
+  /** Collection d'équipe ; `publish` : connexions à y publier, cochées d'avance. */
+  | { kind: 'collection'; publish?: string[] }
   /** Vérification des connexions : celles d'un dossier, une seule, ou toutes (`ids` absent). */
   | { kind: 'check-connections'; ids?: string[] }
   /** Le même script sur les bases d'un dossier ou d'une étiquette (`MultiRunDialog`). */
@@ -128,6 +130,8 @@ export type Dialog =
       tabId: string;
       schema: string;
       kinds?: ObjectKind[];
+      /** Ces objets seulement (`sorte|nom`), choisis par le filtre de l'arborescence. */
+      only?: string[];
       autoRun?: boolean;
     }
   | {
