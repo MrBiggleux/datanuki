@@ -65,14 +65,16 @@
   **Azure CLI** session (`az login` offered when needed), finds the server in the account's
   subscriptions (Azure Resource Graph), creates the rule (the address or a range, named like
   SSMS does) and retries the connection while Azure applies it. The token stays in the engine.
-- **Sharing a connection** with a colleague (connection menu › "Share…"): the
+- **Sharing connections** with a colleague (connection menu › "Share…", or several at once from
+  the home page selection or a folder's menu): the
   configuration, and the keyring password if requested, encrypted with a suggested passphrase
   (AES-256-GCM, PBKDF2-SHA256 key with 600,000 iterations; valid for an hour, a
-  day, a week or with no limit, also encrypted), as a compact `DNK1.…` text to copy
-  or as a **QR code** displayed or saved as PNG; the passphrase is sent through another channel.
-  Received through "Import a share…" ("+" menu, home page): pasted text, photo or screenshot of
-  the QR code read in the app; connection shown before import, never displaying the
-  password, which goes to the keyring.
+  day, a week or with no limit, also encrypted), as a compact text to copy
+  (`DNK1.…`, `DNK2.…` for several connections), a file, or a **QR code** displayed or saved as PNG
+  when the share is short enough (a few connections); the passphrase is sent through another channel.
+  Received through "Import a share…" ("+" menu, home page): pasted text, file, photo or
+  screenshot of the QR code read in the app; connections shown before import (choose and rename
+  them), never displaying the passwords, which go to the keyring.
 - **Displayed schemas** per connection (tree, schema pickers, comparison): the
   account's schema (one account, one schema in Oracle) and chosen schemas; "Show only
   this schema" or "Hide this schema" from the tree, the others remain usable
@@ -99,8 +101,9 @@
   scripts, Windows-1252), reloaded when another application changes them, recent files.
 - **Object tree**, colored and virtualized: schemas, tables, views, materialized views, columns
   (icon by type, primary key), indexes, foreign keys, constraints, triggers,
-  functions, procedures, packages, sequences, types, synonyms, MySQL events; invalid
-  objects flagged; source code or definition in a double-click. Catalog read on separate
+  functions, procedures, packages, sequences, types, synonyms, MySQL events; status of each
+  object (compilation errors, invalid, disabled, unusable, not validated, stale) with a filter
+  by status; source code or definition in a double-click. Catalog read on separate
   connections: categories loaded in parallel, without waiting for a running query.
 - **Data import** (table menu: "Import data…"): CSV file
   (separator and encoding detected) or Excel / OpenDocument workbook (sheet of your choice),

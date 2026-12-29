@@ -9,6 +9,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Share2,
   Tags,
   Trash2,
   X,
@@ -109,7 +110,8 @@ function environmentMenu(t: Translate, ids: string[], chosen: SavedConnection[])
 
 /**
  * Barre des actions groupées, en bas de l'accueil pendant la sélection : nombre, tout /
- * aucune, étiquettes, environnement, dossier, couleur, épingles, vérification, suppression.
+ * aucune, étiquettes, environnement, dossier, couleur, épingles, vérification, partage,
+ * suppression.
  */
 export function SelectionBar({ visible }: { visible: string[] }) {
   const t = useT();
@@ -237,6 +239,15 @@ export function SelectionBar({ visible }: { visible: string[] }) {
         onClick={() => useUi.getState().open({ kind: 'check-connections', ids })}
       >
         <Activity size={14} /> <span className="selection-label">{t('home.selection.check')}</span>
+      </button>
+      <button
+        title={t('share.menu')}
+        type="button"
+        className="btn small"
+        disabled={none}
+        onClick={() => useUi.getState().open({ kind: 'share-connections', connections: chosen })}
+      >
+        <Share2 size={14} /> <span className="selection-label">{t('share.menu')}</span>
       </button>
       <button
         title={t('home.selection.delete')}

@@ -24,7 +24,7 @@ use crate::connections::{ConnectionStore, SavedConnection};
 use crate::diagrams::{Diagram, DiagramStore};
 use crate::environment::{self, Environment, EnvironmentSummary};
 use crate::files::{self, FileEncoding, FileInfo, SqlFile};
-use crate::share::{self, SharePreview, Shared};
+use crate::share::{self, SharePick, SharePreview, Shared, SharedConnection};
 use crate::snippets::{Snippet, SnippetStore};
 use crate::worksheets::{Worksheet, WorksheetStore};
 use crate::workspace::WorkspaceFile;
@@ -719,29 +719,32 @@ pub async fn export_environment(
     Ok(summary)
 }
 
-/// Partage d'une connexion : texte chiffré par `passphrase` (mot de passe du trousseau inclus
-/// si demandé, jamais renvoyé en clair), valable `expires_in_hours` heures (sans limite :
+/// Partage de connexions : texte chiffré par `passphrase` (mots de passe du trousseau inclus
+/// si demandés, jamais renvoyés en clair), valable `expires_in_hours` heures (sans limite :
 /// `None`).
 #[tauri::command]
-pub async fn share_connection(
+pub async fn share_connections(
     state: State<'_, AppState>,
-    id: String,
+    ids: Vec<String>,
     passphrase: String,
-    include_password: bool,
+    include_passwords: bool,
     expires_in_hours: Option<u32>,
 ) -> CmdResult<String> {
-    let saved = state.connections.get(&id)?;
-    let password = if include_password && saved.has_password {
-        state.connections.password(&id)?
-    } else {
-        None
-    };
+    let mut connections = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let saved = state.connections.get(id)?;
+        let password = if include_passwords && saved.has_password {
+            state.connections.password(id)?
+        } else {
+            None
+        };
+        let mut config = saved.config;
+        config.id = String::new();
+        connections.push(SharedConnection { config, password });
+    }
     let now = chrono::Utc::now().timestamp_millis();
-    let mut config = saved.config;
-    config.id = String::new();
     let shared = Shared {
-        config,
-        password,
+        connections,
         shared_at: now,
         expires_at: expires_in_hours.map(|h| now + i64::from(h) * 3_600_000),
     };
@@ -761,28 +764,51 @@ async fn open_share(text: String, passphrase: String) -> CmdResult<Shared> {
     .map_err(|e| datanuki_core::err!(Task).detail(e))?
 }
 
-/// Contenu d'un partage (phrase de passe vérifiée), avant de l'importer : jamais le mot de
-/// passe lui-même.
+/// Contenu d'un partage (phrase de passe vérifiée), avant de l'importer : jamais les
+/// mots de passe eux-mêmes.
 #[tauri::command]
 pub async fn inspect_share(text: String, passphrase: String) -> CmdResult<SharePreview> {
     Ok(open_share(text, passphrase).await?.preview())
 }
 
-/// Importe une connexion partagée (sous `name` si donné), son mot de passe au trousseau.
+/// Partage importé : connexions ajoutées, et celles qui n'ont pas pu l'être.
+#[derive(serde::Serialize)]
+pub struct ImportedShare {
+    pub saved: Vec<SavedConnection>,
+    pub failed: Vec<FailedImport>,
+}
+
+#[derive(serde::Serialize)]
+pub struct FailedImport {
+    pub name: String,
+    pub error: Error,
+}
+
+/// Importe les connexions choisies d'un partage, leurs mots de passe au trousseau. Une
+/// connexion refusée (trousseau verrouillé…) n'empêche pas les autres.
 #[tauri::command]
 pub async fn import_share(
     state: State<'_, AppState>,
     text: String,
     passphrase: String,
-    name: Option<String>,
-) -> CmdResult<SavedConnection> {
-    let shared = open_share(text, passphrase).await?;
-    let mut config = shared.config;
-    config.id = String::new();
-    if let Some(name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
-        config.name = name;
+    picks: Vec<SharePick>,
+) -> CmdResult<ImportedShare> {
+    let chosen = open_share(text, passphrase).await?.pick(&picks)?;
+    let mut imported = ImportedShare {
+        saved: Vec::new(),
+        failed: Vec::new(),
+    };
+    for connection in chosen {
+        let name = connection.config.name.clone();
+        match state
+            .connections
+            .save(connection.config, connection.password)
+        {
+            Ok(saved) => imported.saved.push(saved),
+            Err(error) => imported.failed.push(FailedImport { name, error }),
+        }
     }
-    state.connections.save(config, shared.password)
+    Ok(imported)
 }
 
 async fn read_environment(
@@ -1236,6 +1262,15 @@ pub async fn table_objects(
         .sessions
         .table_objects(&session_id, &schema, &table, kind)
         .await
+}
+
+#[tauri::command]
+pub async fn table_states(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+) -> CmdResult<Vec<DbObject>> {
+    state.sessions.table_states(&session_id, &schema).await
 }
 
 #[tauri::command]

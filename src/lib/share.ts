@@ -1,11 +1,16 @@
-// Partage d'une connexion : phrase de passe proposée, texte reçu retrouvé dans un message
-// collé, QR code (tracé SVG, image PNG) et lecture d'un QR code dans une image. Le
+// Partage de connexions : phrase de passe proposée, texte reçu retrouvé dans un message
+// collé ou dans un fichier, QR code (tracé SVG, image PNG) et lecture d'un QR code dans une image. Le
 // chiffrement est fait par le moteur (`share.rs`). Logique testée (`share.test.ts`).
 
 import qrcode from 'qrcode-generator';
 
-/** Début du texte d'un partage (format et version). */
-export const SHARE_PREFIX = 'DNK1.';
+/** Extension d'un partage enregistré en fichier (le texte, tel quel). */
+export const SHARE_EXTENSION = 'dnk';
+/**
+ * Longueur maximale d'un texte en QR code (le plus grand, niveau de correction M) : quelques
+ * connexions. Au-delà, le partage s'envoie en texte ou en fichier.
+ */
+export const MAX_QR_LENGTH = 2331;
 /** Longueur minimale d'une phrase de passe (comme le moteur). */
 export const MIN_PASSPHRASE = 8;
 /** Durées de validité proposées, en heures ; `null` : sans limite. */
@@ -36,14 +41,17 @@ export function generatePassphrase(
 
 /**
  * Texte d'un partage trouvé dans un message collé (phrase d'accompagnement, retours à la
- * ligne d'une messagerie) ; `null` s'il n'y en a pas.
+ * ligne d'une messagerie, jusqu'à une ligne vide) ; `null` s'il n'y en a pas.
  */
 export function extractShare(text: string): string | null {
-  const found = /DNK1\.[A-Za-z0-9_\-\r\n]+/.exec(text);
+  const found = /DNK[12]\.[\w-]+(?:\r?\n[\w-]+)*/.exec(text);
   if (!found) return null;
   const share = found[0].replace(/\s+/g, '');
-  return share.length > SHARE_PREFIX.length ? share : null;
+  return share.length > 'DNK1.'.length ? share : null;
 }
+
+/** Le partage tient-il dans un QR code ? */
+export const fitsQr = (text: string) => text.length <= MAX_QR_LENGTH;
 
 /** Modules d'un QR code (niveau de correction M : lisible même un peu abîmé). */
 export function qrModules(text: string): boolean[][] {
@@ -76,6 +84,13 @@ export function qrPath(modules: boolean[][], margin = 4): string {
   });
   return parts.join('');
 }
+
+/**
+ * Largeur d'affichage d'un QR code de `count` modules (zone de silence comprise), en pixels :
+ * un nombre entier par module, deux au moins, sinon une capture d'écran ne se relit pas.
+ */
+export const qrWidth = (count: number, wanted = 280) =>
+  count * Math.max(2, Math.floor(wanted / count));
 
 /** Couleurs du QR code, lues dans le thème (`--qr-ink`, `--qr-paper`). */
 function qrColors() {
@@ -131,6 +146,17 @@ export async function readQrImage(image: Blob): Promise<string | null> {
   return found ? extractShare(found.data) : null;
 }
 
+/**
+ * Partage contenu dans un fichier reçu : QR code d'une image, sinon texte d'un fichier
+ * enregistré par Datanuki ; `null` s'il n'y en a pas.
+ */
+export async function readShareFile(file: File): Promise<string | null> {
+  if (file.type.startsWith('image/')) return readQrImage(file);
+  // Un partage pèse quelques Kio : inutile de lire un gros fichier choisi par erreur.
+  if (file.size > 5_000_000) return null;
+  return extractShare(await file.text());
+}
+
 /** Nom libre pour une connexion importée : « Ventes », sinon « Ventes (2) »… */
 export function uniqueName(name: string, taken: string[]): string {
   const used = new Set(taken.map((n) => n.toLowerCase()));
@@ -139,4 +165,14 @@ export function uniqueName(name: string, taken: string[]): string {
     const candidate = `${name} (${i})`;
     if (!used.has(candidate.toLowerCase())) return candidate;
   }
+}
+
+/** Noms libres pour plusieurs connexions importées, différents aussi entre eux. */
+export function uniqueNames(names: string[], taken: string[]): string[] {
+  const used = [...taken];
+  return names.map((name) => {
+    const free = uniqueName(name, used);
+    used.push(free);
+    return free;
+  });
 }

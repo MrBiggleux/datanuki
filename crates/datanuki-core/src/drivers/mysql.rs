@@ -760,7 +760,8 @@ impl Driver for MySqlDriver {
                  CONCAT(IF(EVENT_TYPE = 'RECURRING', \
                    CONCAT('EVERY ', INTERVAL_VALUE, ' ', INTERVAL_FIELD), \
                    CONCAT('AT ', EXECUTE_AT)), \
-                   IF(STATUS = 'ENABLED', '', CONCAT(' · ', STATUS))) \
+                   IF(STATUS IN ('ENABLED', 'DISABLED'), '', CONCAT(' · ', STATUS))), \
+                 IF(STATUS = 'ENABLED', NULL, 'disabled') \
                  FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ? ORDER BY EVENT_NAME",
                 false,
             ),
@@ -786,7 +787,8 @@ impl Driver for MySqlDriver {
                 } else if !r[2].is_empty() {
                     object = object.detail(&r[2]);
                 }
-                object
+                // Évènements seulement : la seule requête à quatre colonnes.
+                object.state(r.get(3).map(String::as_str))
             })
             .collect())
     }

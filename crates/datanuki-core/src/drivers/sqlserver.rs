@@ -980,6 +980,15 @@ fn index_ddl() -> String {
 
 const OBJECT_ID: &str = "OBJECT_ID(QUOTENAME(@P1) + '.' + QUOTENAME(@P2))";
 
+/// État d'une clé étrangère ou d'une contrainte CHECK (alias `k`) : une contrainte désactivée
+/// n'est jamais fiable, l'inverse arrive après une réactivation sans WITH CHECK.
+fn constraint_state(k: &str) -> String {
+    format!(
+        "CASE WHEN {k}.is_disabled = 1 THEN 'disabled' \
+         WHEN {k}.is_not_trusted = 1 THEN 'not-validated' END"
+    )
+}
+
 #[async_trait]
 impl Driver for SqlServerDriver {
     fn provider(&self) -> Provider {
@@ -1360,7 +1369,7 @@ impl Driver for SqlServerDriver {
                  FROM sys.objects o WHERE o.type IN ('FN', 'IF', 'TF', 'FS', 'FT') AND 1 = 1"
             }
             ObjectKind::Trigger => {
-                "SELECT o.name, p.name FROM sys.triggers o
+                "SELECT o.name, p.name, CASE WHEN o.is_disabled = 1 THEN 'disabled' END FROM sys.triggers o
                  JOIN sys.objects p ON p.object_id = o.parent_id"
             }
             ObjectKind::Sequence => "SELECT o.name, CAST(NULL AS nvarchar(1)) FROM sys.sequences o",
@@ -1391,7 +1400,10 @@ impl Driver for SqlServerDriver {
                 let extra = r.try_get::<&str, _>(1).ok().flatten().unwrap_or_default();
                 let object = DbObject::new(schema, name, kind);
                 match kind {
-                    ObjectKind::Trigger => object.parent(extra),
+                    // Seule requête à trois colonnes : les autres objets n'ont pas d'état.
+                    ObjectKind::Trigger => object
+                        .parent(extra)
+                        .state(r.try_get::<&str, _>(2).ok().flatten()),
                     ObjectKind::Table | ObjectKind::View => object.comment(Some(extra.into())),
                     _ => object.detail(extra),
                 }
@@ -1535,25 +1547,30 @@ impl Driver for SqlServerDriver {
                      JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
                      WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id
                        AND ic.is_included_column = 0
-                     ORDER BY ic.key_ordinal FOR XML PATH('')), 1, 2, '')
+                     ORDER BY ic.key_ordinal FOR XML PATH('')), 1, 2, ''),
+                   CASE WHEN i.is_disabled = 1 THEN 'disabled' END
                  FROM sys.indexes i WHERE i.object_id = {OBJECT_ID} AND i.name IS NOT NULL
                  ORDER BY i.is_primary_key DESC, i.name"
             ),
             ObjectKind::ForeignKey => format!(
                 "SELECT f.name, CAST(0 AS bit), CAST(0 AS bit),
-                   OBJECT_SCHEMA_NAME(f.referenced_object_id) + '.' + OBJECT_NAME(f.referenced_object_id)
-                 FROM sys.foreign_keys f WHERE f.parent_object_id = {OBJECT_ID} ORDER BY f.name"
+                   OBJECT_SCHEMA_NAME(f.referenced_object_id) + '.' + OBJECT_NAME(f.referenced_object_id),
+                   {}
+                 FROM sys.foreign_keys f WHERE f.parent_object_id = {OBJECT_ID} ORDER BY f.name",
+                constraint_state("f")
             ),
             ObjectKind::Constraint => format!(
-                "SELECT k.name, CAST(0 AS bit), CAST(0 AS bit), k.definition
+                "SELECT k.name, CAST(0 AS bit), CAST(0 AS bit), k.definition, {}
                  FROM sys.check_constraints k WHERE k.parent_object_id = {OBJECT_ID}
                  UNION ALL
-                 SELECT k.name, CAST(0 AS bit), CAST(1 AS bit), 'UNIQUE'
+                 SELECT k.name, CAST(0 AS bit), CAST(1 AS bit), 'UNIQUE', NULL
                  FROM sys.key_constraints k WHERE k.parent_object_id = {OBJECT_ID} AND k.type = 'UQ'
-                 ORDER BY 1"
+                 ORDER BY 1",
+                constraint_state("k")
             ),
             ObjectKind::Trigger => format!(
-                "SELECT t.name, CAST(0 AS bit), CAST(0 AS bit), CAST(NULL AS nvarchar(1))
+                "SELECT t.name, CAST(0 AS bit), CAST(0 AS bit), CAST(NULL AS nvarchar(1)),
+                   CASE WHEN t.is_disabled = 1 THEN 'disabled' END
                  FROM sys.triggers t WHERE t.parent_id = {OBJECT_ID} ORDER BY t.name"
             ),
             _ => return Ok(Vec::new()),
@@ -1580,6 +1597,41 @@ impl Driver for SqlServerDriver {
                 DbObject::new(schema, name, object_kind)
                     .parent(table)
                     .detail(detail)
+                    .state(r.try_get::<&str, _>(4).ok().flatten())
+            })
+            .collect())
+    }
+
+    async fn table_states(&mut self, schema: &str) -> Result<Vec<DbObject>> {
+        let sql = format!(
+            "SELECT s.kind, s.name, t.name, s.detail, s.state FROM sys.tables t JOIN (
+               SELECT 'foreign-key' AS kind, f.name, f.parent_object_id AS table_id,
+                 N'→ ' + OBJECT_SCHEMA_NAME(f.referenced_object_id) + '.' + OBJECT_NAME(f.referenced_object_id) AS detail,
+                 {} AS state FROM sys.foreign_keys f
+               UNION ALL
+               SELECT 'constraint', k.name, k.parent_object_id, k.definition, {} FROM sys.check_constraints k
+               UNION ALL
+               SELECT 'index', i.name, i.object_id, NULL, 'disabled'
+               FROM sys.indexes i WHERE i.is_disabled = 1 AND i.name IS NOT NULL
+             ) s ON s.table_id = t.object_id
+             WHERE t.schema_id = SCHEMA_ID(@P1) AND s.state IS NOT NULL ORDER BY t.name, s.name",
+            constraint_state("f"),
+            constraint_state("k"),
+        );
+        let rows = self.rows(&sql, &[&schema]).await?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let text = |i: usize| r.try_get::<&str, _>(i).ok().flatten();
+                let kind = match text(0) {
+                    Some("foreign-key") => ObjectKind::ForeignKey,
+                    Some("index") => ObjectKind::Index,
+                    _ => ObjectKind::Constraint,
+                };
+                DbObject::new(schema, text(1).unwrap_or_default(), kind)
+                    .parent(text(2).unwrap_or_default())
+                    .detail(text(3).unwrap_or_default())
+                    .state(text(4))
             })
             .collect())
     }

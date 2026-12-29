@@ -1498,6 +1498,13 @@ impl Sessions {
         reader.done(result)
     }
 
+    pub async fn table_states(&self, session_id: &str, schema: &str) -> Result<Vec<DbObject>> {
+        let session = self.session(session_id)?;
+        let mut reader = session.reader().await;
+        let result = reader.driver().table_states(schema).await;
+        reader.done(result)
+    }
+
     pub async fn completion(&self, session_id: &str, schema: &str) -> Result<Vec<TableColumns>> {
         let session = self.session(session_id)?;
         let mut reader = session.editor_reader().await;

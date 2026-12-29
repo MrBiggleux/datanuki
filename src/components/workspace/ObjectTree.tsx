@@ -18,6 +18,8 @@ import {
   FileCode2,
   Folder,
   FolderOpen,
+  Funnel,
+  X,
   EyeOff,
   FolderGit2,
   GitCompareArrows,
@@ -61,6 +63,13 @@ import { insertIntoSheet } from '../../lib/editors';
 import { COMMENTS } from '../../lib/ddl/comment';
 import { DROPPABLE } from '../../lib/dependencies';
 import { COMPILE_TYPES } from '../../lib/invalidObjects';
+import {
+  filterObjects,
+  matchesStatus,
+  STATUS_CHOICES,
+  statusesOf,
+  type StatusChoice,
+} from '../../lib/objectState';
 import { recompileObject } from '../../lib/invalidActions';
 import { runPackageTests } from '../../lib/utplsqlActions';
 import {
@@ -105,13 +114,14 @@ import {
   type Loaded,
   type TreeTab,
 } from '../../store/tree';
-import { openMenu, type MenuEntry, type MenuItem } from '../Menu';
+import { openMenu, openMenuBelow, type MenuEntry, type MenuItem } from '../Menu';
 import { useUi } from '../../store/ui';
 import { useIsConstantPackage } from '../../hooks/useConstantPackages';
 import { refreshConstants, toggleConstantPackage } from '../../lib/constantActions';
 import { bookmarksOf, isBookmarked, useBookmarks, type Bookmark } from '../../store/bookmarks';
 import { ColumnIcon, ObjectIcon } from '../objectIcons';
 import { Spinner } from '../ui';
+import { StatusIcon, StatusMarks } from './StatusMarks';
 import {
   categoryCommands,
   objectCommands,
@@ -132,6 +142,10 @@ type TreeRow =
       schema: string;
       kind: ObjectKind;
       loaded?: Loaded<DbObject>;
+      /** Dépliée, par l'utilisateur ou par un filtre qui y a trouvé quelque chose. */
+      open: boolean;
+      /** Nombre affiché : tous ses objets, ou ceux que retient le filtre par état. */
+      count?: number;
     }
   | {
       type: 'object';
@@ -141,6 +155,8 @@ type TreeRow =
       expandable: boolean;
       /** Ligne du dossier « Signets » (schéma affiché, préfixe `b` des clés). */
       bookmark?: boolean;
+      /** Contrainte, clé ou index listé sous sa table par le filtre : son nom d'abord. */
+      flagged?: boolean;
     }
   /**
    * Dossier des signets, ouvert par défaut : sa clé (`bm-closed`) marque l'état replié.
@@ -162,7 +178,8 @@ type TreeRow =
       type: 'status';
       key: string;
       depth: number;
-      status: 'loading' | 'empty' | 'error';
+      /** `no-status` : aucun objet du schéma n'a les états choisis. */
+      status: 'loading' | 'empty' | 'error' | 'no-status';
       error?: unknown;
     };
 
@@ -174,7 +191,7 @@ const EXPANDABLE: ObjectKind[] = ['table', 'view', 'materialized-view'];
 const hasDefinition = (kind: ObjectKind) =>
   !EXPANDABLE.includes(kind) && !['column', 'foreign-key', 'constraint'].includes(kind);
 
-/** Aplatis les nœuds dépliés en lignes, avec le filtre sur les noms d'objets. */
+/** Aplatis les nœuds dépliés en lignes, avec les filtres sur le nom et l'état des objets. */
 function flatten(
   tree: TreeTab,
   provider: Provider,
@@ -183,6 +200,7 @@ function flatten(
 ): TreeRow[] {
   const rows: TreeRow[] = [];
   const filter = tree.filter.trim().toLowerCase();
+  const { statuses } = tree;
   const status = (
     key: string,
     depth: number,
@@ -263,9 +281,21 @@ function flatten(
     const key = `s|${schema.name}`;
     rows.push({ type: 'schema', key, depth, schema });
     if (!tree.expanded[key]) return;
+    const before = rows.length;
     for (const kind of CATEGORIES[provider]) {
       const catKey = `k|${schema.name}|${kind}`;
       const loaded = tree.objects[objectsKey(schema.name, kind)];
+      // Filtre par état : une table y répond par ses contraintes, clés et index, lus à part.
+      const byState = statuses.length > 0;
+      const states = byState && kind === 'table' ? tree.tableStates[schema.name] : undefined;
+      const reading = byState && kind === 'table' && states?.status !== 'done';
+      const found = filterObjects(loaded?.items ?? [], filter, statuses, states?.items);
+      // Catégorie lue où aucun objet n'a les états choisis : masquée.
+      if (byState && !reading && loaded?.status === 'done' && !found.length) continue;
+      const open =
+        !!tree.expanded[catKey] ||
+        (filter !== '' && !!loaded?.items.length) ||
+        (byState && (found.length > 0 || states?.status === 'error'));
       rows.push({
         type: 'category',
         key: catKey,
@@ -273,19 +303,32 @@ function flatten(
         schema: schema.name,
         kind,
         loaded,
+        open,
+        count: loaded?.status !== 'done' ? undefined : byState ? found.length : loaded.items.length,
       });
-      if (!tree.expanded[catKey] && !(filter && loaded?.items.length)) continue;
-      const items = (loaded?.items ?? []).filter(
-        (o) => !filter || o.name.toLowerCase().includes(filter),
-      );
-      if (!status(catKey, depth + 2, loaded, items.length === 0)) continue;
-      for (const object of items) {
+      if (!open) continue;
+      if (!status(catKey, depth + 2, loaded, found.length === 0 && !reading)) continue;
+      for (const { object, flagged } of found) {
         const objectKey = `x|${schema.name}|${kind}|${object.name}`;
         const expandable = EXPANDABLE.includes(kind) || !!object.parts;
         rows.push({ type: 'object', key: objectKey, depth: depth + 2, object, expandable });
         if (expandable && tree.expanded[objectKey]) children(objectKey, object, depth + 3);
+        // Table retenue pour ses contraintes : montrées sans avoir à la déplier.
+        else
+          for (const child of flagged)
+            rows.push({
+              type: 'object',
+              key: `y|${objectKey}|${child.kind}|${child.name}`,
+              depth: depth + 3,
+              object: child,
+              expandable: false,
+              flagged: true,
+            });
       }
+      if (reading) status(`${catKey}#y`, depth + 2, states, false);
     }
+    if (rows.length === before)
+      rows.push({ type: 'status', key: `${key}#n`, depth: depth + 1, status: 'no-status' });
   };
 
   const schemas = tree.schemas;
@@ -302,7 +345,14 @@ function flatten(
         const known = tree.objects[objectsKey(marked.schema, marked.kind)]?.items.find(
           (o) => o.name === marked.name,
         );
-        const object: DbObject = { ...marked, invalid: known?.invalid, parts: known?.parts };
+        const object: DbObject = {
+          ...marked,
+          invalid: known?.invalid,
+          states: known?.states,
+          parts: known?.parts,
+        };
+        // Objet pas encore lu : son état est inconnu, il ne répond à aucun.
+        if (statuses.length && !(known && matchesStatus(object, statuses))) continue;
         const key = `bx|${object.schema}|${object.kind}|${object.name}|${object.parent ?? ''}`;
         const expandable = EXPANDABLE.includes(object.kind) || !!object.parts;
         rows.push({ type: 'object', key, depth: 1, object, expandable, bookmark: true });
@@ -412,7 +462,10 @@ export function ObjectTree({
     for (const key of Object.keys(tree.expanded)) {
       const [type, schema, a, ...rest] = key.split('|');
       const b = rest.join('|');
-      if (type === 's' && tree.filter) for (const k of CATEGORIES[provider]) objects(schema, k);
+      if (type === 's' && (tree.filter || tree.statuses.length))
+        for (const k of CATEGORIES[provider]) objects(schema, k);
+      if (type === 's' && tree.statuses.length && !tree.tableStates[schema])
+        void store.loadTableStates(tabId, schema);
       // k|schéma|sorte : dossier d'une catégorie.
       if (type === 'k') objects(schema, a as ObjectKind);
       // x|schéma|sorte|nom : table ou vue dépliée (colonnes, et sous-dossiers d'une table) ;
@@ -430,7 +483,17 @@ export function ObjectTree({
         else children(schema, table, kind);
       }
     }
-  }, [tree.expanded, tree.filter, tree.objects, tree.columns, connected, provider, tabId]);
+  }, [
+    tree.expanded,
+    tree.filter,
+    tree.statuses,
+    tree.objects,
+    tree.columns,
+    tree.tableStates,
+    connected,
+    provider,
+    tabId,
+  ]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -471,6 +534,18 @@ export function ObjectTree({
             onChange={(e) => useTree.getState().setFilter(tabId, e.target.value)}
           />
         </label>
+        {STATUS_CHOICES[provider].length > 0 && (
+          <button
+            type="button"
+            className={`icon-btn small${tree.statuses.length ? ' active' : ''}`}
+            title={t(tree.statuses.length ? 'objectState.active' : 'objectState.filter')}
+            aria-label={t('objectState.filter')}
+            aria-haspopup="menu"
+            onClick={(e) => openMenuBelow(e.currentTarget, statusMenu(t, tabId, provider))}
+          >
+            <Funnel size={14} />
+          </button>
+        )}
         {realEngine && connection && isDataConnection(connection) && (
           <button
             type="button"
@@ -518,6 +593,27 @@ export function ObjectTree({
           <RefreshCw size={14} />
         </button>
       </div>
+      {tree.statuses.length > 0 && (
+        <div className="tree-statuses">
+          {tree.statuses.map((status) => {
+            const name = t(`objectState.names.${status}`);
+            return (
+              <button
+                key={status}
+                type="button"
+                className="tree-status-chip"
+                title={t('objectState.remove', { name })}
+                aria-label={t('objectState.remove', { name })}
+                onClick={() => toggleStatus(tabId, provider, status)}
+              >
+                <StatusIcon status={status} />
+                {name}
+                <X size={11} aria-hidden />
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="tree-scroll" ref={scrollRef} role="tree">
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {virtualizer.getVirtualItems().map((item) => {
@@ -530,7 +626,7 @@ export function ObjectTree({
                 provider={provider}
                 connectionId={connectionId}
                 schemaFilter={schemaFilter}
-                expanded={!!tree.expanded[row.key]}
+                expanded={row.type === 'category' ? row.open : !!tree.expanded[row.key]}
                 style={{ transform: `translateY(${item.start}px)`, height: rowHeight }}
                 onToggle={() => toggle(row)}
               />
@@ -540,6 +636,44 @@ export function ObjectTree({
       </div>
     </div>
   );
+}
+
+/** Ajoute ou retire un état du filtre, gardés dans l'ordre du menu. */
+function toggleStatus(tabId: string, provider: Provider, choice: StatusChoice) {
+  const store = useTree.getState();
+  const current = store.byTab[tabId]?.statuses ?? [];
+  store.setStatuses(
+    tabId,
+    STATUS_CHOICES[provider].filter((s) => current.includes(s) !== (s === choice)),
+  );
+}
+
+/**
+ * Menu du filtre par état : cases à cocher, le menu reste ouvert pour en choisir plusieurs.
+ *
+ * Astuce React : le menu reçoit des données, pas un composant abonné au store ; `stay` les
+ * recalcule après chaque clic, à partir du store qui vient de changer.
+ */
+function statusMenu(t: Translate, tabId: string, provider: Provider): MenuItem[] {
+  const current = useTree.getState().byTab[tabId]?.statuses ?? [];
+  return [
+    `#${t('objectState.title')}`,
+    ...STATUS_CHOICES[provider].map((status) => ({
+      label: t(`objectState.names.${status}`),
+      title: t(`objectState.hints.${status}`),
+      icon: <StatusIcon status={status} size={14} />,
+      checked: current.includes(status),
+      onClick: () => toggleStatus(tabId, provider, status),
+      stay: () => statusMenu(t, tabId, provider),
+    })),
+    '-',
+    {
+      label: t('objectState.clear'),
+      icon: <X size={14} />,
+      disabled: !current.length,
+      onClick: () => useTree.getState().setStatuses(tabId, []),
+    },
+  ];
 }
 
 function TreeRowView({
@@ -589,7 +723,9 @@ function TreeRowView({
               ? t('workspace.tree.loading')
               : row.status === 'empty'
                 ? t('workspace.tree.empty')
-                : t('workspace.tree.error')}
+                : row.status === 'no-status'
+                  ? t('objectState.none')
+                  : t('workspace.tree.error')}
           </span>
         </div>
       );
@@ -762,7 +898,6 @@ function TreeRowView({
       );
     case 'category': {
       const Icon = expanded ? FolderOpen : Folder;
-      const count = row.loaded?.status === 'done' ? row.loaded.items.length : undefined;
       return (
         <div
           {...common}
@@ -808,7 +943,7 @@ function TreeRowView({
           {row.loaded?.status === 'loading' ? (
             <Spinner size={10} />
           ) : (
-            count !== undefined && <span className="tree-count">{count}</span>
+            row.count !== undefined && <span className="tree-count">{row.count}</span>
           )}
         </div>
       );
@@ -898,12 +1033,15 @@ function TreeRowView({
           <span className="tree-chevron-space" />
           <PartIcon part={part.part} size={14} />
           <span className="ellipsis">{t(`workspace.tree.parts.${part.part}`)}</span>
-          {part.invalid && <CircleAlert size={12} className="tree-invalid" />}
+          {part.invalid && (
+            <StatusIcon status={object.states?.includes('error') ? 'error' : 'invalid'} />
+          )}
         </div>
       );
     }
     case 'object': {
       const object = row.object;
+      const statuses = statusesOf(object);
       const qualified = qualifiedName(provider, object);
       const isData = EXPANDABLE.includes(object.kind);
       const hasSource = !['column', 'foreign-key', 'constraint'].includes(object.kind);
@@ -1085,7 +1223,7 @@ function TreeRowView({
       return (
         <div
           {...common}
-          className={`tree-row tree-object${object.invalid ? ' invalid' : ''}`}
+          className={['tree-row tree-object', ...statuses.map((s) => `is-${s}`)].join(' ')}
           aria-expanded={row.expandable ? expanded : undefined}
           // Tables et vues : glisser-déposer au pointeur (diagrammes, éditeur) ; les autres
           // objets, glisser-déposer du navigateur vers l'éditeur.
@@ -1134,9 +1272,9 @@ function TreeRowView({
           {constants && (
             <Pi size={11} className="tree-constants-icon" aria-label={t('constants.badge')} />
           )}
-          {object.invalid && <CircleAlert size={12} className="tree-invalid" />}
+          <StatusMarks statuses={statuses} />
           {row.bookmark && <span className="tree-detail">{object.schema}</span>}
-          {!row.bookmark && (object.detail || object.parent) && (
+          {!row.bookmark && !row.flagged && (object.detail || object.parent) && (
             <span className="tree-detail">
               {object.kind === 'trigger' || (object.kind === 'index' && !object.detail)
                 ? object.parent

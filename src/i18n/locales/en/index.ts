@@ -34,6 +34,7 @@ import { constants } from './constants';
 import { gridFormat } from './gridFormat';
 import { share } from './share';
 import { invalid } from './invalid';
+import { objectState } from './objectState';
 import { treeCommands } from './treeCommands';
 import { listen } from './listen';
 import { watches } from './watches';
@@ -102,6 +103,7 @@ export const en: Messages = {
   share,
   compile,
   invalid,
+  objectState,
   treeCommands,
   listen,
   watches,

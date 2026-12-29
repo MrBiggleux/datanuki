@@ -661,6 +661,20 @@ END secure_dml;
 `,
   },
   {
+    // Désactivé au départ (`disabledTriggers` de `demo.ts`), comme dans le schéma HR d'Oracle.
+    schema: 'HR',
+    name: 'SECURE_EMPLOYEES',
+    kind: 'trigger',
+    parent: 'EMPLOYEES',
+    source: `CREATE OR REPLACE TRIGGER secure_employees
+  BEFORE INSERT OR UPDATE OR DELETE ON employees
+BEGIN
+  secure_dml;
+END secure_employees;
+/
+`,
+  },
+  {
     schema: 'HR',
     name: 'GET_SENIORITY',
     params: [p('', 'NUMBER', 'return'), p('P_HIRE_DATE', 'DATE')],

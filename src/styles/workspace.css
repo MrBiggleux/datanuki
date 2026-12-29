@@ -374,9 +374,69 @@ button.compile-error:hover .compile-error-line {
 .tree-status.status-error {
   color: var(--error);
 }
-.tree-object.invalid > .ellipsis {
-  text-decoration: underline wavy var(--error);
+.tree-object:is(.is-error, .is-invalid) > .ellipsis {
+  text-decoration: underline wavy var(--warn);
   text-underline-offset: 3px;
+}
+.tree-object.is-error > .ellipsis {
+  text-decoration-color: var(--error);
+}
+.tree-object:is(.is-disabled, .is-unusable) > .ellipsis {
+  color: var(--text-muted);
+}
+.tree-object:is(.is-disabled, .is-unusable) > .object-icon {
+  opacity: 0.55;
+}
+.tree-state {
+  display: inline-flex;
+  flex: none;
+}
+.status-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+.status-icon:is(.is-error, .is-unusable) {
+  color: var(--error);
+}
+.status-icon:is(.is-invalid, .is-not-validated, .is-stale) {
+  color: var(--warn);
+}
+.status-icon.is-normal {
+  color: var(--ok);
+}
+/* Filtre par état : pastilles sous la barre, un clic en retire une. */
+.tree-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 8px 6px;
+}
+.tree-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg-elev-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  animation: tree-status-chip-in 0.16s var(--ease);
+  transition:
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+.tree-status-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+@keyframes tree-status-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
 }
 .tree-bookmark-icon {
   flex: none;
@@ -424,13 +484,13 @@ button.compile-error:hover .compile-error-line {
 .tree-bookmark-btn.on svg {
   fill: currentColor;
 }
-.tree-constants-icon {
-  flex: none;
-  color: var(--accent);
-}
 .tree-invalid {
   color: var(--error);
   flex: none;
+}
+.tree-constants-icon {
+  flex: none;
+  color: var(--accent);
 }
 
 /* ── Feuilles et barre d'outils ──────────────────────────────────────────── */

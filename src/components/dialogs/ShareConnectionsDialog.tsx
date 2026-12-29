@@ -1,4 +1,13 @@
-import { Copy, Download, KeyRound, QrCode, RefreshCw, Share2 } from 'lucide-react';
+import {
+  Copy,
+  Download,
+  FileDown,
+  KeyRound,
+  LockKeyhole,
+  QrCode,
+  RefreshCw,
+  Share2,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { currentLocale, useT } from '../../i18n';
@@ -6,11 +15,14 @@ import { backend } from '../../lib/backend';
 import { connectionTarget } from '../../lib/format';
 import {
   EXPIRY_HOURS,
+  fitsQr,
   generatePassphrase,
   MIN_PASSPHRASE,
   qrModules,
   qrPath,
   qrPng,
+  qrWidth,
+  SHARE_EXTENSION,
   type ExpiryHours,
 } from '../../lib/share';
 import type { SavedConnection } from '../../lib/types';
@@ -28,6 +40,7 @@ function QrImage({ text, label }: { text: string; label: string }) {
   return (
     <svg
       className="share-qr"
+      style={{ width: qrWidth(size) }}
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label={label}
@@ -39,20 +52,27 @@ function QrImage({ text, label }: { text: string; label: string }) {
   );
 }
 
+/** Mot de passe enregistré, que le partage peut emporter. */
+const hasSecret = (c: SavedConnection) => c.hasPassword && !c.integrated;
+
 /**
- * Partager une connexion : sa configuration, et son mot de passe si demandé, chiffrées par
- * le moteur avec une phrase de passe proposée (modifiable). Résultat en texte à copier et en
- * QR code (à l'écran ou enregistré en PNG) ; la phrase se transmet par un autre canal.
+ * Partager une ou plusieurs connexions : leur configuration, et leurs mots de passe si
+ * demandés, chiffrés par le moteur avec une phrase de passe proposée (modifiable). Résultat
+ * en texte à copier, en fichier et, s'il n'est pas trop long, en QR code (à l'écran ou
+ * enregistré en PNG) ; la phrase se transmet par un autre canal.
  */
-export function ShareConnectionDialog({
-  connection,
+export function ShareConnectionsDialog({
+  connections,
   onClose,
 }: {
-  connection: SavedConnection;
+  connections: SavedConnection[];
   onClose: () => void;
 }) {
   const t = useT();
-  const canIncludePassword = connection.hasPassword && !connection.integrated;
+  const count = connections.length;
+  const one = count === 1 ? connections[0] : null;
+  const secrets = connections.filter(hasSecret).length;
+  const canIncludePassword = secrets > 0;
   const [includePassword, setIncludePassword] = useState(canIncludePassword);
   const [expiry, setExpiry] = useState<ExpiryHours>(24);
   // Astuce React : une fonction passée à useState n'est appelée qu'au premier rendu.
@@ -72,8 +92,8 @@ export function ShareConnectionDialog({
   const create = async () => {
     setBusy(true);
     try {
-      const text = await backend.shareConnection(
-        connection.id,
+      const text = await backend.shareConnections(
+        connections.map((c) => c.id),
         passphrase,
         includePassword && canIncludePassword,
         expiry,
@@ -89,14 +109,22 @@ export function ShareConnectionDialog({
   const copy = (text: string, done: string) =>
     void navigator.clipboard.writeText(text).then(() => notify.flash(done));
 
-  const savePng = async () => {
+  /** Enregistre le partage : image du QR code, ou fichier du texte (à joindre à un message). */
+  const save = async (as: 'png' | 'file') => {
     if (!shared) return;
-    const name = `${connection.name.replace(/[\\/:*?"<>|]+/g, '_')}.png`;
-    const path = await backend.pickSavePath(t('share.savePngTitle'), name, 'png');
+    const extension = as === 'png' ? 'png' : SHARE_EXTENSION;
+    const base = one ? one.name.replace(/[\\/:*?"<>|]+/g, '_') : t('share.fileName', { count });
+    const path = await backend.pickSavePath(
+      t(as === 'png' ? 'share.savePngTitle' : 'share.saveFileTitle'),
+      `${base}.${extension}`,
+      extension,
+    );
     if (!path) return;
     try {
-      await backend.writeBinaryFile(path, await qrPng(qrModules(shared.text)));
-      notify.success(t('share.saved'), path);
+      const content =
+        as === 'png' ? await qrPng(qrModules(shared.text)) : new TextEncoder().encode(shared.text);
+      await backend.writeBinaryFile(path, content);
+      notify.success(t(as === 'png' ? 'share.saved' : 'share.fileSaved'), path);
     } catch (error) {
       notify.error(t('share.failed'), error);
     }
@@ -105,10 +133,10 @@ export function ShareConnectionDialog({
   return (
     <Modal
       open
-      title={t('share.title', { name: connection.name })}
+      title={one ? t('share.title', { name: one.name }) : t('share.titleMany', { count })}
       icon={<Share2 size={16} />}
       onClose={onClose}
-      width={shared ? 760 : 560}
+      width={shared ? (one ? 760 : 840) : 560}
       className="share-dialog"
       footer={
         <>
@@ -128,25 +156,46 @@ export function ShareConnectionDialog({
         </>
       }
     >
-      <div className="share-head">
-        <ProviderBadge provider={connection.provider} size={26} />
-        <div className="grow">
-          <strong>{connection.name}</strong>
-          <div className="faint mono ellipsis">{connectionTarget(connection)}</div>
+      {one ? (
+        <div className="share-head">
+          <ProviderBadge provider={one.provider} size={26} />
+          <div className="grow">
+            <strong>{one.name}</strong>
+            <div className="faint mono ellipsis">{connectionTarget(one)}</div>
+          </div>
         </div>
-      </div>
-      <p className="muted share-intro">{t('share.intro')}</p>
+      ) : (
+        <ul className="share-list">
+          {connections.map((c) => (
+            <li key={c.id} className="share-row">
+              <ProviderBadge provider={c.provider} size={18} />
+              <span className="share-row-name ellipsis">{c.name}</span>
+              <span className="faint mono ellipsis grow">{connectionTarget(c)}</span>
+              {includePassword && hasSecret(c) && (
+                <LockKeyhole size={13} className="share-row-lock" aria-label={t('share.secret')} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted share-intro">{t(one ? 'share.intro' : 'share.introMany')}</p>
       <div className="share-layout">
         <div className="share-options">
           <Setting
-            title={t('share.password')}
-            desc={canIncludePassword ? t('share.passwordDesc') : t('share.noPassword')}
+            title={t(one ? 'share.password' : 'share.passwords')}
+            desc={
+              !canIncludePassword
+                ? t(one ? 'share.noPassword' : 'share.noPasswords')
+                : one
+                  ? t('share.passwordDesc')
+                  : t('share.passwordsDesc', { count: secrets, total: count })
+            }
           >
             <Switch
               on={includePassword && canIncludePassword}
               disabled={!canIncludePassword}
               onChange={change(setIncludePassword)}
-              label={t('share.password')}
+              label={t(one ? 'share.password' : 'share.passwords')}
             />
           </Setting>
           <Setting title={t('share.expiry')}>
@@ -202,7 +251,13 @@ export function ShareConnectionDialog({
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.18 }}
           >
-            <QrImage text={shared.text} label={t('share.result')} />
+            {fitsQr(shared.text) ? (
+              <QrImage text={shared.text} label={t('share.result')} />
+            ) : (
+              <p className="share-no-qr">
+                <FileDown size={16} /> {t('share.tooLongForQr')}
+              </p>
+            )}
             <p className="faint share-validity">
               {shared.expiresAt === null
                 ? t('share.noExpiry')
@@ -225,11 +280,18 @@ export function ShareConnectionDialog({
               >
                 <Copy size={14} /> {t('share.copyText')}
               </button>
-              <button type="button" className="btn" onClick={() => void savePng()}>
-                <Download size={14} /> {t('share.savePng')}
+              <button type="button" className="btn" onClick={() => void save('file')}>
+                <FileDown size={14} /> {t('share.saveFile')}
               </button>
+              {fitsQr(shared.text) && (
+                <button type="button" className="btn" onClick={() => void save('png')}>
+                  <Download size={14} /> {t('share.savePng')}
+                </button>
+              )}
             </div>
-            <p className="faint share-scan">{t('share.scanHint')}</p>
+            <p className="faint share-scan">
+              {t(fitsQr(shared.text) ? 'share.scanHint' : 'share.openHint')}
+            </p>
           </motion.section>
         )}
       </div>

@@ -109,7 +109,7 @@ export const sr: HelpContent = {
           items: [
             '**Zakačite** vezu (čioda na njenoj pločici, jednim klikom, ili njen meni): prelazi na vrh svoje fascikle i u Jump List-u / meni Dock-a.',
             '**Ugnežđene fascikle** („Produkcija/Klijenti”): pravljenje, preimenovanje, skupljanje i prevlačenje veza iz jedne fascikle u drugu.',
-            '**Izbor** („Izaberi” na traci, ili {key:mod} + klik; Shift + klik za opseg, polje fascikle za ceo njen sadržaj, {key:mod} + A za sve prikazano): dodavanje ili uklanjanje oznaka, okruženje, fascikla, boja, kačenje, provera ili brisanje svih označenih veza odjednom; prevlačenje označene veze nosi ceo izbor u fasciklu ili van fascikli. Escape završava izbor.',
+            '**Izbor** („Izaberi” na traci, ili {key:mod} + klik; Shift + klik za opseg, polje fascikle za ceo njen sadržaj, {key:mod} + A za sve prikazano): dodavanje ili uklanjanje oznaka, okruženje, fascikla, boja, kačenje, provera, deljenje ili brisanje svih označenih veza odjednom; prevlačenje označene veze nosi ceo izbor u fasciklu ili van fascikli. Escape završava izbor.',
             'Veze su poređane **abecedno** u svakoj fascikli (zakačene na vrhu).',
             '**Oznake**: filter na početnoj strani, menjaju se iz menija veze.',
             '**Boja**: vizuelna oznaka kartica (na primer, crvena za produkciju).',
@@ -183,13 +183,15 @@ export const sr: HelpContent = {
         { type: 'h', text: 'Deljenje sa kolegom' },
         {
           type: 'p',
-          text: 'Meni veze › **Podeli…**: veza, i njena lozinka ako želite, **šifruje se** lozinkom za deljenje (predložena, može se izmeniti) i postaje tekst za kopiranje ili **QR kod** za prikaz ili čuvanje kao slika. Deljenje može da istekne posle 1 sata, 24 sata ili 7 dana.',
+          text: 'Meni veze › **Podeli…**: veza, i njena lozinka ako želite, **šifruje se** lozinkom za deljenje (predložena, može se izmeniti) i postaje tekst za kopiranje ili **QR kod** za prikaz ili čuvanje kao slika. Deljenje može da istekne posle 1 sata, 24 sata ili 7 dana. **Više veza** deli se zajedno: izaberite ih na početnoj strani pa **Podeli…**, ili meni fascikle › **Podeli veze iz fascikle…**.',
         },
         {
           type: 'list',
           items: [
             'Tekst ili QR kod pošaljite jednim kanalom, a **lozinku za deljenje drugim** (telefon, druga aplikacija za poruke): jedno bez drugog ne otkriva ništa.',
-            'Za prijem: meni „+” › **Uvezi deljenje…** (ili meni „Fajl” na početnoj strani), pa nalepite tekst, otvorite fotografiju ili snimak QR koda, ili nalepite kopiranu sliku. Tekst deljenja nalepljen direktno na početnu stranu takođe otvara ovaj prozor.',
+            'Za prijem: meni „+” › **Uvezi deljenje…** (ili meni „Fajl” na početnoj strani), pa nalepite tekst, otvorite primljenu datoteku, fotografiju ili snimak QR koda, ili nalepite kopiranu sliku. Tekst deljenja nalepljen direktno na početnu stranu takođe otvara ovaj prozor.',
+            'Preko nekoliko veza deljenje je predugačko za QR kod: kopirajte tekst ili ga **sačuvajte kao datoteku**. Za deljenje više veza primaocu je potreban Datanuki 0.10 ili noviji.',
+            'Od više primljenih veza označite one koje uvozite i po potrebi ih preimenujte; vraćaju se u svoju fasciklu. Tajna SSH tunela se nikad ne deli: primalac je sam unosi.',
             'Primljena veza se prikazuje pre uvoza (lozinka se nikad ne prikazuje); pri uvozu njena lozinka odlazi u sistemski privezak ključeva.',
           ],
         },
@@ -941,6 +943,7 @@ export const sr: HelpContent = {
             '**Zavisnosti…** (meni objekta): radni list kartice, kao dizajner tabele, sa onim što objekat koristi i što njega koristi u mini-dijagramu (klik centrira na drugi objekat, „Nazad” vraća na prethodni; ponovo otvoren pri sledećem pokretanju); „**Obriši…**” pokazuje na šta brisanje utiče, pre potvrde.',
             '**Aktivnost baza** (dugme pored zvonceta): sesije, upiti u toku, blokirane i blokirajuće sesije; upit se otkazuje ili sesija zatvara jednim klikom. Iznad, grafikon **Aktivne sesije** se popunjava pri svakom čitanju (svakih 5 s, dok je panel otvoren): sesije koje rade, složene prema tome šta rade ili čekaju (procesor, disk, potvrde, mreža, ostala čekanja, zaključavanja), za 5 ili 15 minuta; prelazak mišem daje detalje jednog trenutka. Sa servera se ne čita ništa više, a istorija ostaje u memoriji dok se Datanuki ne zatvori.',
             '**Uvezi podatke…** (meni tabele): CSV fajl ili Excel radna sveska, pregled, kolone uparene po nazivu, sve ili ništa.',
+            '**Stanje objekata**: u stablu, ikona posle naziva označava objekat sa greškama pri kompajliranju, neispravan, neupotrebljiv, isključen, neproveren ili zastareo (objašnjeno u opisu ikone), u zavisnosti od toga šta baza ume da kaže. Dugme sa **levkom** iznad stabla zadržava samo izabrana stanja, jedno ili više, u otvorenim šemama; tabela je navedena kada neko njeno ograničenje, strani ključ ili indeks ima to stanje. Klik na oznaku uklanja to stanje iz filtera.',
             '**Obeleživači** (zvezdica pri prelasku mišem preko objekta, ili njegov meni): objekti zadržani na vrhu stabla, iz svih šema; klik na punu zvezdicu ih uklanja.',
             '**Administrativne komande** (desni klik u stablu, zavisno od baze): uključi ili isključi okidač, sve okidače tabele (njen meni ili njen podfolder Okidači) ili sve iz foldera Okidači šeme (PostgreSQL, SQL Server, Oracle); uključi ili isključi ograničenje ili strani ključ, jedno po jedno ili sva ograničenja tabele (Oracle, SQL Server, koji ponovo proverava redove pri uključivanju); ponovo izgradi indeks ili indekse tabele; ponovo izračunaj statistiku tabele; osveži materijalizovani pogled ili sve poglede šeme (PostgreSQL, Oracle). Skripta se prikazuje pre izvršavanja u sesiji kartice, uz zaštite veze, a zatim se stablo ponovo čita. Oracle: „Ponovo kompajliraj neispravne objekte” na šemi ili na folderu (Paketi, Tipovi, Okidači…).',
           ],

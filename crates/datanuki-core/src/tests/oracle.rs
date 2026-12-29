@@ -24,7 +24,7 @@ pub(super) async fn fresh_schema(sessions: &Sessions, name: &str) -> Option<Stri
         .await;
     for sql in [
         format!("CREATE USER {name} IDENTIFIED BY \"Datanuki_1\" QUOTA UNLIMITED ON users DEFAULT TABLESPACE users"),
-        format!("GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW, CREATE PROCEDURE, CREATE TRIGGER, CREATE SEQUENCE TO {name}"),
+        format!("GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW, CREATE PROCEDURE, CREATE TRIGGER, CREATE SEQUENCE, CREATE MATERIALIZED VIEW TO {name}"),
     ] {
         sessions.execute(&admin, &sql, 1).await.unwrap();
     }
@@ -445,4 +445,129 @@ async fn oracle_extraction() {
         return;
     };
     check_subset(&sessions, &id, ["NUMBER(10)", "VARCHAR2(60)", "DATE"]).await;
+}
+
+/// États de l'arborescence : désactivé, en erreur, inutilisable, non validé, en retard.
+#[tokio::test]
+async fn oracle_etats() {
+    let sessions = Sessions::new();
+    let Some(id) = fresh_schema(&sessions, "DNK_ETATS").await else {
+        return;
+    };
+    for sql in [
+        "CREATE TABLE t (id NUMBER CONSTRAINT pk_t PRIMARY KEY, a NUMBER CONSTRAINT ck_a CHECK (a > 0),
+           b NUMBER CONSTRAINT ck_b CHECK (b > 0), c NUMBER NOT NULL, d NUMBER CONSTRAINT uq_d UNIQUE)",
+        "CREATE TABLE f (t_id NUMBER CONSTRAINT fk_t REFERENCES t, z NUMBER)",
+        "CREATE TABLE p (id NUMBER, v NUMBER) PARTITION BY RANGE (id)
+           (PARTITION p1 VALUES LESS THAN (10), PARTITION p2 VALUES LESS THAN (20))",
+        "CREATE INDEX ix_a ON t (a)",
+        "CREATE INDEX ix_b ON t (b)",
+        "CREATE INDEX ix_p ON p (v) LOCAL",
+        "CREATE INDEX ix_id ON p (id) LOCAL",
+        "INSERT INTO p VALUES (1, 1)",
+        "ALTER INDEX ix_a UNUSABLE",
+        "ALTER INDEX ix_p MODIFY PARTITION p1 UNUSABLE",
+        "ALTER TABLE t DISABLE CONSTRAINT ck_a",
+        "ALTER TABLE t MODIFY CONSTRAINT ck_b ENABLE NOVALIDATE",
+        "ALTER TABLE f DISABLE CONSTRAINT fk_t",
+        "CREATE TRIGGER tr_ok BEFORE INSERT ON t FOR EACH ROW BEGIN NULL; END;",
+        "CREATE TRIGGER tr_off BEFORE INSERT ON t FOR EACH ROW BEGIN NULL; END;",
+        "ALTER TRIGGER tr_off DISABLE",
+        "CREATE PROCEDURE dep IS n NUMBER; BEGIN SELECT MAX(z) INTO n FROM f; END;",
+        "CREATE PACKAGE pkg IS PROCEDURE x; END;",
+        "CREATE MATERIALIZED VIEW mv AS SELECT id, v FROM p",
+        "INSERT INTO p VALUES (2, 2)",
+        "ALTER MATERIALIZED VIEW mv COMPILE",
+        // Colonne lue par `dep` changée : à recompiler, sans erreur.
+        "ALTER TABLE f MODIFY z NUMBER(5)",
+    ] {
+        sessions.execute(&id, sql, 1).await.unwrap();
+    }
+    for sql in [
+        "CREATE TRIGGER tr_ko BEFORE INSERT ON t FOR EACH ROW BEGIN absente; END;",
+        "CREATE PROCEDURE cassee IS BEGIN absente; END;",
+        "CREATE PACKAGE BODY pkg IS PROCEDURE x IS BEGIN absente; END; END;",
+    ] {
+        sessions.execute(&id, sql, 1).await.unwrap_err();
+    }
+    sessions
+        .execute(&id, "ALTER TRIGGER tr_ko DISABLE", 1)
+        .await
+        .unwrap();
+
+    use ObjectState::*;
+    let states = |kind| {
+        let (sessions, id) = (&sessions, id.clone());
+        async move { states_of(sessions.objects(&id, "DNK_ETATS", kind).await.unwrap()) }
+    };
+    assert_eq!(
+        states(ObjectKind::Trigger).await,
+        [
+            state("TR_KO", true, &[Error, Disabled]),
+            state("TR_OFF", false, &[Disabled]),
+        ]
+    );
+    assert_eq!(
+        states(ObjectKind::Procedure).await,
+        [state("CASSEE", true, &[Error]), state("DEP", true, &[])]
+    );
+    assert_eq!(
+        states(ObjectKind::Package).await,
+        [state("PKG", true, &[Error])]
+    );
+    assert_eq!(
+        states(ObjectKind::MaterializedView).await,
+        [state("MV", false, &[Stale])]
+    );
+    let unusable = [
+        state("IX_A", false, &[Unusable]),
+        state("IX_P", false, &[Unusable]),
+    ];
+    assert_eq!(states(ObjectKind::Index).await, unusable);
+    assert!(states(ObjectKind::Table).await.is_empty());
+
+    // Sous-dossiers d'une table, puis toutes les tables d'un coup (filtre).
+    let children = |table: &'static str, kind| {
+        let (sessions, id) = (&sessions, id.clone());
+        async move {
+            states_of(
+                sessions
+                    .table_objects(&id, "DNK_ETATS", table, kind)
+                    .await
+                    .unwrap(),
+            )
+        }
+    };
+    assert_eq!(children("T", ObjectKind::Index).await, unusable[..1]);
+    assert_eq!(children("T", ObjectKind::Trigger).await.len(), 2);
+    assert_eq!(
+        children("F", ObjectKind::ForeignKey).await,
+        [state("FK_T", false, &[Disabled])]
+    );
+    let checks = [
+        state("CK_A", false, &[Disabled]),
+        state("CK_B", false, &[NotValidated]),
+    ];
+    assert_eq!(children("T", ObjectKind::Constraint).await, checks);
+    sessions
+        .execute(&id, "ALTER TABLE t DISABLE PRIMARY KEY", 1)
+        .await
+        .unwrap();
+    let all = sessions.table_states(&id, "DNK_ETATS").await.unwrap();
+    let shown: Vec<_> = all
+        .iter()
+        .map(|o| (o.parent.as_deref().unwrap(), o.name.as_str(), o.kind))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("F", "FK_T", ObjectKind::ForeignKey),
+            ("T", "CK_A", ObjectKind::Constraint),
+            ("T", "CK_B", ObjectKind::Constraint),
+            ("T", "PK_T", ObjectKind::Constraint),
+        ]
+    );
+    assert_eq!(all[0].detail.as_deref(), Some("→ DNK_ETATS.T"));
+    assert_eq!(states_of(all)[1..3], checks);
+    drop_schema(&sessions, &id, "DNK_ETATS").await;
 }

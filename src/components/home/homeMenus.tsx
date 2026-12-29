@@ -110,7 +110,8 @@ export function connectionMenu(
     {
       label: t('share.menu'),
       icon: <Share2 size={15} />,
-      onClick: () => useUi.getState().open({ kind: 'share-connection', connection }),
+      onClick: () =>
+        useUi.getState().open({ kind: 'share-connections', connections: [connection] }),
     },
     {
       label: t('home.tags.edit'),
@@ -147,6 +148,10 @@ export function connectionMenu(
 
 /** Menu d'un dossier : nouvelle connexion ou sous-dossier, renommer, déplacer, supprimer. */
 export function folderMenu(t: Translate, path: string, anchor: HTMLElement): MenuItem[] {
+  // Connexions du dossier et de ses sous-dossiers.
+  const inside = useConnections
+    .getState()
+    .list.filter((c) => isInside(normalizeFolder(c.folder), path));
   return [
     {
       label: t('home.folders.newConnection'),
@@ -161,14 +166,14 @@ export function folderMenu(t: Translate, path: string, anchor: HTMLElement): Men
     {
       label: t('check.folder'),
       icon: <Activity size={15} />,
-      onClick: () => {
-        // Connexions du dossier et de ses sous-dossiers.
-        const ids = useConnections
-          .getState()
-          .list.filter((c) => isInside(normalizeFolder(c.folder), path))
-          .map((c) => c.id);
-        useUi.getState().open({ kind: 'check-connections', ids });
-      },
+      onClick: () =>
+        useUi.getState().open({ kind: 'check-connections', ids: inside.map((c) => c.id) }),
+    },
+    {
+      label: t('share.folder'),
+      icon: <Share2 size={15} />,
+      disabled: !inside.length,
+      onClick: () => useUi.getState().open({ kind: 'share-connections', connections: inside }),
     },
     '-',
     {

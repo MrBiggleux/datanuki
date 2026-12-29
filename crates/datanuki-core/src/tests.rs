@@ -1089,6 +1089,108 @@ fn postgres_config() -> Option<(ConnectionConfig, String)> {
     ))
 }
 
+/// État attendu d'un objet : nom, invalide, autres états.
+type State = (String, bool, Vec<ObjectState>);
+
+fn state(name: &str, invalid: bool, states: &[ObjectState]) -> State {
+    (name.into(), invalid, states.to_vec())
+}
+
+/// États des objets qui en ont un ; les autres (actifs et valides) sont laissés de côté.
+fn states_of(objects: Vec<DbObject>) -> Vec<State> {
+    objects
+        .into_iter()
+        .filter(|o| o.invalid || !o.states.is_empty())
+        .map(|o| (o.name, o.invalid, o.states))
+        .collect()
+}
+
+/// États de l'arborescence : déclencheur désactivé, contrainte non validée, index invalide,
+/// vue matérialisée jamais remplie.
+#[tokio::test]
+async fn postgres_etats() {
+    let Some((config, password)) = postgres_config() else {
+        eprintln!("DATANUKI_TEST_PG absent : test PostgreSQL ignoré");
+        return;
+    };
+    let sessions = Sessions::new();
+    let info = sessions.open(&config, Some(&password)).await.unwrap();
+    let id = info.session_id;
+    let run = |sql: &'static str| {
+        let (sessions, id) = (&sessions, id.clone());
+        async move { sessions.execute(&id, sql, 10).await }
+    };
+    for sql in [
+        "DROP SCHEMA IF EXISTS dnk_etats CASCADE",
+        "CREATE SCHEMA dnk_etats",
+        "CREATE TABLE dnk_etats.t (id int PRIMARY KEY, a int, b int)",
+        "INSERT INTO dnk_etats.t VALUES (1, 1, -1), (2, 1, 2)",
+        "CREATE TABLE dnk_etats.f (t_id int)",
+        "INSERT INTO dnk_etats.f VALUES (99)",
+        "ALTER TABLE dnk_etats.f ADD CONSTRAINT fk_t FOREIGN KEY (t_id) REFERENCES dnk_etats.t NOT VALID",
+        "ALTER TABLE dnk_etats.t ADD CONSTRAINT ck_b CHECK (b > 0) NOT VALID",
+        "ALTER TABLE dnk_etats.t ADD CONSTRAINT ck_ok CHECK (a > 0)",
+        "CREATE FUNCTION dnk_etats.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'",
+        "CREATE TRIGGER tr_ok BEFORE UPDATE ON dnk_etats.t FOR EACH ROW EXECUTE FUNCTION dnk_etats.touch()",
+        "CREATE TRIGGER tr_off BEFORE UPDATE ON dnk_etats.t FOR EACH ROW EXECUTE FUNCTION dnk_etats.touch()",
+        "ALTER TABLE dnk_etats.t DISABLE TRIGGER tr_off",
+        "CREATE MATERIALIZED VIEW dnk_etats.vide AS SELECT 1 AS n WITH NO DATA",
+        "CREATE MATERIALIZED VIEW dnk_etats.pleine AS SELECT 1 AS n",
+    ] {
+        run(sql).await.unwrap();
+    }
+    // Doublons : l'index reste, invalide.
+    run("CREATE UNIQUE INDEX CONCURRENTLY ux_a ON dnk_etats.t (a)")
+        .await
+        .unwrap_err();
+    // NOT ENFORCED : PostgreSQL 18 et plus.
+    let enforced = run("ALTER TABLE dnk_etats.t ADD CONSTRAINT ck_non CHECK (a > 5) NOT ENFORCED")
+        .await
+        .is_err();
+
+    use ObjectState::*;
+    let objects = |kind| sessions.objects(&id, "dnk_etats", kind);
+    let children =
+        |table: &'static str, kind| sessions.table_objects(&id, "dnk_etats", table, kind);
+    let off = [state("tr_off", false, &[Disabled])];
+    assert_eq!(states_of(objects(ObjectKind::Trigger).await.unwrap()), off);
+    assert_eq!(
+        states_of(children("t", ObjectKind::Trigger).await.unwrap()),
+        off
+    );
+    assert_eq!(
+        states_of(objects(ObjectKind::MaterializedView).await.unwrap()),
+        [state("vide", false, &[Unusable])]
+    );
+    assert!(states_of(objects(ObjectKind::Table).await.unwrap()).is_empty());
+    assert_eq!(
+        states_of(children("t", ObjectKind::Index).await.unwrap()),
+        [state("ux_a", true, &[])]
+    );
+    let mut checks = vec![state("ck_b", false, &[NotValidated])];
+    if !enforced {
+        checks.push(state("ck_non", false, &[Disabled]));
+    }
+    assert_eq!(
+        states_of(children("t", ObjectKind::Constraint).await.unwrap()),
+        checks
+    );
+    let key = [state("fk_t", false, &[NotValidated])];
+    assert_eq!(
+        states_of(children("f", ObjectKind::ForeignKey).await.unwrap()),
+        key
+    );
+    let all = sessions.table_states(&id, "dnk_etats").await.unwrap();
+    assert_eq!(all[0].kind, ObjectKind::ForeignKey);
+    assert_eq!(all[0].parent.as_deref(), Some("f"));
+    assert_eq!(all.last().unwrap().kind, ObjectKind::Index);
+    assert_eq!(
+        states_of(all),
+        [&key[..], &checks[..], &[state("ux_a", true, &[])][..]].concat()
+    );
+    run("DROP SCHEMA dnk_etats CASCADE").await.unwrap();
+}
+
 /// Schéma courant choisi pour la connexion (`search_path`), et schémas sans droit d'usage
 /// absents de la liste.
 #[tokio::test]
@@ -1917,7 +2019,8 @@ async fn mysql_end_to_end() {
         .await
         .unwrap();
     assert_eq!(events[0].name, "purge_paniers");
-    assert_eq!(events[0].detail.as_deref(), Some("EVERY 1 DAY · DISABLED"));
+    assert_eq!(events[0].detail.as_deref(), Some("EVERY 1 DAY"));
+    assert_eq!(events[0].states, [ObjectState::Disabled]);
     let source = sessions.source(&id, &events[0], None).await.unwrap();
     assert!(source.contains("EVENT `purge_paniers`"), "{source}");
     let functions = sessions

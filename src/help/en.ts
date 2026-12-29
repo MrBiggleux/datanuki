@@ -109,7 +109,7 @@ export const en: HelpContent = {
           items: [
             '**Pin** a connection (pin of its tile, in one click, or its menu): it moves to the top of its folder and into the Jump List / Dock menu.',
             '**Nested folders** (“Production/Customers”): created, renamed, collapsed, with connections dragged from one folder to another.',
-            '**Selection** (“Select” in the toolbar, or {key:mod} + click; Shift + click for a range, a folder’s box for all its content, {key:mod} + A for everything shown): add or remove tags, set the environment, folder or color, pin, check or delete all ticked connections at once; dragging a ticked connection carries the whole selection to a folder, or out of folders. Escape ends the selection.',
+            '**Selection** (“Select” in the toolbar, or {key:mod} + click; Shift + click for a range, a folder’s box for all its content, {key:mod} + A for everything shown): add or remove tags, set the environment, folder or color, pin, check, share or delete all ticked connections at once; dragging a ticked connection carries the whole selection to a folder, or out of folders. Escape ends the selection.',
             'Connections are sorted **alphabetically** in each folder (pinned ones first).',
             '**Tags**: a filter on the home page, editable from a connection’s menu.',
             '**Colour**: a marker on the tabs (production in red, for example).',
@@ -183,13 +183,15 @@ export const en: HelpContent = {
         { type: 'h', text: 'Share with a colleague' },
         {
           type: 'p',
-          text: 'Connection menu › **Share…**: the connection, and its password if you wish, is **encrypted** with a passphrase (suggested, editable) and becomes a text to copy or a **QR code** to show or save as an image. The share can expire after 1 hour, 24 hours or 7 days.',
+          text: 'Connection menu › **Share…**: the connection, and its password if you wish, is **encrypted** with a passphrase (suggested, editable) and becomes a text to copy or a **QR code** to show or save as an image. The share can expire after 1 hour, 24 hours or 7 days. **Several connections** are shared together: select them on the home page then **Share…**, or folder menu › **Share the folder’s connections…**.',
         },
         {
           type: 'list',
           items: [
             'Send the text or QR code through one channel and the **passphrase through another** (phone, another messenger): one without the other reveals nothing.',
-            'To receive it: “+” menu › **Import a share…** (or the home page “File” menu), then paste the text, open a photo or screenshot of the QR code, or paste the copied image. Share text pasted straight onto the home page opens this window too.',
+            'To receive it: “+” menu › **Import a share…** (or the home page “File” menu), then paste the text, open the file you received, a photo or screenshot of the QR code, or paste the copied image. Share text pasted straight onto the home page opens this window too.',
+            'Beyond a few connections, the share is too long for a QR code: copy the text or **save it as a file**. A share of several connections needs Datanuki 0.10 or later on the recipient’s side.',
+            'When several connections are received, tick the ones to import and rename them if needed; they go back to their folder. The secret of an SSH tunnel is never shared: the recipient types it.',
             'The received connection is shown before importing (the password is never displayed); on import, its password goes to the system keychain.',
           ],
         },
@@ -938,6 +940,7 @@ export const en: HelpContent = {
             '**Dependencies…** (an object’s menu): a worksheet of the tab, like the table designer, with what it uses and what uses it as a mini-diagram (a click recentres on another object, “Back” returns to the previous one; reopened at the next launch); “**Drop…**” shows what dropping it affects, before you confirm.',
             '**Database activity** (button next to the bell): sessions, running queries, blocked and blocking sessions; cancel a query or end a session with one click. Above it, the **Active sessions** chart fills in with each reading (every 5 s, while the panel is open): the working sessions, stacked by what they do or wait for (CPU, disk, commits, network, other waits, locks), over 5 or 15 minutes; hovering gives the detail of an instant. Nothing more is read on the server, and the history stays in memory until Datanuki closes.',
             '**Import data…** (a table’s menu): CSV file or Excel workbook, preview, columns matched by name, all or nothing.',
+            '**Object status**: in the object tree, an icon after the name marks an object with compilation errors, invalid, unusable, disabled, not validated or stale (explained in its tooltip), depending on what the database can tell. The **funnel** button above the tree keeps only the chosen statuses, one or several, in the expanded schemas; a table is listed when one of its constraints, foreign keys or indexes has that status. Click a chip to remove its status from the filter.',
             '**Bookmarks** (the star shown when hovering an object, or its menu): objects kept at the top of the object tree, across schemas; a click on the filled star removes them.',
             '**Administration commands** (right-click in the object tree, depending on the database): enable or disable a trigger, all those of a table (its menu or its Triggers subfolder) or all those of the schema’s Triggers folder (PostgreSQL, SQL Server, Oracle); enable or disable a constraint or a foreign key, one by one or all those of a table (Oracle, SQL Server, which checks the rows again when re-enabling them); rebuild an index or those of a table; gather a table’s statistics; refresh a materialized view or all those of the schema (PostgreSQL, Oracle). The script is shown before it runs in the tab’s session, connection safeguards included, then the tree is read again. Oracle: “Recompile invalid objects” on the schema or on a folder (Packages, Types, Triggers…).',
           ],

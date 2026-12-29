@@ -165,12 +165,15 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   (`forget_import_secrets`); never return a third-party password to the UI. Encrypted
   SQLcl / SQL Developer archive (`.backup`): `src-tauri/src/sqlcl_archive.rs`, tested on
   `src-tauri/testdata/sqlcl-exemple.backup` (fictitious, produced by SQLcl).
-- Encrypted sharing of a connection (`DNK1.…` text, QR code): engine `src-tauri/src/share.rs`
-  (key from `environment.rs`, encrypted expiry, tested; same format as `demoShare.ts`, a text
-  from one opens in the other), commands `share_connection`, `inspect_share`, `import_share`
-  (password read from and returned to the keyring by the engine, never to the UI);
-  `lib/share.ts` (tested: passphrase, pasted text, QR through qrcode-generator, image reading
-  through jsQR loaded on demand), `ShareConnectionDialog`, `ImportShareDialog`.
+- Encrypted sharing of connections (text, QR code, `.dnk` file): `DNK1.…` for a single one, still read by
+  versions before 0.10, `DNK2.…` for several (never change `DNK1`); engine `src-tauri/src/share.rs`
+  (key from `environment.rs`, encrypted expiry, tested; same formats as `demoShare.ts`, a text
+  from one opens in the other), commands `share_connections`, `inspect_share`, `import_share`
+  (`SharePick`: connections chosen and renamed; passwords read from and returned to the keyring by the
+  engine, never to the UI; the SSH tunnel's secret is never shared); `lib/share.ts` (tested: passphrase, pasted
+  text or file `readShareFile`, QR through qrcode-generator up to `MAX_QR_LENGTH`, image reading
+  through jsQR loaded on demand, `uniqueNames`), `ShareConnectionsDialog` (connection and folder menus,
+  `SelectionBar`), `ImportShareDialog`.
 - Splitting scripts into statements (`src/lib/sql/split.ts`, tested): UI side, for "run the
   statement under the cursor"; `;` optional (`implicitEnd`: blank line or a line starting a
   new statement, never inside parentheses, a block or after/before a continuation word); the engine runs one statement at a time. SQL*Plus commands
@@ -224,6 +227,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Code folding: `lib/sql/folds.ts` (tested: sections of a text per dialect), `workspace/sqlFolding.ts`
   (ranges mapped while typing, recomputed after a pause; `editorLanguage` of `lib/sql/codemirror.ts` drops
   lang-sql's own folding, wrong in PL/SQL), keys `foldToggle` / `foldAll` / `unfoldAll`.
+- Object status in the tree (disabled, invalid, compilation errors, unusable, not validated, stale): read with the
+  objects (`DbObject.invalid` + `DbObject.states`, `ObjectState`, written by the catalog queries and set by
+  `DbObject::state`; Oracle: `INDEX_STATE` since ALL_OBJECTS calls an unusable index VALID, `mark_errors` tells
+  errors from "to recompile"), `lib/objectState.ts` (tested: `STATUS_CHOICES` per database, `statusesOf`,
+  `filterObjects`), `StatusMarks`; filter `statuses` of `store/tree.ts`; constraints, keys and indexes with a
+  status for the whole schema: `Driver::table_states` (command `table_states`, read only while filtering); demo
+  `demoStates.ts`; tests on real servers `*_etats`. A new `ObjectState`: engine, `types.ts`, `STATUS_CHOICES`,
+  icon, `objectState` names and hints.
 - Object names in the editor (setting `objectNames`: `none` by default, `colors`, `icons`):
   `lib/sql/objectNames.ts` (tested: names of the visible lines, schemas written before them, `localNames`:
   aliases, cursors, variables and WITH queries left alone, no color when in doubt), `hooks/useObjectNames.ts`

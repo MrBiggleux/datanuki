@@ -110,6 +110,13 @@ pub trait Driver: Send {
         table: &str,
         kind: ObjectKind,
     ) -> Result<Vec<DbObject>>;
+    /// Contraintes, clés étrangères et index des tables d'un schéma qui ont un état à signaler
+    /// (désactivé, non validé, invalide), leur table en `parent` : filtre par état de
+    /// l'arborescence, sans lire les tables une à une. Les index et déclencheurs qui ont leur
+    /// propre catégorie n'y sont pas. Par défaut, aucun (base sans ces états).
+    async fn table_states(&mut self, _schema: &str) -> Result<Vec<DbObject>> {
+        Ok(Vec::new())
+    }
     /// Tables et vues d'un schéma avec leurs colonnes (auto-complétion).
     async fn completion(&mut self, schema: &str) -> Result<Vec<TableColumns>>;
     /// Fonctions, procédures et packages d'un schéma (auto-complétion) ; par défaut, les

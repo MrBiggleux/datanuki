@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { backend } from '../lib/backend';
+import type { StatusChoice } from '../lib/objectState';
 import {
   TABLE_CHILDREN,
   type ColumnInfo,
@@ -29,14 +30,26 @@ export interface TreeTab {
   objects: Record<string, Loaded<DbObject>>;
   columns: Record<string, Loaded<ColumnInfo>>;
   filter: string;
+  /** États retenus par le filtre ; vide : tous les objets. */
+  statuses: StatusChoice[];
+  /** Par schéma, contraintes, clés et index qui ont un état : lus quand on filtre par état. */
+  tableStates: Record<string, Loaded<DbObject>>;
 }
 
-const EMPTY: TreeTab = { expanded: {}, objects: {}, columns: {}, filter: '' };
+const EMPTY: TreeTab = {
+  expanded: {},
+  objects: {},
+  columns: {},
+  filter: '',
+  statuses: [],
+  tableStates: {},
+};
 
 interface TreeState {
   byTab: Record<string, TreeTab>;
   toggle: (tabId: string, key: string, open?: boolean) => void;
   setFilter: (tabId: string, filter: string) => void;
+  setStatuses: (tabId: string, statuses: StatusChoice[]) => void;
   loadSchemas: (tabId: string, force?: boolean) => Promise<void>;
   loadObjects: (tabId: string, schema: string, kind: ObjectKind, force?: boolean) => Promise<void>;
   loadColumns: (tabId: string, schema: string, table: string, force?: boolean) => Promise<void>;
@@ -47,6 +60,7 @@ interface TreeState {
     kind: ObjectKind,
     force?: boolean,
   ) => Promise<void>;
+  loadTableStates: (tabId: string, schema: string, force?: boolean) => Promise<void>;
   /** Oublie tout ce qui a été chargé (rafraîchir) en gardant les nœuds dépliés. */
   reset: (tabId: string) => void;
   /**
@@ -74,10 +88,10 @@ export const useTree = create<TreeState>()((set, get) => {
       return { byTab: { ...s.byTab, [tabId]: { ...current, ...f(current) } } };
     });
 
-  /** Charge une liste dans `objects` ou `columns` sous la clé donnée. */
+  /** Charge une liste dans `objects`, `columns` ou `tableStates` sous la clé donnée. */
   async function load<T>(
     tabId: string,
-    field: 'objects' | 'columns',
+    field: 'objects' | 'columns' | 'tableStates',
     key: string,
     fetch: (sessionId: string) => Promise<T[]>,
     force = false,
@@ -95,6 +109,26 @@ export const useTree = create<TreeState>()((set, get) => {
     }
   }
 
+  /**
+   * États des tables d'un schéma périmés : relus si le filtre s'en sert, sinon oubliés. Une
+   * commande relit d'un coup chaque sous-dossier d'une table : une seule lecture ici pour tous.
+   */
+  const outdated = new Set<string>();
+  function refreshTableStates(tabId: string, schema: string) {
+    const key = `${tabId}|${schema}`;
+    if (!tab(tabId).tableStates[schema] || outdated.has(key)) return;
+    outdated.add(key);
+    queueMicrotask(() => {
+      outdated.delete(key);
+      if (tab(tabId).statuses.length) void get().loadTableStates(tabId, schema, true);
+      else
+        update(tabId, (t) => {
+          const { [schema]: _old, ...tableStates } = t.tableStates;
+          return { tableStates };
+        });
+    });
+  }
+
   return {
     byTab: {},
     toggle: (tabId, key, open) =>
@@ -106,6 +140,7 @@ export const useTree = create<TreeState>()((set, get) => {
         return { expanded };
       }),
     setFilter: (tabId, filter) => update(tabId, () => ({ filter })),
+    setStatuses: (tabId, statuses) => update(tabId, () => ({ statuses })),
     async loadSchemas(tabId, force) {
       const sessionId = sessionOf(tabId)?.info?.sessionId;
       const existing = tab(tabId).schemas;
@@ -118,14 +153,16 @@ export const useTree = create<TreeState>()((set, get) => {
         update(tabId, () => ({ schemas: { status: 'error', items: [], error } }));
       }
     },
-    loadObjects: (tabId, schema, kind, force) =>
-      load(
+    loadObjects(tabId, schema, kind, force) {
+      if (force && kind === 'table') refreshTableStates(tabId, schema);
+      return load(
         tabId,
         'objects',
         objectsKey(schema, kind),
         (id) => backend.objects(id, schema, kind),
         force,
-      ),
+      );
+    },
     loadColumns: (tabId, schema, table, force) =>
       load(
         tabId,
@@ -134,15 +171,20 @@ export const useTree = create<TreeState>()((set, get) => {
         (id) => backend.columns(id, schema, table),
         force,
       ),
-    loadTableObjects: (tabId, schema, table, kind, force) =>
-      load(
+    loadTableObjects(tabId, schema, table, kind, force) {
+      if (force) refreshTableStates(tabId, schema);
+      return load(
         tabId,
         'objects',
         tableKey(schema, table, kind),
         (id) => backend.tableObjects(id, schema, table, kind),
         force,
-      ),
-    reset: (tabId) => update(tabId, () => ({ schemas: undefined, objects: {}, columns: {} })),
+      );
+    },
+    loadTableStates: (tabId, schema, force) =>
+      load(tabId, 'tableStates', schema, (id) => backend.tableStates(id, schema), force),
+    reset: (tabId) =>
+      update(tabId, () => ({ schemas: undefined, objects: {}, columns: {}, tableStates: {} })),
     refreshCategories(tabId, schema, kinds) {
       const current = tab(tabId);
       const names = kinds.flatMap(

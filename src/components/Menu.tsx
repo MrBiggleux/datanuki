@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
@@ -10,7 +11,11 @@ export interface MenuEntry {
   title?: string;
   danger?: boolean;
   disabled?: boolean;
+  /** Case à cocher : coche à droite du libellé quand c'est vrai. */
+  checked?: boolean;
   onClick: () => void;
+  /** Le menu reste ouvert après le clic, avec ces entrées (plusieurs cases à cocher). */
+  stay?: () => MenuItem[];
 }
 
 /** Rangée de pastilles de couleur (couleur d'un dossier…) ; `null` : sans couleur. */
@@ -29,12 +34,15 @@ export type MenuItem = MenuEntry | MenuColors | '-' | `#${string}` | false | nul
 interface MenuState {
   menu: { x: number; y: number; items: MenuItem[] } | null;
   show: (x: number, y: number, items: MenuItem[]) => void;
+  /** Remplace les entrées du menu ouvert, sans le déplacer. */
+  update: (items: MenuItem[]) => void;
   hide: () => void;
 }
 
 const useMenu = create<MenuState>()((set) => ({
   menu: null,
   show: (x, y, items) => set({ menu: { x, y, items } }),
+  update: (items) => set((s) => ({ menu: s.menu && { ...s.menu, items } })),
   hide: () => set({ menu: null }),
 }));
 
@@ -55,7 +63,7 @@ export function openMenuBelow(element: HTMLElement, items: MenuItem[]) {
 
 /** Menu contextuel unique de l'application (placé une fois dans App). */
 export function ContextMenu() {
-  const { menu, hide } = useMenu();
+  const { menu, hide, update } = useMenu();
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ x: 0, y: 0 });
 
@@ -152,12 +160,14 @@ export function ContextMenu() {
               <button
                 key={i}
                 type="button"
-                role="menuitem"
+                role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                aria-checked={item.checked}
                 className={`menu-item${item.danger ? ' danger' : ''}`}
                 disabled={item.disabled}
                 onClick={() => {
-                  hide();
+                  if (!item.stay) hide();
                   item.onClick();
+                  if (item.stay) update(item.stay());
                 }}
               >
                 <span className="menu-icon">{item.icon}</span>
@@ -165,6 +175,7 @@ export function ContextMenu() {
                   {item.label}
                 </span>
                 {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
+                {item.checked && <Check size={14} className="menu-check" />}
               </button>
             );
           })}

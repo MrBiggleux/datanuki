@@ -44,8 +44,8 @@ export type Dialog =
   | { kind: 'settings'; section?: SettingsSection }
   /** Import des connexions d'autres outils (SQL Developer, DBeaver…). */
   | { kind: 'import-connections' }
-  /** Partage chiffré d'une connexion (texte et QR code). */
-  | { kind: 'share-connection'; connection: SavedConnection }
+  /** Partage chiffré d'une ou plusieurs connexions (texte, QR code, fichier). */
+  | { kind: 'share-connections'; connections: SavedConnection[] }
   /** Visionneuse d'une valeur binaire d'un résultat (ligne et colonne du résultat). */
   | {
       kind: 'blob';
@@ -57,7 +57,7 @@ export type Dialog =
       /** Nom de fichier lu dans une colonne voisine. */
       fileName?: string;
     }
-  /** Import d'une connexion partagée ; `text` : texte déjà collé. */
+  /** Import de connexions partagées ; `text` : texte déjà collé. */
   | { kind: 'import-share'; text?: string }
   /** Vérification des connexions : celles d'un dossier, une seule, ou toutes (`ids` absent). */
   | { kind: 'check-connections'; ids?: string[] }

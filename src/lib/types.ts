@@ -424,14 +424,31 @@ export interface EnvironmentSummary {
 }
 
 /** Options d'un export ou d'un import : secrets du trousseau compris ou non. */
-/** Connexion partagée, lue avant l'import (phrase de passe vérifiée) : jamais le mot de passe. */
-export interface SharePreview {
+/** Connexion d'un partage, lue avant l'import : jamais le mot de passe. */
+export interface PreviewConnection {
   config: ConnectionConfig;
   hasPassword: boolean;
+}
+
+/** Partage lu avant l'import (phrase de passe vérifiée) : une connexion ou plusieurs. */
+export interface SharePreview {
+  connections: PreviewConnection[];
   /** Date du partage, en millisecondes. */
   sharedAt: number;
   /** Fin de validité, en millisecondes ; absente : sans limite. */
   expiresAt?: number;
+}
+
+/** Connexion choisie à l'import d'un partage : son rang, et le nom qu'elle prendra. */
+export interface SharePick {
+  index: number;
+  name: string;
+}
+
+/** Partage importé : connexions ajoutées, et celles qui n'ont pas pu l'être. */
+export interface ImportedShare {
+  saved: SavedConnection[];
+  failed: { name: string; error: unknown }[];
 }
 
 export interface EnvironmentSecrets {
@@ -526,6 +543,12 @@ export interface SchemaInfo {
   isSystem: boolean;
 }
 
+/**
+ * État particulier d'un objet (`ObjectState` du moteur) : erreurs de compilation, désactivé,
+ * à reconstruire ou rafraîchir, contrainte aux lignes non vérifiées, vue en retard.
+ */
+export type ObjectState = 'error' | 'disabled' | 'unusable' | 'not-validated' | 'stale';
+
 export interface DbObject {
   schema: string;
   name: string;
@@ -533,6 +556,8 @@ export interface DbObject {
   parent?: string;
   detail?: string;
   invalid?: boolean;
+  /** Autres états à signaler, plusieurs à la fois ; absent d'un objet actif et valide. */
+  states?: ObjectState[];
   /** Commentaire d'une table ou d'une vue (infobulle de l'arborescence). */
   comment?: string | null;
   /**

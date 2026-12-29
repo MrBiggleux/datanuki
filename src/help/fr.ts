@@ -109,7 +109,7 @@ export const fr: HelpContent = {
           items: [
             '**Épingler** une connexion (punaise de sa tuile, en un clic, ou son menu) : elle passe en tête de son dossier et dans la Jump List / le menu du Dock.',
             '**Dossiers imbriqués** (« Production/Clients ») : créés, renommés, repliés, et connexions glissées d’un dossier à l’autre.',
-            '**Sélection** (« Sélectionner » de la barre, ou {key:mod} + clic ; Maj + clic pour une plage, la case d’un dossier pour tout son contenu, {key:mod} + A pour tout ce qui est affiché) : étiquettes ajoutées ou retirées, environnement, dossier, couleur, épingles, vérification ou suppression de toutes les connexions cochées en une fois ; glisser une connexion cochée emporte toute la sélection vers un dossier, ou hors dossier. Échap termine la sélection.',
+            '**Sélection** (« Sélectionner » de la barre, ou {key:mod} + clic ; Maj + clic pour une plage, la case d’un dossier pour tout son contenu, {key:mod} + A pour tout ce qui est affiché) : étiquettes ajoutées ou retirées, environnement, dossier, couleur, épingles, vérification, partage ou suppression de toutes les connexions cochées en une fois ; glisser une connexion cochée emporte toute la sélection vers un dossier, ou hors dossier. Échap termine la sélection.',
             'Les connexions sont rangées par **ordre alphabétique** dans chaque dossier (les épinglées en tête).',
             '**Étiquettes** : filtre de l’accueil, modifiables depuis le menu d’une connexion.',
             '**Couleur** : repère des onglets (la production en rouge, par exemple).',
@@ -183,13 +183,15 @@ export const fr: HelpContent = {
         { type: 'h', text: 'Partager avec un collègue' },
         {
           type: 'p',
-          text: 'Menu d’une connexion › **Partager…** : la connexion, et son mot de passe si vous le souhaitez, est **chiffrée** par une phrase de passe (proposée, modifiable) et devient un texte à copier ou un **QR code** à montrer ou à enregistrer en image. Le partage peut expirer après 1 heure, 24 heures ou 7 jours.',
+          text: 'Menu d’une connexion › **Partager…** : la connexion, et son mot de passe si vous le souhaitez, est **chiffrée** par une phrase de passe (proposée, modifiable) et devient un texte à copier ou un **QR code** à montrer ou à enregistrer en image. Le partage peut expirer après 1 heure, 24 heures ou 7 jours. **Plusieurs connexions** se partagent ensemble : sélectionnez-les sur l’accueil puis **Partager…**, ou menu d’un dossier › **Partager les connexions du dossier…**.',
         },
         {
           type: 'list',
           items: [
             'Envoyez le texte ou le QR code par un canal, et la **phrase de passe par un autre** (téléphone, autre messagerie) : l’un sans l’autre ne révèle rien.',
-            'Pour le recevoir : menu « + » › **Importer un partage…** (ou le menu « Fichier » de l’accueil), puis collez le texte, ouvrez une photo ou une capture du QR code, ou collez l’image copiée. Un texte de partage collé directement sur l’accueil ouvre aussi cette fenêtre.',
+            'Pour le recevoir : menu « + » › **Importer un partage…** (ou le menu « Fichier » de l’accueil), puis collez le texte, ouvrez le fichier reçu, une photo ou une capture du QR code, ou collez l’image copiée. Un texte de partage collé directement sur l’accueil ouvre aussi cette fenêtre.',
+            'Au-delà de quelques connexions, le partage est trop long pour un QR code : copiez le texte ou **enregistrez-le en fichier**. Un partage de plusieurs connexions demande Datanuki 0.10 ou plus récent chez le destinataire.',
+            'De plusieurs connexions reçues, cochez celles à importer et renommez-les au besoin ; elles retrouvent leur dossier. Le secret d’un tunnel SSH n’est jamais partagé : il est à saisir par le destinataire.',
             'La connexion reçue est montrée avant l’import (sans jamais afficher le mot de passe) ; à l’import, son mot de passe rejoint le trousseau du système.',
           ],
         },
@@ -941,6 +943,7 @@ export const fr: HelpContent = {
             '**Dépendances…** (menu d’un objet) : une feuille de l’onglet, comme le concepteur d’une table, avec ce qu’il emploie et ce qui l’emploie en mini-diagramme (un clic recentre sur un autre objet, « Revenir » reprend le précédent ; rouverte au prochain lancement) ; « **Supprimer…** » montre ce que la suppression touche, avant de confirmer.',
             '**Activité des bases** (bouton à côté de la cloche) : sessions, requêtes en cours, sessions bloquées et bloquantes ; requête annulée ou session fermée d’un clic. Au-dessus, le graphique **Sessions actives** se remplit à chaque lecture (toutes les 5 s, panneau ouvert) : les sessions qui travaillent, empilées selon ce qu’elles font ou attendent (processeur, disque, validations, réseau, autres attentes, verrous), sur 5 ou 15 minutes ; le survol donne le détail d’un instant. Rien de plus n’est lu sur le serveur, et l’historique reste en mémoire jusqu’à la fermeture de Datanuki.',
             '**Importer des données…** (menu d’une table) : fichier CSV ou classeur Excel, aperçu, colonnes rapprochées par leur nom, tout ou rien.',
+            '**État des objets** : dans l’arborescence, une icône après le nom signale un objet en erreur de compilation, invalide, inutilisable, désactivé, non validé ou en retard (son infobulle l’explique), selon ce que la base sait dire. Le bouton **entonnoir** au-dessus de l’arborescence ne garde que les états choisis, un ou plusieurs, dans les schémas dépliés ; une table y figure quand une de ses contraintes, clés étrangères ou un de ses index a cet état. Un clic sur une pastille retire l’état du filtre.',
             '**Signets** (étoile au survol d’un objet, ou son menu) : objets gardés en tête de l’arborescence, tous schémas confondus ; un clic sur l’étoile pleine les retire.',
             '**Commandes d’administration** (clic droit dans l’arborescence, selon la base) : activer ou désactiver un déclencheur, tous ceux d’une table (son menu ou son sous-dossier Déclencheurs) ou tous ceux du dossier Déclencheurs du schéma (PostgreSQL, SQL Server, Oracle) ; activer ou désactiver une contrainte ou une clé étrangère, une à une ou toutes celles d’une table (Oracle, SQL Server, qui revérifie les lignes en les réactivant) ; reconstruire un index ou ceux d’une table ; recalculer les statistiques d’une table ; rafraîchir une vue matérialisée ou toutes celles du schéma (PostgreSQL, Oracle). Le script s’affiche avant d’être exécuté dans la session de l’onglet, garde-fous de la connexion compris, puis l’arborescence se relit. Oracle : « Recompiler les objets invalides » sur le schéma ou sur un dossier (Packages, Types, Déclencheurs…).',
           ],

@@ -486,3 +486,81 @@ async fn sqlserver_extraction() {
     check_subset(&sessions, &id, ["int", "nvarchar(60)", "date"]).await;
     drop_test_database(&sessions, &id, "dnk_extrait").await;
 }
+
+/// États de l'arborescence : déclencheur, contraintes et index désactivés ou non vérifiés.
+#[tokio::test]
+async fn sqlserver_etats() {
+    let sessions = Sessions::new();
+    let Some((id, ..)) = fresh_database(&sessions, "dnk_etats").await else {
+        return;
+    };
+    for sql in [
+        "CREATE TABLE t (id int CONSTRAINT pk_t PRIMARY KEY, a int CONSTRAINT ck_a CHECK (a > 0),
+           b int CONSTRAINT ck_b CHECK (b > 0), c int CONSTRAINT ck_c CHECK (c > 0))",
+        "CREATE TABLE f (t_id int CONSTRAINT fk_t REFERENCES t (id))",
+        "CREATE INDEX ix_a ON t (a)",
+        "CREATE INDEX ix_b ON t (b)",
+        "CREATE TRIGGER tr_ok ON t AFTER INSERT AS SET NOCOUNT ON",
+        "CREATE TRIGGER tr_off ON t AFTER INSERT AS SET NOCOUNT ON",
+        "DISABLE TRIGGER tr_off ON t",
+        "ALTER TABLE t NOCHECK CONSTRAINT ck_a",
+        "ALTER TABLE t NOCHECK CONSTRAINT ck_b",
+        // Réactivée sans relire les lignes : l'optimiseur ne s'y fie pas.
+        "ALTER TABLE t CHECK CONSTRAINT ck_b",
+        "ALTER TABLE f NOCHECK CONSTRAINT fk_t",
+        "ALTER INDEX ix_a ON t DISABLE",
+    ] {
+        sessions.execute(&id, sql, 1).await.unwrap();
+    }
+    use ObjectState::*;
+    let off = [state("tr_off", false, &[Disabled])];
+    let triggers = sessions.objects(&id, "dbo", ObjectKind::Trigger).await;
+    assert_eq!(states_of(triggers.unwrap()), off);
+    let children = |table: &'static str, kind| {
+        let (sessions, id) = (&sessions, id.clone());
+        async move {
+            states_of(
+                sessions
+                    .table_objects(&id, "dbo", table, kind)
+                    .await
+                    .unwrap(),
+            )
+        }
+    };
+    assert_eq!(children("t", ObjectKind::Trigger).await, off);
+    assert_eq!(
+        children("t", ObjectKind::Constraint).await,
+        [
+            state("ck_a", false, &[Disabled]),
+            state("ck_b", false, &[NotValidated]),
+        ]
+    );
+    assert_eq!(
+        children("t", ObjectKind::Index).await,
+        [state("ix_a", false, &[Disabled])]
+    );
+    assert_eq!(
+        children("f", ObjectKind::ForeignKey).await,
+        [state("fk_t", false, &[Disabled])]
+    );
+    let all = sessions.table_states(&id, "dbo").await.unwrap();
+    assert_eq!(
+        (
+            all[0].kind,
+            all[0].parent.as_deref(),
+            all[0].detail.as_deref()
+        ),
+        (ObjectKind::ForeignKey, Some("f"), Some("→ dbo.t"))
+    );
+    assert_eq!(all[3].kind, ObjectKind::Index);
+    assert_eq!(
+        states_of(all),
+        [
+            state("fk_t", false, &[Disabled]),
+            state("ck_a", false, &[Disabled]),
+            state("ck_b", false, &[NotValidated]),
+            state("ix_a", false, &[Disabled]),
+        ]
+    );
+    drop_test_database(&sessions, &id, "dnk_etats").await;
+}
