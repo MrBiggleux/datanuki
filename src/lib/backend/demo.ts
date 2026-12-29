@@ -1942,7 +1942,9 @@ export const demoBackend: Backend = {
   },
   // Navigateur : pas de session à distance détectable, seul le moteur WebGL compte.
   async displayInfo() {
-    return { remoteSession: false, softwareRendering: false };
+    // `localStorage['datanuki.demo.mobile'] = 'on'` : la démo se présente comme sur un iPad.
+    const mobile = localStorage.getItem('datanuki.demo.mobile') === 'on';
+    return { remoteSession: false, softwareRendering: false, mobile };
   },
   // utPLSQL s'installe sur un vrai Oracle : rien à préparer dans la démo (SQLite).
   async utplsqlDownload() {

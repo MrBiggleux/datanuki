@@ -60,6 +60,7 @@ import { Select, type SelectItem } from '../Select';
 import { useSnippets } from '../../store/snippets';
 import { useConnections } from '../../store/connections';
 import { notify } from '../../store/toasts';
+import { useMobile } from '../../store/platform';
 
 type Section = SettingsSection;
 
@@ -86,6 +87,7 @@ export function SettingsDialog({
   onClose: () => void;
 }) {
   const t = useT();
+  const mobile = useMobile();
   const [section, setSection] = useState<Section>(initial ?? 'appearance');
   // Fenêtre rouverte vers une section donnée (« Ouvrir Réglages › IA »). Astuce React :
   // l'état suit la prop pendant le rendu, à l'ouverture, plutôt que dans un effet.
@@ -105,7 +107,8 @@ export function SettingsDialog({
     >
       <div className="settings-layout">
         <nav className="settings-nav">
-          {SECTIONS.map((s) => (
+          {/* Oracle : rien à régler sur une tablette, où il n'est pas accessible. */}
+          {SECTIONS.filter((s) => !mobile || s.id !== 'oracle').map((s) => (
             <button
               key={s.id}
               type="button"
@@ -641,6 +644,7 @@ function ResultsSettings() {
 
 function ConnectionSettings() {
   const t = useT();
+  const mobile = useMobile();
   const s = useSettings();
   return (
     <div className="settings-section">
@@ -664,15 +668,17 @@ function ConnectionSettings() {
           onChange={(reconnectOnStart) => s.set({ reconnectOnStart })}
         />
       </Setting>
-      <Setting title={t('collection.title')} desc={s.teamConnections || t('collection.menuHint')}>
-        <button
-          type="button"
-          className="btn small"
-          onClick={() => useUi.getState().open({ kind: 'collection' })}
-        >
-          {t('collection.menu')}
-        </button>
-      </Setting>
+      {!mobile && (
+        <Setting title={t('collection.title')} desc={s.teamConnections || t('collection.menuHint')}>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => useUi.getState().open({ kind: 'collection' })}
+          >
+            {t('collection.menu')}
+          </button>
+        </Setting>
+      )}
       <h3>{t('dialogs.settings.groups.transactions')}</h3>
       <Setting title={t('dialogs.settings.autoCommit')} desc={t('dialogs.settings.autoCommitDesc')}>
         <Switch on={s.autoCommit} onChange={(autoCommit) => s.set({ autoCommit })} />
@@ -748,7 +754,10 @@ function ConstantPatternsSetting() {
  */
 function TeamLibrarySetting() {
   const t = useT();
-  const source = useSettings((s) => s.teamLibrarySource);
+  // iPad : pas de dossier à choisir, une table d'une base commune seulement.
+  const mobile = useMobile();
+  const chosen = useSettings((s) => s.teamLibrarySource);
+  const source = mobile ? 'database' : chosen;
   const dir = useSettings((s) => s.teamLibrary);
   const connectionId = useSettings((s) => s.teamLibraryConnection);
   const table = useSettings((s) => s.teamLibraryTable);
@@ -789,14 +798,16 @@ function TeamLibrarySetting() {
                 : t('dialogs.settings.teamLibraryCount', { count })}
         </div>
       </div>
-      <Segmented<'folder' | 'database'>
-        value={source}
-        options={[
-          { value: 'folder', label: t('dialogs.settings.teamLibraryFolder') },
-          { value: 'database', label: t('dialogs.settings.teamLibraryDatabase') },
-        ]}
-        onChange={(value) => set({ teamLibrarySource: value })}
-      />
+      {!mobile && (
+        <Segmented<'folder' | 'database'>
+          value={source}
+          options={[
+            { value: 'folder', label: t('dialogs.settings.teamLibraryFolder') },
+            { value: 'database', label: t('dialogs.settings.teamLibraryDatabase') },
+          ]}
+          onChange={(value) => set({ teamLibrarySource: value })}
+        />
+      )}
       {source === 'folder' ? (
         <div className="setting-path">
           <input
@@ -823,7 +834,9 @@ function TeamLibrarySetting() {
             value={connectionId}
             aria-label={t('dialogs.settings.teamLibraryConnection')}
             options={options}
-            onChange={(value) => set({ teamLibraryConnection: value })}
+            onChange={(value) =>
+              set({ teamLibraryConnection: value, teamLibrarySource: 'database' })
+            }
           />
           <input
             className="input mono"

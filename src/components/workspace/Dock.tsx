@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, SquareStack, X } from 'lucide-react';
-import { memo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useAnimations } from '../../hooks/useTheme';
 import { useT } from '../../i18n';
 import {
@@ -8,6 +8,7 @@ import {
   groupPanels,
   groupShare,
   horizontal,
+  openPanels,
   visibleGroups,
   zoneVisible,
   type Available,
@@ -16,6 +17,7 @@ import {
   type ToolPanel,
   type Zone,
 } from '../../lib/docking';
+import { drawerWidth, isDrawerZone, openDrawer, type DrawerZone } from '../../lib/drawers';
 import { withShortcut } from '../../lib/shortcuts';
 import { beginPanelDrag, useDockDrag, useDockSurface, useDockTarget } from '../../store/dockDrag';
 import { PANELS, useLayout } from '../../store/layout';
@@ -300,11 +302,18 @@ export const DockZone = memo(function DockZone({
 }) {
   const docking = useLayout((s) => s.docking);
   const size = useLayout((s) => s.sizes[zone]);
-  const visible = zoneVisible(docking, zone, content.available);
+  // Tiroir (tablette en portrait) : par-dessus l'éditeur, ouvert à la demande.
+  const drawers = useLayout((s) => s.drawers) && isDrawerZone(zone);
+  const drawer = useLayout((s) => s.drawer);
+  const visible = drawers
+    ? openDrawer(docking, drawer, content.available) === zone
+    : zoneVisible(docking, zone, content.available);
   const groups = visibleGroups(docking, zone, content.available);
   const row = horizontal(zone);
   const height = row ? Math.min(size, maxHeight ?? size) : undefined;
   const axis = row ? 'height' : 'width';
+  const away = { x: zone === 'left' ? '-100%' : '100%', opacity: 1 };
+  const closed = drawers ? away : { [axis]: 0, opacity: 0 };
 
   return (
     // Astuce React : AnimatePresence garde la zone le temps de son animation de sortie ; la
@@ -312,14 +321,14 @@ export const DockZone = memo(function DockZone({
     <AnimatePresence initial={false}>
       {visible && (
         <motion.div
-          key={zone}
-          className={`dock dock-${zone}`}
-          initial={{ [axis]: 0, opacity: 0 }}
-          animate={{ [axis]: 'auto', opacity: 1 }}
-          exit={{ [axis]: 0, opacity: 0 }}
+          key={drawers ? `${zone}-drawer` : zone}
+          className={`dock dock-${zone}${drawers ? ' drawer' : ''}`}
+          initial={closed}
+          animate={drawers ? { x: 0, opacity: 1 } : { [axis]: 'auto', opacity: 1 }}
+          exit={closed}
           transition={{ duration: 0.18, ease: 'easeOut' }}
         >
-          {zone === 'right' && <Splitter panel="right" edge="start" />}
+          {zone === 'right' && !drawers && <Splitter panel="right" edge="start" />}
           {row && (
             <Splitter
               panel={zone}
@@ -331,7 +340,9 @@ export const DockZone = memo(function DockZone({
           )}
           <div
             className={`dock-panel dock-groups ${row ? 'row' : 'column'}`}
-            style={row ? { height } : { width: size }}
+            style={
+              row ? { height } : { width: drawers ? drawerWidth(size, window.innerWidth) : size }
+            }
           >
             {groups.map((group, i) => {
               const active = groupActive(docking, group, content.available);
@@ -370,12 +381,68 @@ export const DockZone = memo(function DockZone({
               ];
             })}
           </div>
-          {zone === 'left' && <Splitter panel="left" edge="end" />}
+          {zone === 'left' && !drawers && <Splitter panel="left" edge="end" />}
         </motion.div>
       )}
     </AnimatePresence>
   );
 });
+
+/** Voile derrière le tiroir ouvert : un appui à côté le referme, comme Échap. */
+export function DrawerVeil({ content, active }: { content: DockContent; active: boolean }) {
+  const t = useT();
+  const open = useLayout((s) => s.drawers && !!openDrawer(s.docking, s.drawer, content.available));
+  const shown = open && active;
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) useLayout.getState().openDrawer(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shown]);
+  return (
+    <AnimatePresence>
+      {shown && (
+        <motion.button
+          type="button"
+          tabIndex={-1}
+          className="drawer-veil"
+          aria-label={t('app.layout.drawer.close')}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => useLayout.getState().openDrawer(null)}
+        />
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** Tablette en portrait : ouvre le tiroir d'un côté (rien si aucun panneau n'y est ouvert). */
+export function DrawerButton({ zone, content }: { zone: DrawerZone; content: DockContent }) {
+  const t = useT();
+  const present = useLayout(
+    (s) => s.drawers && openPanels(s.docking, zone, content.available).length > 0,
+  );
+  const open = useLayout((s) => s.drawer === zone);
+  if (!present) return null;
+  const Icon = ZONE_ICONS[zone];
+  const label = t(`app.layout.drawer.${zone}`);
+  return (
+    <button
+      type="button"
+      className={`icon-btn drawer-button${open ? ' active' : ''}`}
+      title={label}
+      aria-label={label}
+      aria-expanded={open}
+      onClick={() => useLayout.getState().openDrawer(open ? null : zone)}
+    >
+      <Icon size={17} />
+    </button>
+  );
+}
 
 /**
  * Guides de dépôt pendant le glisser d'un onglet, comme Visual Studio : une flèche au bord

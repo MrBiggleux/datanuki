@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { edgeEnabled, filterSuggestions, nextEnabled, typeAhead } from '../lib/listbox';
+import { visibleBottom } from '../store/softKeyboard';
 
 /*
  * Listes déroulantes de l'application (reprises de Makeneko et Gitsune : corriger ensemble). Les <select> et <datalist> natifs ouvrent une liste
@@ -486,7 +487,7 @@ function ListPopover({
       panel.style.minWidth = `${r.width}px`;
       const height = panel.scrollHeight;
       const width = panel.offsetWidth;
-      const below = window.innerHeight - r.bottom - 10;
+      const below = visibleBottom() - r.bottom - 10;
       const above = r.top - 10;
       const up = below < Math.min(height, 180) && above > below;
       setPlace({

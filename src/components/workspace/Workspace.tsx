@@ -117,7 +117,7 @@ import type { ObjectKind, Provider, Relation, SavedConnection } from '../../lib/
 import { compiledOf, useCompile } from '../../store/compile';
 import { connectionById, useConnections } from '../../store/connections';
 import { SQL_PANELS } from '../../lib/docking';
-import { PANELS } from '../../store/layout';
+import { PANELS, useLayout } from '../../store/layout';
 import { useSettings } from '../../store/settings';
 import { EMPTY_RESULTS, useResults } from '../../store/results';
 import { sheetTitle, useSessions } from '../../store/sessions';
@@ -152,7 +152,7 @@ import {
   ResultsView,
 } from './ResultsPanel';
 import { PlanView } from './PlanView';
-import { DockGuides, DockZone, type DockContent } from './Dock';
+import { DockGuides, DockZone, DrawerButton, DrawerVeil, type DockContent } from './Dock';
 import { dockMenu } from './dockMenu';
 import { AssistantActions, AssistantBadge, AssistantView, PlanAiActions } from './AssistantPanel';
 import { SqlAiPanel } from './SqlAiPanel';
@@ -197,6 +197,7 @@ import { DiagramView } from '../diagram/DiagramView';
 import { renameDiagram } from '../../lib/diagramActions';
 import { useDiagrams } from '../../store/diagrams';
 import { Select } from '../Select';
+import { isMobile, useMobile } from '../../store/platform';
 
 /** Espace de travail d'un onglet : celui d'une connexion, ou l'onglet « Fichiers ». */
 export function Workspace({ tab, active }: { tab: TabShape; active: boolean }) {
@@ -252,9 +253,20 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
     return () => observer.disconnect();
   }, [connection?.id]);
 
+  // Tiroir ouvert (tablette en portrait) : il a servi quand la feuille affichée change, ou quand
+  // la feuille d'aperçu montre un autre objet ; il se retire pour la laisser voir.
+  const shownSheet = tab.sheets.find((s) => s.id === tab.activeSheet);
+  const shownKey = active && shownSheet ? sourceKey(shownSheet) : '';
+  useEffect(() => {
+    if (useLayout.getState().drawer) useLayout.getState().openDrawer(null);
+  }, [shownKey]);
+
+  const mobile = useMobile();
   const content = useMemo(
     () => (connection ? dockContent(tab, connection, ai) : null),
-    [tab, connection, ai],
+    // `mobile` : lu par `dockContent`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tab, connection, ai, mobile],
   );
 
   if (!connection || !content) return null;
@@ -272,7 +284,7 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
       <div className="ws-row">
         <DockZone tabId={tab.id} zone="left" content={content} />
         <section className="ws-main" ref={mainRef}>
-          <SheetBar tab={tab} connection={connection} />
+          <SheetBar tab={tab} connection={connection} content={content} />
           <DisconnectedBanner tab={tab} connection={connection} />
           <AnimatePresence>
             {ai && writing && isEditorSheet(sheet) && !sheet.runbook && (
@@ -383,6 +395,7 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
           </div>
           <DockZone tabId={tab.id} zone="bottom" maxHeight={maxBottom} content={content} />
         </section>
+        <DrawerVeil content={content} active={active} />
         <DockZone tabId={tab.id} zone="right" content={content} />
       </div>
       <DockZone tabId={tab.id} zone="footer" maxHeight={maxFooter} content={content} />
@@ -405,6 +418,7 @@ function dockContent(tab: TabShape, connection: SavedConnection, ai: boolean): D
     // d'action).
     available: (panel) =>
       (panel !== 'assistant' || ai) &&
+      (panel !== 'terminal' || !isMobile()) &&
       (isEditorSheet(sheet) ||
         !SQL_PANELS.includes(panel) ||
         (panel === 'assistant' && !!sheet.checkup)),
@@ -797,7 +811,15 @@ function SheetTabs({ tab }: { tab: TabShape }) {
 }
 
 /** Onglets des feuilles et barre d'outils d'exécution. */
-function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnection }) {
+function SheetBar({
+  tab,
+  connection,
+  content,
+}: {
+  tab: TabShape;
+  connection: SavedConnection;
+  content: DockContent;
+}) {
   const t = useT();
   const sheet = tab.sheets.find((s) => s.id === tab.activeSheet) ?? tab.sheets[0];
   const running = useResults((s) => (s.bySheet[sheet.id] ?? EMPTY_RESULTS).running);
@@ -879,12 +901,13 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
       icon: <Layers size={15} />,
       onClick: () => openMultiRun(sheet.id, dialect),
     },
-    connection.provider === 'oracle' && {
-      label: t('terminal.runInSqlplus'),
-      title: t('terminal.runInSqlplusHint'),
-      icon: <SquareTerminal size={15} />,
-      onClick: () => runInSqlplus(sheet.id),
-    },
+    connection.provider === 'oracle' &&
+      !isMobile() && {
+        label: t('terminal.runInSqlplus'),
+        title: t('terminal.runInSqlplusHint'),
+        icon: <SquareTerminal size={15} />,
+        onClick: () => runInSqlplus(sheet.id),
+      },
   ];
   const plan = (analyze: boolean) => {
     const view = editorOf(sheet.id);
@@ -895,7 +918,9 @@ function SheetBar({ tab, connection }: { tab: TabShape; connection: SavedConnect
 
   return (
     <div className={`sheet-bar${connection.environment === 'production' ? ' production' : ''}`}>
+      <DrawerButton zone="left" content={content} />
       <SheetTabs tab={tab} />
+      <DrawerButton zone="right" content={content} />
       <div className="sheet-toolbar">
         {/* Diagramme : ses propres outils, pas d’exécution ; runbook : les siens (cellules). */}
         {sheet.runbook && (
@@ -1702,7 +1727,9 @@ function ConnectionOverlay({ tab, connection }: { tab: TabShape; connection: Sav
   const t = useT();
   const session = useSessions((s) => s.byTab[tab.id]);
   const status = session?.status ?? 'idle';
-  const firewall = status === 'error' ? firewallBlock(session?.error) : null;
+  // Règle de pare-feu ajoutée par Azure CLI, absente d'une tablette.
+  const mobile = useMobile();
+  const firewall = status === 'error' && !mobile ? firewallBlock(session?.error) : null;
   return (
     <AnimatePresence>
       {(status === 'connecting' || status === 'error') && (

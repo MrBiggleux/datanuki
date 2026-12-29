@@ -145,6 +145,7 @@ export const connection: Messages['connection'] = {
     passwordFound: 'Lozinka pronađena: uklonjena iz niza, sačuvana u privesku ključeva.',
     passwordFromString: 'preuzeta iz niza',
   },
+  oracleMobile: 'Ne na tabletu: Oracle ne objavljuje klijent za ovaj sistem',
   compatible: {
     'sql-server': 'Takođe Azure SQL Database i Azure SQL Managed Instance.',
     postgres: 'Takođe Amazon RDS i Aurora PostgreSQL, Azure, Supabase, Neon, TimescaleDB.',

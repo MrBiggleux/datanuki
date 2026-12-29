@@ -16,6 +16,7 @@ import {
 import { fold } from '../../lib/gridSearch';
 import type { ColumnMeta } from '../../lib/types';
 import { Select } from '../Select';
+import { useSoftKeyboard, visibleBottom } from '../../store/softKeyboard';
 
 /** Valeurs affichées au plus dans la liste ; la recherche porte sur toutes. */
 const MAX_SHOWN = 300;
@@ -66,15 +67,17 @@ export function ColumnFilterCard({
 
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: anchor.left, top: anchor.bottom + 4 });
+  // Clavier à l'écran ouvert sous la carte : replacée au-dessus.
+  const covered = useSoftKeyboard((x) => x.covered);
   // Gardée dans la fenêtre ; sa hauteur change avec l'opérateur.
   useLayoutEffect(() => {
     const box = ref.current?.getBoundingClientRect();
     if (!box) return;
     setPosition({
       left: Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8)),
-      top: Math.max(8, Math.min(anchor.bottom + 4, window.innerHeight - box.height - 8)),
+      top: Math.max(8, Math.min(anchor.bottom + 4, visibleBottom() - box.height - 8)),
     });
-  }, [anchor, draft.op]);
+  }, [anchor, draft.op, covered]);
 
   useEffect(() => {
     // La liste déroulante de l'opérateur est dessinée hors de la carte.

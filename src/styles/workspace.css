@@ -105,6 +105,7 @@
   flex-direction: column;
 }
 .ws-row {
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
@@ -3158,6 +3159,32 @@ button.compile-error:hover .compile-error-line {
 .objects-panel {
   display: flex;
   flex-direction: column;
+}
+
+/* Côtés en tiroirs (tablette en portrait, lib/drawers.ts) : par-dessus l'éditeur. */
+.dock.drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+  overflow: visible;
+  box-shadow: var(--shadow);
+}
+.dock-left.drawer {
+  left: 0;
+}
+.dock-right.drawer {
+  right: 0;
+}
+.drawer-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  border: 0;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+.drawer-button {
+  flex: none;
 }
 
 /* Guides de dépôt (glisser l'onglet d'un panneau), comme Visual Studio. */
@@ -6842,4 +6869,12 @@ body.moving-column * {
 }
 .record-field > .grid-cell > .cell-link {
   margin-right: 6px;
+}
+/* Base inaccessible depuis cet appareil (Oracle sur tablette) : montrée avec la raison. */
+.provider-select-option.refused {
+  cursor: default;
+}
+.provider-select-option.refused > :not(.provider-select-text),
+.provider-select-option.refused strong {
+  opacity: 0.5;
 }

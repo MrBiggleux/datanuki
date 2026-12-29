@@ -21,6 +21,7 @@ import { errorText, notify } from '../../store/toasts';
 import { useUi } from '../../store/ui';
 import { ProviderBadge } from '../objectIcons';
 import { Modal, Spinner, Switch } from '../ui';
+import { isMobile } from '../../store/platform';
 
 /** Délai d'une vérification (moteur : `check_connections`), rappelé dans l'introduction. */
 const TIMEOUT_SECONDS = 15;
@@ -240,7 +241,7 @@ function CheckRow({
             </span>
           </>
         )}
-        {status === 'failed' && check && firewallBlock(check.error) ? (
+        {status === 'failed' && check && !isMobile() && firewallBlock(check.error) ? (
           // Pare-feu d'Azure SQL : la règle s'ajoute d'ici.
           <button
             type="button"

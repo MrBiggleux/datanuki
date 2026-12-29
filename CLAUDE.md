@@ -763,7 +763,17 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `useRowHeight` (`hooks/useTouch.ts`: every list with a fixed row height goes through it), `data-touch` on <html>,
   `styles/touch.css` (targets of 36 to 44 px; anything shown on hover only: listed there, visible);
   `lib/touch.ts` (tested: long press sent as `contextmenu`, which iOS never sends). A new right-click menu needs
-  nothing more; a new drag by pointer leaves the scrolling to the finger (`touch-action`) and has a menu entry.
+  nothing more; a new drag by pointer goes through `trackDrag` (`lib/pointerDrag.ts`, tested: by touch it starts after
+  the long press, before which the finger scrolls) and has a menu entry.
+- Tablet, day to day (docs/TABLET.md, phase 2): `lib/drawers.ts` (tested: side zones as drawers under 900 px by
+  touch, `drawers` / `drawer` of `store/layout.ts`, never saved; `DrawerVeil`, `DrawerButton` of `Dock.tsx`);
+  on-screen keyboard `lib/softKeyboard.ts` (tested; `visualViewport` → `--keyboard`, `--visible-top`,
+  `data-keyboard`; place a menu or card with `visibleBottom()` of `store/softKeyboard.ts`, never
+  `window.innerHeight`), SQL keys `KeyBar` / `lib/keyBar.ts` (tested), safe areas `--safe-*`; grid handles
+  `GridHandles` / `lib/gridTouch.ts` (tested). Host system: `store/platform.ts` (`useMobile`, `isMobile`, told by
+  `DisplayInfo.mobile`; demo: `localStorage['datanuki.demo.mobile'] = 'on'`): anything that needs a folder, a
+  command-line tool, the terminal or Oracle is not offered there. Return from the background: `checkOnReturn` in
+  `lib/sessionHealth.ts`.
 - Modal windows: `Modal` in `components/ui.tsx`; maximize (button, double-click on the title)
   and resize (corner) for every window, size kept by `useModalSize` (`datanuki.modal.<key>`, key:
   `resizable` or the window's first class: give every window one; taken from Gitsune). Main area

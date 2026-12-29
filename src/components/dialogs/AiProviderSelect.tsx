@@ -6,6 +6,7 @@ import { AI_PROVIDERS, type AiProvider } from '../../lib/assist';
 import { allowedProvider, useAssist } from '../../store/assist';
 import { useSettings } from '../../store/settings';
 import { AiProviderMark } from '../AiProviderMark';
+import { useMobile } from '../../store/platform';
 
 /**
  * Choix du fournisseur IA : liste déroulante avec le logo et l'accès de chaque fournisseur
@@ -22,6 +23,9 @@ export function AiProviderSelect() {
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const listId = useId();
+  // Copilot passe par sa ligne de commande, absente d'une tablette.
+  const mobile = useMobile();
+  const providers = AI_PROVIDERS.filter((p) => !mobile || p !== 'copilot');
   const allowed = (p: AiProvider) => allowedProvider(policy, p);
 
   // Fermeture au clic en dehors (l'effet ne s'abonne que liste ouverte).
@@ -41,15 +45,15 @@ export function AiProviderSelect() {
   };
 
   const toggle = () => {
-    setActive(Math.max(0, AI_PROVIDERS.indexOf(provider)));
+    setActive(Math.max(0, providers.indexOf(provider)));
     setOpen(!open);
   };
 
   /** Fournisseur permis suivant (ou précédent), en boucle. */
   const next = (from: number, step: number) => {
-    for (let n = 1; n <= AI_PROVIDERS.length; n++) {
-      const i = (from + step * n + AI_PROVIDERS.length) % AI_PROVIDERS.length;
-      if (allowed(AI_PROVIDERS[i])) return i;
+    for (let n = 1; n <= providers.length; n++) {
+      const i = (from + step * n + providers.length) % providers.length;
+      if (allowed(providers[i])) return i;
     }
     return from;
   };
@@ -67,7 +71,7 @@ export function AiProviderSelect() {
       setActive((i) => next(i, e.key === 'ArrowDown' ? 1 : -1));
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      choose(AI_PROVIDERS[active]);
+      choose(providers[active]);
     } else if (e.key === 'Escape') {
       // Ne ferme que la liste : `data-own-escape` demande à la fenêtre (Modal) d'ignorer Échap.
       e.preventDefault();
@@ -102,13 +106,13 @@ export function AiProviderSelect() {
             className="lang-list"
             role="listbox"
             aria-label={t('assist.provider')}
-            aria-activedescendant={`${listId}-${AI_PROVIDERS[active]}`}
+            aria-activedescendant={`${listId}-${providers[active]}`}
             initial={{ opacity: 0, y: -6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1 } }}
             transition={{ type: 'spring', stiffness: 520, damping: 34 }}
           >
-            {AI_PROVIDERS.map((p, i) => (
+            {providers.map((p, i) => (
               <li
                 key={p}
                 id={`${listId}-${p}`}

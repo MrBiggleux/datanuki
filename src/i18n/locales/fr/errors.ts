@@ -12,6 +12,8 @@ export const errors = {
     'Ce fichier n’est pas chiffré : décochez « Base chiffrée » dans la connexion. {subject}',
   oracleClientMissing:
     'Client Oracle introuvable : installez Oracle Instant Client (64 bits) et ajoutez-le au PATH',
+  oracleMobile:
+    'Oracle n’est pas accessible depuis une tablette : Oracle ne publie pas de client pour ce système. Utilisez cette connexion depuis un ordinateur',
   sessionNotFound: 'Session fermée : reconnectez-vous',
   connectionLost:
     'Connexion au serveur coupée pendant l’instruction (réseau, Azure SQL) : elle sera rouverte, relancez l’instruction',

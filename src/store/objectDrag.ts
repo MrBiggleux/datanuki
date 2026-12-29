@@ -3,7 +3,10 @@
 // celui de Tauri (fichiers déposés sur la fenêtre).
 
 import { create } from 'zustand';
+import { closeMenu } from '../components/Menu';
+import { trackDrag } from '../lib/pointerDrag';
 import type { DbObject } from '../lib/types';
+import { useLayout } from './layout';
 
 export interface DraggedObject {
   tabId: string;
@@ -45,34 +48,28 @@ const targetAt = (x: number, y: number, dragged: DraggedObject) => {
 };
 
 /**
- * Commence à suivre le pointeur sur un objet ; le glisser ne démarre qu'au-delà de quelques
- * pixels, pour laisser les clics et doubles-clics à la ligne.
+ * Commence à suivre le pointeur sur un objet (`lib/pointerDrag.ts` : clics, doubles-clics et
+ * défilement au doigt restent à la ligne).
  */
 export function startObjectDrag(e: React.PointerEvent, dragged: DraggedObject) {
-  if (e.button !== 0) return;
-  const startX = e.clientX;
-  const startY = e.clientY;
-  let active = false;
-  const move = (ev: PointerEvent) => {
-    if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
-    active = true;
-    ev.preventDefault();
-    const target = targetAt(ev.clientX, ev.clientY, dragged);
-    useObjectDrag.setState({ dragged, x: ev.clientX, y: ev.clientY, over: target?.id ?? null });
-  };
-  const end = (ev: PointerEvent) => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', end);
-    window.removeEventListener('pointercancel', end);
-    useObjectDrag.setState({ dragged: null, over: null });
-    if (!active || ev.type === 'pointercancel') return;
-    // Le clic qui suit aussitôt le relâchement ne doit pas agir sur la ligne de départ.
-    const swallow = (c: MouseEvent) => c.stopPropagation();
-    window.addEventListener('click', swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }));
-    targetAt(ev.clientX, ev.clientY, dragged)?.handler.drop(dragged, ev.clientX, ev.clientY);
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
+  trackDrag(
+    e,
+    {
+      // Arborescence en tiroir (tablette en portrait) : il s'écarte, l'éditeur est dessous.
+      start: () => document.body.classList.add('object-dragging'),
+      move: (x, y) => {
+        const target = targetAt(x, y, dragged);
+        useObjectDrag.setState({ dragged, x, y, over: target?.id ?? null });
+      },
+      end: (dropped, x, y) => {
+        const target = dropped ? targetAt(x, y, dragged) : null;
+        document.body.classList.remove('object-dragging');
+        useObjectDrag.setState({ dragged: null, over: null });
+        if (!target) return;
+        useLayout.getState().openDrawer(null);
+        target.handler.drop(dragged, x, y);
+      },
+    },
+    closeMenu,
+  );
 }

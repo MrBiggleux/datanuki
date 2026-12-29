@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand';
 import { backend } from './backend';
+import { isMobile, usePlatform } from '../store/platform';
 
 /** Réglage de l'affichage allégé. */
 export type LiteMode = 'auto' | 'on' | 'off';
@@ -71,7 +72,8 @@ export function initRenderEnv() {
   const check = () =>
     void backend
       .displayInfo()
-      .then(({ remoteSession, softwareRendering }) => {
+      .then(({ remoteSession, softwareRendering, mobile }) => {
+        if (mobile !== isMobile()) usePlatform.setState({ mobile });
         const env = useRenderEnv.getState();
         if (env.remote !== remoteSession) useRenderEnv.setState({ remote: remoteSession });
         // Linux : le moteur WebGL de WebKitGTK est masqué, le système dit s'il y a un GPU.

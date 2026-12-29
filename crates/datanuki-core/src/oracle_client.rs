@@ -42,6 +42,10 @@ pub fn in_library_path(dir: &std::path::Path) -> bool {
 /// Charge le client Oracle s'il ne l'est pas encore, depuis le dossier des réglages s'il y en
 /// a un. Introuvable : `OracleClientMissing` avec le message d'ODPI-C (bibliothèque, libaio…).
 pub fn load() -> Result<()> {
+    // Rien à installer : Oracle ne publie pas de client pour les tablettes.
+    if cfg!(any(target_os = "ios", target_os = "android")) {
+        return Err(err!(OracleMobile));
+    }
     if oracle::InitParams::is_initialized() {
         return Ok(());
     }

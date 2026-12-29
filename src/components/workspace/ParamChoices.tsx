@@ -18,6 +18,7 @@ import { tabById } from '../../store/tabs';
 import { errorText } from '../../store/toasts';
 import { Select } from '../Select';
 import { Spinner } from '../ui';
+import { useSoftKeyboard, visibleBottom } from '../../store/softKeyboard';
 
 /** Valeur « aucune colonne lisible » de la liste des colonnes. */
 const NO_LABEL = '\u0000';
@@ -177,6 +178,8 @@ function ChoiceList({
     const box = anchor.getBoundingClientRect();
     return { left: box.left, top: box.bottom + 4, width: Math.max(box.width, 360) };
   });
+  // Clavier à l'écran ouvert sous la carte : replacée au-dessus.
+  const covered = useSoftKeyboard((x) => x.covered);
   useLayoutEffect(() => {
     const box = anchor.getBoundingClientRect();
     const own = ref.current?.getBoundingClientRect();
@@ -184,9 +187,9 @@ function ChoiceList({
     const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
     const height = own?.height ?? 0;
     const below = box.bottom + 4;
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, box.top - height - 4) : below;
+    const top = below + height > visibleBottom() - 8 ? Math.max(8, box.top - height - 4) : below;
     setPosition({ left, top, width });
-  }, [anchor, loaded]);
+  }, [anchor, loaded, covered]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {

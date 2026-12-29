@@ -68,6 +68,7 @@ import { SelectionBar } from './SelectionBar';
 import { TagEditor } from './TagEditor';
 import { TagChip } from './Tags';
 import { SeasonalLogo } from '../seasons/SeasonalLogo';
+import { isMobile, useMobile } from '../../store/platform';
 
 /** Menu « Fichier » de l'accueil : ouvrir un script, importer des connexions ou un partage. */
 const fileMenu = (t: Translate): MenuItem[] => [
@@ -101,7 +102,8 @@ const fileMenu = (t: Translate): MenuItem[] => [
     icon: <QrCode size={15} />,
     onClick: () => useUi.getState().open({ kind: 'import-share' }),
   },
-  {
+  // Un dossier à choisir : pas sur iPad.
+  !isMobile() && {
     label: t('collection.menu'),
     title: t('collection.menuHint'),
     icon: <UsersRound size={15} />,
@@ -131,7 +133,7 @@ const toolsMenu = (t: Translate): MenuItem[] => [
     icon: <Activity size={15} />,
     onClick: () => useUi.getState().open({ kind: 'check-connections' }),
   },
-  {
+  !isMobile() && {
     label: t('prerequisites.menu'),
     icon: <ListChecks size={15} />,
     onClick: () => useUi.getState().open({ kind: 'prerequisites' }),
@@ -144,7 +146,8 @@ function CollectionButton() {
   const configured = useSettings((s) => !!s.teamConnections.trim());
   const locked = useCollection((s) => !!s.view?.locked || !!s.error);
   const news = useCollectionNews();
-  if (!configured) return null;
+  const mobile = useMobile();
+  if (!configured || mobile) return null;
   return (
     <button
       type="button"

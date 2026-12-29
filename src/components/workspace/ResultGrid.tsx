@@ -124,6 +124,7 @@ import {
   type GridEditing,
   type GridSort,
 } from '../../store/gridStates';
+import { GridHandles } from './GridHandles';
 import { ColumnFilterCard, FilterBar } from './ColumnFilter';
 import { ColumnProfileCard } from './ColumnProfile';
 import { RecordBar } from './RecordBar';
@@ -143,7 +144,7 @@ import {
   type GridChanges,
 } from '../../lib/gridEdit';
 import { quoteIdent } from '../../lib/sql/ident';
-import { useRowHeight } from '../../hooks/useTouch';
+import { useRowHeight, useTouch } from '../../hooks/useTouch';
 import { useSettings } from '../../store/settings';
 import { notify } from '../../store/toasts';
 import { useGridSearch } from '../../store/gridSearch';
@@ -329,6 +330,7 @@ export const ResultGrid = memo(function ResultGrid({
     [columns, localTimes],
   );
   const rowHeight = useRowHeight();
+  const touch = useTouch();
   const scrollRef = useRef<HTMLDivElement>(null);
   // Tri, filtres, sélection… laissés à la dernière visite de ce résultat. Astuce React : l'état
   // d'un composant disparaît avec lui ; ce qui doit lui survivre est gardé dehors, et relu par
@@ -1912,6 +1914,22 @@ export const ResultGrid = memo(function ResultGrid({
                   </div>
                 );
               })}
+              {touch && bounds && !editing && (
+                <GridHandles
+                  bounds={bounds}
+                  grid={{
+                    widths: cols.map((col) => widths[col]),
+                    numberWidth: NUMBER_WIDTH,
+                    rowHeight,
+                    rows: order.length,
+                    items,
+                  }}
+                  scroller={scrollRef}
+                  header={headerHeight}
+                  footer={footerHeight}
+                  onSelect={setSelection}
+                />
+              )}
             </div>
             {rows.length > 0 && (
               <div className="grid-footer" style={{ width: totalWidth, height: footerHeight }}>

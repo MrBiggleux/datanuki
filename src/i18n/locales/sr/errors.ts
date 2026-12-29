@@ -13,6 +13,8 @@ export const errors: Messages['errors'] = {
     'Ovaj fajl nije šifrovan: poništite „Šifrovana baza” u prozoru veze. {subject}',
   oracleClientMissing:
     'Oracle klijent nije pronađen: instalirajte Oracle Instant Client (64-bitni) i dodajte ga u PATH',
+  oracleMobile:
+    'Oracle nije dostupan sa tableta: Oracle ne objavljuje klijent za ovaj sistem. Koristite ovu konekciju sa računara',
   sessionNotFound: 'Sesija je zatvorena: ponovo se povežite',
   connectionLost:
     'Veza sa serverom je prekinuta tokom naredbe (mreža, Azure SQL): biće ponovo otvorena, ponovo izvršite naredbu',

@@ -1,5 +1,5 @@
 import { snippet } from '@codemirror/autocomplete';
-import type { EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import { splitStatements, statementAt, type Statement } from './sql/split';
 import type { Dialect } from './sql/dialect';
 import { tabById, useTabs } from '../store/tabs';
@@ -10,15 +10,37 @@ import { formatScript } from './sql/format';
 
 /** Éditeurs montés, par feuille : pour insérer du texte depuis l'arborescence. */
 const editors = new Map<string, EditorView>();
+/** « Exécuter » de chaque éditeur, comme sa touche. */
+const runners = new Map<string, () => void>();
 
-export function registerEditor(sheetId: string, view: EditorView) {
+export function registerEditor(sheetId: string, view: EditorView, run: () => void) {
   editors.set(sheetId, view);
+  runners.set(sheetId, run);
   return () => {
-    if (editors.get(sheetId) === view) editors.delete(sheetId);
+    if (editors.get(sheetId) !== view) return;
+    editors.delete(sheetId);
+    runners.delete(sheetId);
   };
 }
 
+/** Exécute l'instruction sous le curseur, ou la sélection, comme la touche de l'éditeur. */
+export const runSheet = (sheetId: string) => runners.get(sheetId)?.();
+
 export const editorOf = (sheetId: string) => editors.get(sheetId);
+
+/** Feuille dont l'éditeur a la saisie. */
+export function focusedSheet(): string | null {
+  for (const [sheetId, view] of editors) if (view.hasFocus) return sheetId;
+  return null;
+}
+
+/** Ramène le curseur dans la partie visible de l'éditeur. */
+export function revealCursor(sheetId: string) {
+  const view = editors.get(sheetId);
+  view?.dispatch({
+    effects: EditorView.scrollIntoView(view.state.selection.main.head, { yMargin: 24 }),
+  });
+}
 
 /** Insère du texte à la place de la sélection de la feuille active de l'onglet. */
 export function insertIntoSheet(tabId: string, text: string) {

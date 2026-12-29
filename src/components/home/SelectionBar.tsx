@@ -43,6 +43,7 @@ import { askText, useUi } from '../../store/ui';
 import { openMenuBelow, type MenuItem } from '../Menu';
 import { CONNECTION_COLORS, connectionColor } from '../objectIcons';
 import { folderChoices } from './homeMenus';
+import { useMobile } from '../../store/platform';
 
 /** Case à cocher dessinée (tuile, ligne, dossier) : cochée, partielle ou vide. */
 export function SelectBox({ state }: { state: GroupState }) {
@@ -116,6 +117,7 @@ function environmentMenu(t: Translate, ids: string[], chosen: SavedConnection[])
  */
 export function SelectionBar({ visible }: { visible: string[] }) {
   const t = useT();
+  const mobile = useMobile();
   const animations = useAnimations();
   const ids = useHomeSelection((s) => s.ids);
   const all = useConnections((s) => s.list);
@@ -250,16 +252,18 @@ export function SelectionBar({ visible }: { visible: string[] }) {
       >
         <Share2 size={14} /> <span className="selection-label">{t('share.menu')}</span>
       </button>
-      <button
-        title={t('collection.publishMenu')}
-        aria-label={t('collection.publishMenu')}
-        type="button"
-        className="btn small"
-        disabled={none}
-        onClick={() => useUi.getState().open({ kind: 'collection', publish: ids })}
-      >
-        <UsersRound size={14} />
-      </button>
+      {!mobile && (
+        <button
+          title={t('collection.publishMenu')}
+          aria-label={t('collection.publishMenu')}
+          type="button"
+          className="btn small"
+          disabled={none}
+          onClick={() => useUi.getState().open({ kind: 'collection', publish: ids })}
+        >
+          <UsersRound size={14} />
+        </button>
+      )}
       <button
         title={t('home.selection.delete')}
         type="button"

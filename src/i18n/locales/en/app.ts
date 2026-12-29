@@ -54,6 +54,16 @@ export const app: Messages['app'] = {
     nextTab: 'Next tab',
     home: 'Connections',
   },
+  keyBar: {
+    title: 'SQL keys',
+    tab: 'Tab: accept the suggestion or indent',
+    complete: 'Suggestions',
+    undo: 'Undo',
+    redo: 'Redo',
+    left: 'Move left',
+    right: 'Move right',
+    hide: 'Hide the keyboard',
+  },
   layout: {
     menu: 'Panels',
     panels: 'Panels',
@@ -68,6 +78,11 @@ export const app: Messages['app'] = {
       right: 'Dock right',
       bottom: 'Dock bottom',
       footer: 'Dock at the very bottom',
+    },
+    drawer: {
+      left: 'Left panels',
+      right: 'Right panels',
+      close: 'Close the panel',
     },
     group: {
       tabs: 'Add to this group’s tabs',

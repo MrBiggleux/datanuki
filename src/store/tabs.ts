@@ -326,6 +326,10 @@ function workspaceStorage(delay: number): PersistStorage<unknown> {
   if (typeof window !== 'undefined') {
     window.addEventListener('beforeunload', () => void flush());
     window.addEventListener('blur', () => void flush());
+    // Tablette : l'application suspendue peut être fermée par le système sans autre évènement.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void flush();
+    });
   }
   return {
     // Lecture synchrone (onglets rouverts dès le premier rendu) : texte lu au chargement du

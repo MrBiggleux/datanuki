@@ -20,6 +20,9 @@ pub struct DisplayInfo {
     /// Rendu sans carte graphique, d'après le système (Linux : aucun périphérique de rendu,
     /// ou `LIBGL_ALWAYS_SOFTWARE`) ; ailleurs, l'interface en juge par WebGL.
     pub software_rendering: bool,
+    /// Tablette ou téléphone (iPad) : ni terminal, ni dossier à choisir, ni client Oracle, ni
+    /// outil en ligne de commande ; l'interface ne les propose pas.
+    pub mobile: bool,
 }
 
 /// Lu à chaque appel : une session locale peut être reprise à distance, et inversement.
@@ -27,6 +30,7 @@ pub fn display_info() -> DisplayInfo {
     DisplayInfo {
         remote_session: remote_session(),
         software_rendering: software_rendering(),
+        mobile: cfg!(mobile),
     }
 }
 
@@ -117,9 +121,13 @@ mod tests {
         let json = serde_json::to_string(&DisplayInfo {
             remote_session: true,
             software_rendering: false,
+            mobile: false,
         })
         .unwrap();
-        assert_eq!(json, r#"{"remoteSession":true,"softwareRendering":false}"#);
+        assert_eq!(
+            json,
+            r#"{"remoteSession":true,"softwareRendering":false,"mobile":false}"#
+        );
     }
 
     #[cfg(not(windows))]

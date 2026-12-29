@@ -13,6 +13,8 @@ export const errors: Messages['errors'] = {
     'This file is not encrypted: untick “Encrypted database” in the connection. {subject}',
   oracleClientMissing:
     'Oracle client not found: install Oracle Instant Client (64-bit) and add it to the PATH',
+  oracleMobile:
+    'Oracle cannot be reached from a tablet: Oracle publishes no client for this system. Use this connection from a computer',
   sessionNotFound: 'Session closed: please reconnect',
   connectionLost:
     'The connection to the server was cut during the statement (network, Azure SQL): it will be reopened, run the statement again',

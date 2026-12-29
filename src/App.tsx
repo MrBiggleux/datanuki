@@ -3,6 +3,7 @@ import { FileInput, TriangleAlert, X } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DragGhost } from './components/DragGhost';
+import { KeyBar } from './components/KeyBar';
 import { ContextMenu } from './components/Menu';
 import { Dialogs } from './components/dialogs/Dialogs';
 import { CommandPalette } from './components/CommandPalette';
@@ -16,6 +17,7 @@ import { Workspace } from './components/workspace/Workspace';
 import { CompareView } from './components/compare/CompareView';
 import { useShortcuts } from './hooks/useShortcuts';
 import { useAnimations, useLiteMode, useTheme } from './hooks/useTheme';
+import { useDrawers } from './hooks/useTouch';
 import { languageInfo, useT } from './i18n';
 import { backend } from './lib/backend';
 import { openDataFiles } from './lib/dataFileActions';
@@ -23,6 +25,7 @@ import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
 import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
+import { startSoftKeyboard } from './lib/softKeyboard';
 import { startLongPress } from './lib/touch';
 import { useCollection } from './store/collection';
 import { useSnippets } from './store/snippets';
@@ -39,6 +42,7 @@ import { useOnboarding } from './store/onboarding';
 export function App() {
   useTheme();
   useShortcuts();
+  useDrawers();
   const animations = useAnimations();
   const lite = useLiteMode();
   // Astuce React : des sélecteurs étroits (l'onglet actif, la liste des identifiants) ; la
@@ -120,6 +124,8 @@ export function App() {
     const stopHealthChecks = startHealthChecks();
     // Appui long au doigt : menus du clic droit.
     const stopLongPress = startLongPress();
+    // Clavier à l'écran : l'application garde la partie visible.
+    const stopSoftKeyboard = startSoftKeyboard();
     // Retour sur la fenêtre : fichiers modifiés ailleurs, bibliothèque d'équipe mise à jour
     // (un `git pull` fait entre-temps).
     const onFocus = () => {
@@ -134,6 +140,7 @@ export function App() {
       stopAutoSave();
       stopHealthChecks();
       stopLongPress();
+      stopSoftKeyboard();
       window.removeEventListener('focus', onFocus);
     };
   }, []);
@@ -168,6 +175,7 @@ export function App() {
                 ),
             )}
         </main>
+        <KeyBar />
         <AnimatePresence>
           {dropping && (
             <motion.div

@@ -132,6 +132,7 @@ import {
   schemaCommands,
   subfolderCommands,
 } from './treeCommandMenus';
+import { isMobile } from '../../store/platform';
 
 /** Ligne affichée de l'arborescence (aplatie pour la virtualisation). */
 type TreeRow =
@@ -834,11 +835,12 @@ function TreeRowView({
                 icon: <GitCompareArrows size={15} />,
                 onClick: () => openCompare(tabById(tabId)?.connectionId, row.schema.name),
               },
-              provider !== 'salesforce' && {
-                label: t('compare.export.menu'),
-                icon: <FolderGit2 size={15} />,
-                onClick: () => openSchemaExport(tabId, row.schema.name),
-              },
+              provider !== 'salesforce' &&
+                !isMobile() && {
+                  label: t('compare.export.menu'),
+                  icon: <FolderGit2 size={15} />,
+                  onClick: () => openSchemaExport(tabId, row.schema.name),
+                },
               ...(documentable
                 ? [
                     {

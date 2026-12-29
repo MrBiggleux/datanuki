@@ -144,6 +144,7 @@ export const connection = {
     passwordFound: 'Mot de passe trouvé : retiré de la chaîne, rangé dans le trousseau.',
     passwordFromString: 'pris dans la chaîne',
   },
+  oracleMobile: 'Pas sur tablette : Oracle ne publie pas de client pour ce système',
   compatible: {
     'sql-server': 'Aussi Azure SQL Database et Azure SQL Managed Instance.',
     postgres: 'Aussi Amazon RDS et Aurora PostgreSQL, Azure, Supabase, Neon, TimescaleDB.',

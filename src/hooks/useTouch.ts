@@ -1,5 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { drawersActive } from '../lib/drawers';
 import { rowHeightFor, touchActive } from '../lib/touch';
+import { useLayout } from '../store/layout';
 import { ROW_HEIGHTS, useSettings } from '../store/settings';
 
 const query = () => window.matchMedia('(pointer: coarse)');
@@ -24,4 +26,22 @@ export function useTouch(): boolean {
 export function useRowHeight(): number {
   const density = useSettings((s) => s.density);
   return rowHeightFor(ROW_HEIGHTS[density], useTouch());
+}
+
+function onResize(changed: () => void) {
+  window.addEventListener('resize', changed);
+  return () => window.removeEventListener('resize', changed);
+}
+
+/**
+ * Tablette en portrait : côtés en tiroirs (`lib/drawers.ts`). Appelé une fois, par `App`.
+ * Astuce React : la valeur lue est un booléen ; redimensionner la fenêtre ne redessine rien tant
+ * que le seuil n'est pas franchi.
+ */
+export function useDrawers() {
+  const touch = useTouch();
+  const on = useSyncExternalStore(onResize, () => drawersActive(touch, window.innerWidth));
+  useLayoutEffect(() => {
+    useLayout.getState().setDrawers(on);
+  }, [on]);
 }

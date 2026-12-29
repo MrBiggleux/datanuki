@@ -19,6 +19,10 @@
 * Partage de connexions : une connexion reçue que vous avez déjà est mise à jour au lieu d’être ajoutée en « (2) » ; la fenêtre dit ce qui change, votre nom, votre dossier, vos étiquettes, votre couleur et vos protections restent, et « Ajouter comme nouvelle » reste possible. Un mot de passe enregistré n’est jamais gardé pour un serveur qui a changé
 * Connexions d’équipe : une collection de connexions dans un dossier partagé (clone d’un dépôt Git, partage réseau, dossier synchronisé), chiffrée en entier par la phrase de passe de l’équipe, retenue dans le trousseau du système. On y publie ses connexions depuis leur menu, celui d’un dossier ou la sélection, avec leurs mots de passe seulement si on le demande ; les collègues voient sur l’accueil ce qui est nouveau ou mis à jour et choisissent quoi appliquer. Changer la phrase de passe chiffre tout de nouveau, et les publications simultanées sont détectées
 * Affichage tactile (Réglages › Apparence) : sur une tablette ou un écran tactile, boutons, menus et lignes plus grands, barres d’outils qui défilent au lieu d’être coupées, et menus du clic droit ouverts par un appui long. Automatique sur une tablette, à la demande ailleurs
+* Tablette en portrait : les panneaux latéraux deviennent des tiroirs par-dessus l’éditeur, ouverts par un bouton de part et d’autre des feuilles, un à la fois ; ils se referment d’eux-mêmes une fois l’objet ouvert, et la disposition en paysage ne change pas
+* Clavier à l’écran : l’éditeur, ses suggestions et les fenêtres restent au-dessus, et une barre donne les caractères du SQL (`*`, `;`, guillemets, parenthèses…), Tab, les flèches, l’annulation et Exécuter
+* Résultats, au doigt : des poignées aux deux coins de la sélection l’étendent, et la grille défile près de ses bords ; tables, connexions, snippets et panneaux se glissent après un appui long
+* iPad (expérimental) : ce qui ne peut pas y marcher n’est plus proposé (terminal, dossiers, mises à jour), et Oracle dit pourquoi ; les connexions sont vérifiées dès le retour dans l’application, et une transaction ouverte est signalée avant de la quitter
 
 ### 🐛 Corrections
 
