@@ -7,6 +7,7 @@ import { useSettings } from '../../store/settings';
 import { useUi } from '../../store/ui';
 import { useUpdates } from '../../store/updates';
 import { Setting, Spinner, Switch } from '../ui';
+import { useMobile } from '../../store/platform';
 
 /**
  * Réglages › À propos : recherche automatique des mises à jour, recherche à la demande et son
@@ -14,12 +15,15 @@ import { Setting, Spinner, Switch } from '../ui';
  */
 export function UpdateSettings() {
   const t = useT();
+  const mobile = useMobile();
   const auto = useSettings((s) => s.updateCheck);
   const status = useUpdates((s) => s.status);
   const phase = useUpdates((s) => s.phase);
   const version = useUpdates((s) => s.info?.version);
   const error = useUpdates((s) => s.error);
 
+  // Tablette : elle se met à jour autrement, rien à en dire.
+  if (mobile) return null;
   if (status && !status.allowed) {
     return (
       <p className="faint update-settings-note">

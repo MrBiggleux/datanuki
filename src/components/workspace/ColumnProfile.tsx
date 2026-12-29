@@ -8,6 +8,7 @@ import { localProfile, share, type ColumnProfile } from '../../lib/columnProfile
 import type { CellValue, ColumnMeta, Row } from '../../lib/types';
 import { errorText } from '../../store/toasts';
 import { Spinner } from '../ui';
+import { visibleBottom } from '../../store/softKeyboard';
 
 type Whole =
   | { status: 'idle' }
@@ -72,9 +73,7 @@ export function ColumnProfileCard({
     const left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8));
     const below = anchor.bottom + 4;
     const top =
-      below + box.height > window.innerHeight - 8
-        ? Math.max(8, anchor.top - box.height - 4)
-        : below;
+      below + box.height > visibleBottom() - 8 ? Math.max(8, anchor.top - box.height - 4) : below;
     setPosition({ left, top });
   }, [anchor, profile]);
 

@@ -19,6 +19,10 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Sharing connections: a received connection that you already have is updated instead of being added as “(2)”; the window tells what changes, your name, folder, tags, color and protections stay, and “Add as a new one” remains possible. A saved password is never kept for a server that changed
 * Team connections: a collection of connections in a shared folder (clone of a Git repository, network share, synchronized folder), encrypted as a whole with the team’s passphrase, kept in the system keychain. Publish connections to it from their menu, a folder’s menu or the selection, with their passwords only if you ask for it; colleagues see what is new or updated on the home page and choose what to apply. Changing the passphrase encrypts everything again, and concurrent publications are detected
 * Touch display (Settings › Appearance): on a tablet or a touch screen, larger buttons, menus and rows, toolbars that scroll instead of being cut off, and the right-click menus open with a long press. Automatic on a tablet, on request elsewhere
+* Tablet held upright: the side panels become drawers over the editor, opened by a button on either side of the worksheets, one at a time; they close by themselves once the object is opened, and the landscape layout is left unchanged
+* On-screen keyboard: the editor, its suggestions and the windows stay above it, and a bar gives the SQL characters (`*`, `;`, quotes, parentheses…), Tab, the arrows, undo and Run
+* Results, by touch: handles at both corners of the selection extend it, and the grid scrolls near its edges; tables, connections, snippets and panels are dragged after a long press
+* iPad (experimental): what cannot work there is no longer offered (terminal, folders, updates), and Oracle says why; the connections are checked as soon as you come back to the application, and an open transaction is pointed out before you leave it
 
 ### 🐛 Fixes
 

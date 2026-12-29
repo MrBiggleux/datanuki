@@ -8,6 +8,7 @@ import { closeSheet, saveSheet } from '../lib/worksheetActions';
 import { useUi } from '../store/ui';
 import { useHelp } from '../store/help';
 import { usePalette } from '../store/palette';
+import { isMobile } from '../store/platform';
 
 /**
  * Raccourcis globaux (voir lib/shortcuts.ts ; « mod » = ⌘ sur macOS, Ctrl ailleurs) :
@@ -59,7 +60,7 @@ export function useShortcuts() {
           ? 'results'
           : matchesShortcut(e, 'toggleConsole')
             ? 'console'
-            : matchesShortcut(e, 'toggleTerminal')
+            : matchesShortcut(e, 'toggleTerminal') && !isMobile()
               ? 'terminal'
               : null;
       if (panel && tabs.activeId) {

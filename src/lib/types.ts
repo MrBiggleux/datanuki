@@ -1756,6 +1756,8 @@ export interface DisplayInfo {
    * WebGL, « Apple GPU »).
    */
   softwareRendering: boolean;
+  /** Tablette ou téléphone (iPad) : voir `store/platform.ts`. */
+  mobile: boolean;
 }
 
 /**

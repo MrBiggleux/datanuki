@@ -50,6 +50,7 @@ import { openMenu, openMenuBelow, type MenuItem } from '../Menu';
 import { CONNECTION_COLORS, ProviderBadge, connectionColor } from '../objectIcons';
 import { SnippetIcon } from '../snippetIcons';
 import { Empty, Segmented } from '../ui';
+import { isMobile } from '../../store/platform';
 
 /**
  * Snippets de la base de l'onglet (ou tous), rangés par dossier : un clic les insère dans la
@@ -140,7 +141,7 @@ export function SnippetList({
     });
   // Choix de la source : un dossier tout de suite, une base dans les réglages (connexion, table).
   const pickTeamDir = async () => {
-    if (teamDatabase) {
+    if (teamDatabase || isMobile()) {
       useUi.getState().open({ kind: 'settings', section: 'editor' });
       return;
     }

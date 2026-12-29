@@ -6,6 +6,7 @@ import { backend } from '../lib/backend';
 import { notify } from '../store/toasts';
 import { useUi } from '../store/ui';
 import { Spinner } from './ui';
+import { useMobile } from '../store/platform';
 
 /**
  * Connexion Microsoft Entra ID refusée faute de session Azure CLI : « Se connecter à Azure »
@@ -22,8 +23,10 @@ export function AzureSignIn({
   primary?: boolean;
 }) {
   const t = useT();
+  const mobile = useMobile();
   const [busy, setBusy] = useState(false);
-  if (!isEngineError(error)) return null;
+  // Azure CLI n'existe pas sur une tablette.
+  if (mobile || !isEngineError(error)) return null;
   if (error.code === 'azureCliMissing')
     return (
       <button

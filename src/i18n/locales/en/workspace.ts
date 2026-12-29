@@ -352,6 +352,9 @@ export const workspace: Messages['workspace'] = {
     rowNumber: '#',
   },
   health: {
+    openOnTablet: 'Open transaction on “{name}”',
+    openOnTabletDetail:
+      'Switching to another application suspends Datanuki, and the server may then roll it back: commit or roll back first.',
     reopened: 'Connection “{name}” dropped (idle time, network): reopened',
     transactionLost:
       'Connection “{name}” dropped and reopened: the open transaction was rolled back by the server',

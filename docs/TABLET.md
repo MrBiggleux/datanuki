@@ -31,19 +31,35 @@ long press for the right-click menus (`lib/touch.ts`; iOS sends no `contextmenu`
 drag and drop, bars that scroll, worksheets on their own line, wide splitter handles, actions
 shown on hover always visible.
 
-## Phase 2: iPad, day to day
+## Phase 2: iPad, day to day (written, to try on a real iPad)
 
-To check on a real iPad first: what WebKit does differently cannot be seen from Chromium.
+- **Drawers** (`lib/drawers.ts`): in touch display and under 900 px wide, the side zones open over
+  the editor, one at a time; closed by the veil, Escape, a drop or the opening of another sheet.
+  The saved layout is not touched.
+- **On-screen keyboard** (`lib/softKeyboard.ts`): its height comes from `visualViewport`; the
+  editor, its completion list, menus, cards and windows stay above it. `KeyBar` gives the SQL
+  characters, Tab, the arrows, undo, completion and run.
+- **Safe areas**: `viewport-fit=cover` and the `--safe-*` variables (status bar, home indicator).
+- **By touch**: handles on the selection of the grid (`GridHandles`), drag and drop after a long
+  press (`lib/pointerDrag.ts`).
+- **Return from the background** (`lib/sessionHealth.ts`): worksheets saved when the application is
+  hidden, sessions checked on return, a warning the first time a transaction opens on a connection.
+- **Nothing offered that cannot work** (`store/platform.ts`, told by the engine): terminal, updates,
+  folders (team connections, team library as files, schema as files, EF Core code), Azure CLI,
+  Copilot CLI; Oracle greyed out with the reason, error `oracleMobile`.
 
-- Safe areas (status bar, home indicator, rounded corners), Split View and Stage Manager,
-  on-screen keyboard: the editor and its completion list must stay above it (`visualViewport`).
-- A bar above the on-screen keyboard: Tab, quotes, parentheses, `*`, `;`, run.
-- Selection by touch: handles on the range of the grid; drag and drop after a long press.
-- Side panels as drawers over the editor in portrait, one at a time.
-- Suspended application: iOS closes the sockets in the background. Check the sessions on return
-  (`lib/sessionHealth.ts`), and warn about an open transaction before it is lost.
-- What cannot work is hidden rather than failing: Oracle connections (explained), terminal,
-  folders (team library and team connections by file or database instead).
+Checked in Chromium emulating a touch tablet, with a simulated keyboard and simulated safe areas.
+WebKit and iPadOS may differ. To check on a real iPad:
+
+- the real keyboard: bar right above it, completion list visible, no jump of the page; floating and
+  split keyboards; a hardware keyboard (no bar expected);
+- the straight quotes: `'` and `"` must not become curly ones;
+- status bar, home indicator, rounded corners; Split View and Stage Manager (drawers under 900 px);
+- leaving for another application for a minute, then coming back: sessions reopened or shown as cut, worksheets kept;
+- dragging a table to the editor, a connection to a folder; pulling the handles of the grid.
+
+Left out: asking iPadOS for a little more time in the background to end a transaction
+(`beginBackgroundTask`), which needs native code tried on a device.
 
 ## Phase 3: Android tablet
 

@@ -13,13 +13,17 @@ published (no App Store, no TestFlight) and is installed from a Mac with Xcode.
 - Passwords: the iOS keychain (`keyring` with `apple-native`, as on macOS).
 - Network databases (PostgreSQL, SQL Server, MySQL, MariaDB, Salesforce), SQLite and DuckDB
   files in the application's own folder.
-- **Oracle does not work**: Oracle publishes no Instant Client for iOS, so the driver compiles
-  but every connection fails when the client is loaded.
-- No folder picker on iOS (`pick_folder` behaves as if cancelled): team library folder, TNS
-  folder, Instant Client folder are unavailable.
+- **Oracle does not work**: Oracle publishes no Instant Client for iOS, so it is greyed out
+  in the connection window and an existing Oracle connection fails with the reason (`oracleMobile`).
+- No folder picker on iOS (`pick_folder` behaves as if cancelled): what needs one is not
+  offered (team connections, team library as files, schema as files, EF Core code). A team library in
+  a table of a shared database works.
+- iPadOS suspends the application shortly after you leave it and its connections may be closed: they
+  are checked on return, and an open transaction may have been rolled back by the server.
 - The interface is the desktop one (dockable panels, menus, shortcuts), with the touch display on
-  by itself: larger targets, long press for the right-click menus (`docs/TABLET.md`, also the plan
-  of what comes next). The iPhone is not targeted.
+  by itself: larger targets, long press for the right-click menus, side panels as drawers in
+  portrait, SQL keys above the on-screen keyboard (`docs/TABLET.md`, also what remains to check on a
+  real iPad and the plan of what comes next). The iPhone is not targeted.
 
 ## Icon
 

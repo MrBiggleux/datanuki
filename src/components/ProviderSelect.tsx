@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { PROVIDERS, type Provider } from '../lib/types';
 import { useAnimations } from '../hooks/useTheme';
 import { ProviderBadge } from './objectIcons';
+import { useMobile } from '../store/platform';
 
 /**
  * Choix de la base dans une liste déroulante dessinée (logo, nom, bases compatibles), au
@@ -21,6 +22,7 @@ export function ProviderSelect({
 }) {
   const t = useT();
   const animations = useAnimations();
+  const mobile = useMobile();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(() => PROVIDERS.indexOf(value));
   const root = useRef<HTMLDivElement>(null);
@@ -41,11 +43,14 @@ export function ProviderSelect({
     if (open) list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
   }, [open, active]);
 
+  /** Oracle sur une tablette : montré, avec la raison, mais pas proposé. */
+  const refused = (provider: Provider) => mobile && provider === 'oracle';
   const show = () => {
     setActive(PROVIDERS.indexOf(value));
     setOpen(true);
   };
   const choose = (provider: Provider) => {
+    if (refused(provider)) return;
     setOpen(false);
     if (provider !== value) onChange(provider);
   };
@@ -129,7 +134,8 @@ export function ProviderSelect({
                 id={`${listId}-${index}`}
                 role="option"
                 aria-selected={provider === value}
-                className={`provider-select-option${index === active ? ' active' : ''}${provider === value ? ' selected' : ''}`}
+                aria-disabled={refused(provider) || undefined}
+                className={`provider-select-option${refused(provider) ? ' refused' : ''}${index === active ? ' active' : ''}${provider === value ? ' selected' : ''}`}
                 onPointerEnter={() => setActive(index)}
                 // Le bouton garde le focus : le clic choisit sans le lui retirer.
                 onPointerDown={(e) => e.preventDefault()}
@@ -143,7 +149,11 @@ export function ProviderSelect({
                 <ProviderBadge provider={provider} size={26} />
                 <span className="provider-select-text">
                   <strong>{t(`common.providers.${provider}`)}</strong>
-                  <span className="faint">{t(`connection.compatible.${provider}`)}</span>
+                  <span className="faint">
+                    {refused(provider)
+                      ? t('connection.oracleMobile')
+                      : t(`connection.compatible.${provider}`)}
+                  </span>
                 </span>
                 {provider === value && <Check size={15} className="provider-select-check" />}
               </li>

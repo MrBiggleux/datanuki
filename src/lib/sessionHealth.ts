@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { isEngineError } from '../i18n/errors';
 import { connectionById } from '../store/connections';
 import { setLost, useSessions, type TabSession } from '../store/sessions';
+import { isMobile } from '../store/platform';
 import { tabById } from '../store/tabs';
 import { notify, record } from '../store/toasts';
 import { backend } from './backend';
@@ -14,6 +15,9 @@ import { isFileProvider, type Provider } from './types';
 
 /** Intervalle des vérifications (bien sous les délais habituels des pare-feux). */
 export const HEALTH_EVERY = 4 * 60_000;
+
+/** Absence à partir de laquelle iOS a pu suspendre l'application. */
+export const SUSPENDED_AFTER = 5_000;
 
 /** Bases servies par le réseau (une base en fichier ne se coupe pas). */
 const networked = (provider: Provider | undefined) =>
@@ -60,25 +64,76 @@ export async function checkTab(tabId: string) {
 
 let lastRound = 0;
 
+/**
+ * Faut-il vérifier au retour sur l'application ? Sur une tablette, elle est suspendue quelques
+ * secondes après son départ et ses connexions sont souvent coupées : toujours, après une absence
+ * qui a pu suffire. Ailleurs, elle continue de tourner : seulement si la dernière vérification date.
+ */
+export function checkOnReturn(
+  mobile: boolean,
+  away: number | null,
+  sinceLastRound: number,
+): boolean {
+  return (mobile && away !== null && away >= SUSPENDED_AFTER) || sinceLastRound >= HEALTH_EVERY;
+}
+
 /** Vérifie toutes les sessions réseau ouvertes (l'une après l'autre). */
 export async function checkSessions() {
   lastRound = Date.now();
   for (const tabId of tabsToCheck(useSessions.getState().byTab, providerOf)) await checkTab(tabId);
 }
 
+/** Vérification en cours : un retour pendant qu'elle dure ne la double pas. */
+let round: Promise<void> | null = null;
+const check = () => (round ??= checkSessions().finally(() => (round = null)));
+
 /**
- * Vérifications régulières, et au retour sur la fenêtre si la dernière date (poste mis en
- * veille, longue absence). Rend la fonction qui les arrête.
+ * Vérifications régulières, et au retour sur la fenêtre (`checkOnReturn`). Rend la fonction qui
+ * les arrête.
  */
 export function startHealthChecks(): () => void {
   lastRound = Date.now();
-  const timer = window.setInterval(() => void checkSessions(), HEALTH_EVERY);
-  const onFocus = () => {
-    if (Date.now() - lastRound >= HEALTH_EVERY) void checkSessions();
+  let hiddenAt: number | null = null;
+  const timer = window.setInterval(() => void check(), HEALTH_EVERY);
+  const onReturn = () => {
+    if (document.visibilityState === 'hidden') return;
+    const away = hiddenAt === null ? null : Date.now() - hiddenAt;
+    hiddenAt = null;
+    if (checkOnReturn(isMobile(), away, Date.now() - lastRound)) void check();
   };
-  window.addEventListener('focus', onFocus);
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else onReturn();
+  };
+  window.addEventListener('focus', onReturn);
+  document.addEventListener('visibilitychange', onVisibility);
+  const stopWarning = warnOpenTransactions();
   return () => {
     window.clearInterval(timer);
-    window.removeEventListener('focus', onFocus);
+    window.removeEventListener('focus', onReturn);
+    document.removeEventListener('visibilitychange', onVisibility);
+    stopWarning();
   };
+}
+
+/**
+ * Tablette : une transaction ouverte ne survit pas toujours à un changement d'application. Dit dès
+ * qu'elle s'ouvre, une fois par connexion : au moment de partir, il est trop tard pour le lire.
+ */
+function warnOpenTransactions(): () => void {
+  const warned = new Set<string>();
+  return useSessions.subscribe((state, previous) => {
+    if (!isMobile() || state.byTab === previous.byTab) return;
+    for (const tabId of tabsToCheck(state.byTab, providerOf)) {
+      const session = state.byTab[tabId];
+      const id = session.info!.sessionId;
+      if (!session.transaction || previous.byTab[tabId]?.transaction || warned.has(id)) continue;
+      warned.add(id);
+      const name = connectionById(tabById(tabId)?.connectionId ?? '')?.name ?? '';
+      notify.warning(
+        t('workspace.health.openOnTablet', { name }),
+        t('workspace.health.openOnTabletDetail'),
+      );
+    }
+  });
 }

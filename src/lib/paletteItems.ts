@@ -32,6 +32,7 @@ import { useSettings } from '../store/settings';
 import { isEditorSheet, useTabs } from '../store/tabs';
 import { useUi } from '../store/ui';
 import { useWorksheets } from '../store/worksheets';
+import { isMobile } from '../store/platform';
 
 /** Objet ouvert depuis la palette : son onglet d'abord, puis son concepteur ou son code. */
 function openObject(tabId: string, object: DbObject) {
@@ -62,9 +63,13 @@ function commands(): PaletteItem[] {
     command('import-connections', t('palette.commands.importConnections'), () =>
       ui.open({ kind: 'import-connections' }),
     ),
-    command('team-connections', t('collection.menu'), () => ui.open({ kind: 'collection' }), {
-      keywords: 'team equipe tim shared partage collection connexions',
-    }),
+    ...(isMobile()
+      ? []
+      : [
+          command('team-connections', t('collection.menu'), () => ui.open({ kind: 'collection' }), {
+            keywords: 'team equipe tim shared partage collection connexions',
+          }),
+        ]),
     command('check-connections', t('palette.commands.checkConnections'), () =>
       ui.open({ kind: 'check-connections' }),
     ),

@@ -36,9 +36,11 @@ import {
   type ToolPanel,
   type Zone,
 } from '../../lib/docking';
+import { isDrawerZone } from '../../lib/drawers';
 import { shortcutText, type ShortcutName } from '../../lib/shortcuts';
 import { useLayout } from '../../store/layout';
 import type { MenuItem } from '../Menu';
+import { isMobile } from '../../store/platform';
 
 /** Icône, nom et raccourci de chaque panneau. */
 export const PANEL_INFO: Record<
@@ -112,13 +114,17 @@ export function panelMenu(t: Translate, panel: ToolPanel): MenuItem[] {
  * `ai` : fonctions IA activées (sinon pas d'assistant IA dans la liste).
  */
 export function dockMenu(t: Translate, ai: boolean): MenuItem[] {
-  const { docking, show, hide, resetLayout } = useLayout.getState();
-  const panels = (Object.keys(PANEL_INFO) as ToolPanel[]).filter((p) => ai || p !== 'assistant');
+  const { docking, show, hide, resetLayout, drawers, drawer } = useLayout.getState();
+  const panels = (Object.keys(PANEL_INFO) as ToolPanel[]).filter(
+    (p) => (ai || p !== 'assistant') && (p !== 'terminal' || !isMobile()),
+  );
   return [
     `#${t('app.layout.panels')}`,
     ...panels.map((panel) => {
       const { icon: Icon, label, shortcut } = PANEL_INFO[panel];
-      const open = !docking.hidden.includes(panel) && zoneVisible(docking, zoneOf(docking, panel));
+      const zone = zoneOf(docking, panel);
+      const visible = drawers && isDrawerZone(zone) ? drawer === zone : zoneVisible(docking, zone);
+      const open = !docking.hidden.includes(panel) && visible;
       return {
         label: t(label),
         icon: open ? <Check size={14} /> : <Icon size={14} />,

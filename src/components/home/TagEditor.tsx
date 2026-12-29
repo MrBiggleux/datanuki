@@ -7,6 +7,7 @@ import { tagCounts } from '../../lib/connectionList';
 import { setConnectionTags, useConnections } from '../../store/connections';
 import { closeTagEditor, useTagEditor } from '../../store/tagEditor';
 import { TagInput } from './Tags';
+import { useSoftKeyboard, visibleBottom } from '../../store/softKeyboard';
 
 /**
  * Étiquettes d'une connexion modifiées sur place (accueil) : petite fenêtre flottante sous
@@ -22,6 +23,8 @@ export function TagEditor() {
   const panel = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
 
+  // Clavier à l'écran ouvert sous la carte : replacée au-dessus.
+  const covered = useSoftKeyboard((x) => x.covered);
   // Placée sous l'élément, ou au-dessus faute de place, gardée dans la fenêtre.
   useLayoutEffect(() => {
     if (!anchor || !panel.current) return;
@@ -31,9 +34,9 @@ export function TagEditor() {
     const below = anchor.bottom + 6;
     setPlace({
       left: Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)),
-      top: below + height > window.innerHeight - 8 ? Math.max(8, anchor.top - height - 6) : below,
+      top: below + height > visibleBottom() - 8 ? Math.max(8, anchor.top - height - 6) : below,
     });
-  }, [anchor, connectionId]);
+  }, [anchor, connectionId, covered]);
 
   // Focus une fois placée (un champ encore masqué ne peut pas le prendre).
   useEffect(() => {

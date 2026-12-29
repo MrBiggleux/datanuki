@@ -19,6 +19,10 @@
 * Deljenje veza: primljena veza koju već imate se ažurira umesto da se doda kao „(2)”; prozor kaže šta se menja, vaš naziv, fascikla, oznake, boja i zaštite ostaju, a „Dodaj kao novu” je i dalje moguće. Sačuvana lozinka se nikad ne zadržava za server koji se promenio
 * Veze tima: zbirka veza u deljenoj fascikli (klon Git repozitorijuma, mrežna ili sinhronizovana fascikla), u celini šifrovana tajnom frazom tima, koja se čuva u sistemskom privesku ključeva. Veze se u njoj objavljuju iz svog menija, menija fascikle ili izbora, sa lozinkama samo ako to tražite; kolege na početnoj strani vide šta je novo ili ažurirano i biraju šta će primeniti. Promena tajne fraze ponovo šifruje sve, a istovremena objavljivanja se otkrivaju
 * Prikaz za dodir (Podešavanja › Izgled): na tabletu ili ekranu na dodir, veća dugmad, meniji i redovi, trake alata koje se pomeraju umesto da budu odsečene, a meniji desnog klika se otvaraju dugim pritiskom. Automatski na tabletu, na zahtev drugde
+* Tablet u uspravnom položaju: bočni paneli postaju fioke preko editora, koje se otvaraju dugmetom sa obe strane listova, jedna po jedna; same se zatvaraju kada se objekat otvori, a raspored u vodoravnom položaju se ne menja
+* Tastatura na ekranu: editor, njegovi predlozi i prozori ostaju iznad nje, a traka daje SQL znakove (`*`, `;`, navodnike, zagrade…), Tab, strelice, poništavanje i Izvrši
+* Rezultati, prstom: ručice u oba ugla izbora ga proširuju, a tabela se pomera kod ivica; tabele, konekcije, snipeti i paneli prevlače se posle dugog pritiska
+* iPad (eksperimentalno): ono što tamo ne može da radi više se ne nudi (terminal, fascikle, ažuriranja), a Oracle kaže zašto; konekcije se proveravaju čim se vratite u aplikaciju, a na otvorenu transakciju ukazuje se pre nego što je napustite
 
 ### 🐛 Ispravke
 

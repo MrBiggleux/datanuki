@@ -52,6 +52,16 @@ export const app = {
     nextTab: 'Onglet suivant',
     home: 'Connexions',
   },
+  keyBar: {
+    title: 'Touches SQL',
+    tab: 'Tab : valider la suggestion ou indenter',
+    complete: 'Suggestions',
+    undo: 'Annuler',
+    redo: 'Rétablir',
+    left: 'Vers la gauche',
+    right: 'Vers la droite',
+    hide: 'Masquer le clavier',
+  },
   layout: {
     menu: 'Panneaux',
     panels: 'Panneaux',
@@ -66,6 +76,11 @@ export const app = {
       right: 'Ancrer à droite',
       bottom: 'Ancrer en bas',
       footer: 'Ancrer tout en bas',
+    },
+    drawer: {
+      left: 'Panneaux de gauche',
+      right: 'Panneaux de droite',
+      close: 'Refermer le panneau',
     },
     group: {
       tabs: 'Ajouter aux onglets de ce groupe',

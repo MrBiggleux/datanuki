@@ -3,6 +3,8 @@
 // le glisser-déposer HTML5 est capté sous Windows par celui de Tauri.
 
 import { create } from 'zustand';
+import { closeMenu } from '../components/Menu';
+import { trackDrag } from '../lib/pointerDrag';
 import { acceptsDrop, type SnippetDragged } from '../lib/snippets';
 
 interface SnippetDragState {
@@ -36,37 +38,18 @@ export function startSnippetDrag(
   dragged: SnippetDragged,
   drop: (dragged: SnippetDragged, folder: string) => void,
 ) {
-  if (e.button !== 0) return;
-  const startX = e.clientX;
-  const startY = e.clientY;
-  let active = false;
-  const move = (ev: PointerEvent) => {
-    if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
-    active = true;
-    ev.preventDefault();
-    useSnippetDrag.setState({
-      dragged,
-      x: ev.clientX,
-      y: ev.clientY,
-      over: folderAt(ev.clientX, ev.clientY, dragged),
-    });
-  };
-  const end = (ev: PointerEvent) => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', end);
-    window.removeEventListener('pointercancel', end);
-    useSnippetDrag.setState({ dragged: null, over: null });
-    if (!active || ev.type === 'pointercancel') return;
-    // Le clic qui suit le relâchement n'insère pas le snippet glissé.
-    const swallow = (c: MouseEvent) => c.stopPropagation();
-    window.addEventListener('click', swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }));
-    const folder = folderAt(ev.clientX, ev.clientY, dragged);
-    if (folder !== null) drop(dragged, folder);
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
+  trackDrag(
+    e,
+    {
+      move: (x, y) => useSnippetDrag.setState({ dragged, x, y, over: folderAt(x, y, dragged) }),
+      end: (dropped, x, y) => {
+        useSnippetDrag.setState({ dragged: null, over: null });
+        const folder = dropped ? folderAt(x, y, dragged) : null;
+        if (folder !== null) drop(dragged, folder);
+      },
+    },
+    closeMenu,
+  );
 }
 
 /** Le dossier est-il la cible survolée (et acceptée) du glisser-déposer en cours ? */

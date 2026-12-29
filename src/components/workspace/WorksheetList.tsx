@@ -33,6 +33,7 @@ import { useWorksheets } from '../../store/worksheets';
 import { useAnimations } from '../../hooks/useTheme';
 import { openMenu } from '../Menu';
 import { Empty, Keys } from '../ui';
+import { isMobile } from '../../store/platform';
 
 /**
  * Feuilles enregistrées de la connexion de l'onglet : épinglées en tête, puis rangées par
@@ -121,7 +122,7 @@ export function WorksheetList({ tab }: { tab: TabShape }) {
         icon: <Pencil size={15} />,
         onClick: () => tab.connectionId && void renameWorksheetFolder(tab.connectionId, path),
       },
-      {
+      !isMobile() && {
         label: t('worksheets.exportFolder'),
         icon: <FileDown size={15} />,
         onClick: () => void exportWorksheets(inside),

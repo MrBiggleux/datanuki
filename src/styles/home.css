@@ -918,7 +918,7 @@ button.connection-table-tags:focus-visible .connection-table-tags-add {
   /* Centrée sans `left: 50%`, qui limiterait sa largeur à la moitié de la fenêtre. */
   left: 0;
   right: 0;
-  bottom: 18px;
+  bottom: calc(18px + var(--safe-bottom));
   width: fit-content;
   margin: 0 auto;
   z-index: 40;

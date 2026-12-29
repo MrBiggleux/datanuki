@@ -356,6 +356,9 @@ export const workspace = {
     rowNumber: 'N°',
   },
   health: {
+    openOnTablet: 'Transaction ouverte sur « {name} »',
+    openOnTabletDetail:
+      'Passer à une autre application suspend Datanuki, et le serveur peut alors annuler la transaction : validez ou annulez avant.',
     reopened: 'Connexion « {name} » coupée (inactivité, réseau) : rouverte',
     transactionLost:
       'Connexion « {name} » coupée puis rouverte : la transaction ouverte a été annulée par le serveur',

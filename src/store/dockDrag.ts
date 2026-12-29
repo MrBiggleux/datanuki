@@ -9,7 +9,9 @@
 
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { closeMenu } from '../components/Menu';
 import type { ToolPanel } from '../lib/docking';
+import { trackDrag } from '../lib/pointerDrag';
 
 export interface DockSurface<T = unknown> {
   /** Cible sous le pointeur (coordonnées de la fenêtre) ; `null` : rien à déposer ici. */
@@ -60,67 +62,35 @@ export function useDockTarget<T>(id: string): T | null {
   return useDockDrag((s) => (s.surface === id ? (s.target as T | null) : null));
 }
 
-const THRESHOLD = 5;
-
 /**
  * À appeler dans `onPointerDown` de l'onglet d'un panneau : le glisser ne commence qu'après
- * quelques pixels, un simple clic reste un clic. Échap l'annule.
+ * quelques pixels (au doigt, après un appui long), un simple clic reste un clic. Échap l'annule.
  */
 export function beginPanelDrag(e: React.PointerEvent, panel: ToolPanel) {
-  if (e.button !== 0) return;
-  const startX = e.clientX;
-  const startY = e.clientY;
-  let started = false;
-
-  const hitTest = (x: number, y: number) => {
-    const element = document.elementFromPoint(x, y);
-    const id = element?.closest<HTMLElement>('[data-dock-surface]')?.dataset.dockSurface ?? null;
-    const surface = id ? surfaces.get(id)?.current : undefined;
-    const target = surface ? surface.over(x, y, panel) : null;
-    useDockDrag.setState({ x, y, surface: surface ? id : null, target });
-  };
-
-  const finish = (dropIt: boolean) => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', up);
-    window.removeEventListener('pointercancel', cancel);
-    window.removeEventListener('keydown', key, true);
-    if (!started) return;
-    document.body.classList.remove('dock-dragging');
-    const { surface, target } = useDockDrag.getState();
-    useDockDrag.setState({ panel: null, surface: null, target: null });
-    // Le relâchement produit un clic sur l'onglet d'origine : on l'ignore.
-    const swallow = (event: MouseEvent) => {
-      event.stopPropagation();
-      event.preventDefault();
-    };
-    window.addEventListener('click', swallow, { capture: true, once: true });
-    window.setTimeout(() => window.removeEventListener('click', swallow, true), 0);
-    if (dropIt && surface && target !== null)
-      surfaces.get(surface)?.current.drop(panel, target as never);
-  };
-
-  const move = (event: PointerEvent) => {
-    if (!started) {
-      if (Math.hypot(event.clientX - startX, event.clientY - startY) < THRESHOLD) return;
-      started = true;
-      window.getSelection()?.removeAllRanges();
-      document.body.classList.add('dock-dragging');
-      useDockDrag.setState({ panel });
-    }
-    hitTest(event.clientX, event.clientY);
-  };
-  const up = () => finish(true);
-  const cancel = () => finish(false);
-  const key = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && started) {
-      event.preventDefault();
-      event.stopPropagation();
-      finish(false);
-    }
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', up);
-  window.addEventListener('pointercancel', cancel);
-  window.addEventListener('keydown', key, true);
+  trackDrag(
+    e,
+    {
+      start: () => {
+        window.getSelection()?.removeAllRanges();
+        document.body.classList.add('dock-dragging');
+        useDockDrag.setState({ panel });
+      },
+      move: (x, y) => {
+        const element = document.elementFromPoint(x, y);
+        const id =
+          element?.closest<HTMLElement>('[data-dock-surface]')?.dataset.dockSurface ?? null;
+        const surface = id ? surfaces.get(id)?.current : undefined;
+        const target = surface ? surface.over(x, y, panel) : null;
+        useDockDrag.setState({ x, y, surface: surface ? id : null, target });
+      },
+      end: (dropped) => {
+        document.body.classList.remove('dock-dragging');
+        const { surface, target } = useDockDrag.getState();
+        useDockDrag.setState({ panel: null, surface: null, target: null });
+        if (dropped && surface && target !== null)
+          surfaces.get(surface)?.current.drop(panel, target as never);
+      },
+    },
+    closeMenu,
+  );
 }

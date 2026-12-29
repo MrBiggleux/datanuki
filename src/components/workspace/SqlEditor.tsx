@@ -32,11 +32,13 @@ import {
   keymap,
   lineNumbers,
   placeholder,
+  tooltips,
 } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useT } from '../../i18n';
 import { currentKeymap, editorKeys, shortcutText, type ShortcutName } from '../../lib/shortcuts';
 import { formatInEditor, registerEditor, statementsToRun } from '../../lib/editors';
+import { useSoftKeyboard, visibleBottom } from '../../store/softKeyboard';
 import { clampSelection, normalizeLineEndings } from '../../lib/lineEndings';
 import { definitionAtCursor, definitionLinks, type DefinitionHandlers } from './definitionLinks';
 import { splitStatements, statementAt, type Statement } from '../../lib/sql/split';
@@ -96,6 +98,14 @@ export interface EditorActions {
  * et position du curseur conservés).
  */
 const NO_RELATIONS: Relation[] = [];
+
+/** Place des suggestions et infobulles : au-dessus du clavier à l'écran et de sa barre. */
+const tooltipSpace = () => ({
+  left: 0,
+  right: window.innerWidth,
+  top: useSoftKeyboard.getState().top,
+  bottom: document.querySelector('.key-bar')?.getBoundingClientRect().top ?? visibleBottom(),
+});
 
 const NO_SNIPPETS: Snippet[] = [];
 const NO_ROUTINES: RoutineName[] = [];
@@ -460,6 +470,7 @@ export function SqlEditor({
         highlightSelectionMatches(),
         sqlSearch({ ownReplace: true }),
         autocompletion({ activateOnTyping: true, icons: true }),
+        tooltips({ tooltipSpace }),
         syntaxHighlighting(highlight),
         placeholder(t('workspace.editor.placeholder', { keys: shortcutText('run', t) })),
         keymap.of([
@@ -488,7 +499,10 @@ export function SqlEditor({
     });
     const editor = new EditorView({ state, parent: host.current });
     view.current = editor;
-    const unregister = registerEditor(sheetId, editor);
+    const unregister = registerEditor(sheetId, editor, () => {
+      const statements = statementsToRun(editor, latest.current.dialect, false);
+      if (statements.length) latest.current.actions.run(statements);
+    });
     // Table ou vue glissée depuis l'arborescence : son nom inséré là où elle est déposée.
     const unregisterDrop = registerDropTarget(
       `editor:${sheetId}`,

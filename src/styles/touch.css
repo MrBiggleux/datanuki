@@ -159,7 +159,128 @@
   [data-touch='on'] .sheet-tabs {
     flex: 1 0 100%;
   }
+  /* Boutons des tiroirs : de part et d'autre des feuilles, sur leur ligne. */
+  [data-touch='on'] .sheet-bar:has(> .drawer-button) > .sheet-tabs {
+    flex-basis: calc(100% - 100px);
+  }
   [data-touch='on'] .sheet-toolbar {
     max-width: 100%;
   }
+}
+
+/* ── Clavier à l'écran (lib/softKeyboard.ts) : tout tient dans la partie visible ─────── */
+
+[data-keyboard] .app {
+  position: relative;
+  top: var(--visible-top);
+  height: calc(100% - var(--keyboard) - var(--visible-top));
+  padding-bottom: 0;
+}
+[data-keyboard] :is(.modal-backdrop, .palette-backdrop, .tour-backdrop) {
+  inset: var(--visible-top) 0 var(--keyboard);
+}
+[data-keyboard] .modal-backdrop {
+  padding-block: 8px;
+}
+[data-keyboard] .modal:is(.maximized, .sized) {
+  max-height: 100%;
+}
+[data-keyboard] .palette-backdrop {
+  padding-top: 16px;
+}
+[data-keyboard] .help-dialog {
+  top: calc(var(--visible-top) + (100% - var(--keyboard) - var(--visible-top)) / 2);
+  height: calc(100% - var(--keyboard) - var(--visible-top) - 16px);
+}
+[data-keyboard] :is(.toasts, .selection-bar) {
+  bottom: calc(16px + var(--keyboard));
+}
+/* Pendant la frappe dans l'éditeur, les zones du bas lui laissent la place ; elles restent
+   montées (`display`) et reviennent avec le clavier refermé. */
+[data-keyboard='editor'] :is(.dock-bottom, .dock-footer) {
+  display: none;
+}
+
+.key-bar {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 5px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev-2);
+}
+.key-bar-keys {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.key {
+  display: inline-flex;
+  flex: 1 0 40px;
+  align-items: center;
+  justify-content: center;
+  max-width: 64px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: var(--bg-elev);
+  font-size: 17px;
+}
+.key-bar > .key {
+  flex: 0 0 48px;
+}
+.key:active {
+  background: var(--bg-hover);
+}
+.key.run {
+  border-color: transparent;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* ── Glisser après un appui long (lib/pointerDrag.ts) ────────────────────────────────── */
+
+/* Étiquette au-dessus du doigt, qui la cacherait. */
+[data-touch='on'] .drag-ghost {
+  margin-top: -64px;
+}
+/* Objet pris dans l'arborescence en tiroir : le tiroir s'écarte de l'éditeur où le déposer. Il
+   reste monté : le geste appartient à l'élément de départ. */
+.object-dragging :is(.dock.drawer, .drawer-veil) {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+/* ── Poignées de la sélection de la grille (workspace/GridHandles.tsx) ───────────────── */
+
+.grid-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.grid-handle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.grid-handle::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg-elev);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }

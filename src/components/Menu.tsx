@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
+import { visibleBottom } from '../store/softKeyboard';
 
 export interface MenuEntry {
   label: string;
@@ -61,6 +62,9 @@ export function openMenuBelow(element: HTMLElement, items: MenuItem[]) {
   useMenu.getState().show(rect.left, rect.bottom + 4, items);
 }
 
+/** Referme le menu ouvert (glisser commencé après un appui long). */
+export const closeMenu = () => useMenu.getState().hide();
+
 /** Menu contextuel unique de l'application (placé une fois dans App). */
 export function ContextMenu() {
   const { menu, hide, update } = useMenu();
@@ -73,7 +77,7 @@ export function ContextMenu() {
     const { width, height } = ref.current.getBoundingClientRect();
     setPosition({
       x: Math.max(4, Math.min(menu.x, window.innerWidth - width - 6)),
-      y: Math.max(4, Math.min(menu.y, window.innerHeight - height - 6)),
+      y: Math.max(4, Math.min(menu.y, visibleBottom() - height - 6)),
     });
   }, [menu]);
 

@@ -16,6 +16,7 @@ import {
   zoneOf,
   type Zone,
 } from '../lib/docking';
+import { isDrawerZone, showInDrawer, toggleInDrawer, type DrawerZone } from '../lib/drawers';
 
 /** Zones d'ancrage redimensionnables et leurs tailles, en px (bornes : `PANELS`). */
 export const PANELS = {
@@ -36,6 +37,11 @@ interface LayoutState {
   sizes: Record<Zone, number>;
   /** Groupes d'onglets des zones, panneaux fermés, zones repliées. */
   docking: Docking;
+  /** Tablette en portrait : côtés en tiroirs (`useDrawers`), et celui qui est ouvert. */
+  drawers: boolean;
+  drawer: DrawerZone | null;
+  setDrawers: (on: boolean) => void;
+  openDrawer: (zone: DrawerZone | null) => void;
   /** Raccourci d'un panneau : l'affiche, ou replie sa zone s'il est déjà à l'écran. */
   toggle: (panel: ToolPanel) => void;
   /** Affiche un panneau (rouvert, zone dépliée, onglet au premier plan). */
@@ -68,15 +74,35 @@ export const useLayout = create<LayoutState>()(
     (set) => ({
       sizes: initial,
       docking: DEFAULT_DOCKING,
-      toggle: (panel) => set((s) => ({ docking: togglePanel(s.docking, panel) })),
-      show: (panel) => set((s) => ({ docking: showPanel(s.docking, panel) })),
+      drawers: false,
+      drawer: null,
+      setDrawers: (drawers) => set({ drawers, drawer: null }),
+      openDrawer: (drawer) => set({ drawer }),
+      toggle: (panel) =>
+        set((s) =>
+          s.drawers && isDrawerZone(zoneOf(s.docking, panel))
+            ? toggleInDrawer(s, panel)
+            : { docking: togglePanel(s.docking, panel) },
+        ),
+      show: (panel) =>
+        set((s) => (s.drawers ? showInDrawer(s, panel) : { docking: showPanel(s.docking, panel) })),
       hide: (panel) => set((s) => ({ docking: hidePanel(s.docking, panel) })),
       hideGroup: (group) => set((s) => ({ docking: hideGroup(s.docking, group) })),
       move: (panel, target) => set((s) => ({ docking: movePanel(s.docking, panel, target) })),
       resizeGroups: (weights) => set((s) => ({ docking: resizeGroups(s.docking, weights) })),
-      collapse: (zone) => set((s) => ({ docking: setCollapsed(s.docking, zone, true) })),
+      collapse: (zone) =>
+        set((s) =>
+          s.drawers && isDrawerZone(zone)
+            ? { drawer: null }
+            : { docking: setCollapsed(s.docking, zone, true) },
+        ),
       expand: (panel) =>
-        set((s) => ({ docking: setCollapsed(s.docking, zoneOf(s.docking, panel), false) })),
+        set((s) => {
+          const zone = zoneOf(s.docking, panel);
+          return s.drawers && isDrawerZone(zone)
+            ? { drawer: zone }
+            : { docking: setCollapsed(s.docking, zone, false) };
+        }),
       resetLayout: () => set({ sizes: initial, docking: DEFAULT_DOCKING }),
       resize: (panel, size) =>
         set((s) => ({ sizes: { ...s.sizes, [panel]: clampSize(panel, size) } })),

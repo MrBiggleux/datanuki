@@ -373,6 +373,9 @@ export const workspace: Messages['workspace'] = {
     rowNumber: 'Br.',
   },
   health: {
+    openOnTablet: 'Otvorena transakcija na „{name}“',
+    openOnTabletDetail:
+      'Prelazak u drugu aplikaciju suspenduje Datanuki, pa je server može poništiti: prethodno potvrdite ili poništite.',
     reopened: 'Veza „{name}” je bila prekinuta (neaktivnost, mreža): ponovo otvorena',
     transactionLost:
       'Veza „{name}” je prekinuta i ponovo otvorena: server je poništio otvorenu transakciju',

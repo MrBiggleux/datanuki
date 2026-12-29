@@ -54,6 +54,16 @@ export const app: Messages['app'] = {
     nextTab: 'Sledeća kartica',
     home: 'Veze',
   },
+  keyBar: {
+    title: 'SQL tasteri',
+    tab: 'Tab: prihvati predlog ili uvuci red',
+    complete: 'Predlozi',
+    undo: 'Poništi',
+    redo: 'Ponovi',
+    left: 'Ulevo',
+    right: 'Udesno',
+    hide: 'Sakrij tastaturu',
+  },
   layout: {
     menu: 'Paneli',
     panels: 'Paneli',
@@ -68,6 +78,11 @@ export const app: Messages['app'] = {
       right: 'Usidri desno',
       bottom: 'Usidri dole',
       footer: 'Usidri skroz dole',
+    },
+    drawer: {
+      left: 'Levi paneli',
+      right: 'Desni paneli',
+      close: 'Zatvori panel',
     },
     group: {
       tabs: 'Dodaj u kartice ove grupe',

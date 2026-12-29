@@ -13,6 +13,7 @@ import { useSessions } from '../../store/sessions';
 import { tabById, useTabs } from '../../store/tabs';
 import { errorText } from '../../store/toasts';
 import { Spinner } from '../ui';
+import { visibleBottom } from '../../store/softKeyboard';
 
 /** Base de l'onglet (fournisseur), ou `undefined` sans connexion. */
 const providerOf = (tabId: string) => {
@@ -112,9 +113,7 @@ export function LinkedRecordCard({
     const left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8));
     const below = anchor.bottom + 4;
     const top =
-      below + box.height > window.innerHeight - 8
-        ? Math.max(8, anchor.top - box.height - 4)
-        : below;
+      below + box.height > visibleBottom() - 8 ? Math.max(8, anchor.top - box.height - 4) : below;
     setPosition({ left, top });
   }, [anchor, loaded, stack.length]);
 

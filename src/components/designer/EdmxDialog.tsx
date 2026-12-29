@@ -60,6 +60,7 @@ import { EfCoreFields } from './EfCoreFields';
 import { ModelAiAnswer, type ModelAnswer } from './ModelAiAnswer';
 import { ModelChangesPanel } from './ModelChangesPanel';
 import { Select } from '../Select';
+import { useMobile } from '../../store/platform';
 
 type Mode = 'generate' | 'update';
 type Target = 'ef6' | 'efcore';
@@ -168,6 +169,7 @@ export function EdmxDialog({
     files: string[];
     notes: EfCoreNote[];
   } | null>(null);
+  const mobile = useMobile();
   const coreSupported = !!EFCORE_PROVIDERS[provider];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -691,14 +693,17 @@ export function EdmxDialog({
       }
     >
       <div className="edmx-head">
-        <Segmented
-          value={target}
-          options={[
-            { value: 'ef6', label: t('efcore.targets.ef6') },
-            { value: 'efcore', label: t('efcore.targets.efcore') },
-          ]}
-          onChange={setTarget}
-        />
+        {/* Code EF Core : plusieurs fichiers dans un dossier choisi, impossible sur iPad. */}
+        {!mobile && (
+          <Segmented
+            value={target}
+            options={[
+              { value: 'ef6', label: t('efcore.targets.ef6') },
+              { value: 'efcore', label: t('efcore.targets.efcore') },
+            ]}
+            onChange={setTarget}
+          />
+        )}
         {target === 'ef6' && (
           <Segmented
             value={mode}

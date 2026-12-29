@@ -33,6 +33,7 @@ import { connectionItems } from '../connectionItems';
 import { Select, type SelectItem } from '../Select';
 import { Spinner, Switch } from '../ui';
 import { CompareResults } from './CompareResults';
+import { useMobile } from '../../store/platform';
 
 const STEPS: SnapshotStep[] = ['tables', 'columns', 'design', 'objects', 'sources'];
 
@@ -134,6 +135,7 @@ function SidePicker({
   disabled: boolean;
 }) {
   const t = useT();
+  const mobile = useMobile();
   const connections = useConnections((s) => s.list);
   const connection = connections.find((c) => c.id === value.connectionId);
   const snapshot = state.snapshot;
@@ -151,15 +153,19 @@ function SidePicker({
             },
           ]
         : []),
-      {
-        value: PICK_FOLDER,
-        label: t(value.folder ? 'compare.folder.other' : 'compare.folder.choose'),
-        icon: <FolderOpen size={15} />,
-      },
+      ...(mobile
+        ? []
+        : [
+            {
+              value: PICK_FOLDER,
+              label: t(value.folder ? 'compare.folder.other' : 'compare.folder.choose'),
+              icon: <FolderOpen size={15} />,
+            },
+          ]),
       '-',
       ...connectionItems(connections, t),
     ],
-    [connections, t, value.folder],
+    [mobile, connections, t, value.folder],
   );
   const schemaOptions = useMemo((): SelectItem<string>[] => {
     if (state.connecting || !state.schemas)

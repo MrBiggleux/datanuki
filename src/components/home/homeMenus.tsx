@@ -37,6 +37,7 @@ import { useConnections } from '../../store/connections';
 import { openTagEditor } from '../../store/tagEditor';
 import { useUi } from '../../store/ui';
 import { openMenuBelow, type MenuItem } from '../Menu';
+import { isMobile } from '../../store/platform';
 
 /** Dossiers où ranger quelque chose : « hors dossier », puis l'arborescence indentée. */
 export function folderChoices(
@@ -114,7 +115,7 @@ export function connectionMenu(
       onClick: () =>
         useUi.getState().open({ kind: 'share-connections', connections: [connection] }),
     },
-    {
+    !isMobile() && {
       label: t('collection.publishMenu'),
       icon: <UsersRound size={15} />,
       onClick: () => useUi.getState().open({ kind: 'collection', publish: [connection.id] }),
@@ -181,7 +182,7 @@ export function folderMenu(t: Translate, path: string, anchor: HTMLElement): Men
       disabled: !inside.length,
       onClick: () => useUi.getState().open({ kind: 'share-connections', connections: inside }),
     },
-    {
+    !isMobile() && {
       label: t('collection.publishMenu'),
       icon: <UsersRound size={15} />,
       disabled: !inside.length,

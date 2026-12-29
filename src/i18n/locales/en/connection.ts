@@ -145,6 +145,7 @@ export const connection: Messages['connection'] = {
     passwordFound: 'Password found: removed from the string, stored in the keychain.',
     passwordFromString: 'taken from the string',
   },
+  oracleMobile: 'Not on a tablet: Oracle publishes no client for this system',
   compatible: {
     'sql-server': 'Also Azure SQL Database and Azure SQL Managed Instance.',
     postgres: 'Also Amazon RDS and Aurora PostgreSQL, Azure, Supabase, Neon, TimescaleDB.',

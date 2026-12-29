@@ -514,6 +514,7 @@ export const en: HelpContent = {
             '“Panels” button on the toolbar: reopen a closed panel, or go back to the original layout.',
             '**Light display** (Settings › Appearance › Accessibility): no blur, large shadows or animations, to stay smooth when everything is drawn by the processor. **Automatic** turns it on without a graphics card (virtual machine, server) or in a Remote Desktop session; **On** and **Off** force it. The setting’s description says what was detected. On Linux, without a graphics card or with the proprietary NVIDIA driver, Datanuki also turns off WebKitGTK’s DMABUF renderer, a source of heavy slowness (unless `WEBKIT_DISABLE_DMABUF_RENDERER` is already set).',
             '**Touch display** (Settings › Appearance): larger buttons, menus and rows, toolbars that scroll with a finger. **Follow the screen** turns it on for a tablet; a laptop with a touch screen keeps its layout, unless **Always**. With a finger, a **long press** opens the right-click menu.',
+            '**Tablet**: held upright, the side panels open as drawers over the editor, from the buttons on either side of the worksheets. Above the on-screen keyboard, a bar gives the SQL characters, Tab, the arrows and Run. In the results, pull the **handles** of the selection to extend it. A **long press**, then a move without lifting the finger, drags a table, a connection or a panel.',
           ],
         },
         { type: 'h', text: 'Command palette and “Go to…”' },

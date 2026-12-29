@@ -30,6 +30,8 @@ pub enum ErrorCode {
     DatabaseNotEncrypted,
     /// Client Oracle (Instant Client) introuvable sur ce poste.
     OracleClientMissing,
+    /// Oracle sur iOS ou Android : pas d'Instant Client pour ces systèmes.
+    OracleMobile,
     /// Session fermée ou inconnue (application relancée, connexion perdue).
     SessionNotFound,
     /// Connexion coupée pendant l'instruction (réseau, passerelle d'Azure SQL, bascule du
