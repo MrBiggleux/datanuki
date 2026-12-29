@@ -290,9 +290,10 @@ mod tests {
 
     #[test]
     fn several_connections() {
-        let text = seal(&several(), "phrase de passe", 1_000).unwrap();
+        let passphrase = uuid::Uuid::new_v4().to_string();
+        let text = seal(&several(), &passphrase, 1_000).unwrap();
         assert!(text.starts_with("DNK2."));
-        let opened = open(&text, "phrase de passe", 2_000).unwrap();
+        let opened = open(&text, &passphrase, 2_000).unwrap();
         assert_eq!(opened, several());
         let preview = opened.preview();
         let passwords: Vec<_> = preview.connections.iter().map(|c| c.has_password).collect();
@@ -301,7 +302,7 @@ mod tests {
         // Le préfixe est authentifié : un format ne se fait pas passer pour l'autre.
         let forged = text.replacen("DNK2.", "DNK1.", 1);
         assert_eq!(
-            open(&forged, "phrase de passe", 2_000).unwrap_err().code,
+            open(&forged, &passphrase, 2_000).unwrap_err().code,
             ErrorCode::WrongPassword
         );
         // Rien à partager.
@@ -309,7 +310,7 @@ mod tests {
             connections: Vec::new(),
             ..several()
         };
-        assert!(seal(&empty, "phrase de passe", 1_000).is_err());
+        assert!(seal(&empty, &passphrase, 1_000).is_err());
     }
 
     #[test]
