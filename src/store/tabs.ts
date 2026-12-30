@@ -3,6 +3,7 @@ import { persist, type PersistStorage, type StorageValue } from 'zustand/middlew
 import { useRef } from 'react';
 import { t } from '../i18n';
 import { backend } from '../lib/backend';
+import type { ModelRequest } from '../lib/modeler/changes';
 import type { AdminSection } from '../lib/admin/model';
 import type { DataView } from '../lib/dataView';
 import type { TabAttachment } from '../lib/dataFiles';
@@ -119,13 +120,26 @@ export interface Sheet {
    * l'IA et diagnostic, à la place de l'éditeur ; le symptôme est gardé, les étapes non.
    */
   diagnosis?: { schema: string; symptom?: string };
+  /**
+   * Feuille « Modéliser avec l'IA » (`ModelerSheet`, `lib/modeler/`) : demandes et changements
+   * proposés, gardés avec l'espace de travail ; la structure de la base est relue.
+   */
+  modeler?: { schema: string; requests: ModelRequest[] };
 }
 
 /** Feuille d'éditeur SQL (pas un diagramme ni un concepteur de table). */
 export const isEditorSheet = (
   sheet: Pick<
     Sheet,
-    'diagramId' | 'design' | 'dependencies' | 'debug' | 'data' | 'checkup' | 'admin' | 'diagnosis'
+    | 'diagramId'
+    | 'design'
+    | 'dependencies'
+    | 'debug'
+    | 'data'
+    | 'checkup'
+    | 'admin'
+    | 'diagnosis'
+    | 'modeler'
   >,
 ) =>
   !sheet.diagramId &&
@@ -135,7 +149,8 @@ export const isEditorSheet = (
   !sheet.data &&
   !sheet.checkup &&
   !sheet.admin &&
-  !sheet.diagnosis;
+  !sheet.diagnosis &&
+  !sheet.modeler;
 
 /** Côté d'une comparaison de schémas : connexion et schéma. */
 export interface CompareSide {

@@ -5,6 +5,7 @@
 import { adminSupported } from './admin/model';
 import { openAdministration } from './adminActions';
 import { openDiagnosis } from './diagnosisActions';
+import { modelerSupported, openModeler } from './modelerActions';
 import { diagnosisSupported } from './diagnosis/tools';
 import { t } from '../i18n';
 import { PANEL_INFO } from '../components/workspace/dockMenu';
@@ -12,6 +13,7 @@ import { connectionTarget } from './format';
 import { TOOL_PANELS } from './docking';
 import { editorOf, formatInEditor } from './editors';
 import { chooseDataFiles, openWorkbench } from './dataFileActions';
+import { openNewDatabase } from './newDatabaseActions';
 import { realEngine } from './backend';
 import { isDataConnection } from './dataFiles';
 import { openSqlFiles } from './fileActions';
@@ -76,6 +78,9 @@ function commands(): PaletteItem[] {
     command('home', t('palette.commands.home'), () => tabs.activate(null)),
     command('open-file', t('palette.commands.openFile'), () => void openSqlFiles(), {
       shortcut: 'open',
+    }),
+    command('new-database', t('newDatabase.menu'), () => openNewDatabase(), {
+      keywords: 'create database sqlite duckdb postgres mysql sql server créer base',
     }),
     command('open-data-file', t('dataFiles.open'), () => void chooseDataFiles(), {
       keywords: 'csv json parquet excel xlsx duckdb data',
@@ -214,6 +219,18 @@ function commands(): PaletteItem[] {
           icon: 'admin',
         }),
       );
+    if (ai && modelerSupported(connection.provider))
+      list.push(
+        command(
+          'modeler',
+          t('modeler.menu'),
+          () => openModeler(active.id, active.schema || session?.info?.server.defaultSchema || ''),
+          {
+            keywords: 'model modèle modéliser design schema schéma table ai ia create créer',
+            icon: 'modeler',
+          },
+        ),
+      );
     if (ai && diagnosisSupported(connection.provider))
       list.push(
         command(
@@ -281,7 +298,9 @@ function sheets(): PaletteItem[] {
                 ? 'admin'
                 : sheet.diagnosis
                   ? 'diagnosis'
-                  : 'sheet',
+                  : sheet.modeler
+                    ? 'modeler'
+                    : 'sheet',
       run: () => {
         const store = useTabs.getState();
         store.activate(tab.id);

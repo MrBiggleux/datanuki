@@ -65,6 +65,8 @@ import { attach } from './attach';
 import { copy } from './copy';
 import { subset } from './subset';
 import { dataFiles } from './dataFiles';
+import { newDatabase } from './newDatabase';
+import { modeler } from './modeler';
 import { seasons } from './seasons';
 
 /** Référence des traductions : son type définit les clés (voir i18n/index.ts). */
@@ -137,5 +139,7 @@ export const sr: Messages = {
   copy,
   subset,
   dataFiles,
+  newDatabase,
+  modeler,
   seasons,
 };

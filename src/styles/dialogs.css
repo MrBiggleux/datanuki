@@ -6151,3 +6151,432 @@ p.admin-file-path {
   background: var(--row-alt);
   text-decoration: underline;
 }
+
+/* Nouvelle base (`NewDatabaseDialog`) : cartes du choix, puis champs du choix. */
+.new-database-dialog .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.new-database-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.new-database-kind {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.new-database-kind:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elev-2);
+}
+.new-database-kind strong {
+  font-size: 13px;
+}
+.new-database-kind > svg {
+  color: var(--accent);
+}
+/* Le bouton radio reste là pour le clavier et les lecteurs d'écran, sans se voir. */
+.new-database-kind input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.new-database-kind:focus-within {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+.new-database-kind-ring {
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.new-database-key {
+  overflow: hidden;
+}
+.new-database-model {
+  gap: 6px;
+}
+.new-database-model svg {
+  color: var(--accent);
+}
+.new-database-sql {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.new-database-error {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .new-database-kinds {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Modéliser avec l'IA (`ModelerSheet`) : demandes et changements à gauche, aperçu à droite. */
+.modeler-sheet {
+  container-type: inline-size;
+}
+.modeler-sheet .designer-sheet-title .faint {
+  font-weight: 400;
+}
+.modeler-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(300px, 38%) 1fr;
+  min-height: 0;
+}
+.modeler-side,
+.modeler-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.modeler-side {
+  gap: 10px;
+  padding: 12px;
+  border-right: 1px solid var(--border);
+}
+.modeler-side > .field-error,
+.modeler-ask > .field-error {
+  margin: 0;
+}
+.modeler-intro {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modeler-requests {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.modeler-request {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.modeler-request header,
+.modeler-request > p {
+  padding: 8px 10px;
+  margin: 0;
+}
+.modeler-request-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.modeler-question {
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.modeler-request-title .link-btn {
+  flex: none;
+  font-size: 11.5px;
+}
+.modeler-note {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modeler-waiting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.modeler-request ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.modeler-change {
+  display: flex;
+  gap: 8px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.modeler-change > input {
+  flex: none;
+  align-self: flex-start;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.modeler-change-state {
+  flex: none;
+  width: 14px;
+  color: var(--error);
+}
+.modeler-change.done .modeler-change-state {
+  color: var(--ok);
+}
+.modeler-change.done .modeler-change-title,
+.modeler-change.blocked .modeler-change-title {
+  color: var(--text-muted);
+}
+.modeler-change-text {
+  flex: 1;
+  min-width: 0;
+}
+.modeler-change-title,
+.modeler-change-detail {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.modeler-change-title,
+button.modeler-change-detail {
+  cursor: pointer;
+}
+.modeler-change-title:hover {
+  color: var(--accent);
+}
+.modeler-change-detail {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.modeler-change-detail svg {
+  vertical-align: -2px;
+  transition: transform 0.15s;
+}
+.modeler-change-detail .rotated {
+  transform: rotate(90deg);
+}
+.modeler-change dl {
+  margin: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+}
+.modeler-change dl > div {
+  display: grid;
+  grid-template-columns: minmax(80px, 34%) 1fr;
+  gap: 8px;
+  padding: 2px 0;
+}
+.modeler-change dt {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.modeler-change dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.modeler-change-text p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.modeler-change-reason {
+  color: var(--text-muted);
+}
+.modeler-change-problem {
+  color: var(--error);
+}
+.modeler-change-warning {
+  color: var(--warn);
+}
+.modeler-change-warning svg {
+  vertical-align: -2px;
+}
+.modeler-ask {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.modeler-ask textarea {
+  min-height: 64px;
+  font-size: 13px;
+}
+.modeler-ask-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.modeler-ask-bar .chip {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding: 3px 9px;
+  text-align: left;
+  white-space: normal;
+}
+.modeler-ask-bar .btn {
+  margin-left: auto;
+}
+.modeler-main-bar > .btn.primary {
+  margin-left: auto;
+}
+.modeler-main-bar,
+.modeler-preview-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.modeler-preview-bar {
+  padding-block: 4px;
+  font-size: 12px;
+}
+.modeler-kept {
+  font-size: 12px;
+}
+.modeler-main > .designer-preview {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+}
+.modeler-main > .designer-preview .designer-script {
+  flex: 1;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+}
+.modeler-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.modeler-canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+.modeler-canvas-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  margin: 0;
+  font-size: 12.5px;
+}
+.modeler-world {
+  position: relative;
+  transform-origin: 0 0;
+}
+.modeler-node {
+  left: 0;
+  top: 0;
+}
+.modeler-node .diagram-node-header {
+  cursor: default;
+}
+.modeler-node .modeler-legend {
+  margin-left: auto;
+}
+.modeler-node .diagram-type {
+  max-width: 100px;
+}
+.modeler-node.created {
+  border-top-color: var(--ok);
+}
+.modeler-node.changed {
+  border-top-color: var(--info);
+}
+.modeler-node.dropped {
+  border-top-color: var(--error);
+  border-style: dashed;
+  opacity: 0.75;
+}
+.modeler-node .diagram-node-row.created {
+  color: var(--ok);
+}
+.modeler-node .diagram-node-row.changed {
+  color: var(--info);
+}
+.modeler-node .diagram-node-row.dropped {
+  color: var(--error);
+  text-decoration: line-through;
+}
+.modeler-node.created .diagram-node-row.created,
+.modeler-node.dropped .diagram-node-row.dropped {
+  color: inherit;
+}
+.modeler-edge.created {
+  stroke: var(--ok);
+}
+.modeler-edge.dropped {
+  stroke: var(--error);
+  stroke-dasharray: 5 4;
+}
+.modeler-legend {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.modeler-legend.created {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok);
+}
+.modeler-legend.changed {
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+  color: var(--info);
+}
+.modeler-legend.dropped {
+  background: color-mix(in srgb, var(--error) 16%, transparent);
+  color: var(--error);
+}
+/* Panneau étroit : l'un sous l'autre, la feuille défile en entier. */
+@container (max-width: 760px) {
+  .modeler-body {
+    display: block;
+    overflow-y: auto;
+  }
+  .modeler-side {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .modeler-requests {
+    overflow: visible;
+  }
+  .modeler-main {
+    height: 480px;
+  }
+}

@@ -397,6 +397,21 @@ export const assist: Messages['assist'] = {
     commentId: 'Unique identifier of the row.',
     commentRef: 'Reference to {table}.',
     commentGeneric: '{name} (guessed from the name).',
+    designShop:
+      'Demo model: a simple shop. The real model follows your request. To decide: should the price paid be kept on each line?',
+    designNote:
+      'Demo changes, derived from the name of the table. The real ones follow your request and the structure of the schema.',
+    designNext: 'Demo follow-up. The deletion arrives unticked: it deletes data.',
+    designTable: 'One table per subject, with its numbered key.',
+    designLink: 'Linked by a foreign key, indexed for joins.',
+    designDate: 'Know when the row was created.',
+    designAuthor: 'Know who wrote the note.',
+    designDrop: 'Example of a deletion, to confirm.',
+    designCustomers: 'Customers of the shop',
+    designProducts: 'Products sold',
+    designOrders: 'Orders of the customers',
+    designLines: 'Products of an order',
+    designNotes: 'Notes about {table}',
     commentsNote:
       'Demo comments, deduced from names and keys. The real ones are written by the chosen model.',
     proposalNote:

@@ -48,6 +48,7 @@ import {
   demoLibrary,
   saveDemoLibrary,
 } from './demoSnippets';
+import { createdDatabase, rememberCreated, wasCreated } from './demoCreated';
 import { DEMO_DATABASES, type DemoDatabase, type DemoObject } from './demoData';
 import { demoCompiledUnits, demoCreate, demoPart, demoParts } from './demoCompile';
 import {
@@ -62,7 +63,7 @@ import { exportText } from '../exportText';
 import { COMMENTS } from '../ddl/comment';
 import { triggerHeader } from '../ddl/trigger';
 import { demoComment, interceptComment, seedComments } from './demoComments';
-import { copyDdl, rememberCopy, replayCopies } from './demoCopy';
+import { copyDdl, rememberCopy, replayCopies, tableDdl } from './demoCopy';
 import {
   changeDemoPassphrase,
   forgetDemoCollection,
@@ -1437,6 +1438,14 @@ export const demoBackend: Backend = {
   async sqliteEncrypted(path) {
     return /chiffr|crypt|cipher|coffre/i.test(path);
   },
+  async createDatabaseFile(provider, path, name) {
+    await latency(250);
+    const file = path ?? `~/Datanuki/${name.trim()}.${provider}`;
+    if (wasCreated(file) && userConnections().some((c) => c.file === file))
+      throw engineError('fileExists', undefined, file);
+    rememberCreated(file);
+    return file;
+  },
   // Démonstration : les fichiers « écrits » dans le dossier sont téléchargés un à un.
   async pickDirectory() {
     return 'datanuki';
@@ -1487,6 +1496,24 @@ export const demoBackend: Backend = {
     if (index >= 0) list[index] = saved;
     else list.push(saved);
     saveUserConnections(list);
+    return saved;
+  },
+  async deriveConnection(sourceId, database, name, folder) {
+    const all = [...DEMO_DATABASES.map((d) => d.connection), ...userConnections()];
+    const source = all.find((c) => c.id === sourceId);
+    if (!source) throw engineError('missingParameter', undefined, sourceId);
+    const saved: SavedConnection = {
+      ...source,
+      id: `user-${crypto.randomUUID()}`,
+      name,
+      folder,
+      database,
+      schema: null,
+      schemaFilter: null,
+      origin: undefined,
+    };
+    saveUserConnections([...userConnections(), saved]);
+    rememberCreated(saved.id);
     return saved;
   },
   async deleteConnection(id) {
@@ -1977,7 +2004,8 @@ export const demoBackend: Backend = {
     // « Fichiers de données » (DuckDB en mémoire) : base vide où les fichiers déposés entrent.
     const demo =
       DEMO_DATABASES.find((d) => d.connection.id === connectionId) ??
-      dataFilesDatabase(userConnections().find((c) => c.id === connectionId));
+      dataFilesDatabase(userConnections().find((c) => c.id === connectionId)) ??
+      createdDatabase(userConnections().find((c) => c.id === connectionId));
     if (!demo) {
       await latency(400);
       throw engineError(
@@ -2258,6 +2286,8 @@ export const demoBackend: Backend = {
     });
     // Corrections du bilan de santé : la réponse du contrôle relancé change.
     if (demoCheckupFix(provider, sql)) return done(null);
+    // « Nouvelle base » : la connexion créée ensuite ouvre une base vide (`demoCreated.ts`).
+    if (/^\s*create\s+(?:database|sequence)\s/i.test(sql)) return done(null);
     if (MAINTENANCE.test(sql)) {
       demoStateChange(demo.connection.id, sql);
       return done(null);
@@ -2339,7 +2369,7 @@ export const demoBackend: Backend = {
     const outcome = runQuery(
       db,
       provider,
-      toSqlite(withFunctionCalls(sql, demo.extra).trim().replace(/;\s*$/, '')),
+      tableDdl(sql) ?? toSqlite(withFunctionCalls(sql, demo.extra).trim().replace(/;\s*$/, '')),
       maxRows,
       started,
       demo.connection.masking,

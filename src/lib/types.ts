@@ -1315,6 +1315,17 @@ export type AiSqlTask =
   | { kind: 'propose-model-changes'; model: string; instruction?: string; review?: string }
   | { kind: 'propose-comments'; targets: string[]; instruction?: string; overwrite?: boolean }
   /**
+   * Modélisation (`lib/modeler/`) : tables à créer ou à changer d'après une demande, en JSON,
+   * contrôlées puis relues avant tout script ; `empty` : aucune table encore ; `history` :
+   * demandes précédentes, la structure envoyée portant déjà leurs changements retenus.
+   */
+  | {
+      kind: 'design-schema';
+      instruction: string;
+      empty: boolean;
+      history: { request: string; note: string }[];
+    }
+  /**
    * Bilan de santé (`lib/checkup/ai.ts`) : un constat à expliquer, ou les constats d'un bilan à
    * résumer en plan d'action ; `sql` : script proposé (vide pour un résumé), `title` : titre de
    * la réponse dans le panneau. Littéraux des requêtes remplacés par `?`.

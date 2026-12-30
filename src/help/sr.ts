@@ -93,7 +93,7 @@ export const sr: HelpContent = {
       title: 'Veze',
       summary: 'Pravljenje, raspoređivanje, uvoz i provera veza.',
       keywords:
-        'jump list dock traka zadataka zakači baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion azure entra active directory šifrovan sqlite sqlcipher tajna fraza ključ',
+        'jump list dock traka zadataka zakači nova napravi baza server lozinka privezak ključeva fascikla oznaka uvoz niz za povezivanje tns connection string keychain deljenje qr kod kolega ssh tunel bastion azure entra active directory šifrovan sqlite sqlcipher tajna fraza ključ',
       blocks: [
         {
           type: 'p',
@@ -102,6 +102,10 @@ export const sr: HelpContent = {
         {
           type: 'p',
           text: '**Kopiraj niz** (prozor veze): podaci o vezi kao potpun niz, u obliku ADO.NET, JDBC, URL, libpq, ODP.NET ili SQL*Plus zavisno od baze; lozinka samo ako je upravo uneta (ona iz priveska ključeva ga ne napušta). Prelazak na režim „Niz za povezivanje” piše niz iz polja; „Iz polja” ga ponovo piše.',
+        },
+        {
+          type: 'p',
+          text: '**Nova baza…** (početna strana › Fajl, meni „+” ili paleta komandi): pravi **SQLite** bazu (po potrebi šifrovanu) ili **DuckDB** bazu u datoteci, ili **PostgreSQL**, **SQL Server**, **MySQL** ili **MariaDB** bazu na serveru već sačuvane veze, čiji nalog mora imati to pravo. Veza sa novom bazom se čuva, pa otvara; „Zatim je modeluj uz AI” nastavlja sa [modelovanjem](#ai).',
         },
         { type: 'h', text: 'Raspoređivanje' },
         {
@@ -1203,7 +1207,7 @@ export const sr: HelpContent = {
       title: 'AI pomoć',
       summary: 'Pisanje, objašnjavanje i optimizacija upita uz AI model (opciono).',
       keywords:
-        'ai veštačka inteligencija claude copilot gemini chatgpt lokalni asistent optimizacija objašnjenje',
+        'ai veštačka inteligencija claude copilot gemini chatgpt lokalni asistent optimizacija objašnjenje modelovanje model tabele šema',
       blocks: [
         {
           type: 'p',
@@ -1218,6 +1222,21 @@ export const sr: HelpContent = {
             '**Razgovor** (meni AI pomoć › „Razgovaraj sa AI…”, ili prikaz „Razgovor” u panelu **AI asistent**): pitajte bilo šta o bazama podataka — grešku viđenu u aplikaciji (nalepite tačnu poruku), spor upit, izbor dizajna. AI pamti razmene iz razgovora; „Priloži naredbu pod kursorom” mu pokazuje naredbu; „Novi razgovor” počinje iznova.',
             '**Sačuvani razgovori**: svaki razgovor ostaje u istoriji konekcije; dugme **Razgovori** ih prikazuje (pretraga po pitanjima i odgovorima), ponovo otvara neki da ga pročitate ili nastavite, čak i iz drugog lista, ili ga briše. List ponovo otvara svoj poslednji razgovor, i posle ponovnog pokretanja.',
             'Odgovori se čuvaju po vezi u panelu **AI asistent** („Ovaj list” / „Razgovor” / „Istorija”).',
+          ],
+        },
+        { type: 'h', text: 'Modelovanje baze' },
+        {
+          type: 'p',
+          text: 'Meni šeme › „**Modeluj uz AI…**” (i u paleti komandi, kao i pri pravljenju baze): opišite šta baza treba da čuva ili šta treba da se promeni. AI predlaže izmene — tabele, kolone, strane ključeve, indekse, ograničenja, preimenovanja, brisanja —; ne piše SQL i ništa ne izvršava.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Izbor**: svaka izmena se označava ili izostavlja; ono što bi baza odbila unapred je isključeno uz razlog, a ono što briše ili pretvara podatke je naznačeno.',
+            '**Pregled**: dijagram dobijene šeme, sa onim što je novo, izmenjeno ili obrisano; **Skripta**: naredbe koje Datanuki piše za vašu bazu.',
+            '**Primeni na bazu**: skripta se prikazuje poslednji put. PostgreSQL, SQL Server, SQLite i DuckDB je izvršavaju u jednoj transakciji (sve prolazi ili se ništa ne menja); Oracle, MySQL i MariaDB odmah potvrđuju svaku naredbu. „Otvori skriptu” je stavlja u radni list, za pregled ili čuvanje.',
+            '**Doterivanje**: novi zahtev polazi od dobijenog modela, zajedno sa označenim izmenama.',
+            'Šalje se samo struktura šeme: ni podaci, ni podrazumevane vrednosti, ni uslovi ograničenja.',
           ],
         },
       ],

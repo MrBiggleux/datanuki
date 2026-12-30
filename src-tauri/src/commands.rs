@@ -331,6 +331,52 @@ pub fn save_connection(
         .set_ssh_secret(&saved.config.id, ssh_secret)
 }
 
+/// Crée une base vide dans un fichier (SQLite, chiffrée si un mot de passe est donné, ou DuckDB)
+/// et rend son chemin : celui choisi par `pick_save_path`, sinon (tablette) un fichier au nom de
+/// la base dans le dossier de Datanuki. Un fichier déjà rempli n'est jamais remplacé.
+#[tauri::command]
+pub async fn create_database_file(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    provider: Provider,
+    path: Option<String>,
+    name: String,
+    password: Option<String>,
+) -> CmdResult<String> {
+    let path = match path {
+        Some(path) => {
+            let path = std::path::PathBuf::from(path);
+            state.file_access.check_write_chosen(&path)?;
+            path
+        }
+        None => {
+            use tauri::Manager;
+            let folder = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| datanuki_core::err!(Io).detail(e))?
+                .join("databases");
+            folder.join(datanuki_core::newdb::file_name(provider, &name))
+        }
+    };
+    datanuki_core::newdb::create_file(provider, &path, password.as_deref()).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Connexion à une base créée sur le serveur d'une connexion enregistrée, avec le même compte.
+#[tauri::command]
+pub fn derive_connection(
+    state: State<'_, AppState>,
+    source_id: String,
+    database: String,
+    name: String,
+    folder: Option<String>,
+) -> CmdResult<SavedConnection> {
+    state
+        .connections
+        .derive(&source_id, &database, &name, folder)
+}
+
 /// Secret du tunnel SSH d'une connexion en cours de saisie : celui saisi, sinon celui du
 /// trousseau (connexion déjà enregistrée).
 fn with_ssh_secret(

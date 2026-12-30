@@ -24,11 +24,15 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 * Results, by touch: handles at both corners of the selection extend it, and the grid scrolls near its edges; tables, connections, snippets and panels are dragged after a long press
 * iPad (experimental): what cannot work there is no longer offered (terminal, folders, updates), and Oracle says why; the connections are checked as soon as you come back to the application, and an open transaction is pointed out before you leave it
 * Android tablet (experimental, built from the repository): the same application, with passwords kept in the Android Keystore, scripts opened from the tablet's storage and saved back to it, the certificates installed on the device, and a back gesture that closes the window or menu on top without ever quitting
+* New database (home page › File, the “+” menu, command palette): create a SQLite database (encrypted if you wish) or a DuckDB one in a file, or a PostgreSQL, SQL Server, MySQL or MariaDB database on a server you already have a connection to; its connection is saved and opened right away
+* Model with AI (menu of a schema, or right after creating a database): describe what the database must hold or what must change, and the AI proposes tables, columns, keys, indexes and constraints. Tick what you keep, see the resulting diagram and the script Datanuki writes for your database, then apply it, or refine with another request. Warnings tell what deletes or converts data; only the structure is sent, and nothing runs without your confirmation. All databases except Salesforce
 
 ### 🐛 Fixes
 
 * A menu taller than the window scrolls instead of being cut off at the bottom, and one opened near the bottom stays entirely visible
 * SQL Server: the database activity no longer fails while another session is connecting, or when one has been idle for more than 24 days
+* Table design: renaming a primary key column is no longer taken for a change of key (needless warning; key dropped then added again on MySQL and MariaDB)
+* Table design, SQL Server: a column with a default value or a CHECK constraint can be changed, renamed or dropped; the constraint is removed for the change, then put back
 
 ## 0.9.1 (2026-12-23)
 

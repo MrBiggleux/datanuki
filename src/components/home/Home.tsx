@@ -25,6 +25,7 @@ import {
   X,
   ListChecks,
   FileSpreadsheet,
+  Database,
   DatabaseZap,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -43,6 +44,7 @@ import {
   type FolderNode,
 } from '../../lib/connectionList';
 import { chooseDataFiles, openWorkbench } from '../../lib/dataFileActions';
+import { openNewDatabase } from '../../lib/newDatabaseActions';
 import { openSqlFiles } from '../../lib/fileActions';
 import { displayOrder } from '../../lib/homeSelection';
 import { extractShare } from '../../lib/share';
@@ -72,6 +74,13 @@ import { isMobile, useMobile } from '../../store/platform';
 
 /** Menu « Fichier » de l'accueil : ouvrir un script, importer des connexions ou un partage. */
 const fileMenu = (t: Translate): MenuItem[] => [
+  {
+    label: t('newDatabase.menu'),
+    title: t('newDatabase.menuHint'),
+    icon: <Database size={15} />,
+    onClick: () => openNewDatabase(),
+  },
+  '-',
   {
     label: t('files.open'),
     icon: <FileInput size={15} />,
@@ -321,6 +330,9 @@ export function Home() {
                 onClick={() => open({ kind: 'connection', open: true })}
               >
                 <Plus size={15} /> {t('home.new')}
+              </button>
+              <button type="button" className="btn" onClick={() => openNewDatabase()}>
+                <Database size={15} /> {t('newDatabase.menu')}
               </button>
               <button
                 type="button"

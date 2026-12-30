@@ -24,12 +24,14 @@ import {
   Unplug,
   X,
   FileSpreadsheet,
+  Database,
   DatabaseZap,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t as translate, useT } from '../i18n';
 import { backend } from '../lib/backend';
 import { chooseDataFiles, openWorkbench } from '../lib/dataFileActions';
+import { openNewDatabase } from '../lib/newDatabaseActions';
 import { newScript, openRecentFile, openSqlFiles } from '../lib/fileActions';
 import { shortcutText, withShortcut } from '../lib/shortcuts';
 import { openWorksheet } from '../lib/worksheetActions';
@@ -264,6 +266,12 @@ function newTabMenu(): MenuItem[] {
       label: t('app.tabs.newConnection'),
       icon: <Plug size={15} />,
       onClick: () => useUi.getState().open({ kind: 'connection', open: true }),
+    },
+    {
+      label: t('newDatabase.menu'),
+      title: t('newDatabase.menuHint'),
+      icon: <Database size={15} />,
+      onClick: () => openNewDatabase(),
     },
     {
       label: t('files.open'),

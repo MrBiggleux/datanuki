@@ -24,11 +24,15 @@
 * Résultats, au doigt : des poignées aux deux coins de la sélection l’étendent, et la grille défile près de ses bords ; tables, connexions, snippets et panneaux se glissent après un appui long
 * iPad (expérimental) : ce qui ne peut pas y marcher n’est plus proposé (terminal, dossiers, mises à jour), et Oracle dit pourquoi ; les connexions sont vérifiées dès le retour dans l’application, et une transaction ouverte est signalée avant de la quitter
 * Tablette Android (expérimental, à compiler depuis le dépôt) : la même application, avec les mots de passe gardés dans le Keystore d’Android, les scripts ouverts depuis le stockage de la tablette et enregistrés au même endroit, les certificats installés sur l’appareil, et un geste retour qui ferme la fenêtre ou le menu du dessus sans jamais quitter
+* Nouvelle base (accueil › Fichier, menu « + », palette de commandes) : créer une base SQLite (chiffrée si vous le souhaitez) ou DuckDB dans un fichier, ou une base PostgreSQL, SQL Server, MySQL ou MariaDB sur un serveur dont vous avez déjà une connexion ; la connexion est enregistrée et ouverte aussitôt
+* Modéliser avec l’IA (menu d’un schéma, ou juste après la création d’une base) : décrivez ce que la base doit retenir ou ce qui doit changer, et l’IA propose tables, colonnes, clés, index et contraintes. Cochez ce que vous gardez, voyez le diagramme obtenu et le script que Datanuki écrit pour votre base, puis appliquez-le, ou affinez par une autre demande. Des avertissements disent ce qui efface ou convertit des données ; seule la structure est envoyée, et rien n’est exécuté sans votre confirmation. Toutes les bases sauf Salesforce
 
 ### 🐛 Corrections
 
 * Un menu plus haut que la fenêtre défile au lieu d’être coupé en bas, et un menu ouvert près du bas reste entièrement visible
 * SQL Server : l’activité de la base n’échoue plus pendant qu’une autre session se connecte, ni quand l’une d’elles est inactive depuis plus de 24 jours
+* Conception de table : renommer une colonne de la clé primaire n’est plus pris pour un changement de clé (avertissement inutile ; clé supprimée puis recréée sous MySQL et MariaDB)
+* Conception de table, SQL Server : une colonne qui a une valeur par défaut ou une contrainte CHECK se modifie, se renomme et se supprime ; la contrainte est retirée le temps du changement, puis remise
 
 ## 0.9.1 (2026-12-23)
 

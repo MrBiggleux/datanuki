@@ -10,6 +10,7 @@ import {
   HeartPulse,
   Server,
   Stethoscope,
+  Wand2,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -50,6 +51,7 @@ function ItemIcon({ item }: { item: PaletteItem }) {
   if (icon === 'checkup') return <HeartPulse size={15} />;
   if (icon === 'admin') return <Server size={15} />;
   if (icon === 'diagnosis') return <Stethoscope size={15} />;
+  if (icon === 'modeler') return <Wand2 size={15} />;
   if (item.kind === 'worksheet') return <BookmarkCheck size={15} />;
   if (item.kind === 'sheet') return <FileCode2 size={15} />;
   return <ChevronRight size={15} />;

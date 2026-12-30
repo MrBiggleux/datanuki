@@ -3,6 +3,7 @@ import {
   Boxes,
   HeartPulse,
   Stethoscope,
+  Wand2,
   Server,
   Bug,
   TableProperties,
@@ -57,6 +58,7 @@ import { openCheckup } from '../../lib/checkupActions';
 import { adminSupported } from '../../lib/admin/model';
 import { openAdministration } from '../../lib/adminActions';
 import { openDiagnosis } from '../../lib/diagnosisActions';
+import { modelerSupported, openModeler } from '../../lib/modelerActions';
 import { diagnosisSupported } from '../../lib/diagnosis/tools';
 import { checkupSupported } from '../../lib/checkup/model';
 import { DEBUGGABLE } from '../../lib/plsqlDebug';
@@ -806,6 +808,12 @@ function TreeRowView({
                   label: t('diagnosis.menu'),
                   icon: <Stethoscope size={15} />,
                   onClick: () => openDiagnosis(tabId, row.schema.name),
+                },
+              ai &&
+                modelerSupported(provider) && {
+                  label: t('modeler.menu'),
+                  icon: <Wand2 size={15} />,
+                  onClick: () => openModeler(tabId, row.schema.name),
                 },
               adminSupported(provider) && {
                 label: t('admin.menu'),

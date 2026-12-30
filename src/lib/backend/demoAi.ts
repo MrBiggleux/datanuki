@@ -287,6 +287,158 @@ function demoComments(request: AiSqlRequest, targets: string[], overwrite: boole
   return JSON.stringify({ comments, note: t('assist.demo.commentsNote') });
 }
 
+/** Types d'une colonne selon la base décrite. */
+function demoTypes(database: string) {
+  const is = (name: string) => database.startsWith(name);
+  if (is('Oracle'))
+    return { id: 'NUMBER(10)', text: 'VARCHAR2(120)', date: 'TIMESTAMP', money: 'NUMBER(10,2)' };
+  if (is('SQLite')) return { id: 'INTEGER', text: 'TEXT', date: 'TEXT', money: 'NUMERIC' };
+  if (is('SQL Server') || is('Azure'))
+    return { id: 'int', text: 'nvarchar(120)', date: 'datetime2', money: 'decimal(10,2)' };
+  return {
+    id: 'integer',
+    text: 'varchar(120)',
+    date: /^(MySQL|MariaDB)/.test(database) ? 'datetime' : 'timestamp',
+    money: 'decimal(10,2)',
+  };
+}
+
+/**
+ * Modélisation de démonstration : une boutique pour une base vide ; sinon des notes et une date
+ * de création pour la table nommée dans la demande (la première à défaut), puis leur suite.
+ */
+function demoDesign(request: AiSqlRequest, instruction: string, empty: boolean): string {
+  const types = demoTypes(request.database);
+  const id = { name: 'id', type: types.id, primaryKey: true, autoIncrement: true };
+  const column = (name: string, type: string, more: object = {}) => ({ name, type, ...more });
+  const required = { nullable: false };
+  const link = (name: string) => column(name, types.id, required);
+  const reason = (key: 'Table' | 'Link' | 'Date' | 'Author' | 'Drop') =>
+    t(`assist.demo.design${key}`);
+  if (empty)
+    return JSON.stringify({
+      note: t('assist.demo.designShop'),
+      changes: [
+        {
+          op: 'create-table',
+          table: 'customers',
+          comment: t('assist.demo.designCustomers'),
+          columns: [
+            id,
+            column('name', types.text, required),
+            column('email', types.text, required),
+            column('created_at', types.date, { default: 'CURRENT_TIMESTAMP' }),
+          ],
+          indexes: [{ columns: ['email'], unique: true }],
+          reason: reason('Table'),
+        },
+        {
+          op: 'create-table',
+          table: 'products',
+          comment: t('assist.demo.designProducts'),
+          columns: [
+            id,
+            column('label', types.text, required),
+            column('price', types.money, required),
+          ],
+          checks: [{ expression: 'price >= 0' }],
+          reason: reason('Table'),
+        },
+        {
+          op: 'create-table',
+          table: 'orders',
+          comment: t('assist.demo.designOrders'),
+          columns: [
+            id,
+            link('customer_id'),
+            column('status', types.text, { ...required, default: "'draft'" }),
+            column('ordered_at', types.date),
+          ],
+          foreignKeys: [{ columns: ['customer_id'], refTable: 'customers', refColumns: ['id'] }],
+          indexes: [{ columns: ['customer_id'] }],
+          reason: reason('Link'),
+        },
+        {
+          op: 'create-table',
+          table: 'order_lines',
+          comment: t('assist.demo.designLines'),
+          columns: [
+            { ...link('order_id'), primaryKey: true },
+            { ...link('product_id'), primaryKey: true },
+            column('quantity', types.id, { ...required, default: '1' }),
+          ],
+          foreignKeys: [
+            { columns: ['order_id'], refTable: 'orders', refColumns: ['id'], onDelete: 'cascade' },
+            { columns: ['product_id'], refTable: 'products', refColumns: ['id'] },
+          ],
+          indexes: [{ columns: ['product_id'] }],
+          checks: [{ expression: 'quantity > 0' }],
+          reason: reason('Link'),
+        },
+      ],
+    });
+  const tables = tablesOf(request.tables);
+  const words = wordsOf(instruction);
+  const table = tables.find((tb) => words.some((w) => sameStart(tb.name, w))) ?? tables[0];
+  const notes = `${table.name}_notes`;
+  const known = tables.find((tb) => tb.name.toLowerCase() === notes.toLowerCase());
+  const key = new RegExp(
+    `^${table.name.replace(/\W/g, '\\$&')} \\((?:.|\\n  )*?\\n  (\\S+) (\\S+) PK`,
+    'm',
+  ).exec(request.tables);
+  if (known)
+    return JSON.stringify({
+      note: t('assist.demo.designNext'),
+      changes: [
+        {
+          op: 'add-column',
+          table: known.name,
+          column: column('author', types.text),
+          reason: reason('Author'),
+        },
+        { op: 'drop-column', table: known.name, column: 'note', reason: reason('Drop') },
+      ],
+    });
+  return JSON.stringify({
+    note: t('assist.demo.designNote'),
+    changes: [
+      {
+        op: 'create-table',
+        table: notes,
+        comment: t('assist.demo.designNotes', { table: table.name }),
+        columns: [
+          id,
+          column('parent_id', key?.[2] ?? types.id, required),
+          column('note', types.text, required),
+          column('created_at', types.date, { default: 'CURRENT_TIMESTAMP' }),
+        ],
+        foreignKeys: key
+          ? [
+              {
+                columns: ['parent_id'],
+                refTable: table.name,
+                refColumns: [key[1]],
+                onDelete: 'cascade',
+              },
+            ]
+          : [],
+        indexes: [{ columns: ['parent_id'] }],
+        reason: reason('Link'),
+      },
+      ...(table.columns.some((c) => c.toLowerCase() === 'created_at')
+        ? []
+        : [
+            {
+              op: 'add-column',
+              table: table.name,
+              column: column('created_at', types.date),
+              reason: reason('Date'),
+            },
+          ]),
+    ],
+  });
+}
+
 function demoAnswer(request: AiSqlRequest): string {
   const task = request.task;
   switch (task.kind) {
@@ -334,6 +486,8 @@ function demoAnswer(request: AiSqlRequest): string {
       });
     case 'propose-model-changes':
       return demoProposals(task.model);
+    case 'design-schema':
+      return demoDesign(request, task.instruction, task.empty);
     case 'propose-comments':
       return demoComments(request, task.targets, !!task.overwrite);
     case 'explain-finding':

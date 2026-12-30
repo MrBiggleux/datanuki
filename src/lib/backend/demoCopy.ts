@@ -17,6 +17,27 @@ export function copyDdl(sql: string): string {
   );
 }
 
+/** Table créée ou colonne ajoutée : écrite pour SQLite, sans passer par les requêtes. */
+const TABLE_DDL =
+  /^\s*(?:create\s+table\b|alter\s+table\s+\S+\s+add\s+(?:column\s+)?(?!constraint\b))/i;
+
+/**
+ * Structure écrite par la modélisation ou le concepteur, dans la syntaxe de SQLite ; `null` si
+ * ce n'est pas la création d'une table ou l'ajout d'une colonne. Les séquences de DuckDB
+ * n'existent pas ici : l'entier clé primaire se numérote seul.
+ */
+export function tableDdl(sql: string): string | null {
+  if (!TABLE_DDL.test(sql)) return null;
+  return copyDdl(sql)
+    .replace(/\s+DEFAULT\s+nextval\('[^']*'\)/gi, '')
+    .replace(
+      /\b(DEFAULT\s+)\(?(?:now\(\)|getdate\(\)|sysdatetime\(\)|sysdate)\)?/gi,
+      '$1CURRENT_TIMESTAMP',
+    )
+    .replace(/^(\s*alter\s+table\s+\S+\s+add)\s+(?!column\b)/i, '$1 COLUMN ')
+    .replace(/\bN('(?:[^']|'')*')/g, '$1');
+}
+
 /** Copies validées, par connexion cible. */
 const copies = new Map<string, ((db: Database) => void)[]>();
 

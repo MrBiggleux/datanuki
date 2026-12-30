@@ -75,7 +75,7 @@ async function structure(tabId: string, sessionId: string, schema: string): Prom
 }
 
 /** Base et version pour la consigne (« PostgreSQL 17.2 »). */
-function databaseLabel(provider: Provider, version: string) {
+export function databaseLabel(provider: Provider, version: string) {
   const name = t(`common.providers.${provider}`);
   const text = version.trim().toLowerCase().includes(name.toLowerCase().split(' ')[0])
     ? version.trim()

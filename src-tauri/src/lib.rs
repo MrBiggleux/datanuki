@@ -334,6 +334,8 @@ pub fn run() {
             commands::read_import_source,
             commands::pick_files,
             commands::sqlite_encrypted,
+            commands::create_database_file,
+            commands::derive_connection,
             commands::pick_folder,
             commands::pick_save_path,
             commands::forget_import_secrets,

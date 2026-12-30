@@ -93,7 +93,7 @@ export const en: HelpContent = {
       title: 'Connections',
       summary: 'Create, organise, import and check your connections.',
       keywords:
-        'jump list dock taskbar pin database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion azure entra active directory encrypted sqlite sqlcipher passphrase key',
+        'jump list dock taskbar pin create new database server password keychain folder tag import connection string tns share qr code colleague ssh tunnel jump bastion azure entra active directory encrypted sqlite sqlcipher passphrase key',
       blocks: [
         {
           type: 'p',
@@ -102,6 +102,10 @@ export const en: HelpContent = {
         {
           type: 'p',
           text: '**Copy string** (connection window): the connection details as a complete string, in ADO.NET, JDBC, URL, libpq, ODP.NET or SQL*Plus form depending on the database; the password only if it was just typed (the one in the keychain never leaves it). Switching to “Connection string” mode writes the string from the fields; “From the fields” writes it again.',
+        },
+        {
+          type: 'p',
+          text: '**New database…** (home page › File, the “+” menu or the command palette): creates a **SQLite** database (encrypted if needed) or a **DuckDB** one in a file, or a **PostgreSQL**, **SQL Server**, **MySQL** or **MariaDB** database on the server of a connection you already saved, whose account must be allowed to. The connection to the new database is saved, then opened; “Then model it with AI” continues with [modeling](#ai).',
         },
         { type: 'h', text: 'Organise' },
         {
@@ -1196,7 +1200,7 @@ export const en: HelpContent = {
       title: 'AI help',
       summary: 'Write, explain and optimise queries with an AI model (optional).',
       keywords:
-        'ai artificial intelligence claude copilot gemini chatgpt local assistant optimise optimize explain',
+        'ai artificial intelligence claude copilot gemini chatgpt local assistant optimise optimize explain model modeling tables schema',
       blocks: [
         {
           type: 'p',
@@ -1211,6 +1215,21 @@ export const en: HelpContent = {
             '**Chat** (AI helpers menu › “Chat with AI…”, or the “Chat” view of the **AI Assistant** panel): ask anything about databases — an error seen in an application (paste the exact message), a slow query, a design choice. The AI remembers the exchanges of the conversation; “Attach the statement under the cursor” shows it the statement; “New conversation” starts over.',
             '**Kept conversations**: every conversation stays in the connection’s history; the **Conversations** button lists them (search in questions and answers), reopens one to read or continue it, even from another sheet, or deletes it. A sheet reopens its latest conversation, even after a restart.',
             'Answers are kept per connection in the **AI Assistant** panel (“This sheet” / “Chat” / “History”).',
+          ],
+        },
+        { type: 'h', text: 'Modeling a database' },
+        {
+          type: 'p',
+          text: 'Schema menu › “**Model with AI…**” (also in the command palette, and when creating a database): describe what the database must hold, or what must change. The AI proposes changes — tables, columns, foreign keys, indexes, constraints, renames, removals —; it writes no SQL and runs nothing.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Choose**: each change can be ticked or left out; what the database would refuse is ruled out beforehand with its reason, and what deletes or converts data is pointed out.',
+            '**Preview**: the diagram of the resulting schema, with what is new, changed or dropped; **Script**: the statements Datanuki writes for your database.',
+            '**Apply to the database**: the script is shown one last time. PostgreSQL, SQL Server, SQLite and DuckDB run it in a single transaction (all of it, or nothing changes); Oracle, MySQL and MariaDB commit each statement at once. “Open the script” puts it in a worksheet, to review or keep it.',
+            '**Refine**: a new request starts from the resulting model, ticked changes included.',
+            'Only the structure of the schema is sent: no data, no default values, no constraint conditions.',
           ],
         },
       ],

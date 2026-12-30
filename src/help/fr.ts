@@ -93,7 +93,7 @@ export const fr: HelpContent = {
       title: 'Connexions',
       summary: 'Créer, ranger, importer et vérifier ses connexions.',
       keywords:
-        'jump list dock barre des tâches épingler base serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion azure entra active directory sqlite chiffré sqlcipher phrase secrète clé',
+        'jump list dock barre des tâches épingler base créer nouvelle serveur mot de passe trousseau dossier étiquette import chaîne tns partage qr code collègue ssh tunnel rebond bastion azure entra active directory sqlite chiffré sqlcipher phrase secrète clé',
       blocks: [
         {
           type: 'p',
@@ -102,6 +102,10 @@ export const fr: HelpContent = {
         {
           type: 'p',
           text: '**Copier la chaîne** (fenêtre d’une connexion) : les informations de connexion en chaîne complète, au choix ADO.NET, JDBC, URL, libpq, ODP.NET ou SQL*Plus selon la base ; le mot de passe seulement s’il vient d’être saisi (celui du trousseau n’en sort pas). En passant au mode « Chaîne de connexion », la chaîne est écrite depuis les champs ; « Depuis les champs » la réécrit.',
+        },
+        {
+          type: 'p',
+          text: '**Nouvelle base…** (accueil › Fichier, menu « + » ou palette de commandes) : crée une base **SQLite** (chiffrée au besoin) ou **DuckDB** dans un fichier, ou une base **PostgreSQL**, **SQL Server**, **MySQL** ou **MariaDB** sur le serveur d’une connexion déjà enregistrée, dont le compte doit en avoir le droit. La connexion à la nouvelle base est enregistrée, puis ouverte ; « Modéliser ensuite avec l’IA » enchaîne avec la [modélisation](#ai).',
         },
         { type: 'h', text: 'Ranger' },
         {
@@ -1203,7 +1207,7 @@ export const fr: HelpContent = {
       title: 'Aides IA',
       summary: 'Écrire, expliquer et optimiser des requêtes avec un modèle d’IA (facultatif).',
       keywords:
-        'ia intelligence artificielle claude copilot gemini chatgpt local assistant optimiser expliquer',
+        'ia intelligence artificielle claude copilot gemini chatgpt local assistant optimiser expliquer modéliser modèle tables schéma',
       blocks: [
         {
           type: 'p',
@@ -1218,6 +1222,21 @@ export const fr: HelpContent = {
             '**Discussion** (menu Aides IA › « Discuter avec l’IA… », ou vue « Discussion » du panneau **Assistant IA**) : posez librement vos questions sur les bases de données — une erreur vue dans une application (collez le message exact), une requête lente, un choix de conception. L’IA se souvient des échanges de la discussion ; « Joindre l’instruction sous le curseur » la lui montre ; « Nouvelle discussion » repart de zéro.',
             '**Discussions gardées** : chaque discussion reste dans l’historique de la connexion ; le bouton **Discussions** les liste (recherche dans les questions et réponses), en rouvre une pour la relire ou la poursuivre, même depuis une autre feuille, ou la supprime. Une feuille rouvre sa dernière discussion, même après un redémarrage.',
             'Les réponses sont gardées par connexion dans le panneau **Assistant IA** (« Cette feuille » / « Discussion » / « Historique »).',
+          ],
+        },
+        { type: 'h', text: 'Modéliser une base' },
+        {
+          type: 'p',
+          text: 'Menu du schéma › « **Modéliser avec l’IA…** » (aussi dans la palette de commandes, et à la création d’une base) : décrivez ce que la base doit retenir, ou ce qui doit changer. L’IA propose des changements — tables, colonnes, clés étrangères, index, contraintes, renommages, suppressions — ; elle n’écrit pas de SQL et n’exécute rien.',
+        },
+        {
+          type: 'list',
+          items: [
+            '**Choisir** : chaque changement se coche ou s’écarte ; ce que la base refuserait est barré d’avance avec sa raison, et ce qui efface ou convertit des données est signalé.',
+            '**Aperçu** : le diagramme du schéma obtenu, avec ce qui est nouveau, modifié ou supprimé ; **Script** : les instructions écrites par Datanuki pour votre base.',
+            '**Appliquer à la base** : le script est montré une dernière fois. PostgreSQL, SQL Server, SQLite et DuckDB l’exécutent dans une seule transaction (tout passe, ou rien ne change) ; Oracle, MySQL et MariaDB valident chaque instruction aussitôt. « Ouvrir le script » le met dans une feuille, pour le relire ou le garder.',
+            '**Affiner** : une nouvelle demande part du modèle obtenu, changements cochés compris.',
+            'Seule la structure du schéma est envoyée : ni données, ni valeurs par défaut, ni conditions des contraintes.',
           ],
         },
       ],

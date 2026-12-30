@@ -127,6 +127,17 @@ export interface Backend {
   pickDatabaseFile(title: string, provider: Provider): Promise<string | null>;
   /** Le fichier choisi est-il chiffré (son début n'est pas celui d'une base SQLite) ? */
   sqliteEncrypted(path: string): Promise<boolean>;
+  /**
+   * Crée une base vide dans un fichier (SQLite, chiffrée si `password` est donné, ou DuckDB) et
+   * rend son chemin. `path` : choisi par `pickSavePath`, `null` pour la ranger dans le dossier de
+   * Datanuki sous `name`. Un fichier qui contient déjà quelque chose est refusé (`fileExists`).
+   */
+  createDatabaseFile(
+    provider: Provider,
+    path: string | null,
+    name: string,
+    password?: string,
+  ): Promise<string>;
   /** Choisit un dossier (code généré) ; `null` si l'utilisateur renonce. */
   pickDirectory(title: string): Promise<string | null>;
   /** Choisit une archive .zip (sources d'utPLSQL d'un environnement fermé). */
@@ -257,6 +268,16 @@ export interface Backend {
     config: ConnectionConfig,
     password?: string,
     sshSecret?: string,
+  ): Promise<SavedConnection>;
+  /**
+   * Connexion à une autre base du serveur de `sourceId`, avec le même compte : ses secrets sont
+   * recopiés par le moteur, jamais rendus à l'interface.
+   */
+  deriveConnection(
+    sourceId: string,
+    database: string,
+    name: string,
+    folder: string | null,
   ): Promise<SavedConnection>;
   deleteConnection(id: string): Promise<void>;
   /** Mot de passe saisi, sinon celui du trousseau (connexion déjà enregistrée). */
