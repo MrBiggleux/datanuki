@@ -579,3 +579,21 @@ describe('texte des changements', () => {
     });
   });
 });
+
+describe('types proposés', () => {
+  const typed = (type: string) => {
+    const list = changes({ op: 'add-column', table: 'orders', column: { name: 'state', type } });
+    return outcome(run('mysql', list), list);
+  };
+
+  it('valeurs d’une énumération, apostrophe doublée comprise', () => {
+    expect(typed("enum('à faire','l''autre')").applied).toBe(true);
+    expect(typed("enum('a'").problem).toBe('bad-type');
+  });
+
+  it('un type mal formé est refusé sans bloquer', { timeout: 1000 }, () => {
+    // Guillemets et parenthèses équilibrés, puis un caractère de trop : l'expression essaierait
+    // toutes les façons de lire les apostrophes si elle en avait plusieurs.
+    expect(typed(`enum(${"'".repeat(60)})!`).problem).toBe('bad-type');
+  });
+});

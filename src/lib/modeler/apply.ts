@@ -155,9 +155,13 @@ function comparableType(type: string): string {
   return alias[text] ?? text;
 }
 
-/** Type qui se lit comme un type : un nom, une longueur, une précision, rien d'autre. */
+/**
+ * Type qui se lit comme un type : un nom, une longueur, une précision, rien d'autre. Une
+ * apostrophe doublée s'y lit comme deux chaînes accolées : la dire à part rendrait l'expression
+ * exponentielle sur une réponse mal formée.
+ */
 const TYPE =
-  /^[\p{L}_"[][\p{L}\p{N}_ ."\]]*(?:\((?:[^()']|'(?:[^'\\]|'')*')*\))?(?: [a-z ]+)?(?:\[\d*\])*$/iu;
+  /^[\p{L}_"[][\p{L}\p{N}_ ."\]]*(?:\((?:[^()']|'[^'\\]*')*\))?(?: [a-z ]+)?(?:\[\d*\])*$/iu;
 const NOT_A_TYPE = /\b(?:references|check|default|unique|constraint|key|null|collate|as)\b/i;
 
 const validType = (type: string) =>
