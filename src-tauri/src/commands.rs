@@ -289,6 +289,16 @@ pub fn open_url(app: tauri::AppHandle, url: String) -> CmdResult<()> {
         .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))
 }
 
+/// Geste retour d'Android sans rien à fermer : l'application passe à l'arrière-plan, ses sessions
+/// restent ouvertes. Sans effet ailleurs.
+#[tauri::command]
+pub fn leave_app() {
+    #[cfg(target_os = "android")]
+    if let Err(e) = crate::android::call("leave", "", "") {
+        log::warn!("arrière-plan refusé : {e}");
+    }
+}
+
 /* ── Connexions enregistrées ─────────────────────────────────────────────── */
 
 #[tauri::command]
@@ -714,6 +724,7 @@ pub async fn export_environment(
     tauri::async_runtime::spawn_blocking(move || {
         let text = environment::seal(&env, &password, environment::ITERATIONS)?;
         std::fs::write(&path, text)?;
+        crate::documents::deliver(Path::new(&path))?;
         Ok::<_, Error>(())
     })
     .await
@@ -1318,7 +1329,7 @@ pub async fn cell_bytes(
 /// Extensions qu'un contenu binaire peut prendre pour être ouvert par l'application du système :
 /// des documents, images, sons et vidéos, jamais un programme ni un script (ni SVG, HTML ou XML,
 /// que le navigateur ouvrirait avec leurs scripts).
-const OPENABLE: &[&str] = &[
+pub(crate) const OPENABLE: &[&str] = &[
     "pdf", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "epub", "rtf", "txt",
     "md", "eml", "msg", "json", "png", "jpg", "gif", "webp", "bmp", "mp3", "wav", "mp4", "zip",
 ];
@@ -1337,6 +1348,7 @@ pub async fn open_cell_file(
     column: usize,
     extension: String,
 ) -> CmdResult<()> {
+    #[cfg(not(target_os = "android"))]
     use tauri_plugin_opener::OpenerExt;
     if !OPENABLE.contains(&extension.as_str()) {
         return Err(Error::new(datanuki_core::ErrorCode::Unsupported).subject(extension));
@@ -1368,6 +1380,16 @@ pub async fn open_cell_file(
         zone.push(":Zone.Identifier");
         let _ = std::fs::write(zone, "[ZoneTransfer]\r\nZoneId=3\r\n");
     }
+    // Android : une autre application ne lit pas nos fichiers sans une adresse partagée.
+    #[cfg(target_os = "android")]
+    return crate::android::call(
+        "open",
+        &path.to_string_lossy(),
+        crate::documents::mime(&extension),
+    )
+    .map(drop)
+    .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e));
+    #[cfg(not(target_os = "android"))]
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|e| Error::new(datanuki_core::ErrorCode::Io).detail(e))
@@ -1483,7 +1505,9 @@ pub async fn export_result(
     options: ExportOptions,
 ) -> CmdResult<usize> {
     state.file_access.check_write_chosen(&path)?;
-    state.sessions.export(&result_id, &path, &options).await
+    let rows = state.sessions.export(&result_id, &path, &options).await?;
+    crate::documents::deliver(&path)?;
+    Ok(rows)
 }
 
 /* ── Métadonnées ─────────────────────────────────────────────────────────── */
@@ -1798,7 +1822,11 @@ pub async fn subset_write(
         })
         .await;
     state.compare_jobs.finish(&op_id);
-    result
+    let written = result?;
+    if let Some(path) = &request.path {
+        crate::documents::deliver(path)?;
+    }
+    Ok(written)
 }
 
 #[tauri::command]
@@ -1827,7 +1855,9 @@ pub async fn export_query(
         })
         .await;
     state.compare_jobs.finish(&op_id);
-    result
+    let summary = result?;
+    crate::documents::deliver(&path)?;
+    Ok(summary)
 }
 
 #[tauri::command]
@@ -2157,9 +2187,14 @@ pub async fn read_schema_folder(
 #[tauri::command]
 pub async fn read_sql_file(state: State<'_, AppState>, path: PathBuf) -> CmdResult<SqlFile> {
     state.file_access.check_script(&path)?;
-    tauri::async_runtime::spawn_blocking(move || files::read(&path))
-        .await
-        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::documents::refresh(&path);
+        let mut file = files::read(&path)?;
+        file.modified = crate::documents::modified(&path).unwrap_or(file.modified);
+        Ok(file)
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))?
 }
 
 /// Fichier choisi, script ou sortie de SPOOL (`FileAccess::check_write`) ; relisible
@@ -2173,9 +2208,14 @@ pub async fn write_sql_file(
 ) -> CmdResult<FileInfo> {
     state.file_access.check_write(&path)?;
     let target = path.clone();
-    let info = tauri::async_runtime::spawn_blocking(move || files::write(&path, &text, encoding))
-        .await
-        .map_err(|e| datanuki_core::err!(Task).detail(e))??;
+    let info = tauri::async_runtime::spawn_blocking(move || {
+        let mut info = files::write(&path, &text, encoding)?;
+        crate::documents::publish(&path)?;
+        info.modified = crate::documents::modified(&path).unwrap_or(info.modified);
+        Ok::<_, Error>(info)
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))??;
     state
         .file_access
         .grant(&target, crate::file_access::Kind::File);
@@ -2185,6 +2225,8 @@ pub async fn write_sql_file(
 /// Filtre d'un sélecteur de fichiers.
 #[derive(serde::Deserialize)]
 pub struct FileFilter {
+    /// Sans usage sur Android, dont le sélecteur n'a pas de filtre.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub name: String,
     pub extensions: Vec<String>,
 }
@@ -2199,23 +2241,39 @@ pub async fn pick_files(
     filters: Vec<FileFilter>,
     multiple: bool,
 ) -> CmdResult<Vec<String>> {
-    use tauri_plugin_dialog::DialogExt;
-    let dialog = window.dialog().file().set_title(title);
-    #[cfg(any(windows, target_os = "macos"))]
-    let dialog = dialog.set_parent(&window);
-    let dialog = filters.iter().fold(dialog, |dialog, filter| {
-        let extensions: Vec<&str> = filter.extensions.iter().map(String::as_str).collect();
-        dialog.add_filter(&filter.name, &extensions)
-    });
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        if multiple {
-            dialog.blocking_pick_files().unwrap_or_default()
-        } else {
-            dialog.blocking_pick_file().into_iter().collect()
-        }
-    })
-    .await
-    .map_err(|e| datanuki_core::err!(Task).detail(e))?;
+    // Android : adresses, pas des chemins ; copies de travail (`documents.rs`). Pas de filtre : le
+    // système ne connaît pas ces extensions.
+    #[cfg(target_os = "android")]
+    let picked = {
+        let _ = (window, title);
+        let extensions: Vec<String> = filters.into_iter().flat_map(|f| f.extensions).collect();
+        tauri::async_runtime::spawn_blocking(move || crate::documents::pick(multiple, &extensions))
+            .await
+            .map_err(|e| datanuki_core::err!(Task).detail(e))??
+            .into_iter()
+            .map(tauri_plugin_dialog::FilePath::Path)
+            .collect()
+    };
+    #[cfg(not(target_os = "android"))]
+    let picked = {
+        use tauri_plugin_dialog::DialogExt;
+        let dialog = window.dialog().file().set_title(title);
+        #[cfg(any(windows, target_os = "macos"))]
+        let dialog = dialog.set_parent(&window);
+        let dialog = filters.iter().fold(dialog, |dialog, filter| {
+            let extensions: Vec<&str> = filter.extensions.iter().map(String::as_str).collect();
+            dialog.add_filter(&filter.name, &extensions)
+        });
+        tauri::async_runtime::spawn_blocking(move || {
+            if multiple {
+                dialog.blocking_pick_files().unwrap_or_default()
+            } else {
+                dialog.blocking_pick_file().into_iter().collect()
+            }
+        })
+        .await
+        .map_err(|e| datanuki_core::err!(Task).detail(e))?
+    };
     Ok(granted(&state, picked, crate::file_access::Kind::File))
 }
 
@@ -2268,18 +2326,29 @@ pub async fn pick_save_path(
     default_name: String,
     extension: String,
 ) -> CmdResult<Option<String>> {
-    use tauri_plugin_dialog::DialogExt;
-    let dialog = window
-        .dialog()
-        .file()
-        .set_title(title)
-        .set_file_name(default_name)
-        .add_filter(&extension, &[extension.as_str()]);
-    #[cfg(any(windows, target_os = "macos"))]
-    let dialog = dialog.set_parent(&window);
-    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file())
-        .await
-        .map_err(|e| datanuki_core::err!(Task).detail(e))?;
+    #[cfg(target_os = "android")]
+    let picked = {
+        let _ = (window, title, extension);
+        tauri::async_runtime::spawn_blocking(move || crate::documents::create(&default_name))
+            .await
+            .map_err(|e| datanuki_core::err!(Task).detail(e))??
+            .map(tauri_plugin_dialog::FilePath::Path)
+    };
+    #[cfg(not(target_os = "android"))]
+    let picked = {
+        use tauri_plugin_dialog::DialogExt;
+        let dialog = window
+            .dialog()
+            .file()
+            .set_title(title)
+            .set_file_name(default_name)
+            .add_filter(&extension, &[extension.as_str()]);
+        #[cfg(any(windows, target_os = "macos"))]
+        let dialog = dialog.set_parent(&window);
+        tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file())
+            .await
+            .map_err(|e| datanuki_core::err!(Task).detail(e))?
+    };
     Ok(granted(
         &state,
         picked.into_iter().collect(),
@@ -2323,10 +2392,13 @@ pub async fn write_binary_file(
     // Fichier choisi dans « Enregistrer sous » seulement (images, documents, rapports).
     state.file_access.check_write_chosen(&target)?;
     let bytes = bytes.clone();
-    let info =
-        tauri::async_runtime::spawn_blocking(move || files::write_bytes(Path::new(&path), &bytes))
-            .await
-            .map_err(|e| datanuki_core::err!(Task).detail(e))??;
+    let info = tauri::async_runtime::spawn_blocking(move || {
+        let info = files::write_bytes(Path::new(&path), &bytes)?;
+        crate::documents::deliver(Path::new(&path))?;
+        Ok::<_, Error>(info)
+    })
+    .await
+    .map_err(|e| datanuki_core::err!(Task).detail(e))??;
     // Fichier écrit : relisible ensuite (son contenu vient de l'interface).
     state
         .file_access
@@ -2335,8 +2407,12 @@ pub async fn write_binary_file(
 }
 
 #[tauri::command]
-pub fn file_modified(path: PathBuf) -> Option<i64> {
-    files::modified(&path)
+pub async fn file_modified(path: PathBuf) -> Option<i64> {
+    // Hors du fil de l'interface : Android interroge l'application qui tient le document.
+    tauri::async_runtime::spawn_blocking(move || crate::documents::modified(&path))
+        .await
+        .ok()
+        .flatten()
 }
 
 /* ── Pare-feu Azure SQL (Azure CLI) ──────────────────────────────────────── */

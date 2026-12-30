@@ -519,7 +519,7 @@ pub fn install_tls() {
 /// quand un proxy d'entreprise est configuré pour Internet.
 pub fn local_client() -> reqwest::Client {
     install_tls();
-    reqwest::Client::builder()
+    datanuki_core::drivers::tls::http_client()
         .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
         .no_proxy()
         .connect_timeout(std::time::Duration::from_secs(5))

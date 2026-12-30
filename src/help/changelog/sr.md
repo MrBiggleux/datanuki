@@ -23,10 +23,12 @@
 * Tastatura na ekranu: editor, njegovi predlozi i prozori ostaju iznad nje, a traka daje SQL znakove (`*`, `;`, navodnike, zagrade…), Tab, strelice, poništavanje i Izvrši
 * Rezultati, prstom: ručice u oba ugla izbora ga proširuju, a tabela se pomera kod ivica; tabele, konekcije, snipeti i paneli prevlače se posle dugog pritiska
 * iPad (eksperimentalno): ono što tamo ne može da radi više se ne nudi (terminal, fascikle, ažuriranja), a Oracle kaže zašto; konekcije se proveravaju čim se vratite u aplikaciju, a na otvorenu transakciju ukazuje se pre nego što je napustite
+* Android tablet (eksperimentalno, gradi se iz repozitorijuma): ista aplikacija, sa lozinkama čuvanim u Android Keystore-u, skriptama koje se otvaraju iz memorije tableta i čuvaju na istom mestu, sertifikatima instaliranim na uređaju i pokretom za nazad koji zatvara prozor ili meni na vrhu, a nikada ne zatvara aplikaciju
 
 ### 🐛 Ispravke
 
-* Meni viši od prozora se pomera umesto da bude odsečen pri dnu
+* Meni viši od prozora se pomera umesto da bude odsečen pri dnu, a meni otvoren blizu dna ostaje ceo vidljiv
+* SQL Server: aktivnost baze više ne prijavljuje grešku dok se druga sesija povezuje, niti kada je neka neaktivna duže od 24 dana
 
 ## 0.9.1 (2026-12-23)
 

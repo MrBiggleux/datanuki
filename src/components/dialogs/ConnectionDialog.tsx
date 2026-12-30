@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { withHostTrust } from '../../lib/ssh';
 import { AzureSignIn } from '../AzureSignIn';
+import { isAndroid } from '../../lib/androidInsets';
 import { backend } from '../../lib/backend';
 import {
   buildConnectionString,
@@ -731,6 +732,7 @@ export function ConnectionDialog({
                       </button>
                     </div>
                     {error('file')}
+                    {isAndroid() && <span className="faint">{t('connection.imported')}</span>}
                   </Field>
                   {config.provider === 'sqlite' && (
                     <label className="check">

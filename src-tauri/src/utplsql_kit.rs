@@ -33,7 +33,7 @@ pub struct UtplsqlSource {
 /// Dernière version publiée sur GitHub, sa somme SHA-256 vérifiée.
 pub async fn download(cache: &Path) -> Result<UtplsqlSource, Error> {
     crate::ai::install_tls();
-    let client = reqwest::Client::builder()
+    let client = datanuki_core::drivers::tls::http_client()
         .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(300))

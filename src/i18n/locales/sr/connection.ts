@@ -43,6 +43,8 @@ export const connection: Messages['connection'] = {
   file: 'Fajl',
   browse: 'Pregledaj…',
   pickFile: 'Izaberite SQLite bazu',
+  imported:
+    'Kopija u Datanukiju: vaše izmene ostaju na ovom tabletu, originalna datoteka se ne menja.',
   ssl: 'Šifrovanje',
   sslModes: {
     disable: 'Isključeno',

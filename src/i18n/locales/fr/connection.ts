@@ -41,6 +41,8 @@ export const connection = {
   file: 'Fichier',
   browse: 'Parcourir…',
   pickFile: 'Choisir une base SQLite',
+  imported:
+    'Copie dans Datanuki : vos modifications restent sur cette tablette, le fichier d’origine ne change pas.',
   ssl: 'Chiffrement',
   sslModes: {
     disable: 'Désactivé',

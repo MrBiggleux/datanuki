@@ -18,6 +18,7 @@ export const attach = {
   download: 'Télécharger et attacher',
   refusals: {
     provider: 'Type de base que DuckDB ne lit pas',
+    extension: 'Impossible sur une tablette : DuckDB n’y a pas d’extensions',
     masked: 'Données masquées : jamais attachée',
     encrypted: 'Fichier chiffré : DuckDB ne sait pas l’ouvrir',
     integrated: 'Authentification intégrée non prise en charge',

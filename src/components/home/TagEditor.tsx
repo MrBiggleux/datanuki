@@ -7,7 +7,7 @@ import { tagCounts } from '../../lib/connectionList';
 import { setConnectionTags, useConnections } from '../../store/connections';
 import { closeTagEditor, useTagEditor } from '../../store/tagEditor';
 import { TagInput } from './Tags';
-import { useSoftKeyboard, visibleBottom } from '../../store/softKeyboard';
+import { useSoftKeyboard, visibleBottom, visibleTop } from '../../store/softKeyboard';
 
 /**
  * Étiquettes d'une connexion modifiées sur place (accueil) : petite fenêtre flottante sous
@@ -34,7 +34,10 @@ export function TagEditor() {
     const below = anchor.bottom + 6;
     setPlace({
       left: Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)),
-      top: below + height > visibleBottom() - 8 ? Math.max(8, anchor.top - height - 6) : below,
+      top:
+        below + height > visibleBottom() - 8
+          ? Math.max(visibleTop() + 8, anchor.top - height - 6)
+          : below,
     });
   }, [anchor, connectionId, covered]);
 

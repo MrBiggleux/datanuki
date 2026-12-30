@@ -1380,6 +1380,12 @@ export const demoBackend: Backend = {
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
   },
+  // Geste retour simulé : `window.dispatchEvent(new Event('datanuki:back'))`.
+  onBackButton(callback) {
+    window.addEventListener('datanuki:back', callback);
+    return () => window.removeEventListener('datanuki:back', callback);
+  },
+  async leaveApp() {},
   async setAppIcon(icon) {
     // Navigateur : l'icône de l'onglet.
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');

@@ -13,6 +13,8 @@
     "app": "tauri dev",
     "app:build": "tauri build",
     "ios:build": "tauri ios build --target aarch64 --export-method debugging",
+    "android:build": "node scripts/android-build.mjs",
+    "android:essai": "node scripts/android-smoke.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

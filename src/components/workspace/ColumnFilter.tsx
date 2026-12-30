@@ -16,7 +16,7 @@ import {
 import { fold } from '../../lib/gridSearch';
 import type { ColumnMeta } from '../../lib/types';
 import { Select } from '../Select';
-import { useSoftKeyboard, visibleBottom } from '../../store/softKeyboard';
+import { useSoftKeyboard, visibleBottom, visibleTop } from '../../store/softKeyboard';
 
 /** Valeurs affichées au plus dans la liste ; la recherche porte sur toutes. */
 const MAX_SHOWN = 300;
@@ -71,11 +71,12 @@ export function ColumnFilterCard({
   const covered = useSoftKeyboard((x) => x.covered);
   // Gardée dans la fenêtre ; sa hauteur change avec l'opérateur.
   useLayoutEffect(() => {
-    const box = ref.current?.getBoundingClientRect();
-    if (!box) return;
+    if (!ref.current) return;
+    // Tailles sans l'animation d'ouverture (offset*, pas getBoundingClientRect).
+    const { offsetWidth: width, offsetHeight: height } = ref.current;
     setPosition({
-      left: Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8)),
-      top: Math.max(8, Math.min(anchor.bottom + 4, visibleBottom() - box.height - 8)),
+      left: Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)),
+      top: Math.max(visibleTop() + 8, Math.min(anchor.bottom + 4, visibleBottom() - height - 8)),
     });
   }, [anchor, draft.op, covered]);
 

@@ -995,7 +995,7 @@ textarea {
   min-width: 210px;
   max-width: 340px;
   /* Plus long que la fenêtre (tablette, petite fenêtre) : il défile. */
-  max-height: calc(100vh - 12px);
+  max-height: calc(100vh - 12px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
   padding: 5px;
   border: 1px solid var(--border-strong);
@@ -1123,7 +1123,7 @@ textarea {
 }
 .modal.sized {
   max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh - 32px - var(--safe-top) - var(--safe-bottom));
 }
 .modal-resize {
   /* Un peu en retrait : le coin arrondi de la fenêtre est découpé (overflow), un clic dans

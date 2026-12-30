@@ -2,7 +2,7 @@ import { Check } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
-import { visibleBottom } from '../store/softKeyboard';
+import { visibleBottom, visibleTop } from '../store/softKeyboard';
 
 export interface MenuEntry {
   label: string;
@@ -74,10 +74,13 @@ export function ContextMenu() {
   // Garde le menu dans la fenêtre.
   useLayoutEffect(() => {
     if (!menu || !ref.current) return;
-    const { width, height } = ref.current.getBoundingClientRect();
+    // Tailles sans l'animation d'ouverture : `getBoundingClientRect` donnerait celles du menu
+    // encore réduit, et il dépasserait de quelques pixels (astuce React : un effet de mise en page
+    // s'exécute avant la première image de l'animation).
+    const { offsetWidth: width, offsetHeight: height } = ref.current;
     setPosition({
       x: Math.max(4, Math.min(menu.x, window.innerWidth - width - 6)),
-      y: Math.max(4, Math.min(menu.y, visibleBottom() - height - 6)),
+      y: Math.max(visibleTop() + 4, Math.min(menu.y, visibleBottom() - height - 6)),
     });
   }, [menu]);
 

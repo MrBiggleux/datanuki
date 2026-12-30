@@ -221,7 +221,7 @@ async fn raw_file(client: &reqwest::Client, tag: &str, path: &str) -> Option<Str
 async fn release_notes(language: &str, from: &str, to: &str) -> Option<String> {
     use std::time::Duration;
     crate::ai::install_tls();
-    let client = reqwest::Client::builder()
+    let client = datanuki_core::drivers::tls::http_client()
         .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(20))

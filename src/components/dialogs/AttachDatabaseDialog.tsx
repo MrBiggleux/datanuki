@@ -7,6 +7,7 @@ import { backend } from '../../lib/backend';
 import { attachRefusal, type AttachRefusal } from '../../lib/dataFiles';
 import { connectionTarget } from '../../lib/format';
 import { useConnections } from '../../store/connections';
+import { useMobile } from '../../store/platform';
 import { useTabs } from '../../store/tabs';
 import { ProviderBadge } from '../objectIcons';
 import { Modal, Spinner } from '../ui';
@@ -20,6 +21,7 @@ const NO_ATTACHMENTS: never[] = [];
  */
 export function AttachDatabaseDialog({ tabId, onClose }: { tabId: string; onClose: () => void }) {
   const t = useT();
+  const mobile = useMobile();
   const connections = useConnections((s) => s.list);
   // Astuce React : un sélecteur qui rend la même référence (liste de l'onglet, ou une
   // constante) évite un rendu à chaque frappe dans une feuille.
@@ -36,7 +38,10 @@ export function AttachDatabaseDialog({ tabId, onClose }: { tabId: string; onClos
     const needle = filter.trim().toLowerCase();
     return (
       connections
-        .map((connection) => ({ connection, refusal: attachRefusal(connection, maskForced) }))
+        .map((connection) => ({
+          connection,
+          refusal: attachRefusal(connection, maskForced, mobile),
+        }))
         // Bases en mémoire et types sans extension : jamais proposés.
         .filter(({ refusal }) => refusal !== 'memory' && refusal !== 'provider')
         .filter(
@@ -47,7 +52,7 @@ export function AttachDatabaseDialog({ tabId, onClose }: { tabId: string; onClos
         )
         .sort((a, b) => a.connection.name.localeCompare(b.connection.name))
     );
-  }, [connections, filter, maskForced]);
+  }, [connections, filter, maskForced, mobile]);
 
   const run = async (connectionId: string, work: () => Promise<unknown>) => {
     setBusy(connectionId);

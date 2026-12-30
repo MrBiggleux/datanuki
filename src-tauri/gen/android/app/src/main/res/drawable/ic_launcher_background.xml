@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fond de l'icône (public/datanuki.svg) : le système découpe la forme (cercle, carré arrondi…). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="315" android:startColor="#3d82f0" android:endColor="#173c8f" />
+</shape>

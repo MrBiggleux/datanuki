@@ -14,5 +14,16 @@ interface SoftKeyboard {
 
 export const useSoftKeyboard = create<SoftKeyboard>(() => ({ covered: 0, top: 0, sheet: null }));
 
-/** Bas de la partie visible : à la place de `window.innerHeight` pour placer menus et cartes. */
-export const visibleBottom = () => window.innerHeight - useSoftKeyboard.getState().covered;
+/** Place d'une barre du système (`--safe-top`, `--safe-bottom` de app.css), en px. */
+const safe = (side: 'top' | 'bottom') =>
+  parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side}`)) || 0;
+
+/** Haut de la partie visible, sous la barre d'état d'une tablette. */
+export const visibleTop = () => safe('top');
+
+/**
+ * Bas de la partie visible : à la place de `window.innerHeight` pour placer menus et cartes. Le
+ * clavier recouvre déjà la barre du bas : l'un ou l'autre, jamais les deux.
+ */
+export const visibleBottom = () =>
+  window.innerHeight - Math.max(useSoftKeyboard.getState().covered, safe('bottom'));

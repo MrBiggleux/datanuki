@@ -210,6 +210,10 @@ export interface Backend {
    * fonction de désabonnement.
    */
   onCloseRequested(confirm: () => Promise<boolean>, pending: () => boolean): () => void;
+  /** Geste retour d'Android (rien ailleurs) ; renvoie la fonction de désabonnement. */
+  onBackButton(callback: () => void): () => void;
+  /** Passe l'application à l'arrière-plan (Android ; sans effet ailleurs), sessions ouvertes. */
+  leaveApp(): Promise<void>;
   /**
    * Icône de la fenêtre (barre des tâches et Alt+Tab sous Windows, Linux sous X11 ; sans effet
    * sur le Dock de macOS), dessinée par lib/seasonIcon.ts et posée par le moteur

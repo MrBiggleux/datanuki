@@ -85,6 +85,15 @@ describe('fichiers de données', () => {
     expect(attachRefusal({ ...base, provider: 'mysql', integrated: true })).toBe('integrated');
     expect(attachRefusal(dataConnectionDraft('Fichiers'))).toBe('memory');
     expect(attachRefusal(workbenchDraft('Atelier'))).toBe('memory');
+    // Tablette : pas d'extensions DuckDB, seul un fichier DuckDB s'attache.
+    expect(attachRefusal({ ...base, provider: 'postgres' }, false, true)).toBe('extension');
+    expect(attachRefusal({ ...base, provider: 'sqlite', file: '/a.db' }, false, true)).toBe(
+      'extension',
+    );
+    expect(attachRefusal({ ...base, provider: 'oracle' }, false, true)).toBe('provider');
+    expect(
+      attachRefusal({ ...base, provider: 'duckdb', file: '/a.duckdb' }, false, true),
+    ).toBeNull();
   });
 
   it('garde une base attachée par connexion et liste ses tables', () => {

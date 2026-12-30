@@ -89,5 +89,11 @@ rusqlite = { version = "0.42", features = ["bundled-sqlcipher-vendored-openssl"]
 [target.'cfg(windows)'.dependencies]
 tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "chrono", "rust_decimal", "sql-browser-tokio", "winauth"] }
 
+# Android : autorités de Mozilla pour SQL Server (pas de magasin que la crate sache lire) ; `libc`
+# pour l'identifiant du profil (`drivers/tls.rs`).
+[target.'cfg(target_os = "android")'.dependencies]
+tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "chrono", "rust_decimal", "sql-browser-tokio", "rustls-webpki-roots"] }
+libc = "0.2"
+
 [dev-dependencies]
 tempfile.workspace = true
