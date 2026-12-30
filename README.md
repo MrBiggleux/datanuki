@@ -19,6 +19,9 @@
   MariaDB (and Aurora MySQL, PlanetScale, TiDB…), SQLite (also encrypted by SQLCipher) and DuckDB (embedded, local files),
   and **read-only Salesforce** (SOQL queries through the REST API, OAuth authorization in the
   browser, see [docs/SALESFORCE.md](docs/SALESFORCE.md)), behind a single Rust engine.
+- **New database**: a SQLite file (encrypted if needed), a DuckDB file, or a PostgreSQL, SQL
+  Server, MySQL or MariaDB database on the server of a saved connection; its connection is
+  saved and opened right away.
 - **Connections** organized in **nested folders** (like SQL Developer or DataGrip:
   create, rename, collapse, drag and drop, "Move to…"), marked with **tags**
   (home page filter, all required; editable in place from the list or a connection's
@@ -297,7 +300,9 @@
   Framework and diagrams, **pick the tables** from a description, **review an
   EDMX model**, **improve it** (suggested renames, approved or rejected one by one) and
   **explain the changes** of an update; **document a database** (table and column
-  comments suggested, reviewed and approved one by one); **answers kept per
+  comments suggested, reviewed and approved one by one); **model a database**: build a schema
+  from a description or change an existing one, each change ticked or left out, with the
+  resulting diagram and the script written by Datanuki, applied once confirmed; **answers kept per
   connection** (daily history in the AI assistant panel, reread without asking again). Claude, GitHub
   Copilot, Gemini, ChatGPT, a **local model** (LM Studio, Ollama…) or an
   **OpenAI-compatible** endpoint (Azure OpenAI, Mistral, OpenRouter…); keys in the system

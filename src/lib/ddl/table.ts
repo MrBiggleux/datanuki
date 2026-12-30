@@ -458,16 +458,22 @@ function createIndex(provider: Provider, draft: TableDraft, index: IndexDraft): 
   return `CREATE ${index.unique ? 'UNIQUE ' : ''}INDEX ${name} ON ${on} (${parts})`;
 }
 
-function foreignKeyClause(provider: Provider, key: ForeignKeyDraft): string {
+/** Table référencée et actions d'une clé étrangère (`REFERENCES t (id) ON DELETE CASCADE`). */
+function referenceClause(provider: Provider, key: ForeignKeyDraft): string {
   const ref = qualifiedName(provider, { schema: key.refSchema, name: key.refTable.trim() });
-  let clause =
-    `CONSTRAINT ${quoteIdent(provider, key.name.trim())} FOREIGN KEY (${columnList(provider, key.columns)}) ` +
-    `REFERENCES ${ref} (${columnList(provider, key.refColumns)})`;
+  let clause = `REFERENCES ${ref} (${columnList(provider, key.refColumns)})`;
   if (key.onDelete !== 'no-action') clause += ` ON DELETE ${ACTION_SQL[key.onDelete]}`;
   if (key.onUpdate !== 'no-action' && provider !== 'oracle')
     clause += ` ON UPDATE ${ACTION_SQL[key.onUpdate]}`;
   return clause;
 }
+
+const constraintName = (provider: Provider, key: ForeignKeyDraft) =>
+  `CONSTRAINT ${quoteIdent(provider, key.name.trim())}`;
+
+const foreignKeyClause = (provider: Provider, key: ForeignKeyDraft) =>
+  `${constraintName(provider, key)} FOREIGN KEY (${columnList(provider, key.columns)}) ` +
+  referenceClause(provider, key);
 
 const checkClause = (provider: Provider, check: CheckDraft) =>
   `CONSTRAINT ${quoteIdent(provider, check.name.trim())} CHECK (${check.expression.trim()})`;
@@ -521,6 +527,20 @@ export const createStatements = (provider: Provider, draft: TableDraft): string[
         )),
   ];
 };
+
+/** Remplace un nom de colonne dans une condition, délimité ou non, hors des chaînes. */
+function replaceName(expression: string, from: string, to: string): string {
+  const name = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(
+    `'(?:[^']|'')*'|\\[${name}\\]|"${name}"|\`${name}\`|(?<![\\p{L}\\p{N}_$#@])${name}(?![\\p{L}\\p{N}_$#@])`,
+    'giu',
+  );
+  return expression.replace(pattern, (found) => (found.startsWith("'") ? found : to));
+}
+
+/** La condition lit-elle cette colonne ? */
+export const mentions = (expression: string, column: string) =>
+  replaceName(expression, column, '\0').includes('\0');
 
 /** Littéral SQL d'un nom (sp_rename de SQL Server). */
 const text = (value: string) => `'${value.replace(/'/g, "''")}'`;
@@ -606,6 +626,48 @@ export function alterTable(
     after.checks,
     (a, b) => a.expression.trim() === b.expression.trim(),
   );
+  // SQL Server refuse de renommer ou de retyper une colonne lue par une contrainte CHECK, MySQL
+  // de la renommer : contrainte retirée le temps du changement, puis remise.
+  if (provider === 'sql-server' || provider === 'mysql') {
+    const touched = kept.filter((c) => {
+      const old = before.columns.find((b) => b.original === c.original)!;
+      const retyped = c.type.trim() !== old.type || c.nullable !== old.nullable;
+      return c.name.trim() !== c.original || (provider === 'sql-server' && retyped);
+    });
+    for (const check of after.checks ?? []) {
+      const was = before.checks?.find(
+        (b) => b.original !== undefined && b.original === check.original,
+      );
+      if (!was || checksChanged.dropped.includes(was)) continue;
+      if (!touched.some((c) => mentions(check.expression, c.original!))) continue;
+      checksChanged.dropped.push(was);
+      checksChanged.created.push({
+        ...check,
+        expression: [...renamed].reduce(
+          (sql, [from, to]) => replaceName(sql, from, quoteIdent(provider, to)),
+          check.expression,
+        ),
+      });
+    }
+  }
+  // SQLite : la clé étrangère d'une colonne ajoutée peut s'écrire avec elle (colonne sans valeur
+  // par défaut et qui admet NULL, exigé quand les clés étrangères sont actives).
+  const inline = new Map<string, ForeignKeyDraft>();
+  if (provider === 'sqlite') {
+    for (const k of keysChanged.created) {
+      const own = after.columns.find((c) => c.name.trim() === k.columns[0]?.trim());
+      if (
+        k.original === undefined &&
+        k.columns.length === 1 &&
+        own?.original === undefined &&
+        own?.nullable &&
+        !own.defaultValue.trim() &&
+        !inline.has(own.key)
+      )
+        inline.set(own.key, k);
+    }
+    keysChanged.created = keysChanged.created.filter((k) => ![...inline.values()].includes(k));
+  }
   // SQLite et DuckDB n'ajoutent ni ne suppriment de contrainte sur une table existante.
   const fixedConstraints = provider === 'sqlite' || provider === 'duckdb';
   const mysqlLike = provider === 'mysql' || provider === 'mariadb';
@@ -624,6 +686,9 @@ export function alterTable(
       statements.push(alter(mysqlLike ? `DROP FOREIGN KEY ${name}` : `DROP CONSTRAINT ${name}`));
     }
     for (const c of checksChanged.dropped) {
+      // MariaDB : contrainte écrite avec sa colonne (elle en porte le nom), partie avec elle.
+      const own = before.columns.find((b) => b.name === (c.original ?? c.name));
+      if (provider === 'mariadb' && own && !kept.some((k) => k.original === own.original)) continue;
       const name = quoteIdent(provider, c.original ?? c.name);
       statements.push(
         alter(provider === 'mysql' ? `DROP CHECK ${name}` : `DROP CONSTRAINT ${name}`),
@@ -647,6 +712,8 @@ export function alterTable(
   const removed = before.columns.filter((b) => !kept.some((c) => c.original === b.original));
 
   for (const c of removed) {
+    if (provider === 'sql-server' && c.defaultValue.trim())
+      statements.push(dropDefault(provider, target, c.original ?? c.name));
     statements.push(alter(`DROP COLUMN ${quoteIdent(provider, c.original ?? c.name)}`));
   }
 
@@ -689,7 +756,7 @@ export function alterTable(
           current,
           target,
           c,
-          { typeChanged, nullChanged, defaultChanged },
+          { typeChanged, nullChanged, defaultChanged, hadDefault: !!old.defaultValue.trim() },
           warnings,
         ),
       );
@@ -698,7 +765,8 @@ export function alterTable(
   }
 
   for (const c of added) {
-    const column = definition(provider, c);
+    const key = inline.get(c.key);
+    const column = `${definition(provider, c)}${key ? ` ${constraintName(provider, key)} ${referenceClause(provider, key)}` : ''}`;
     statements.push(
       provider === 'sql-server'
         ? alter(`ADD ${column}`)
@@ -710,7 +778,14 @@ export function alterTable(
       columnComments.push({ name: c.name.trim(), comment: commentOf(c), existed: false });
   }
 
-  const keysBefore = keyColumns(provider, before.columns);
+  // Noms d'avant suivis de leurs renommages : une colonne de la clé renommée ne la change pas.
+  const keysBefore = keyColumns(
+    provider,
+    before.columns.map((b) => ({
+      ...b,
+      name: after.columns.find((c) => c.original === (b.original ?? b.name))?.name ?? b.name,
+    })),
+  );
   const keysAfter = keyColumns(provider, after.columns);
   if (keysBefore !== keysAfter) {
     if (provider === 'mysql' || provider === 'mariadb') {
@@ -795,7 +870,13 @@ function modifyColumn(
   current: string,
   target: { schema: string; name: string },
   c: ColumnDraft,
-  changed: { typeChanged: boolean; nullChanged: boolean; defaultChanged: boolean },
+  changed: {
+    typeChanged: boolean;
+    nullChanged: boolean;
+    defaultChanged: boolean;
+    /** Valeur par défaut avant le changement. */
+    hadDefault: boolean;
+  },
   warnings: Set<DdlWarning>,
 ): string[] {
   const name = quoteIdent(provider, c.name.trim());
@@ -827,20 +908,14 @@ function modifyColumn(
     }
     case 'sql-server': {
       const out: string[] = [];
-      if (changed.typeChanged || changed.nullChanged)
+      const altered = changed.typeChanged || changed.nullChanged;
+      // Colonne modifiable seulement sans sa valeur par défaut : retirée, puis remise.
+      if (changed.defaultChanged || (altered && changed.hadDefault))
+        out.push(dropDefault(provider, target, c.name.trim()));
+      if (altered)
         out.push(alter(`ALTER COLUMN ${name} ${type} ${c.nullable ? 'NULL' : 'NOT NULL'}`));
-      if (changed.defaultChanged) {
-        // La valeur par défaut est une contrainte nommée par le serveur : retrouvée puis
-        // supprimée avant d'en poser une nouvelle.
-        const object = text(`${target.schema}.${target.name}`);
-        out.push(
-          `DECLARE @df sysname = (SELECT d.name FROM sys.default_constraints d ` +
-            `WHERE d.parent_object_id = OBJECT_ID(${object}) ` +
-            `AND d.parent_column_id = COLUMNPROPERTY(OBJECT_ID(${object}), ${text(c.name.trim())}, 'ColumnId'));\n` +
-            `IF @df IS NOT NULL EXEC('ALTER TABLE ${current.replace(/'/g, "''")} DROP CONSTRAINT ' + QUOTENAME(@df))`,
-        );
-        if (value) out.push(alter(`ADD DEFAULT ${value} FOR ${name}`));
-      }
+      if (value && (changed.defaultChanged || (altered && changed.hadDefault)))
+        out.push(alter(`ADD DEFAULT ${value} FOR ${name}`));
       return out;
     }
     default:
@@ -848,6 +923,28 @@ function modifyColumn(
       warnings.add('sqlite-alter-column');
       return [];
   }
+}
+
+/**
+ * SQL Server : la valeur par défaut est une contrainte nommée par le serveur, dont la colonne
+ * dépend. Retrouvée puis supprimée.
+ */
+function dropDefault(
+  provider: Provider,
+  table: { schema: string; name: string },
+  column: string,
+): string {
+  const text = (value: string) => `'${value.replace(/'/g, "''")}'`;
+  const object = text(`${table.schema}.${table.name}`);
+  const quoted = qualifiedName(provider, table).replace(/'/g, "''");
+  return (
+    `DECLARE @df sysname = (SELECT d.name FROM sys.default_constraints d ` +
+    `WHERE d.parent_object_id = OBJECT_ID(${object}) ` +
+    `AND d.parent_column_id = COLUMNPROPERTY(OBJECT_ID(${object}), ${text(column)}, 'ColumnId'));\n` +
+    // EXEC n'accepte pas d'appel de fonction dans son texte : une variable le compose.
+    `DECLARE @drop nvarchar(max) = N'ALTER TABLE ${quoted} DROP CONSTRAINT ' + QUOTENAME(@df);\n` +
+    `IF @df IS NOT NULL EXEC(@drop)`
+  );
 }
 
 /* ── Modifications du formulaire ─────────────────────────────────────────── */

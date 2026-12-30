@@ -401,6 +401,21 @@ export const assist = {
     commentId: 'Identifiant unique de la ligne.',
     commentRef: 'Référence vers {table}.',
     commentGeneric: '{name} (deviné d’après le nom).',
+    designShop:
+      'Modèle de démonstration : une boutique simple. Le vrai modèle suit votre demande. À décider : faut-il garder le prix payé sur chaque ligne ?',
+    designNote:
+      'Changements de démonstration, déduits du nom de la table. Les vrais suivent votre demande et la structure du schéma.',
+    designNext: 'Suite de démonstration. La suppression arrive décochée : elle efface des données.',
+    designTable: 'Une table par sujet, avec sa clé numérotée.',
+    designLink: 'Reliée par une clé étrangère, indexée pour les jointures.',
+    designDate: 'Savoir quand la ligne a été créée.',
+    designAuthor: 'Savoir qui a écrit la note.',
+    designDrop: 'Exemple de suppression, à confirmer.',
+    designCustomers: 'Clients de la boutique',
+    designProducts: 'Produits vendus',
+    designOrders: 'Commandes des clients',
+    designLines: 'Produits d’une commande',
+    designNotes: 'Notes sur {table}',
     commentsNote:
       'Commentaires de démonstration, déduits des noms et des clés. Les vrais sont rédigés par le modèle choisi.',
     proposalNote:

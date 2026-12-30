@@ -24,11 +24,15 @@
 * Rezultati, prstom: ručice u oba ugla izbora ga proširuju, a tabela se pomera kod ivica; tabele, konekcije, snipeti i paneli prevlače se posle dugog pritiska
 * iPad (eksperimentalno): ono što tamo ne može da radi više se ne nudi (terminal, fascikle, ažuriranja), a Oracle kaže zašto; konekcije se proveravaju čim se vratite u aplikaciju, a na otvorenu transakciju ukazuje se pre nego što je napustite
 * Android tablet (eksperimentalno, gradi se iz repozitorijuma): ista aplikacija, sa lozinkama čuvanim u Android Keystore-u, skriptama koje se otvaraju iz memorije tableta i čuvaju na istom mestu, sertifikatima instaliranim na uređaju i pokretom za nazad koji zatvara prozor ili meni na vrhu, a nikada ne zatvara aplikaciju
+* Nova baza (početna strana › Fajl, meni „+”, paleta komandi): napravite SQLite bazu (po želji šifrovanu) ili DuckDB bazu u datoteci, ili PostgreSQL, SQL Server, MySQL ili MariaDB bazu na serveru za koji već imate vezu; njena veza se odmah čuva i otvara
+* Modelovanje uz AI (meni šeme, ili odmah posle pravljenja baze): opišite šta baza treba da čuva ili šta treba da se promeni, a AI predlaže tabele, kolone, ključeve, indekse i ograničenja. Označite šta zadržavate, pogledajte dobijeni dijagram i skriptu koju Datanuki piše za vašu bazu, pa je primenite ili doterajte novim zahtevom. Upozorenja kažu šta briše ili pretvara podatke; šalje se samo struktura i ništa se ne izvršava bez vaše potvrde. Sve baze osim Salesforce-a
 
 ### 🐛 Ispravke
 
 * Meni viši od prozora se pomera umesto da bude odsečen pri dnu, a meni otvoren blizu dna ostaje ceo vidljiv
 * SQL Server: aktivnost baze više ne prijavljuje grešku dok se druga sesija povezuje, niti kada je neka neaktivna duže od 24 dana
+* Dizajn tabele: preimenovanje kolone primarnog ključa više se ne smatra promenom ključa (nepotrebno upozorenje; ključ obrisan pa ponovo dodat na MySQL-u i MariaDB-u)
+* Dizajn tabele, SQL Server: kolona sa podrazumevanom vrednošću ili CHECK ograničenjem može da se izmeni, preimenuje i obriše; ograničenje se uklanja tokom izmene, pa se vraća
 
 ## 0.9.1 (2026-12-23)
 

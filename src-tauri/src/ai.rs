@@ -850,6 +850,46 @@ pub enum SqlTask {
         #[serde(default)]
         overwrite: bool,
     },
+    /// Modélisation : tables à créer ou à changer d'après une demande, en JSON (jamais de SQL à
+    /// exécuter) ; l'interface contrôle chaque changement, écrit le script et le fait relire.
+    #[serde(rename_all = "camelCase")]
+    DesignSchema {
+        instruction: String,
+        /// Aucune table encore : base à construire.
+        #[serde(default)]
+        empty: bool,
+        /// Demandes précédentes ; le schéma envoyé porte déjà leurs changements retenus.
+        #[serde(default)]
+        history: Vec<DesignTurn>,
+    },
+}
+
+/// Demande précédente de la modélisation et ce qu'en a dit le modèle.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesignTurn {
+    pub request: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Ce que la base ne sait pas modifier une fois la table créée : inutile de le proposer.
+fn design_limits(database: &str) -> &'static str {
+    if database.starts_with("SQLite") {
+        "\n- SQLite: on an existing table, only add, rename or drop a column, rename the table, \
+         and add or drop an index. Never change the type, nullability, default or key of an \
+         existing column, nor add a check; a foreign key can only be added together with its new \
+         nullable column. No comments (leave them empty). Types: INTEGER, TEXT, REAL, NUMERIC, \
+         BLOB; dates as TEXT."
+    } else if database.starts_with("DuckDB") {
+        "\n- DuckDB: never add or drop a foreign key or a check on an existing table; put them in \
+         `create-table`. Foreign keys have no ON DELETE nor ON UPDATE action (`no-action` only)."
+    } else if database.starts_with("Oracle") {
+        "\n- Oracle: names in upper case, as the schema writes them; ON DELETE only `no-action`, \
+         `cascade` or `set-null`, ON UPDATE always `no-action`."
+    } else {
+        ""
+    }
 }
 
 /// Ce que décrit une sélection d'objets : un modèle Entity Framework, ou un diagramme.
@@ -1595,6 +1635,82 @@ pub fn sql_prompt(request: &SqlRequest) -> Prompt {
                 bounded(model.trim(), budget * 2 / 5)
             );
             (system, user, 8000, "medium")
+        }
+        SqlTask::DesignSchema {
+            instruction,
+            empty,
+            history,
+        } => {
+            let start = if *empty {
+                "The database has no table yet: design the tables the request needs, no more."
+            } else {
+                "The schema below is the starting point: reuse its tables, change only what the \
+                 request needs, and never create a table or column that already exists."
+            };
+            let limits = design_limits(request.database.trim());
+            let system = format!(
+                "{intro}\nYou design and update the structure of a relational database with the \
+                 developer: tables, columns, keys, indexes and checks. You only know the \
+                 structure, never the data. {start}\n\
+                 Rules:\n\
+                 - Reply with one JSON object only, without code fence or comment: \
+                 {{\"changes\": [{{\"op\": \"…\", \"table\": \"…\", …, \"reason\": \"…\"}}], \
+                 \"note\": \"…\"}}. Never SQL statements: only these operations, applied in order:\n\
+                 {{\"op\": \"create-table\", \"table\", \"comment\", \"columns\": [COLUMN], \
+                 \"foreignKeys\": [FOREIGN_KEY], \"indexes\": [INDEX], \"checks\": [CHECK]}}\n\
+                 {{\"op\": \"add-column\", \"table\", \"column\": COLUMN}}\n\
+                 {{\"op\": \"change-column\", \"table\", \"column\": \"name\", \"changes\": {{only the \
+                 fields of COLUMN that change; \"name\" renames it}}}}\n\
+                 {{\"op\": \"drop-column\", \"table\", \"column\": \"name\"}}\n\
+                 {{\"op\": \"add-foreign-key\", \"table\", \"foreignKey\": FOREIGN_KEY}}\n\
+                 {{\"op\": \"add-index\", \"table\", \"index\": INDEX}}\n\
+                 {{\"op\": \"add-check\", \"table\", \"check\": CHECK}}\n\
+                 {{\"op\": \"drop-foreign-key\" | \"drop-index\" | \"drop-check\", \"table\", \
+                 \"name\"}}\n\
+                 {{\"op\": \"rename-table\", \"table\", \"to\"}}\n\
+                 {{\"op\": \"set-table-comment\", \"table\", \"comment\"}}\n\
+                 {{\"op\": \"drop-table\", \"table\"}}\n\
+                 COLUMN: {{\"name\", \"type\", \"nullable\": true, \"default\": \"\", \
+                 \"primaryKey\": false, \"autoIncrement\": false, \"comment\": \"\"}}; FOREIGN_KEY: \
+                 {{\"columns\": [], \"refTable\", \"refColumns\": [], \"onDelete\": \"no-action\" | \
+                 \"restrict\" | \"cascade\" | \"set-null\", \"onUpdate\": \"no-action\"}}; INDEX: \
+                 {{\"columns\": [], \"unique\": false}}; CHECK: {{\"expression\": \"price >= 0\"}}.\n\
+                 - `type`: a type of {database}, alone (no NOT NULL, key or default in it); \
+                 `default`: a SQL expression, text between single quotes, empty when there is \
+                 none.\n\
+                 - Every table has a primary key; several columns with `primaryKey` make a \
+                 composite key (link tables). A foreign key references a primary or unique key \
+                 and its columns have the same type as that key. Index the foreign keys that are \
+                 not already the start of a key or an index.\n\
+                 - Names: follow the style of the existing tables (language, case, singular or \
+                 plural); otherwise snake_case, in the language of the request. Leave out the \
+                 names of keys, indexes and checks: Datanuki names them.\n\
+                 - An added NOT NULL column needs a default: the table may have rows. Never drop \
+                 or rename something unless the request asks for it.\n\
+                 - Comments and reasons in {language}, short; `reason`: why this change, one \
+                 sentence.\n\
+                 - `note`: two or three sentences in {language}: the choices made, and what the \
+                 developer should decide or clarify. When nothing needs to change, or the request \
+                 is unclear, reply with an empty `changes` and say so in `note`.{limits}"
+            );
+            let before = if history.is_empty() {
+                String::new()
+            } else {
+                let turns: Vec<String> = history
+                    .iter()
+                    .map(|turn| format!("- {} → {}", turn.request.trim(), turn.note.trim()))
+                    .collect();
+                format!(
+                    "Previous requests (what the developer kept is already in the schema):\n{}\n\n",
+                    bounded(&turns.join("\n"), budget / 10)
+                )
+            };
+            let schema = if *empty { "" } else { schema.as_str() };
+            let user = format!(
+                "{schema}{before}Request:\n<request>\n{}\n</request>",
+                bounded(instruction.trim(), budget / 5)
+            );
+            (system, user, 16_000, "medium")
         }
         SqlTask::ProposeComments {
             targets,
@@ -2585,5 +2701,36 @@ mod tests {
             SqlTask::ProposeModelChanges { ref instruction, ref review, .. }
                 if instruction == "noms en français" && review.is_empty()
         ));
+    }
+
+    #[test]
+    fn schema_design_never_asks_for_sql() {
+        let turn: SqlTask = serde_json::from_str(
+            r#"{"kind":"design-schema","instruction":"ajoute les remises","empty":false,
+                "history":[{"request":"une boutique","note":"Quatre tables."}]}"#,
+        )
+        .unwrap();
+        let prompt = sql_prompt(&sql_request(Provider::Anthropic, turn));
+        assert!(prompt.system.contains("Never SQL statements"));
+        assert!(prompt.system.contains("a type of PostgreSQL 17.2, alone"));
+        assert!(prompt.system.contains(r#"{"op": "drop-table", "table"}"#));
+        assert!(prompt.system.contains("reuse its tables"));
+        assert!(prompt.user.contains("- une boutique → Quatre tables."));
+        assert!(prompt
+            .user
+            .ends_with("<request>\najoute les remises\n</request>"));
+
+        let task = SqlTask::DesignSchema {
+            instruction: "une boutique".into(),
+            empty: true,
+            history: Vec::new(),
+        };
+        let mut request = sql_request(Provider::Anthropic, task);
+        request.database = "SQLite 3.49".into();
+        request.tables = String::new();
+        let prompt = sql_prompt(&request);
+        assert!(prompt.system.contains("no table yet"));
+        assert!(prompt.system.contains("- SQLite: on an existing table"));
+        assert!(prompt.user.starts_with("Request:"));
     }
 }

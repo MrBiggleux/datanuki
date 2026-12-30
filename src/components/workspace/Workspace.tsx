@@ -48,6 +48,7 @@ import {
   Waypoints,
   HeartPulse,
   Stethoscope,
+  Wand2,
   Server,
   SquareTerminal,
   ChevronsDownUp,
@@ -190,6 +191,7 @@ import { DependenciesSheet } from './DependenciesSheet';
 import { AdminSheet } from './AdminSheet';
 import { CheckupSheet } from './CheckupSheet';
 import { DiagnosisSheet } from './DiagnosisSheet';
+import { ModelerSheet } from './ModelerSheet';
 import { RunbookSheet } from './RunbookSheet';
 import { DebugSheet } from './DebugSheet';
 import { DataSheet } from './DataSheet';
@@ -345,6 +347,10 @@ function ConnectionWorkspace({ tab, active }: { tab: TabShape; active: boolean }
                 ) : s.diagnosis ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
                     <DiagnosisSheet tabId={tab.id} sheetId={s.id} schema={s.diagnosis.schema} />
+                  </div>
+                ) : s.modeler ? (
+                  <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
+                    <ModelerSheet tabId={tab.id} sheetId={s.id} schema={s.modeler.schema} />
                   </div>
                 ) : s.admin ? (
                   <div key={s.id} className="sheet-editor" hidden={!(s.id === sheet.id && active)}>
@@ -730,6 +736,8 @@ function SheetTabs({ tab }: { tab: TabShape }) {
                 <Server size={13} className="sheet-icon admin" />
               ) : s.diagnosis ? (
                 <Stethoscope size={13} className="sheet-icon diagnosis" />
+              ) : s.modeler ? (
+                <Wand2 size={13} className="sheet-icon modeler" />
               ) : s.file ? (
                 <FileText size={13} className="sheet-icon file" />
               ) : (

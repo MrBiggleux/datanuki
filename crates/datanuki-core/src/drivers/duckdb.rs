@@ -102,6 +102,13 @@ fn open_shared(file: &Path) -> Result<OpenBase> {
     })
 }
 
+/// Crée une base vide (`newdb.rs`), refermée aussitôt.
+pub(crate) fn create_file(path: &Path) -> Result<()> {
+    let conn = Connection::open(path).map_err(sql_error)?;
+    conn.execute_batch("CHECKPOINT").map_err(sql_error)?;
+    conn.close().map_err(|(_, e)| sql_error(e))
+}
+
 impl DuckDbDriver {
     pub async fn open(config: &ConnectionConfig) -> Result<Self> {
         let file = config.file.trim();

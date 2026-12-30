@@ -292,6 +292,30 @@ impl ConnectionStore {
         self.set_origin(id, origin.or(local.origin))
     }
 
+    /// Connexion à une autre base du même serveur, créée à l'instant (`newdb.rs`) : le compte et
+    /// ses secrets, repris du trousseau sans passer par l'interface, ne changent pas de serveur.
+    pub fn derive(
+        &self,
+        id: &str,
+        database: &str,
+        name: &str,
+        folder: Option<String>,
+    ) -> Result<SavedConnection, Error> {
+        let source = self.get(id)?;
+        let ssh_secret = self.ssh_secret(id)?;
+        let config = ConnectionConfig {
+            id: String::new(),
+            name: name.trim().to_string(),
+            folder,
+            ..datanuki_core::newdb::with_database(&source.config, database)?
+        };
+        let saved = self.save(config, self.password(id)?)?;
+        match ssh_secret {
+            Some(secret) => self.set_ssh_secret(&saved.config.id, Some(secret)),
+            None => Ok(saved),
+        }
+    }
+
     pub fn delete(&self, id: &str) -> Result<(), Error> {
         self.secrets.delete(&password_key(id))?;
         self.secrets.delete(&ssh_key(id))?;
@@ -419,6 +443,34 @@ mod tests {
         store.save(again, None).unwrap();
         assert!(!store.set_ssh_secret(&id, None).unwrap().has_ssh_secret);
         assert_eq!(store.ssh_secret(&id).unwrap(), None);
+    }
+
+    #[test]
+    fn neighbour_database_keeps_the_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConnectionStore::load(
+            dir.path().join("connections.json"),
+            Arc::new(MemoryStore::default()),
+        );
+        let source = store.save(config(""), Some("s3cret".into())).unwrap();
+        let made = store
+            .derive(&source.config.id, "neuve", " Neuve ", Some("Essais".into()))
+            .unwrap();
+        assert_ne!(made.config.id, source.config.id);
+        assert_eq!(made.config.name, "Neuve");
+        assert_eq!(made.config.database, "neuve");
+        assert_eq!(made.config.folder.as_deref(), Some("Essais"));
+        assert!(same_server(&made.config, &source.config));
+        assert_eq!(
+            store.password(&made.config.id).unwrap().as_deref(),
+            Some("s3cret")
+        );
+        // La connexion d'origine n'a pas bougé.
+        assert_eq!(
+            store.get(&source.config.id).unwrap().config.database,
+            "shop"
+        );
+        assert!(store.derive("inconnue", "x", "x", None).is_err());
     }
 
     #[test]

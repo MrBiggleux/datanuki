@@ -92,6 +92,22 @@ fn open_file(path: &str) -> Result<Connection> {
     Connection::open_with_flags(path, flags).map_err(sql_error)
 }
 
+/// Crée une base vide, chiffrée par SQLCipher si `password` est donné (`newdb.rs`) : son en-tête
+/// est écrit, pour que le fichier soit reconnu comme une base par tous les outils.
+pub(crate) fn create_file(path: &Path, password: Option<&str>) -> Result<()> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(path, flags).map_err(sql_error)?;
+    if let Some(key) = password.and_then(|p| keys(p).into_iter().next()) {
+        // Sans détail : le message de SQLite pourrait citer la clé.
+        conn.pragma_update(None, "key", key)
+            .map_err(|_| err!(Sql).subject("PRAGMA key"))?;
+    }
+    conn.execute_batch("CREATE TABLE datanuki_new (x); DROP TABLE datanuki_new; VACUUM;")
+        .map_err(sql_error)
+}
+
 /// Ce que dit le début d'un fichier.
 #[derive(Debug, PartialEq, Eq)]
 enum Content {

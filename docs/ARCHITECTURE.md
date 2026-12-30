@@ -436,6 +436,15 @@
   diagram's tables before each change (a move counts as one step, on release); a table dropped
   from the database is removed from every step. Diagram shortcuts are listened for on the
   window while it is shown (except while typing and in dialogs).
+- **New database** (`NewDatabaseDialog`, `lib/newDatabaseActions.ts`): a file is created by the
+  engine (`newdb.rs`, command `create_database_file`; an existing non-empty file is refused), a
+  server database by `CREATE DATABASE` (`lib/ddl/database.ts`) run on a session of its own through
+  the chosen connection; `derive_connection` then saves a copy of that connection pointing to the
+  new database, its password copied inside the keyring by the engine.
+- **Modeling** (`ModelerSheet`, `lib/modeler/`): the changes proposed by the AI are data applied to
+  the snapshot of the schema (`applyChanges`), from which come the preview (`preview`), the script
+  (`modelScript`: foreign keys removed, tables dropped, renames, tables changed, created, foreign
+  keys added) and what is already done (`isDone`, after the schema is read again).
 - **AI helpers** (see [AI.md](AI.md)): `src-tauri/src/ai.rs` sends the request to the chosen
   provider (streaming HTTP, or GitHub Copilot CLI) and broadcasts the received text
   (`datanuki://ai`); the UI prepares the context (`lib/aiContext.ts`: schema structure, plan as

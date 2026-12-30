@@ -5,6 +5,7 @@ export const errors: Messages['errors'] = {
   unreachable: 'Server unreachable',
   tls: 'Connection encryption failed',
   databaseNotFound: 'Unknown database on this server',
+  fileExists: 'This file already has content and is not replaced: choose another name. {subject}',
   fileNotFound: 'File not found: {subject}',
   databaseEncrypted:
     'Encrypted file (enter its passphrase or key in the connection), or not an SQLite database: {subject}',

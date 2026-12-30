@@ -256,6 +256,28 @@ pub(crate) fn string_entra(text: &str) -> Option<(crate::entra::EntraMethod, Opt
     Some((method, user))
 }
 
+/// Base nommée par une chaîne de connexion.
+pub(crate) fn string_database(text: &str) -> Option<String> {
+    use connection_string::{AdoNetString, JdbcString};
+    let pairs: Vec<(String, String)> =
+        if text.trim_start().to_ascii_lowercase().starts_with("jdbc:") {
+            let parsed: JdbcString = text.parse().ok()?;
+            parsed.properties().clone().into_iter().collect()
+        } else {
+            let parsed: AdoNetString = text.parse().ok()?;
+            parsed.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        };
+    let mut named = pairs.into_iter().filter(|(k, _)| {
+        matches!(
+            k.to_ascii_lowercase().as_str(),
+            "database" | "initial catalog" | "databasename"
+        )
+    });
+    let (_, name) = named.next()?;
+    // Deux clés pour la base : laquelle compterait n'est pas sûr.
+    named.next().is_none().then(|| name.trim().to_string())
+}
+
 impl SqlServerDriver {
     /// Index, clés étrangères et contraintes CHECK d'une table, seulement les parties
     /// demandées (le concepteur les lit en parallèle, chacune sur sa connexion).

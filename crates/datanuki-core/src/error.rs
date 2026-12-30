@@ -21,6 +21,9 @@ pub enum ErrorCode {
     DatabaseNotFound,
     /// Fichier SQLite absent.
     FileNotFound,
+    /// Base à créer dans un fichier qui contient déjà quelque chose : jamais remplacé
+    /// (`subject` : le fichier).
+    FileExists,
     /// Fichier SQLite chiffré (SQLCipher), ouvert sans sa clé, ou qui n'est pas une base SQLite
     /// (`subject` : le fichier). Rien dans un fichier chiffré ne permet de trancher.
     DatabaseEncrypted,

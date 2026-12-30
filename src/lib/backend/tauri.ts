@@ -159,6 +159,8 @@ export const tauriBackend: Backend = {
     return pickFile(title, [filter, { name: '*', extensions: ['*'] }]);
   },
   sqliteEncrypted: (path) => call<boolean>('sqlite_encrypted')({ path }),
+  createDatabaseFile: (provider, path, name, password) =>
+    call<string>('create_database_file')({ provider, path, name, password }),
   pickZipFile: (title) => pickFile(title, [{ name: 'ZIP', extensions: ['zip'] }]),
   pickDirectory: pickFolder,
   // « Enregistrer sous » ouvert par le moteur : le fichier choisi devient inscriptible.
@@ -168,6 +170,8 @@ export const tauriBackend: Backend = {
   listConnections: () => call<never>('list_connections')(),
   saveConnection: (config, password, sshSecret) =>
     call<never>('save_connection')({ config, password, sshSecret }),
+  deriveConnection: (sourceId, database, name, folder) =>
+    call<never>('derive_connection')({ sourceId, database, name, folder }),
   deleteConnection: (id) => call<void>('delete_connection')({ id }),
   testConnection: (config, password, sshSecret) =>
     call<never>('test_connection')({ config, password, sshSecret }),

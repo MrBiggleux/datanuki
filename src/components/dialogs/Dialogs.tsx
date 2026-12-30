@@ -37,6 +37,7 @@ import { CollectionDialog } from './CollectionDialog';
 import { ShareConnectionsDialog } from './ShareConnectionsDialog';
 import { GridFormatDialog } from './GridFormatDialog';
 import { ImportDataDialog } from './ImportDataDialog';
+import { NewDatabaseDialog } from './NewDatabaseDialog';
 import { CopyTablesDialog } from './CopyTablesDialog';
 import { SubsetDialog } from './SubsetDialog';
 import { ExportDialog } from './ExportDialog';
@@ -158,6 +159,9 @@ export function Dialogs() {
           view={dialog.view}
           onClose={close}
         />
+      )}
+      {dialog?.kind === 'new-database' && (
+        <NewDatabaseDialog folder={dialog.folder} onClose={close} />
       )}
       {dialog?.kind === 'attach-database' && (
         <AttachDatabaseDialog tabId={dialog.tabId} onClose={close} />

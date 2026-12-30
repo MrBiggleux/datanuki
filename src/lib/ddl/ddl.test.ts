@@ -18,6 +18,7 @@ import {
 } from './table';
 import { viewQuery, viewStatements } from './view';
 import { commentStatement, sqlString } from './comment';
+import { joinStatements, splitStatements } from '../sql/split';
 
 const column = (name: string, type: string, extra: Partial<ColumnDraft> = {}): ColumnDraft => ({
   key: name,
@@ -262,10 +263,11 @@ describe('alterTable', () => {
     );
     expect(statements[0]).toBe("EXEC sp_rename 'dbo.orders', 'commandes'");
     expect(statements[2]).toBe("EXEC sp_rename 'dbo.commandes.total', 'montant', 'COLUMN'");
-    expect(statements[3]).toBe(
+    // Une colonne qui a une valeur par défaut ne change pas de type : retirée avant.
+    expect(statements[3]).toContain('sys.default_constraints');
+    expect(statements[4]).toBe(
       'ALTER TABLE dbo.commandes ALTER COLUMN montant numeric(12,2) NOT NULL',
     );
-    expect(statements[4]).toContain('sys.default_constraints');
     expect(statements[5]).toBe('ALTER TABLE dbo.commandes ADD DEFAULT 0 FOR montant');
     expect(statements[6]).toBe('ALTER TABLE dbo.commandes ADD payee boolean DEFAULT false');
   });
@@ -306,6 +308,23 @@ describe('alterTable', () => {
       'ALTER TABLE public.orders DROP PRIMARY KEY',
     ]);
     expect(alterTable('postgres', withKey, noKey).warnings).toEqual(['primary-key']);
+  });
+
+  it('colonne de la clé primaire renommée : la clé reste la même', () => {
+    const [id] = existing([column('id', 'int', { nullable: false, primaryKey: true })]);
+    const table: TableDraft = {
+      ...before,
+      columns: [id],
+      foreignKeys: [],
+      indexes: [],
+      checks: [],
+    };
+    const renamed = { ...table, columns: [{ ...id, name: 'order_id' }] };
+    expect(alterTable('postgres', table, renamed)).toEqual({
+      statements: ['ALTER TABLE public.orders RENAME COLUMN id TO order_id'],
+      warnings: [],
+    });
+    expect(alterTable('mysql', table, renamed).statements.join()).not.toContain('PRIMARY KEY');
   });
 });
 
@@ -806,5 +825,69 @@ describe('ON UPDATE (MySQL, MariaDB)', () => {
       'ALTER TABLE shop.orders MODIFY COLUMN maj timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ]);
     expect(alterTable('mysql', before, before).statements).toEqual([]);
+  });
+
+  it('SQL Server : valeur par défaut retirée avant sa colonne ou son type, puis remise', () => {
+    const [id, total] = existing([
+      column('id', 'int'),
+      column('total', 'int', { nullable: false, defaultValue: '0' }),
+    ]);
+    const table: TableDraft = {
+      ...before,
+      schema: 'dbo',
+      columns: [id, total],
+      foreignKeys: [],
+      indexes: [],
+      checks: [],
+    };
+    const typed = { ...table, columns: [id, { ...total, type: 'bigint' }] };
+    const change = alterTable('sql-server', table, typed).statements;
+    expect(change).toHaveLength(3);
+    // EXEC(… + QUOTENAME(…)) est une erreur de syntaxe : le texte passe par une variable.
+    expect(change[0]).toContain("N'ALTER TABLE dbo.orders DROP CONSTRAINT ' + QUOTENAME(@df)");
+    expect(change[0]).toContain('EXEC(@drop)');
+    expect(change.slice(1)).toEqual([
+      'ALTER TABLE dbo.orders ALTER COLUMN total bigint NOT NULL',
+      'ALTER TABLE dbo.orders ADD DEFAULT 0 FOR total',
+    ]);
+    const without = alterTable('sql-server', table, { ...table, columns: [id] }).statements;
+    expect(without[0]).toContain('sys.default_constraints');
+    expect(without[1]).toBe('ALTER TABLE dbo.orders DROP COLUMN total');
+    // Rouvert dans une feuille, le lot reste entier (variables).
+    expect(
+      splitStatements(joinStatements(change, 'tsql'), 'tsql').map((s) =>
+        s.text.trim().replace(/;$/, ''),
+      ),
+    ).toEqual(change);
+  });
+
+  it('CHECK qui lit une colonne changée : retirée puis remise, avec le nouveau nom', () => {
+    const [id, total] = existing([column('id', 'int'), column('total', 'int')]);
+    const check = {
+      key: 'c',
+      name: 'ck_total',
+      original: 'ck_total',
+      expression: "[total]>(0) OR [subtotal]='total'",
+    };
+    const table: TableDraft = {
+      ...before,
+      schema: 'dbo',
+      columns: [id, total],
+      foreignKeys: [],
+      indexes: [],
+      checks: [check],
+    };
+    const renamed = { ...table, columns: [id, { ...total, name: 'amount' }] };
+    expect(alterTable('sql-server', table, renamed).statements).toEqual([
+      'ALTER TABLE dbo.orders DROP CONSTRAINT ck_total',
+      "EXEC sp_rename 'dbo.orders.total', 'amount', 'COLUMN'",
+      "ALTER TABLE dbo.orders ADD CONSTRAINT ck_total CHECK (amount>(0) OR [subtotal]='total')",
+    ]);
+    // MySQL ne le demande que pour un nouveau nom ; PostgreSQL suit la colonne lui-même.
+    const typed = { ...table, columns: [id, { ...total, type: 'bigint' }] };
+    expect(alterTable('sql-server', table, typed).statements).toHaveLength(3);
+    expect(alterTable('mysql', table, typed).statements).toHaveLength(1);
+    expect(alterTable('mysql', table, renamed).statements).toHaveLength(3);
+    expect(alterTable('postgres', table, renamed).statements).toHaveLength(1);
   });
 });

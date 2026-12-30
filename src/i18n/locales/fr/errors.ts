@@ -3,6 +3,8 @@ export const errors = {
   unreachable: 'Serveur injoignable',
   tls: 'Échec du chiffrement de la connexion',
   databaseNotFound: 'Base inconnue sur ce serveur',
+  fileExists:
+    'Ce fichier contient déjà quelque chose, il n’est pas remplacé : choisissez un autre nom. {subject}',
   fileNotFound: 'Fichier introuvable : {subject}',
   databaseEncrypted:
     'Fichier chiffré (saisissez sa phrase secrète ou sa clé dans la connexion), ou qui n’est pas une base SQLite : {subject}',

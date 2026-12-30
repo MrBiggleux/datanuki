@@ -390,6 +390,19 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `openSubset`), `SubsetDialog` (table menu; selected rows of `ResultGrid`, `onExtractRows` + `rowsCondition`),
   `copyTarget.tsx` shared with `CopyTablesDialog`; demo `demoSubset.ts` (tested). A new `FakeMethod`: engine,
   `types.ts`, `TEXT_METHODS`, `METHOD_EXAMPLES`, `subset.methods` names, demo.
+- New database (home › File, tab "+" menu, palette): `lib/newDatabase.ts` (tested: servers offered or refused,
+  names), `lib/ddl/database.ts` (`CREATE DATABASE`, name problems), `lib/newDatabaseActions.ts` (`openNewDatabase`),
+  `NewDatabaseDialog`; engine `newdb.rs` (tested: SQLite, SQLCipher, DuckDB files, never over an existing one),
+  commands `create_database_file` and `derive_connection` (`ConnectionStore::derive`, tested: same server and
+  account, password copied in the keyring, never through the UI); demo `demoCreated.ts`.
+- Model with AI (sheet `Sheet.modeler`, `openModeler`; schema menu, palette, after a new database): `lib/modeler/`
+  (tested: `changes.ts` JSON answer read, `safeFragment`; `apply.ts` changes applied to the snapshot, problems and
+  warnings per change, `isDone`; `script.ts` order between tables; `text.ts` structure sent, without default values
+  nor CHECK conditions; `preview.ts`; `describe.ts`), `lib/modelerActions.ts` (ask, apply: `ATOMIC` databases in one
+  transaction), `store/modeler.ts`, `ModelerSheet`, `ModelPreview`; task `design-schema` / `SqlTask::DesignSchema`
+  (`design_limits` per database in `ai.rs`); demo `demoDesign` in `demoAi.ts`. The AI never writes SQL: a new
+  operation goes through `changes.ts`, `apply.ts`, `describe.ts`, the prompt and the texts `modeler.ops.*`. The
+  scripts were checked on the seven databases: a change in `lib/ddl/table.ts` or `script.ts` is to be tried there.
 - Dependencies of an object: `Driver::dependencies` (catalog for PostgreSQL, SQL Server,
   Oracle, MySQL / MariaDB; by default `by_text` in `dependencies.rs`, tested, rows read by
   `dependency_rows`), command `dependencies`; one direction at a time for the window

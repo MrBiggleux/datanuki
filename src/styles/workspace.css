@@ -576,6 +576,9 @@ button.compile-error:hover .compile-error-line {
 .sheet-icon.checkup {
   color: var(--ok);
 }
+.sheet-icon.modeler {
+  color: var(--ft-purple);
+}
 .sheet-icon.admin {
   color: var(--accent);
 }

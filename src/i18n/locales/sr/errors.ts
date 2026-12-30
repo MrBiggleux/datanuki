@@ -5,6 +5,7 @@ export const errors: Messages['errors'] = {
   unreachable: 'Server nije dostupan',
   tls: 'Šifrovanje veze nije uspelo',
   databaseNotFound: 'Nepoznata baza na ovom serveru',
+  fileExists: 'Ova datoteka već ima sadržaj i ne zamenjuje se: izaberite drugi naziv. {subject}',
   fileNotFound: 'Fajl nije pronađen: {subject}',
   databaseEncrypted:
     'Šifrovan fajl (unesite njegovu tajnu frazu ili ključ u prozoru veze) ili fajl koji nije SQLite baza: {subject}',

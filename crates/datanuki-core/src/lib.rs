@@ -21,6 +21,7 @@ mod error;
 pub mod export;
 pub mod import;
 pub mod masking;
+pub mod newdb;
 pub mod notifications;
 pub mod oracle_client;
 pub mod parquet;

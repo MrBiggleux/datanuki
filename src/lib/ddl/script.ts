@@ -24,9 +24,9 @@ const key = (o: { schema: string; name: string }) => `${o.schema}.${o.name}`;
  * Tables dans l'ordre de leurs dépendances (référencées d'abord), pour les bases qui ne
  * savent pas ajouter une clé étrangère après coup ; une boucle garde l'ordre d'origine.
  */
-function byDependencies(drafts: TableDraft[]): TableDraft[] {
+export function byDependencies<T extends TableDraft>(drafts: T[]): T[] {
   const pending = new Map(drafts.map((d) => [key(d), d]));
-  const ordered: TableDraft[] = [];
+  const ordered: T[] = [];
   while (pending.size) {
     const ready = [...pending.values()].filter((d) =>
       (d.foreignKeys ?? []).every((k) => {
