@@ -13,7 +13,9 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { join } from 'node:path';
 
 const APP = 'io.github.mrbiggleux.datanuki';
 const PORT = 9333;
@@ -101,6 +103,19 @@ async function attach() {
   return { pid, run, invoke, close: () => socket.close() };
 }
 
+/** Écran de l'appareil, enregistré si un dossier est demandé (`ESSAI_CAPTURES`) ; jamais bloquant. */
+function capture(name) {
+  const folder = process.env.ESSAI_CAPTURES;
+  if (!folder) return;
+  try {
+    mkdirSync(folder, { recursive: true });
+    const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 });
+    writeFileSync(join(folder, `${name}.png`), png);
+  } catch (e) {
+    console.warn(`capture ${name} : ${e.message}`);
+  }
+}
+
 const start = () => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`);
 const stopApp = () => adb('shell', 'am', 'force-stop', APP);
 
@@ -138,6 +153,7 @@ try {
   start();
   let app = await attach();
   check(true, 'application démarrée');
+  capture('demarrage');
 
   const display = await app.invoke('display_info', {});
   check(display.mobile === true, 'moteur en version tablette');
@@ -196,15 +212,17 @@ try {
 
   // Geste retour : d'abord la fenêtre du dessus, puis l'arrière-plan, sans fermer l'application.
   const shown = (selector) => app.run((s) => document.querySelector(s) !== null, selector);
-  await until('visite guidée fermée', async () => {
-    if (!(await shown('.tour-backdrop'))) return true;
+  // Un seul appui, puis on attend : un second, trop tôt, quitterait l'accueil.
+  if (await shown('.tour-backdrop')) {
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
-    return false;
-  });
+    await until('visite guidée fermée', async () => !(await shown('.tour-backdrop')));
+  }
+  capture('accueil');
   await app.run(() =>
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true })),
   );
   await until('aide ouverte', () => shown('.help-backdrop'));
+  capture('aide');
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await until('aide fermée', async () => !(await shown('.help-backdrop')));
   check(true, 'le geste retour ferme la fenêtre du dessus');
@@ -219,6 +237,7 @@ try {
   check(quiet('shell', 'pidof', APP) === app.pid, 'puis laisse l’application en arrière-plan');
   app.close();
 } catch (e) {
+  capture('erreur');
   // Journal de l'application seulement : il n'y a ici que des données inventées.
   console.error(quiet('logcat', '-d', '-t', '400', '*:W', 'RustStdoutStderr:V', 'Tauri:V'));
   throw e;
