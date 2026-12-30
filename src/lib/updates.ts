@@ -11,6 +11,9 @@ export const RELEASES_URL = 'https://github.com/MrBiggleux/datanuki/releases';
 /** Page d'une version (tag `v0.9.0`). */
 export const releaseUrl = (version: string) => `${RELEASES_URL}/tag/v${version}`;
 
+/** Politique de confidentialité (exigée par les magasins d'applications, aussi dans l'application). */
+export const PRIVACY_URL = 'https://github.com/MrBiggleux/datanuki/blob/main/docs/PRIVACY.md';
+
 /** Première vérification après le lancement : l'application d'abord, le réseau ensuite. */
 export const FIRST_CHECK_MS = 15_000;
 /** Vérifications suivantes, application restée ouverte. */

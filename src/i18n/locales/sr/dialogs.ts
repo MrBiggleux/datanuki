@@ -182,6 +182,7 @@ export const dialogs: Messages['dialogs'] = {
     reconnectOnStart: 'Automatski ponovo poveži vraćene kartice',
     reconnectOnStartDesc:
       'Kartica ponovo otvorena pri pokretanju povezuje se čim se prikaže. Isključeno: prelazi se s kartice na karticu bez ponovnog otvaranja veze; kartica se povezuje na zahtev („Poveži se”, pokretanje upita, klik na vezu na početnoj strani).',
+    privacy: 'Politika privatnosti',
     about: 'Brz i elegantan desktop klijent za baze podataka.',
     version: 'Verzija {version}',
     engine: 'Mehanizam: {engine}',

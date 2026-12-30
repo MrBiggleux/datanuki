@@ -15,6 +15,10 @@ export const updates: Messages['updates'] = {
   verified: 'Package downloaded and signature verified.',
   restartNote:
     'Datanuki restarts to install the update: your worksheets and tabs are saved, and you will be asked to commit or roll back any open transaction.',
+  manualSteps:
+    'The browser downloads the APK: open it afterwards, and Android installs it over this version. The first time, it asks you to let the browser install applications.',
+  manualNote:
+    'Commit or roll back open transactions first: Android closes Datanuki. Connections, passwords and worksheets are kept; an APK signed by someone else is refused.',
   install: 'Restart and install',
   installing: 'Installing…',
   later: 'Later',

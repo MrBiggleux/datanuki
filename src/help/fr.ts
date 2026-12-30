@@ -756,6 +756,7 @@ export const fr: HelpContent = {
             '**Réglages › À propos** : recherche automatique activée ou non, « Rechercher maintenant », et la page de toutes les versions.',
             '« Ignorer cette version » : elle ne s’annonce plus ; la suivante le sera.',
             'Windows : l’installateur affiche sa progression puis relance Datanuki. Linux : une installation par paquet .deb ou .rpm demande le mot de passe administrateur ; l’AppImage se remplace d’elle-même. macOS : l’application est remplacée en place.',
+            'Tablette Android : **Télécharger** ouvre l’APK dans le navigateur, et Android l’installe par-dessus la version en place, connexions et feuilles gardées. iPad : le système met l’application à jour.',
           ],
         },
         {

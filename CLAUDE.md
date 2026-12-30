@@ -27,7 +27,9 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - iPad version (experimental, docs/IOS.md): Tauri iOS target, Xcode project in
   `src-tauri/gen/apple` (team in `bundle.iOS` of `tauri.conf.json`), `npm run ios:build`;
   desktop-only code behind `cfg(desktop)` (single instance, window state, menu, folder picker);
-  no Oracle (no Instant Client for iOS). Built locally only, never in CI.
+  no Oracle (no Instant Client for iOS). Built locally only, never in CI. TestFlight / App Store:
+  `npm run ios:testflight`, `datanuki_iOS/PrivacyInfo.xcprivacy` (a new use of an API watched by Apple: its reason
+  there), iPad only.
 - Android tablet version (experimental, docs/ANDROID.md): Tauri Android target, Gradle project in
   `src-tauri/gen/android`, `npm run android:build` (arm64 APK). `Native.kt` (Keystore, pickers, opening a file
   elsewhere; one method, called by `src-tauri/src/android.rs` through JNI), `MainActivity.kt` (insets and
@@ -37,7 +39,11 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   working copy of a `content://` document, `refresh` before reading, `publish` after a save, `deliver` after an
   export; databases imported once): a new command writing a chosen file calls one of them. HTTP clients:
   `drivers::tls::http_client()`, never a bare `reqwest::Client::builder()`. CI job `android`: `scripts/android-smoke.mjs`
-  on an emulator.
+  on an emulator. Published APK: `scripts/android-release.mjs` (rules tested in `scripts/lib/android-release.mjs`),
+  job `android` of `release.yml`, never without the author's key; new versions announced by the module `apk` of
+  `updates.rs` (tested; `UpdateInfo.download` opened in the browser, nothing when the Play Store installed it).
+- Privacy: `docs/PRIVACY.md` (linked from Settings › About, required by the stores): a new outside service is added
+  there. `npm run licences` (`scripts/licences.mjs`): no GPL dependency in the tablet builds.
 - Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
   `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef`, `@bestiaire/diagram`, `@bestiaire/terminal`
   and `@bestiaire/seasons` (TypeScript

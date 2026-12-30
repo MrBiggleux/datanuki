@@ -114,6 +114,8 @@ import {
   demoUnitLines,
 } from './demoDebug';
 import { fold } from '../sql/values';
+import { RELEASES_URL } from '../updates';
+import { isMobile } from '../../store/platform';
 import { DESCRIBE_TAG } from '../sql/describe';
 
 /**
@@ -2789,6 +2791,8 @@ export const demoBackend: Backend = {
       currentVersion: __APP_VERSION__,
       date: new Date().toISOString(),
       notes: DEMO_UPDATE_NOTES[language] ?? DEMO_UPDATE_NOTES.en,
+      // Tablette simulée : comme sur Android, le paquet se télécharge dans le navigateur.
+      download: isMobile() ? RELEASES_URL : null,
     };
   },
   async updateDownload(onProgress) {

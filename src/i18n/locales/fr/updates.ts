@@ -14,6 +14,10 @@ export const updates = {
   verified: 'Paquet téléchargé et signature vérifiée.',
   restartNote:
     'Datanuki redémarre pour installer la mise à jour : vos feuilles et onglets sont enregistrés, et les transactions en cours vous seront proposées à valider ou annuler.',
+  manualSteps:
+    'Le navigateur télécharge l’APK : ouvrez-le ensuite, et Android l’installe par-dessus cette version. La première fois, il demande d’autoriser le navigateur à installer des applications.',
+  manualNote:
+    'Validez ou annulez d’abord les transactions en cours : Android ferme Datanuki. Connexions, mots de passe et feuilles sont gardés ; un APK signé par quelqu’un d’autre est refusé.',
   install: 'Redémarrer et installer',
   installing: 'Installation…',
   later: 'Plus tard',

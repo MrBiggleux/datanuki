@@ -6,16 +6,17 @@ keyboard and a trackpad; then on a phone, for a smaller set of tasks. The iPad b
 
 ## State of play (December 2026)
 
-|                               | iPad                            | Android tablet                                                           |
-| ----------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
-| Engine                        | builds and runs (docs/IOS.md)   | runs on an emulator (docs/ANDROID.md); no real tablet yet                |
-| Application                   | Xcode project in the repository | Gradle project in the repository                                         |
-| Passwords                     | iOS keychain                    | Android Keystore                                                         |
-| TLS                           | system certificates             | Mozilla's, the system's and the user's certificates                      |
-| Files                         | picker, application's folder    | picker; working copy written back to the original, databases copied once |
-| Folders                       | none                            | none                                                                     |
-| Oracle                        | impossible (no Instant Client)  | impossible (no Instant Client)                                           |
-| Terminal, updates from GitHub | desktop only                    | desktop only                                                             |
+|              | iPad                            | Android tablet                                                           |
+| ------------ | ------------------------------- | ------------------------------------------------------------------------ |
+| Engine       | builds and runs (docs/IOS.md)   | runs on an emulator (docs/ANDROID.md); no real tablet yet                |
+| Application  | Xcode project in the repository | Gradle project in the repository                                         |
+| Passwords    | iOS keychain                    | Android Keystore                                                         |
+| TLS          | system certificates             | Mozilla's, the system's and the user's certificates                      |
+| Files        | picker, application's folder    | picker; working copy written back to the original, databases copied once |
+| Folders      | none                            | none                                                                     |
+| Oracle       | impossible (no Instant Client)  | impossible (no Instant Client)                                           |
+| Terminal     | desktop only                    | desktop only                                                             |
+| New versions | TestFlight, App Store           | announced in the application, installed by Android                       |
 
 Oracle on a tablet depends on a driver without Instant Client (MrBiggleux/datanuki#6): without
 it, a tablet serves PostgreSQL, SQL Server, MySQL, MariaDB, Salesforce, SQLite and DuckDB.
@@ -82,12 +83,14 @@ To check on a real tablet, besides the list of phase 2:
 - split screen, a folding tablet, an external display;
 - leaving for another application for a few minutes, then coming back.
 
-## Phase 4: distribution
+## Phase 4: distribution (prepared, waits for the author's keys and accounts)
 
-iPad: TestFlight then App Store (Apple developer account, review, privacy form). Android: APK signed
-with the author's own key in the GitHub releases, then possibly the Play Store. The GPL and the App Store's terms are a
-known friction: the author, sole copyright holder, may publish there under other terms, but
-the GPL dependencies, if any, must be checked first.
+- **Android** (docs/ANDROID.md): the Release workflow builds, signs, checks and attaches the APK as
+  soon as the author's key is in the repository's secrets; new versions are announced in the
+  application. Then: Google's developer verification (from 2027), possibly the Play Store.
+- **iPad** (docs/IOS.md): `npm run ios:testflight`, privacy manifest, iPad only. Remaining: the
+  application in App Store Connect, the encryption answer, a real iPad, then the review.
+- **Both**: privacy policy (docs/PRIVACY.md), no GPL dependency (`npm run licences`).
 
 ## Phone: a companion, not a reduced desktop
 

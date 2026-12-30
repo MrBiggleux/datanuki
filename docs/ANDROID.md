@@ -1,14 +1,14 @@
 # Android tablet version (experimental)
 
 Same application as on a computer and on the iPad (docs/IOS.md), built from the same code as an
-APK for arm64 tablets. It is not published (no Play Store, no APK in the releases yet): it is built
-from the repository and installed by hand. The plan of the tablet version is in docs/TABLET.md.
+APK for arm64 tablets, signed by the author and attached to the GitHub releases (not on the Play
+Store). It can also be built from the repository. The plan of the tablet version is in docs/TABLET.md.
 
 ## What works, what does not
 
 - PostgreSQL, SQL Server, MySQL, MariaDB, Salesforce, SQLite (encrypted or not) and DuckDB. **Oracle
   does not work**: Oracle publishes no Instant Client for Android; it is greyed out and says why.
-- No terminal, no updates from GitHub, no folders (team connections, team library as files, schema
+- No terminal, no folders (team connections, team library as files, schema
   as files, EF Core code), as on the iPad: none of these is offered.
 - DuckDB has no extensions there (none is published for Android): a tab of local data only attaches
   other DuckDB files, and what needs `icu`, such as `SET TimeZone`, fails.
@@ -20,6 +20,25 @@ from the repository and installed by hand. The plan of the tablet version is in 
   from Home, leaves the application in the background with its sessions open. It never quits.
 - Android may stop an application in the background to free memory: worksheets are kept, sessions are
   not, and an open transaction is rolled back by the server.
+
+## Installing and updating
+
+Download `Datanuki_<version>_android-arm64.apk` from the
+[releases](https://github.com/MrBiggleux/datanuki/releases) with the tablet's browser and open it. The
+first time, Android asks to let the browser install applications.
+
+Datanuki announces the new versions that have an APK (badge in the tab bar, setting in Settings ›
+About, as on a computer): **Download** opens it in the browser, and Android installs it over the
+current one. Datanuki itself never installs anything (it does not ask for that permission).
+Connections, passwords and worksheets stay. Android refuses an APK signed with another key.
+
+**Google's developer verification.** Since 30 September 2026 in Brazil, Indonesia, Singapore and
+Thailand, and everywhere from 2027, Android only installs without fuss the applications of developers
+registered with Google. According to
+[Google's FAQ](https://developer.android.com/developer-verification/guides/faq) (read in December 2026),
+an APK installed directly is not concerned yet. Once it is, an unregistered application still installs
+through the "advanced flow" (developer options, one-day wait, once per device) or `adb`. To avoid it,
+the author registers the application: see below.
 
 ## Chosen files
 
@@ -35,7 +54,7 @@ folder (`src-tauri/src/documents.rs`):
 A database is not written back because a half-written copy would damage the original. To take one out
 of the tablet, use the SQL of its engine or an export.
 
-## Building and installing
+## Building it yourself
 
 Requirements: JDK 21, the Android SDK (platform 37.0, build tools), the NDK 28.2.13676358 and the Rust
 target; Perl and `make` too, for OpenSSL (not tried from Windows). With `ANDROID_HOME` and `NDK_HOME` set (Android Studio › SDK Manager installs all of them):
@@ -59,9 +78,10 @@ adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/release/app
 ### Signature
 
 Without anything else, the APK is signed with the debug key of the computer that builds it. Android
-only replaces an application by one signed with the **same key**: from another computer, the
-application must be uninstalled first, and its connections and passwords go with it. For a key that
-lasts, create one, keep it (with its password) outside the repository:
+only replaces an application by one signed with the **same key**: otherwise the application must be
+uninstalled first, and its connections and passwords go with it. For a key that lasts, create one and
+keep it (with its password) outside the repository. **Back it up**: once an APK is published, losing
+the key means that no installed copy can ever be updated.
 
 ```bash
 keytool -genkeypair -v -keystore ~/datanuki-android.jks -alias datanuki -keyalg RSA -keysize 4096 -validity 10000
@@ -75,6 +95,37 @@ storePassword=…
 keyAlias=datanuki
 keyPassword=…
 ```
+
+## Publishing (author)
+
+`npm run android:release` builds the APK, refuses it unless it is signed with a real key, carries the
+version of `package.json`, targets arm64 only, is not debuggable, is aligned for 16 KB pages and still
+holds the class called by the engine, then copies it to `target/android` and prints the fingerprint of
+its certificate. The **Release** workflow does the same and attaches it to the release, once these are
+set in the repository (Settings › Secrets and variables › Actions):
+
+| Name                               | Kind     | Value                                                                             |
+| ---------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| `ANDROID_KEYSTORE`                 | secret   | the `.jks` file in base64 (`base64 -w0 datanuki-android.jks`; macOS: `base64 -i`) |
+| `ANDROID_KEYSTORE_PASSWORD`        | secret   | its password (same one for the key, the default of `keytool`)                     |
+| `ANDROID_CERT_SHA256` (advised)    | variable | fingerprint of the certificate: an APK signed with another key is refused         |
+| `ANDROID_KEY_ALIAS` (if different) | variable | alias of the key, `datanuki` by default                                           |
+
+Without the key, the release goes out without an APK, with a warning: an APK signed with the throwaway
+key of a CI machine could never be updated. A manual run without a tag builds one to try, named
+`…-essai.apk`.
+
+Developer verification: create a "full distribution" account in the
+[Android Developer Console](https://developer.android.com/developer-verification/guides/android-developer-console)
+($25, identity document and proof of address), then register the package
+`io.github.mrbiggleux.datanuki` with the certificate's fingerprint; Google asks for an APK signed with
+the key as proof. The free "limited distribution" account is capped at 50 devices.
+
+Play Store, later: an App Bundle (`node scripts/android-build.mjs --aab --target aarch64`), a privacy
+policy ([PRIVACY.md](PRIVACY.md)) and the data safety form (nothing collected). Datanuki stops
+announcing versions by itself when the Play Store installed it. The Play Store signs with a key held
+by Google unless the author's own is uploaded there: with another key, a copy installed from GitHub
+could not switch to it.
 
 ## Native code
 

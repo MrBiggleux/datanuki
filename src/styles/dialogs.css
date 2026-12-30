@@ -5618,6 +5618,10 @@ p.admin-file-path {
 }
 
 /* ── Mises à jour (UpdateDialog, UpdateSettings, UpdateBadge) ───────────────── */
+
+.about > .link-btn {
+  margin-top: 16px;
+}
 .update-dialog .modal-body {
   display: flex;
   flex-direction: column;

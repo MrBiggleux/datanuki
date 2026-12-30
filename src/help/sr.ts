@@ -757,6 +757,7 @@ export const sr: HelpContent = {
             '**Podešavanja › O programu**: automatska provera uključena ili ne, „Proveri sada” i stranica svih izdanja.',
             '„Preskoči ovu verziju”: više se ne najavljuje; sledeća hoće.',
             'Windows: instalacioni program prikazuje napredak, zatim ponovo pokreće Datanuki. Linux: instalacija .deb ili .rpm paketom traži administratorsku lozinku; AppImage se sam zamenjuje. macOS: aplikacija se zamenjuje na mestu.',
+            'Android tablet: **Preuzmi** otvara APK u pregledaču, a Android ga instalira preko postojeće verzije, uz sačuvane veze i radne listove. iPad: sistem ažurira aplikaciju.',
           ],
         },
         {

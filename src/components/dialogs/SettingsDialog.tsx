@@ -61,6 +61,8 @@ import { useSnippets } from '../../store/snippets';
 import { useConnections } from '../../store/connections';
 import { notify } from '../../store/toasts';
 import { useMobile } from '../../store/platform';
+import { openReleasePage } from '../../lib/updateActions';
+import { PRIVACY_URL } from '../../lib/updates';
 
 type Section = SettingsSection;
 
@@ -942,6 +944,9 @@ function About() {
         })}
       </p>
       <UpdateSettings />
+      <button type="button" className="link-btn" onClick={() => openReleasePage(PRIVACY_URL)}>
+        {t('dialogs.settings.privacy')}
+      </button>
       {/* Dossier propre à l'application sur une tablette : aucune autre ne l'ouvre. */}
       {!mobile && (
         <Setting title={t('notifications.logsTitle')} desc={t('notifications.logsDesc')}>

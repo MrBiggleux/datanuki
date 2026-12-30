@@ -1,4 +1,6 @@
-//! Mise à jour automatique depuis les releases GitHub (`tauri-plugin-updater`, bureau seulement).
+//! Mise à jour depuis les releases GitHub : installée par Datanuki sur un ordinateur
+//! (`tauri-plugin-updater`), annoncée seulement sur Android (module `apk`), confiée au système sur
+//! iPad (TestFlight, App Store).
 //!
 //! Le workflow de release publie, à côté des installateurs, leurs signatures (`.sig`, clé privée
 //! gardée dans les secrets du dépôt) et `latest.json`, lu ici à l'adresse
@@ -15,6 +17,11 @@
 //! anglais) du tag de la release et sa traduction (`src/help/changelog/<langue>.md`), lus sur
 //! raw.githubusercontent.com, pour toutes les versions sautées ; à défaut, le texte de la
 //! release (anglais, version annoncée seule).
+//!
+//! Android : la dernière release est lue par l'API de GitHub ; si elle a un APK plus récent,
+//! l'interface en donne l'adresse au navigateur. C'est Android qui l'installe, et il refuse un APK
+//! signé d'une autre clé que celle de l'application en place. Rien si elle vient du Play Store, qui
+//! la met à jour lui-même.
 //!
 //! `DATANUKI_UPDATES=off` (postes gérés, mises à jour déployées par le service informatique)
 //! coupe tout : ni vérification, ni téléchargement.
@@ -55,7 +62,7 @@ fn policy() -> UpdatePolicy {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatus {
-    /// Mises à jour possibles : application de bureau, pas de règle contraire.
+    /// Mises à jour possibles : ordinateur, ou Android hors du Play Store ; pas de règle contraire.
     pub allowed: bool,
     pub policy: UpdatePolicy,
     pub current_version: String,
@@ -72,6 +79,9 @@ pub struct UpdateInfo {
     /// Notes de version (Markdown) : changelog du tag dans la langue de l'interface, sinon
     /// texte de la release.
     pub notes: Option<String>,
+    /// Paquet à télécharger dans le navigateur et à installer soi-même (APK d'Android) ; absent
+    /// quand Datanuki l'installe.
+    pub download: Option<String>,
 }
 
 /// Avancement du téléchargement.
@@ -114,16 +124,17 @@ fn info_of(update: &tauri_plugin_updater::Update) -> UpdateInfo {
             .and_then(|d| d.as_str())
             .map(str::to_string),
         notes: update.body.clone().filter(|b| !b.trim().is_empty()),
+        download: None,
     }
 }
 
 /// Dépôt des releases, et ses fichiers bruts (changelog d'un tag).
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 const RAW: &str = "https://raw.githubusercontent.com/MrBiggleux/datanuki";
 
 /// Version `x.y.z` comparable (suffixe de préversion ignoré : seules les versions publiées,
 /// jamais les préversions, sont proposées).
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 fn version_key(text: &str) -> Option<(u64, u64, u64)> {
     let core = text.trim().trim_start_matches('v');
     let core = core.split(['-', '+']).next()?;
@@ -133,7 +144,7 @@ fn version_key(text: &str) -> Option<(u64, u64, u64)> {
 }
 
 /// Version d'un titre de section du changelog (`## 0.9.0 (2026-12-20)`, `## [0.9.0](…)`).
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 fn heading_version(line: &str) -> Option<(u64, u64, u64)> {
     let rest = line.strip_prefix("## ")?.trim_start_matches('[');
     let end = rest.find([']', ' ', '(']).unwrap_or(rest.len());
@@ -142,7 +153,7 @@ fn heading_version(line: &str) -> Option<(u64, u64, u64)> {
 
 /// Sections du changelog par version (texte Markdown sans le titre de version ni les
 /// commentaires HTML de l'en-tête).
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 fn changelog_sections(markdown: &str) -> Vec<((u64, u64, u64), String)> {
     let mut out: Vec<((u64, u64, u64), String)> = Vec::new();
     for line in markdown.lines() {
@@ -173,7 +184,7 @@ fn changelog_sections(markdown: &str) -> Vec<((u64, u64, u64), String)> {
 /// Notes des versions de `from` (exclue) à `to` (comprise), la plus récente d'abord : la
 /// traduction de chaque version, sinon le texte anglais. Titre de version seulement s'il y en
 /// a plusieurs ; `None` si le changelog n'a aucune de ces versions.
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 fn notes_between(original: &str, translated: Option<&str>, from: &str, to: &str) -> Option<String> {
     let (from, to) = (version_key(from)?, version_key(to)?);
     let translated = translated.map(changelog_sections).unwrap_or_default();
@@ -202,8 +213,20 @@ fn notes_between(original: &str, translated: Option<&str>, from: &str, to: &str)
     }
 }
 
+/// Client des lectures sur GitHub (jamais pour un paquet : délais courts).
+#[cfg(not(target_os = "ios"))]
+fn http_client() -> reqwest::Result<reqwest::Client> {
+    use std::time::Duration;
+    crate::ai::install_tls();
+    datanuki_core::drivers::tls::http_client()
+        .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .build()
+}
+
 /// Fichier texte du dépôt au tag donné (`None` : absent ou illisible).
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 async fn raw_file(client: &reqwest::Client, tag: &str, path: &str) -> Option<String> {
     let response = client
         .get(format!("{RAW}/{tag}/{path}"))
@@ -217,16 +240,9 @@ async fn raw_file(client: &reqwest::Client, tag: &str, path: &str) -> Option<Str
 
 /// Notes de la mise à jour dans la langue de l'interface (`en`, `fr`, `sr`) ; `None` si le
 /// changelog du tag ne peut pas être lu (la recherche aboutit quand même).
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 async fn release_notes(language: &str, from: &str, to: &str) -> Option<String> {
-    use std::time::Duration;
-    crate::ai::install_tls();
-    let client = datanuki_core::drivers::tls::http_client()
-        .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(20))
-        .build()
-        .ok()?;
+    let client = http_client().ok()?;
     let tag = format!("v{to}");
     let original = raw_file(&client, &tag, "CHANGELOG.md").await?;
     let translated = match language {
@@ -266,7 +282,7 @@ fn install_error(error: tauri_plugin_updater::Error) -> Error {
     Error::new(code).detail(error)
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "ios"))]
 fn refuse_if_disabled() -> CmdResult<()> {
     if policy().disabled {
         return Err(Error::new(ErrorCode::UpdatesDisabled));
@@ -274,12 +290,92 @@ fn refuse_if_disabled() -> CmdResult<()> {
     Ok(())
 }
 
+/// Dernière release lue par l'API de GitHub et son APK (Android ; testé partout).
+#[cfg(any(target_os = "android", test))]
+mod apk {
+    use super::{version_key, UpdateInfo};
+    use datanuki_core::{Error, ErrorCode};
+    use serde::Deserialize;
+
+    /// Dernière release publiée (ni brouillon, ni préversion).
+    #[cfg(target_os = "android")]
+    pub const LATEST: &str = "https://api.github.com/repos/MrBiggleux/datanuki/releases/latest";
+    /// Seule origine acceptée pour un paquet, quoi que dise la réponse.
+    const DOWNLOADS: &str = "https://github.com/MrBiggleux/datanuki/releases/download/";
+    /// Fin du nom de l'APK (`scripts/lib/android-release.mjs`).
+    const SUFFIX: &str = "_android-arm64.apk";
+
+    #[derive(Deserialize)]
+    pub struct Release {
+        tag_name: String,
+        published_at: Option<String>,
+        body: Option<String>,
+        #[serde(default)]
+        assets: Vec<Asset>,
+    }
+
+    #[derive(Deserialize)]
+    struct Asset {
+        name: String,
+        browser_download_url: String,
+    }
+
+    /// Mise à jour à annoncer ; `None` : à jour. Release plus récente sans APK :
+    /// `UpdateUnavailable`, comme une release sans mise à jour automatique sur un ordinateur.
+    pub fn update_of(release: Release, current: &str) -> Result<Option<UpdateInfo>, Error> {
+        let version = release.tag_name.trim_start_matches('v').to_string();
+        let (Some(found), Some(own)) = (version_key(&version), version_key(current)) else {
+            return Err(Error::new(ErrorCode::UpdateCheck)
+                .subject("github.com")
+                .detail(release.tag_name));
+        };
+        if found <= own {
+            return Ok(None);
+        }
+        let package = release
+            .assets
+            .into_iter()
+            .find(|a| a.name.ends_with(SUFFIX) && a.browser_download_url.starts_with(DOWNLOADS))
+            .ok_or_else(|| Error::new(ErrorCode::UpdateUnavailable).subject("github.com"))?;
+        Ok(Some(UpdateInfo {
+            version,
+            current_version: current.to_string(),
+            date: release.published_at,
+            notes: release.body.filter(|b| !b.trim().is_empty()),
+            download: Some(package.browser_download_url),
+        }))
+    }
+}
+
+/// Application installée par le Play Store : il la met à jour, avec une autre signature.
+#[cfg(target_os = "android")]
+fn from_store() -> bool {
+    match crate::android::call("installer", "", "") {
+        Ok(name) => name.as_deref() == Some("com.android.vending"),
+        Err(e) => {
+            log::warn!("origine de l'installation inconnue : {e}");
+            false
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn from_store() -> bool {
+    false
+}
+
+/// iPad : TestFlight ou l'App Store.
+#[cfg(target_os = "ios")]
+fn from_store() -> bool {
+    true
+}
+
 /// Mises à jour possibles sur ce poste, et version en cours.
 #[tauri::command]
 pub fn update_status(app: tauri::AppHandle) -> UpdateStatus {
     let policy = policy();
     UpdateStatus {
-        allowed: cfg!(desktop) && !policy.disabled,
+        allowed: !policy.disabled && !from_store(),
         policy,
         current_version: app.package_info().version.to_string(),
     }
@@ -323,7 +419,40 @@ pub async fn update_check(
     Ok(info)
 }
 
-#[cfg(mobile)]
+/// Android : la dernière release et l'adresse de son APK ; rien n'est téléchargé ici.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn update_check(
+    app: tauri::AppHandle,
+    language: Option<String>,
+) -> CmdResult<Option<UpdateInfo>> {
+    refuse_if_disabled()?;
+    let failed = |e: reqwest::Error| {
+        Error::new(ErrorCode::UpdateCheck)
+            .subject("github.com")
+            .detail(e)
+    };
+    let response = http_client()
+        .map_err(failed)?
+        .get(apk::LATEST)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(failed)?;
+    let release = response.json::<apk::Release>().await.map_err(failed)?;
+    let current = app.package_info().version.to_string();
+    let mut info = apk::update_of(release, &current)?;
+    if let Some(info) = info.as_mut() {
+        let language = language.as_deref().unwrap_or("en");
+        if let Some(notes) = release_notes(language, &info.current_version, &info.version).await {
+            info.notes = Some(notes);
+        }
+    }
+    Ok(info)
+}
+
+#[cfg(target_os = "ios")]
 #[tauri::command]
 pub async fn update_check() -> CmdResult<Option<UpdateInfo>> {
     Err(Error::new(ErrorCode::Unsupported))
@@ -430,10 +559,59 @@ mod tests {
             current_version: "0.8.1".into(),
             date: Some("2026-12-20T10:00:00Z".into()),
             notes: None,
+            download: None,
         };
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["currentVersion"], "0.8.1");
         assert_eq!(json["date"], "2026-12-20T10:00:00Z");
+    }
+
+    /// Réponse de l'API de GitHub réduite à ce qui est lu, plus un champ inconnu.
+    fn release(tag: &str, assets: serde_json::Value) -> apk::Release {
+        serde_json::from_value(serde_json::json!({
+            "tag_name": tag,
+            "draft": false,
+            "published_at": "2026-12-31T10:00:00Z",
+            "body": "* tablet",
+            "assets": assets,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn android_is_told_about_a_newer_apk() {
+        let base = "https://github.com/MrBiggleux/datanuki/releases/download/v0.10.0";
+        let asset = |name: &str, base: &str| serde_json::json!({ "name": name, "browser_download_url": format!("{base}/{name}") });
+        let apk = "Datanuki_0.10.0_android-arm64.apk";
+        let assets =
+            serde_json::json!([asset("Datanuki_0.10.0_arm64.deb", base), asset(apk, base)]);
+
+        let info = apk::update_of(release("v0.10.0", assets.clone()), "0.9.1")
+            .unwrap()
+            .unwrap();
+        assert_eq!(info.version, "0.10.0");
+        assert_eq!(info.current_version, "0.9.1");
+        assert_eq!(info.notes.as_deref(), Some("* tablet"));
+        assert_eq!(info.download, Some(format!("{base}/{apk}")));
+
+        // À jour, ou en avance sur les releases.
+        assert_eq!(
+            apk::update_of(release("v0.10.0", assets.clone()), "0.10.0").unwrap(),
+            None
+        );
+        assert_eq!(
+            apk::update_of(release("v0.10.0", assets), "0.11.0").unwrap(),
+            None
+        );
+
+        // Pas d'APK, ou un paquet hébergé ailleurs : jamais proposé.
+        let elsewhere = serde_json::json!([asset(apk, "https://example.com")]);
+        for assets in [serde_json::json!([]), elsewhere] {
+            let error = apk::update_of(release("v0.10.0", assets), "0.9.1").unwrap_err();
+            assert_eq!(error.code, ErrorCode::UpdateUnavailable);
+        }
+        let error = apk::update_of(release("nightly", serde_json::json!([])), "0.9.1").unwrap_err();
+        assert_eq!(error.code, ErrorCode::UpdateCheck);
     }
 
     const ORIGINAL: &str = "# Changelog\n\nIntro.\n\n## 0.10.0 (2026-12-22)\n\n### ✨ New features\n\n* tabs\n\n## 0.9.0 (2026-12-20)\n\n### 🐛 Fixes\n\n* grid\n\n## 0.8.2 (2026-12-18)\n\n### ✨ New features\n\n* ARM64\n";

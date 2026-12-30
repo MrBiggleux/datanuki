@@ -180,6 +180,7 @@ export const dialogs = {
     reconnectOnStart: 'Reconnecter automatiquement les onglets restaurés',
     reconnectOnStartDesc:
       'Un onglet rouvert au lancement se connecte dès qu’on l’affiche. Désactivé : on passe d’un onglet à l’autre sans rouvrir de connexion ; il se connecte à la demande (« Se connecter », exécution d’une requête, clic sur la connexion à l’accueil).',
+    privacy: 'Politique de confidentialité',
     about: 'Client de bases de données de bureau, rapide et élégant.',
     version: 'Version {version}',
     engine: 'Moteur : {engine}',

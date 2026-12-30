@@ -16,6 +16,10 @@ export const updates: Messages['updates'] = {
   verified: 'Paket je preuzet i potpis je proveren.',
   restartNote:
     'Datanuki se ponovo pokreće da instalira ažuriranje: vaši listovi i kartice su sačuvani, a otvorene transakcije ćete moći da potvrdite ili poništite.',
+  manualSteps:
+    'Pregledač preuzima APK: zatim ga otvorite, a Android ga instalira preko ove verzije. Prvi put traži da dozvolite pregledaču da instalira aplikacije.',
+  manualNote:
+    'Prvo potvrdite ili poništite otvorene transakcije: Android zatvara Datanuki. Veze, lozinke i listovi se čuvaju; APK koji je potpisao neko drugi se odbija.',
   install: 'Ponovo pokreni i instaliraj',
   installing: 'Instalacija…',
   later: 'Kasnije',
