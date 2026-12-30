@@ -2306,9 +2306,6 @@ button.compile-error:hover .compile-error-line {
 .about p {
   margin: 4px 0;
 }
-.about > .link-btn {
-  margin-top: 16px;
-}
 
 /* ── Feuilles enregistrées ───────────────────────────────────────────────── */
 

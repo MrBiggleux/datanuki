@@ -563,7 +563,9 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets, each installer is signed and `latest.json`
    is attached: installed copies update themselves from the latest published release
    (`releases/latest/download/latest.json`; public key in `src-tauri/tauri.conf.json`,
-   updater files enabled by `src-tauri/tauri.updater.conf.json`).
+   updater files enabled by `src-tauri/tauri.updater.conf.json`). With the `ANDROID_KEYSTORE` and
+   `ANDROID_KEYSTORE_PASSWORD` secrets, the signed **Android** APK is attached too
+   ([docs/ANDROID.md](docs/ANDROID.md)).
 4. Bestiaire site: rerun it (_Publication_ workflow) or notify it
    (`gh api repos/MrBiggleux/bestiaire/dispatches -f event_type=release-publiee`).
 
@@ -571,6 +573,8 @@ Manual run (Actions → Release → _Run workflow_): systems of your choice, and
 complete its release — for example Linux only, after Windows installers published from
 a workstation (below); without a tag, plain workflow artifacts. With the repository variable
 `PUBLICATION_LOCALE` set to `true`, a pushed tag builds nothing: use a manual run.
+
+iPad (TestFlight, App Store): from a Mac, see [docs/IOS.md](docs/IOS.md).
 
 ### Releasing a version yourself (Bestiaire site)
 

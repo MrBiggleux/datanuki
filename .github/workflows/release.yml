@@ -12,6 +12,10 @@
 #   its password), each installer is signed (`.sig`) and tauri-action attaches `latest.json`,
 #   read by the application at releases/latest/download/latest.json. Without the secret (a
 #   fork), plain installers: the updater files are only produced through tauri.updater.conf.json.
+# - Android (scripts/android-release.mjs, docs/ANDROID.md): the APK is built with the author's key
+#   (secrets ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD), checked, then attached just before the
+#   release is published. Without the key, a release never gets an APK: signed with the throwaway
+#   key of a runner, it could never be updated.
 # - Manual run: systems to choose. With a tag, the installers are attached to its release
 #   (created as a draft if needed), e.g. Linux in addition to Windows installers published from
 #   a workstation; without a tag, they are only workflow artifacts.
@@ -42,6 +46,10 @@ on:
         description: 'macOS (Apple Silicon, dmg)'
         type: boolean
         default: true
+      android:
+        description: 'Android (arm64 APK)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -53,6 +61,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       systemes: ${{ steps.decision.outputs.systemes }}
+      android: ${{ steps.decision.outputs.android }}
       tag: ${{ steps.decision.outputs.tag }}
       version: ${{ steps.decision.outputs.version }}
       release: ${{ steps.decision.outputs.release }}
@@ -72,6 +81,8 @@ jobs:
           LINUX: ${{ github.event_name == 'push' || inputs.linux }}
           LINUX_ARM: ${{ github.event_name == 'push' || inputs.linux_arm }}
           MACOS: ${{ github.event_name == 'push' || inputs.macos }}
+          ANDROID: ${{ github.event_name == 'push' || inputs.android }}
+          ANDROID_KEY: ${{ secrets.ANDROID_KEYSTORE != '' }}
         run: |
           version=$(node -p "require('./package.json').version")
           if [ -n "$TAG" ] && [ "$TAG" != "v$version" ]; then
@@ -84,14 +95,21 @@ jobs:
           [ "$LINUX" = true ] && ajouter '{"name":"Linux","platform":"ubuntu-22.04","args":""}'
           [ "$LINUX_ARM" = true ] && ajouter '{"name":"Linux ARM64","platform":"ubuntu-22.04-arm","args":""}'
           [ "$MACOS" = true ] && ajouter '{"name":"macOS","platform":"macos-latest","args":"--target aarch64-apple-darwin"}'
+          android="$ANDROID"
+          if [ "$android" = true ] && [ -n "$TAG" ] && [ "$ANDROID_KEY" != true ]; then
+            android=false
+            echo "::warning::No ANDROID_KEYSTORE secret: release without an APK (docs/ANDROID.md)."
+          fi
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             if [ "$PUBLICATION_LOCALE" = true ]; then
               systemes='[]'
+              android=false
               echo "PUBLICATION_LOCALE variable: no automatic build."
             else
               fichiers=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' 2>/dev/null || echo 0)
               if [ "${fichiers:-0}" -gt 0 ]; then
                 systemes='[]'
+                android=false
                 echo "Release $TAG already has $fichiers file(s): local publication, no build."
               fi
             fi
@@ -103,8 +121,9 @@ jobs:
             release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id 2>/dev/null || true)
             case "$release" in '' | *[!0-9]*) release='' ;; esac
           fi
-          echo "Systems: $systemes"
+          echo "Systems: $systemes, Android: $android"
           {
+            echo "android=$android"
             echo "release=$release"
             echo "systemes=$systemes"
             echo "tag=$TAG"
@@ -113,7 +132,7 @@ jobs:
 
       # Release notes: the version's section of CHANGELOG.md (publication script).
       - id: notes
-        if: steps.decision.outputs.tag != '' && steps.decision.outputs.systemes != '[]'
+        if: steps.decision.outputs.tag != '' && (steps.decision.outputs.systemes != '[]' || steps.decision.outputs.android == 'true')
         run: |
           node scripts/publication.mjs --notes-seules --sortie target/notes
           {
@@ -232,18 +251,83 @@ jobs:
           path: target/**/release/bundle/**
           if-no-files-found: error
 
+  # Separate from the matrix: tauri-action does not know Android. The APK only reaches the release
+  # in the last job, so that two jobs never create the draft at the same time.
+  android:
+    name: Android APK
+    needs: verifier
+    if: needs.verifier.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NDK_VERSION: 28.2.13676358
+      BUILD_TOOLS: 36.0.0
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verifier.outputs.tag || github.ref }}
+          submodules: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-linux-android
+      # Same versions as the `android` job of ci.yml and docs/ANDROID.md.
+      - name: Android SDK
+        run: |
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;$BUILD_TOOLS" > /dev/null
+      - run: npm ci --no-audit --no-fund
+      - name: Build, sign and check
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          # Without a tag, a build to try: the debug key of the runner is enough.
+          TRIAL: ${{ needs.verifier.outputs.tag == '' && '--essai' || '' }}
+        run: node scripts/android-release.mjs --sortie apk $TRIAL
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: datanuki-Android
+          path: apk/*.apk
+          if-no-files-found: error
+
   # All systems succeeded: the draft release is published (an already published release,
-  # completed by a manual run, stays as it is).
+  # completed by a manual run, stays as it is). A system left out of the run is skipped, not failed.
   publier:
     name: Publish the release
-    needs: [verifier, build]
-    if: needs.verifier.outputs.tag != ''
+    needs: [verifier, build, android]
+    if: >-
+      !cancelled() && needs.verifier.outputs.tag != ''
+      && !contains(needs.*.result, 'failure')
+      && (needs.build.result == 'success' || needs.android.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.android.result == 'success'
+        with:
+          name: datanuki-Android
+          path: apk
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.verifier.outputs.tag }}
+          VERSION: ${{ needs.verifier.outputs.version }}
+          NOTES: ${{ needs.verifier.outputs.notes }}
         run: |
+          if [ -d apk ]; then
+            # Android alone, on a tag without a release yet.
+            gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+              gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --draft --title "Datanuki $VERSION" --notes "$NOTES"
+            gh release upload "$TAG" apk/*.apk -R "$GITHUB_REPOSITORY" --clobber
+          fi
           gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false
           echo "Release published: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"

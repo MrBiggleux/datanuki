@@ -22,8 +22,8 @@ export function UpdateSettings() {
   const version = useUpdates((s) => s.info?.version);
   const error = useUpdates((s) => s.error);
 
-  // Tablette : elle se met à jour autrement, rien à en dire.
-  if (mobile) return null;
+  // iPad, Play Store : le système met à jour l'application, rien à en dire.
+  if (mobile && !status?.allowed) return null;
   if (status && !status.allowed) {
     return (
       <p className="faint update-settings-note">

@@ -1,4 +1,4 @@
-import { CircleCheck, Download, ExternalLink, RotateCw, Sparkles } from 'lucide-react';
+import { CircleCheck, Download, ExternalLink, PackageOpen, RotateCw, Sparkles } from 'lucide-react';
 import { useLocale, useT } from '../../i18n';
 import { describeError } from '../../i18n/errors';
 import { formatBytes } from '../../lib/checkup/model';
@@ -15,7 +15,7 @@ import { Modal, Spinner } from '../ui';
 
 /**
  * Mise à jour trouvée : versions, notes de la release (Markdown), téléchargement avec son
- * avancement, puis redémarrage pour l'installer. Un échec garde un lien vers la page de la
+ * avancement, puis redémarrage pour l'installer ; sur Android, l'APK s'ouvre dans le navigateur. Un échec garde un lien vers la page de la
  * version, pour l'installer à la main.
  */
 export function UpdateDialog({ onClose }: { onClose: () => void }) {
@@ -133,6 +133,15 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
           <div>
             <div>{t('updates.verified')}</div>
             <div className="muted">{t('updates.restartNote')}</div>
+          </div>
+        </div>
+      )}
+      {info.download && (
+        <div className="update-ready">
+          <PackageOpen size={16} />
+          <div>
+            <div>{t('updates.manualSteps')}</div>
+            <div className="muted">{t('updates.manualNote')}</div>
           </div>
         </div>
       )}

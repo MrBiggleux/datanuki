@@ -755,6 +755,7 @@ export const en: HelpContent = {
             '**Settings › About › Third-party licenses**: the components shipped with Datanuki, with their version, license and notice.',
             '“Skip this version”: it is no longer announced; the next one will be.',
             'Windows: the installer shows its progress, then starts Datanuki again. Linux: a .deb or .rpm installation asks for the administrator password; the AppImage replaces itself. macOS: the application is replaced in place.',
+            'Android tablet: **Download** opens the APK in the browser, and Android installs it over the current version, with your connections and worksheets kept. iPad: the system updates the application.',
           ],
         },
         {

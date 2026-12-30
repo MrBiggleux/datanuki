@@ -1,7 +1,8 @@
 # iPad version (experimental)
 
 Datanuki is a desktop application. An iPad build exists to try it on a tablet; it is not
-published (no App Store, no TestFlight) and is installed from a Mac with Xcode.
+published yet and is installed from a Mac with Xcode. What TestFlight and the App Store need is
+ready or listed below ("TestFlight and App Store").
 
 ## What works, what does not
 
@@ -67,6 +68,44 @@ xcrun devicectl device install app --device <identifier> src-tauri/gen/apple/bui
 ```
 
 Development with hot reload on a connected iPad: `npm run tauri ios dev`.
+
+## TestFlight and App Store (author)
+
+In the repository:
+
+- `npm run ios:testflight` (on the Mac): `.ipa` signed for App Store Connect, with a build number that
+  always grows; it prints the command that uploads it.
+- `datanuki_iOS/PrivacyInfo.xcprivacy`: privacy manifest (no tracking, nothing collected, reasons for
+  the system APIs used by the engine, among those
+  [Apple lists](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype)).
+  If Apple's e-mail after an upload names a missing category, add it there.
+- iPad only (`TARGETED_DEVICE_FAMILY`): an application published for iPhone too can never drop it.
+- Local network: the reason shown when iPadOS asks for the permission.
+- [PRIVACY.md](PRIVACY.md), also linked from Settings › About: Apple requires both.
+
+Remaining, in this order:
+
+1. App Store Connect: create the application (`io.github.mrbiggleux.datanuki`), and an API key
+   (Users and Access › Integrations) whose `.p8` file goes to `~/.appstoreconnect/private_keys`.
+2. `npm run ios:testflight`, then the printed command.
+3. **Encryption**: App Store Connect asks at each upload. Datanuki does not rely on the system's
+   encryption alone: it carries its own standard algorithms (TLS through rustls and OpenSSL, AES in
+   SQLCipher and in the shared connections). The answer engages the author (American export rules, and
+   a declaration to ANSSI for France): read
+   [Apple's page](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance)
+   first. `ITSAppUsesNonExemptEncryption` is left out of `Info.plist` on purpose until then.
+4. TestFlight with yourself (internal testers: no review), and the checks of docs/TABLET.md on a
+   real iPad.
+5. App Store: screenshots of an iPad, description, privacy form ("Data Not Collected"), a demo
+   database that the reviewer can open (a DuckDB or SQLite file is created in the application).
+
+License: the GPL and the App Store's terms are at odds, but the author, sole copyright holder, may
+publish there under other terms. In December 2026, none of the Rust crates of the iPad build nor of the npm packages of the interface is under the GPL, LGPL or AGPL; five crates (`cssparser`, `selectors`…) are under the MPL-2.0,
+like the Bestiaire kit, which only asks for the source of its own files. To check again before a publication:
+
+```bash
+npm run licences
+```
 
 Never in CI: no workflow builds the iPad version (it needs the Apple developer team and its
 signing certificates, which stay on the author's Mac).

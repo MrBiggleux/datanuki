@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
@@ -55,9 +56,18 @@ object Native {
       "copy-in" -> done { copyIn(context, Uri.parse(first), File(second)) }
       "copy-out" -> done { copyOut(context, File(first), Uri.parse(second)) }
       "open" -> done { open(context, File(first), second) }
+      "installer" -> installer(context)
       "leave" -> done { activity.get()?.let { it.runOnUiThread { it.moveTaskToBack(true) } } }
       else -> throw IllegalArgumentException(action)
     }
+
+  /** Application qui a installé celle-ci : le Play Store, un navigateur… ; `null` : `adb`. */
+  private fun installer(context: Context): String? {
+    val packages = context.packageManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+      return packages.getInstallSourceInfo(context.packageName).installingPackageName
+    @Suppress("DEPRECATION") return packages.getInstallerPackageName(context.packageName)
+  }
 
   private inline fun done(block: () -> Unit): String? {
     block()

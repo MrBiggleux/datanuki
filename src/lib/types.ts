@@ -1867,7 +1867,7 @@ export type TerminalEvent =
 
 /** Ce que l'interface peut proposer sur ce poste. */
 export interface UpdateStatus {
-  /** Faux sur iPad, ou interdit par `DATANUKI_UPDATES=off`. */
+  /** Faux sur iPad, sur Android depuis le Play Store, ou interdit par `DATANUKI_UPDATES=off`. */
   allowed: boolean;
   policy: { disabled: boolean };
   currentVersion: string;
@@ -1881,6 +1881,8 @@ export interface UpdateInfo {
   date: string | null;
   /** Notes de version (Markdown, texte de la release). */
   notes: string | null;
+  /** Android : APK à télécharger dans le navigateur et à installer soi-même ; sinon `null`. */
+  download: string | null;
 }
 
 /** Avancement du téléchargement (`total` absent : taille inconnue). */

@@ -15,6 +15,7 @@ const info: UpdateInfo = {
   currentVersion: '0.8.1',
   date: '2026-12-20T10:00:00Z',
   notes: null,
+  download: null,
 };
 
 describe('mises à jour', () => {

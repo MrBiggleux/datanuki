@@ -46,6 +46,8 @@ targets:
       path: datanuki_iOS/Info.plist
       properties:
         LSRequiresIPhoneOS: true
+        # Asked by iPadOS on the first connection to a server of the local network.
+        NSLocalNetworkUsageDescription: Datanuki connects to the database servers of your local network that you add.
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:
@@ -68,6 +70,8 @@ targets:
     settings:
       base:
         ENABLE_BITCODE: false
+        # iPad only: an application published for iPhone too can never drop it.
+        TARGETED_DEVICE_FAMILY: "2"
         ARCHS: [arm64]
         VALID_ARCHS: arm64 
         LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)

@@ -13,7 +13,9 @@
     "app": "tauri dev",
     "app:build": "tauri build",
     "ios:build": "tauri ios build --target aarch64 --export-method debugging",
+    "ios:testflight": "node scripts/ios-testflight.mjs",
     "android:build": "node scripts/android-build.mjs",
+    "android:release": "node scripts/android-release.mjs",
     "android:essai": "node scripts/android-smoke.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -22,6 +24,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "screenshots": "node scripts/screenshots.mjs",
+    "licences": "node scripts/licences.mjs",
     "publication": "node scripts/publication.mjs"
   },
   "dependencies": {
