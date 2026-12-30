@@ -38,7 +38,7 @@ of the tablet, use the SQL of its engine or an export.
 ## Building and installing
 
 Requirements: JDK 21, the Android SDK (platform 37.0, build tools), the NDK 28.2.13676358 and the Rust
-target. With `ANDROID_HOME` and `NDK_HOME` set (Android Studio › SDK Manager installs all of them):
+target; Perl and `make` too, for OpenSSL (not tried from Windows). With `ANDROID_HOME` and `NDK_HOME` set (Android Studio › SDK Manager installs all of them):
 
 ```bash
 rustup target add aarch64-linux-android
@@ -99,7 +99,7 @@ PostgreSQL server) and the back gesture. It uninstalls the application first: ne
 tablet that holds real connections. CI runs it (job `android`); locally, for an x86-64 emulator:
 
 ```bash
-npx tauri android build --apk --debug --target x86_64
+node scripts/android-build.mjs --apk --debug --target x86_64
 ```
 
 ```bash

@@ -72,8 +72,11 @@ async function attach() {
   const waiting = new Map();
   socket.onmessage = ({ data }) => {
     const { id, result, error } = JSON.parse(data);
-    waiting.get(id)?.(error ? { exceptionDetails: { text: error.message } } : result);
+    // Événement sans demande, ou réponse inconnue : ignoré.
+    const settle = waiting.get(id);
+    if (typeof settle !== 'function') return;
     waiting.delete(id);
+    settle(error ? { exceptionDetails: { text: error.message } } : result);
   };
   /** Exécute une fonction dans la page et rend son résultat. */
   const run = async (fn, ...args) => {

@@ -76,7 +76,7 @@ jobs:
               - 'src/lib/backButton.ts'
               - 'src/lib/softKeyboard.ts'
               - 'package-lock.json'
-              - 'scripts/android-smoke.mjs'
+              - 'scripts/android-*.mjs'
             screens:
               - *workflow
               - 'src/**'
@@ -318,7 +318,7 @@ jobs:
           echo no | "$tools/avdmanager" create avd --name tablette --package "$SYSTEM_IMAGE" --device pixel_tablet
       - run: npm ci --no-audit --no-fund
       - name: APK
-        run: npx tauri android build --apk --debug --target x86_64 --ci
+        run: node scripts/android-build.mjs --apk --debug --target x86_64 --ci
       - name: Try it on an emulator
         run: |
           sudo chmod 666 /dev/kvm
