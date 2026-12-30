@@ -64,10 +64,17 @@ export async function checkForUpdates(manual: boolean): Promise<void> {
   }
 }
 
-/** Télécharge le paquet de la version trouvée et vérifie sa signature (rien n'est installé). */
+/**
+ * Télécharge le paquet de la version trouvée et vérifie sa signature (rien n'est installé). Sur
+ * Android, le navigateur télécharge l'APK et le système l'installe : l'étape ne change pas.
+ */
 export async function downloadUpdate(): Promise<boolean> {
   const state = useUpdates.getState();
   if (!state.info || isBusy(state.phase)) return false;
+  if (state.info.download) {
+    openReleasePage(state.info.download);
+    return true;
+  }
   if (state.phase === 'ready') return true;
   state.set({ phase: 'downloading', progress: { received: 0, total: null }, error: null });
   try {
@@ -121,7 +128,7 @@ function describe(error: unknown): string {
 /**
  * Recherche automatique : une première fois peu après le lancement, puis toutes les six heures
  * tant que l'application reste ouverte ; rien si le poste l'interdit (`DATANUKI_UPDATES=off`)
- * ou sur iPad. Renvoie de quoi l'arrêter.
+ * ou si le système s'en charge (iPad, Play Store). Renvoie de quoi l'arrêter.
  */
 export function startUpdateChecks(): () => void {
   let stopped = false;

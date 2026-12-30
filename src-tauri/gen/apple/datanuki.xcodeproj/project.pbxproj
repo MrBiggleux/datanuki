@@ -14,6 +14,7 @@
 		4C16709163116EA4CAB23DF1 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2CA28EB0FFB60A32144D05E6 /* QuartzCore.framework */; };
 		8D6BBD255D84EE5FDA6AEA48 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = CA28961BA7D3BF4949E0AE39 /* main.mm */; };
 		8EC7ED0D27165C178E6CD290 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 165FA8AE46E53FAFBEF57267 /* Security.framework */; };
+		A1D4C0DE0000000000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1D4C0DE0000000000000001 /* PrivacyInfo.xcprivacy */; };
 		C363E311B622C69A84570422 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 53B68A6C0F62B4AE1BAA8643 /* LaunchScreen.storyboard */; };
 		D0976CA38DDB3A6752888826 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 78B8E8D20BA9AE3D41F06622 /* MetalKit.framework */; };
 		D1F402BFE44C1D192516EDA3 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = BEBAFC9A03DD4702F31187AD /* assets */; };
@@ -65,6 +66,7 @@
 		E39B1B7A38C2B1E9A139ADF9 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
 		EBAF86C9588B53F9823F4EBC /* import_vault.rs */ = {isa = PBXFileReference; path = import_vault.rs; sourceTree = "<group>"; };
 		EDB6EFF6FA3C31B6379F4420 /* applog.rs */ = {isa = PBXFileReference; path = applog.rs; sourceTree = "<group>"; };
+		A1D4C0DE0000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F156C6367BCBA3EBE64DB3E2 /* datanuki_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = datanuki_iOS.entitlements; sourceTree = "<group>"; };
 		F35ECE9A9F1D4F82ADC4A05F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		F54D899CDBD7150B313DF2FD /* imports.rs */ = {isa = PBXFileReference; path = imports.rs; sourceTree = "<group>"; };
@@ -192,6 +194,7 @@
 			children = (
 				F156C6367BCBA3EBE64DB3E2 /* datanuki_iOS.entitlements */,
 				F35ECE9A9F1D4F82ADC4A05F /* Info.plist */,
+				A1D4C0DE0000000000000001 /* PrivacyInfo.xcprivacy */,
 			);
 			path = datanuki_iOS;
 			sourceTree = "<group>";
@@ -289,6 +292,7 @@
 			files = (
 				46FB40744A78F9BDB0B9FDFF /* Assets.xcassets in Resources */,
 				C363E311B622C69A84570422 /* LaunchScreen.storyboard in Resources */,
+				A1D4C0DE0000000000000002 /* PrivacyInfo.xcprivacy in Resources */,
 				D1F402BFE44C1D192516EDA3 /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -358,7 +362,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mrbiggleux.datanuki;
 				PRODUCT_NAME = "Datanuki";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 2;
 				VALID_ARCHS = arm64;
 			};
 			name = release;
@@ -509,7 +513,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mrbiggleux.datanuki;
 				PRODUCT_NAME = "Datanuki";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 2;
 				VALID_ARCHS = arm64;
 			};
 			name = debug;

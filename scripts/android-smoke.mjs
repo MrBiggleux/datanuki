@@ -159,6 +159,9 @@ try {
 
   const display = await app.invoke('display_info', {});
   check(display.mobile === true, 'moteur en version tablette');
+  // Installée par `adb` : hors du Play Store, l'application annonce les nouvelles versions.
+  const updates = await app.invoke('update_status', {});
+  check(updates.allowed === true, 'mises à jour annoncées hors du Play Store');
   const top = await until('marges du système', () =>
     app.run(() =>
       parseInt(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')),
