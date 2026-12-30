@@ -340,6 +340,40 @@ async fn sqlserver_end_to_end() {
     drop_test_database(&sessions, &id, "dnk_test").await;
 }
 
+/// Une session en train de s'ouvrir porte la date 1900-01-01 au serveur : l'activité lue à cet
+/// instant ne doit pas échouer (vu en CI, d'autres tests se connectant en même temps).
+#[tokio::test]
+async fn sqlserver_activite_pendant_des_connexions() {
+    let Some((config, password)) = sqlserver_config() else {
+        eprintln!("DATANUKI_TEST_SQLSERVER absent : test SQL Server ignoré");
+        return;
+    };
+    let sessions = std::sync::Arc::new(Sessions::new());
+    let id = sessions
+        .open(&config, Some(&password))
+        .await
+        .unwrap()
+        .session_id;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    let openers: Vec<_> = (0..6)
+        .map(|_| {
+            let (s, c, p) = (sessions.clone(), config.clone(), password.clone());
+            tokio::spawn(async move {
+                while std::time::Instant::now() < end {
+                    let opened = s.open(&c, Some(&p)).await.unwrap().session_id;
+                    s.close(&opened);
+                }
+            })
+        })
+        .collect();
+    while std::time::Instant::now() < end {
+        assert!(!sessions.activity(&id).await.unwrap().sessions.is_empty());
+    }
+    for opener in openers {
+        opener.await.unwrap();
+    }
+}
+
 /// Annulation (Attention TDS), exécutions nommées, validation manuelle.
 #[tokio::test]
 async fn sqlserver_annulation_et_transactions() {

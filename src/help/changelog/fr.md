@@ -28,6 +28,7 @@
 ### 🐛 Corrections
 
 * Un menu plus haut que la fenêtre défile au lieu d’être coupé en bas, et un menu ouvert près du bas reste entièrement visible
+* SQL Server : l’activité de la base n’échoue plus pendant qu’une autre session se connecte, ni quand l’une d’elles est inactive depuis plus de 24 jours
 
 ## 0.9.1 (2026-12-23)
 

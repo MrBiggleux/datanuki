@@ -28,6 +28,7 @@
 ### 🐛 Ispravke
 
 * Meni viši od prozora se pomera umesto da bude odsečen pri dnu, a meni otvoren blizu dna ostaje ceo vidljiv
+* SQL Server: aktivnost baze više ne prijavljuje grešku dok se druga sesija povezuje, niti kada je neka neaktivna duže od 24 dana
 
 ## 0.9.1 (2026-12-23)
 

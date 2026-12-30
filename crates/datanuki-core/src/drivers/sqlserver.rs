@@ -1163,7 +1163,9 @@ impl Driver for SqlServerDriver {
     }
 
     async fn activity(&mut self) -> Result<Activity> {
-        // Sans VIEW SERVER STATE, seule la session du compte est visible.
+        // Sans VIEW SERVER STATE, seule la session du compte est visible. Une session en train
+        // de s'ouvrir porte la date 1900-01-01 : l'écart en secondes déborderait d'un `int`, comme
+        // les millisecondes d'une session inactive depuis 25 jours (d'où `bigint`).
         let rows = self
             .rows(
                 "SELECT CAST(s.session_id AS nvarchar(10)), CAST(NULL AS nvarchar(1)),
@@ -1171,7 +1173,8 @@ impl Driver for SqlServerDriver {
                    DB_NAME(COALESCE(r.database_id, s.database_id)),
                    CAST(COALESCE(r.status, s.status) AS nvarchar(30)), t.text,
                    CAST(COALESCE(r.total_elapsed_time,
-                     DATEDIFF(SECOND, s.last_request_start_time, SYSDATETIME()) * 1000)
+                     CAST(DATEDIFF(SECOND, CASE WHEN s.last_request_start_time > '20000101'
+                       THEN s.last_request_start_time END, SYSDATETIME()) AS bigint) * 1000)
                      AS nvarchar(20)),
                    r.wait_type,
                    CAST(NULLIF(r.blocking_session_id, 0) AS nvarchar(10)),
