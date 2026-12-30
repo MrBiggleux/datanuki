@@ -43,6 +43,8 @@ export const connection: Messages['connection'] = {
   file: 'File',
   browse: 'Browse…',
   pickFile: 'Choose an SQLite database',
+  imported:
+    'Copied into Datanuki: your changes stay on this tablet, the original file does not change.',
   ssl: 'Encryption',
   sslModes: {
     disable: 'Disabled',

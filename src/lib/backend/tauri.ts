@@ -1,3 +1,4 @@
+import { onBackButtonPress } from '@tauri-apps/api/app';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -117,6 +118,19 @@ export const tauriBackend: Backend = {
     });
     return () => void unlisten.then((stop) => stop());
   },
+
+  onBackButton(callback) {
+    // Astuce : s'abonner suffit à retirer le comportement par défaut (fermer l'activité).
+    const listener = onBackButtonPress(callback);
+    // Écouter n'existe que sur Android : un refus ailleurs ne change rien.
+    listener.catch(() => undefined);
+    return () =>
+      void listener.then(
+        (l) => l.unregister(),
+        () => undefined,
+      );
+  },
+  leaveApp: () => call<void>('leave_app')(),
 
   async setAppIcon(icon) {
     // 64 × 64 suffit à la barre des tâches (Windows la réduit) et garde l'appel léger.

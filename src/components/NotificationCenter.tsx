@@ -18,6 +18,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { currentLocale, useT } from '../i18n';
 import { openLogsFolder } from '../lib/appLog';
+import { useMobile } from '../store/platform';
 import { backend } from '../lib/backend';
 import { relativeTime } from '../lib/format';
 import {
@@ -154,6 +155,7 @@ function NotificationPanel({
   const shown =
     filter === 'errors' ? items.filter((n) => n.kind === 'error' || n.kind === 'warning') : items;
   const demo = backend.kind === 'demo';
+  const mobile = useMobile();
 
   return (
     <motion.div
@@ -178,15 +180,17 @@ function NotificationPanel({
           onChange={setFilter}
         />
         <span className="grow" />
-        <button
-          type="button"
-          className="icon-btn small"
-          title={demo ? t('notifications.logsDemo') : t('notifications.openLogs')}
-          disabled={demo}
-          onClick={() => void openLogsFolder()}
-        >
-          <FolderOpen size={14} />
-        </button>
+        {!mobile && (
+          <button
+            type="button"
+            className="icon-btn small"
+            title={demo ? t('notifications.logsDemo') : t('notifications.openLogs')}
+            disabled={demo}
+            onClick={() => void openLogsFolder()}
+          >
+            <FolderOpen size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn small"

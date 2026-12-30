@@ -2,20 +2,20 @@
 
 Goal: Datanuki used comfortably on an iPad or an Android tablet, by touch as well as with a
 keyboard and a trackpad; then on a phone, for a smaller set of tasks. The iPad build exists
-(docs/IOS.md, experimental); this file says what is done, what is missing and in which order.
+(docs/IOS.md, experimental), and so does the Android one (docs/ANDROID.md, experimental); this file says what is done, what is missing and in which order.
 
 ## State of play (December 2026)
 
-|                               | iPad                            | Android tablet                                                                                                                                             |
-| ----------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Engine                        | builds and runs (docs/IOS.md)   | `cargo build -p datanuki-core --target aarch64-linux-android` succeeds unchanged (NDK r28, API 26), DuckDB and SQLCipher included; not run on a device yet |
-| Application                   | Xcode project in the repository | the library (`cargo build -p datanuki --lib`) builds and links unchanged; no Gradle project yet                                                            |
-| Passwords                     | iOS keychain                    | **to do**: the `keyring` crate has no Android store and silently falls back to a mock one, which forgets everything when the application closes            |
-| TLS                           | system certificates             | **to do**: `reqwest` (Salesforce, AI) verifies through Android's trust manager, to initialize from the activity; the drivers fall back to `webpki-roots`   |
-| Files                         | picker, application's folder    | **to do**: the picker returns `content://` addresses, not paths: copy the chosen file into the application's folder (and write it back)                    |
-| Folders                       | none                            | none                                                                                                                                                       |
-| Oracle                        | impossible (no Instant Client)  | impossible (no Instant Client)                                                                                                                             |
-| Terminal, updates from GitHub | desktop only                    | desktop only                                                                                                                                               |
+|                               | iPad                            | Android tablet                                                           |
+| ----------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
+| Engine                        | builds and runs (docs/IOS.md)   | builds (docs/ANDROID.md); not tried on a real tablet yet                 |
+| Application                   | Xcode project in the repository | Gradle project in the repository                                         |
+| Passwords                     | iOS keychain                    | Android Keystore                                                         |
+| TLS                           | system certificates             | Mozilla's, the system's and the user's certificates                      |
+| Files                         | picker, application's folder    | picker; working copy written back to the original, databases copied once |
+| Folders                       | none                            | none                                                                     |
+| Oracle                        | impossible (no Instant Client)  | impossible (no Instant Client)                                           |
+| Terminal, updates from GitHub | desktop only                    | desktop only                                                             |
 
 Oracle on a tablet depends on a driver without Instant Client (MrBiggleux/datanuki#6): without
 it, a tablet serves PostgreSQL, SQL Server, MySQL, MariaDB, Salesforce, SQLite and DuckDB.
@@ -61,18 +61,26 @@ WebKit and iPadOS may differ. To check on a real iPad:
 Left out: asking iPadOS for a little more time in the background to end a transaction
 (`beginBackgroundTask`), which needs native code tried on a device.
 
-## Phase 3: Android tablet
+## Phase 3: Android tablet (written, to try on a real tablet)
 
-- Gradle project (`tauri android init`), icon, `npm run android:build` (APK, arm64 only).
-- Passwords: a `SecretStore` (`secrets.rs`) backed by the Android Keystore. Until then, the
-  application must refuse to save a password rather than lose it.
-- Certificates, chosen files (see the table), back gesture (closes the window or the menu on top).
-- Tests on an emulator in CI: unlike iOS, no signing certificate is needed for a debug build.
+Described in docs/ANDROID.md: Gradle project, icon, `npm run android:build` (APK, arm64 only),
+passwords in the Android Keystore, certificates, chosen files, back gesture, system margins and
+keyboard. CI builds a debug APK and tries it on an emulator (`scripts/android-smoke.mjs`).
+
+To check on a real tablet, besides the list of phase 2:
+
+- opening a script from another application's storage (Drive, OneDrive…), saving it, and finding the
+  change in the original; exporting a result to Downloads;
+- the keyboard of the manufacturer (Samsung…): bar right above it, completion list, `'` and `"`;
+- the back gesture from both edges, while a drawer, a menu or a window is open;
+- a certificate of the company added in the settings, with "verify the certificate" on;
+- split screen, a folding tablet, an external display;
+- leaving for another application for a few minutes, then coming back.
 
 ## Phase 4: distribution
 
-iPad: TestFlight then App Store (Apple developer account, review, privacy form). Android: signed
-APK in the GitHub releases, then possibly the Play Store. The GPL and the App Store's terms are a
+iPad: TestFlight then App Store (Apple developer account, review, privacy form). Android: APK signed
+with the author's own key in the GitHub releases, then possibly the Play Store. The GPL and the App Store's terms are a
 known friction: the author, sole copyright holder, may publish there under other terms, but
 the GPL dependencies, if any, must be checked first.
 

@@ -42,7 +42,7 @@ impl AiState {
         ai::install_tls();
         Self {
             jobs: ai::AiJobs::default(),
-            http: reqwest::Client::builder()
+            http: datanuki_core::drivers::tls::http_client()
                 .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(std::time::Duration::from_secs(15))
                 .timeout(std::time::Duration::from_secs(30))

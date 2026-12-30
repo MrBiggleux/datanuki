@@ -110,16 +110,6 @@ pub(crate) fn linux_libaio() -> Libaio {
     }
 }
 
-/// Trousseau joignable : une entrée absente répond « pas d'entrée », pas une erreur du
-/// système (service Secret Service absent sous Linux…).
-fn keyring() -> Result<(), String> {
-    let entry = keyring::Entry::new("datanuki-check", "probe").map_err(|e| e.to_string())?;
-    match entry.get_password() {
-        Ok(_) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
 /// Vérifie tout (fil bloquant : chargement du client, commandes).
 pub fn check() -> Prerequisites {
     let os = if cfg!(target_os = "windows") {
@@ -142,7 +132,7 @@ pub fn check() -> Prerequisites {
         },
         oracle: oracle_client::status(),
         libaio: linux.then(linux_libaio),
-        keyring_error: keyring().err(),
+        keyring_error: crate::secrets::probe().err(),
         azure_cli: crate::azure::program().is_some(),
     }
 }

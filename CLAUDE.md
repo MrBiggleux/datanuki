@@ -28,6 +28,16 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   `src-tauri/gen/apple` (team in `bundle.iOS` of `tauri.conf.json`), `npm run ios:build`;
   desktop-only code behind `cfg(desktop)` (single instance, window state, menu, folder picker);
   no Oracle (no Instant Client for iOS). Built locally only, never in CI.
+- Android tablet version (experimental, docs/ANDROID.md): Tauri Android target, Gradle project in
+  `src-tauri/gen/android`, `npm run android:build` (arm64 APK). `Native.kt` (Keystore, pickers, opening a file
+  elsewhere; one method, called by `src-tauri/src/android.rs` through JNI), `MainActivity.kt` (insets and
+  keyboard told to the page: `lib/androidInsets.ts`, tested), back gesture `lib/backButton.ts` (sends Escape;
+  a new layer closed by Escape: `LAYERS`; demo: window event `datanuki:back`). Passwords: `vault` in `secrets.rs`
+  (never `keyring::Entry` elsewhere: on Android it would forget everything). Chosen files: `documents.rs` (tested:
+  working copy of a `content://` document, `refresh` before reading, `publish` after a save, `deliver` after an
+  export; databases imported once): a new command writing a chosen file calls one of them. HTTP clients:
+  `drivers::tls::http_client()`, never a bare `reqwest::Client::builder()`. CI job `android`: `scripts/android-smoke.mjs`
+  on an emulator.
 - Bestiaire kit: submodule `vendor/bestiaire` (`git submodule update --init` after a clone;
   `vendor/bestiaire/docs/KIT.md`): `@bestiaire/ef`, `@bestiaire/diagram`, `@bestiaire/terminal`
   and `@bestiaire/seasons` (TypeScript

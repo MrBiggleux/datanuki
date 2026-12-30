@@ -926,6 +926,7 @@ function TnsDirectorySetting() {
 
 function About() {
   const t = useT();
+  const mobile = useMobile();
   return (
     <div className="settings-section about">
       <img src="/datanuki.svg" alt="" className="about-logo" draggable={false} />
@@ -941,17 +942,20 @@ function About() {
         })}
       </p>
       <UpdateSettings />
-      <Setting title={t('notifications.logsTitle')} desc={t('notifications.logsDesc')}>
-        <button
-          type="button"
-          className="btn"
-          disabled={backend.kind === 'demo'}
-          title={backend.kind === 'demo' ? t('notifications.logsDemo') : undefined}
-          onClick={() => void openLogsFolder()}
-        >
-          <FolderOpen size={14} /> {t('notifications.openLogs')}
-        </button>
-      </Setting>
+      {/* Dossier propre à l'application sur une tablette : aucune autre ne l'ouvre. */}
+      {!mobile && (
+        <Setting title={t('notifications.logsTitle')} desc={t('notifications.logsDesc')}>
+          <button
+            type="button"
+            className="btn"
+            disabled={backend.kind === 'demo'}
+            title={backend.kind === 'demo' ? t('notifications.logsDemo') : undefined}
+            onClick={() => void openLogsFolder()}
+          >
+            <FolderOpen size={14} /> {t('notifications.openLogs')}
+          </button>
+        </Setting>
+      )}
     </div>
   );
 }

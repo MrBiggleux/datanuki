@@ -4,6 +4,7 @@
 // testées ; branchement dans `startSoftKeyboard`.
 
 import { useSoftKeyboard } from '../store/softKeyboard';
+import { androidInsets, INSETS_EVENT, safeAreas } from './androidInsets';
 import { focusedSheet, revealCursor } from './editors';
 
 /** Partie visible de la page (`window.visualViewport`). */
@@ -33,7 +34,12 @@ export function startSoftKeyboard(): () => void {
   let frame = 0;
 
   const read = () => {
-    const covered = coveredHeight(window.innerHeight, viewport);
+    // Android : l'activité le dit (marges comprises) ; ailleurs, déduit de la partie visible.
+    const insets = androidInsets();
+    if (insets)
+      for (const [name, value] of Object.entries(safeAreas(insets)))
+        root.style.setProperty(name, value);
+    const covered = insets ? insets.keyboard : coveredHeight(window.innerHeight, viewport);
     // Page ni zoomée ni recouverte : aucun décalage, même pendant le rebond du défilement.
     const top = covered ? Math.max(0, Math.round(viewport.offsetTop)) : 0;
     const sheet = covered >= KEYBOARD_MIN ? focusedSheet() : null;
@@ -56,12 +62,15 @@ export function startSoftKeyboard(): () => void {
 
   viewport.addEventListener('resize', changed);
   viewport.addEventListener('scroll', changed);
+  window.addEventListener(INSETS_EVENT, changed);
   document.addEventListener('focusin', changed);
   document.addEventListener('focusout', changed);
+  changed();
   return () => {
     cancelAnimationFrame(frame);
     viewport.removeEventListener('resize', changed);
     viewport.removeEventListener('scroll', changed);
+    window.removeEventListener(INSETS_EVENT, changed);
     document.removeEventListener('focusin', changed);
     document.removeEventListener('focusout', changed);
     root.style.removeProperty('--keyboard');

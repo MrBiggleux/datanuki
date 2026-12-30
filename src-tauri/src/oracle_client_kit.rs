@@ -226,7 +226,7 @@ async fn fetch(
     on_progress: &(impl Fn(Progress) + Send + Sync),
 ) -> Result<PathBuf, Error> {
     crate::ai::install_tls();
-    let client = reqwest::Client::builder()
+    let client = datanuki_core::drivers::tls::http_client()
         .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(1800))

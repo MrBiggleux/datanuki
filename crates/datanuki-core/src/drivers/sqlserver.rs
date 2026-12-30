@@ -416,7 +416,11 @@ impl SqlServerDriver {
                 ms.encryption(EncryptionLevel::Required);
                 ms.trust_cert();
             }
-            SslMode::VerifyFull => ms.encryption(EncryptionLevel::Required),
+            SslMode::VerifyFull => {
+                ms.encryption(EncryptionLevel::Required);
+                #[cfg(target_os = "android")]
+                super::tls::trust_android(&mut ms);
+            }
         }
         Self::start(ms, instance.is_some(), entra).await
     }

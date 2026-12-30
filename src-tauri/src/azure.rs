@@ -190,7 +190,7 @@ pub fn rule_url(base: &str, server_id: &str, name: &str) -> String {
 
 fn client() -> reqwest::Client {
     crate::ai::install_tls();
-    reqwest::Client::builder()
+    datanuki_core::drivers::tls::http_client()
         .user_agent(concat!("Datanuki/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(60))

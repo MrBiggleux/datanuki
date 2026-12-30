@@ -25,6 +25,7 @@ import { checkChangedFiles, openFiles } from './lib/fileActions';
 import { useConnections } from './store/connections';
 import { useSettings } from './store/settings';
 import { saveWorkspaceNow, useTabShape, useTabs } from './store/tabs';
+import { startBackButton } from './lib/backButton';
 import { startSoftKeyboard } from './lib/softKeyboard';
 import { startLongPress } from './lib/touch';
 import { useCollection } from './store/collection';
@@ -126,6 +127,8 @@ export function App() {
     const stopLongPress = startLongPress();
     // Clavier à l'écran : l'application garde la partie visible.
     const stopSoftKeyboard = startSoftKeyboard();
+    // Geste retour d'Android : ferme ce qui est au-dessus.
+    const stopBackButton = startBackButton();
     // Retour sur la fenêtre : fichiers modifiés ailleurs, bibliothèque d'équipe mise à jour
     // (un `git pull` fait entre-temps).
     const onFocus = () => {
@@ -141,6 +144,7 @@ export function App() {
       stopHealthChecks();
       stopLongPress();
       stopSoftKeyboard();
+      stopBackButton();
       window.removeEventListener('focus', onFocus);
     };
   }, []);

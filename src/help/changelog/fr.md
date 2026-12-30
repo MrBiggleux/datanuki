@@ -23,6 +23,7 @@
 * Clavier à l’écran : l’éditeur, ses suggestions et les fenêtres restent au-dessus, et une barre donne les caractères du SQL (`*`, `;`, guillemets, parenthèses…), Tab, les flèches, l’annulation et Exécuter
 * Résultats, au doigt : des poignées aux deux coins de la sélection l’étendent, et la grille défile près de ses bords ; tables, connexions, snippets et panneaux se glissent après un appui long
 * iPad (expérimental) : ce qui ne peut pas y marcher n’est plus proposé (terminal, dossiers, mises à jour), et Oracle dit pourquoi ; les connexions sont vérifiées dès le retour dans l’application, et une transaction ouverte est signalée avant de la quitter
+* Tablette Android (expérimental, à compiler depuis le dépôt) : la même application, avec les mots de passe gardés dans le Keystore d’Android, les scripts ouverts depuis le stockage de la tablette et enregistrés au même endroit, les certificats installés sur l’appareil, et un geste retour qui ferme la fenêtre ou le menu du dessus sans jamais quitter
 
 ### 🐛 Corrections
 

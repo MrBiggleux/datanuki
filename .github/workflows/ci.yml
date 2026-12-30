@@ -38,6 +38,7 @@ jobs:
       core: ${{ github.event_name == 'workflow_dispatch' || steps.rust.outputs.core }}
       drivers: ${{ github.event_name == 'workflow_dispatch' || steps.rust.outputs.drivers }}
       screens: ${{ github.event_name == 'workflow_dispatch' || steps.rust.outputs.screens }}
+      android: ${{ github.event_name == 'workflow_dispatch' || steps.rust.outputs.android }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Engine: one file from any of these lists is enough.
@@ -66,6 +67,16 @@ jobs:
               - *cargo
               - 'crates/**'
               - 'scripts/ci-oracle-client.sh'
+            android:
+              - *workflow
+              - *cargo
+              - 'crates/**'
+              - 'src-tauri/**'
+              - 'src/lib/androidInsets.ts'
+              - 'src/lib/backButton.ts'
+              - 'src/lib/softKeyboard.ts'
+              - 'package-lock.json'
+              - 'scripts/android-smoke.mjs'
             screens:
               - *workflow
               - 'src/**'
@@ -262,6 +273,58 @@ jobs:
           name: captures
           path: captures
           retention-days: 14
+
+  # Android tablet: debug APK built then tried on an emulator (scripts/android-smoke.mjs: start,
+  # SQLite and DuckDB, a password read back from the Keystore after a restart, back gesture). No
+  # secret: the APK is signed with the runner's throwaway debug key and is not kept.
+  android:
+    name: Android (APK, essai sur émulateur)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      NDK_VERSION: 28.2.13676358
+      SYSTEM_IMAGE: system-images;android-36;default;x86_64
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # SDK, Java and KVM are on the runner; versions pinned like those of docs/ANDROID.md.
+      - name: Android SDK
+        run: |
+          echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" | tr ':' '\n' >> "$GITHUB_PATH"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" emulator platform-tools "$SYSTEM_IMAGE" > /dev/null
+          echo no | "$tools/avdmanager" create avd --name tablette --package "$SYSTEM_IMAGE" --device pixel_tablet
+      - run: npm ci --no-audit --no-fund
+      - name: APK
+        run: npx tauri android build --apk --debug --target x86_64 --ci
+      - name: Try it on an emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          emulator -avd tablette -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > /dev/null 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          npm run android:essai -- "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)"
 
   # Same names as before (possible required checks of main).
   windows:

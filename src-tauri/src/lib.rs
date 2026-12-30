@@ -3,6 +3,8 @@
 //! ajoute les connexions enregistrées et le trousseau du système.
 
 mod ai;
+#[cfg(target_os = "android")]
+mod android;
 mod answers;
 mod app_icon;
 mod applog;
@@ -17,6 +19,8 @@ mod diagrams;
 mod display;
 #[cfg(target_os = "macos")]
 mod dock;
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+mod documents;
 mod environment;
 mod file_access;
 mod files;
@@ -136,6 +140,9 @@ pub fn run() {
             datanuki_core::drivers::duckdb::set_workbench_file(
                 app.path().app_data_dir()?.join("workbench.duckdb"),
             );
+            // Copies de travail des fichiers choisis (Android).
+            #[cfg(target_os = "android")]
+            documents::init(app.path().app_data_dir()?.join("documents"));
             // Clés des serveurs SSH approuvées dans Datanuki (tunnels).
             datanuki_core::ssh::set_known_hosts(config.join("known_hosts"));
             let secrets = Arc::new(KeyringStore::new());
@@ -355,6 +362,7 @@ pub fn run() {
             commands::write_binary_file,
             commands::file_modified,
             commands::open_url,
+            commands::leave_app,
             assist::ai_policy,
             assist::ai_status,
             assist::set_ai_key,
