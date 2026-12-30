@@ -8,7 +8,7 @@ keyboard and a trackpad; then on a phone, for a smaller set of tasks. The iPad b
 
 |                               | iPad                            | Android tablet                                                           |
 | ----------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
-| Engine                        | builds and runs (docs/IOS.md)   | builds (docs/ANDROID.md); not tried on a real tablet yet                 |
+| Engine                        | builds and runs (docs/IOS.md)   | runs on an emulator (docs/ANDROID.md); no real tablet yet                |
 | Application                   | Xcode project in the repository | Gradle project in the repository                                         |
 | Passwords                     | iOS keychain                    | Android Keystore                                                         |
 | TLS                           | system certificates             | Mozilla's, the system's and the user's certificates                      |
@@ -67,10 +67,10 @@ Described in docs/ANDROID.md: Gradle project, icon, `npm run android:build` (APK
 passwords in the Android Keystore, certificates, chosen files, back gesture, system margins and
 keyboard. CI builds a debug APK and tries it on an emulator (`scripts/android-smoke.mjs`).
 
-Tried so far on an Android 14 emulator, without the interface: passwords written, encrypted and read
-back after the application is stopped; a `content://` document written and read again; the engine's
-tests. The interface itself has not been seen running on Android yet: it takes the CI job (a WebView
-needs hardware virtualization) or a real tablet.
+Tried so far on emulators only. By CI (Android 16, at each change): start, layout under the system
+bars, SQLite and DuckDB queries, a password read back after a restart, back gesture. By hand
+(Android 14): a `content://` document written and read again, the engine's tests. Not seen yet: the
+on-screen keyboard, the file picker, a TLS connection, the arm64 APK.
 
 To check on a real tablet, besides the list of phase 2:
 

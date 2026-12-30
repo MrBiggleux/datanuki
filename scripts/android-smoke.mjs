@@ -104,9 +104,11 @@ async function attach() {
 }
 
 /** Écran de l'appareil, enregistré si un dossier est demandé (`ESSAI_CAPTURES`) ; jamais bloquant. */
-function capture(name) {
+async function capture(name) {
   const folder = process.env.ESSAI_CAPTURES;
   if (!folder) return;
+  // Le temps que la fenêtre soit dessinée, animation comprise.
+  await sleep(1500);
   try {
     mkdirSync(folder, { recursive: true });
     const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 });
@@ -153,7 +155,7 @@ try {
   start();
   let app = await attach();
   check(true, 'application démarrée');
-  capture('demarrage');
+  await capture('demarrage');
 
   const display = await app.invoke('display_info', {});
   check(display.mobile === true, 'moteur en version tablette');
@@ -217,12 +219,12 @@ try {
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
     await until('visite guidée fermée', async () => !(await shown('.tour-backdrop')));
   }
-  capture('accueil');
+  await capture('accueil');
   await app.run(() =>
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true })),
   );
   await until('aide ouverte', () => shown('.help-backdrop'));
-  capture('aide');
+  await capture('aide');
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await until('aide fermée', async () => !(await shown('.help-backdrop')));
   check(true, 'le geste retour ferme la fenêtre du dessus');
@@ -237,7 +239,7 @@ try {
   check(quiet('shell', 'pidof', APP) === app.pid, 'puis laisse l’application en arrière-plan');
   app.close();
 } catch (e) {
-  capture('erreur');
+  await capture('erreur');
   // Journal de l'application seulement : il n'y a ici que des données inventées.
   console.error(quiet('logcat', '-d', '-t', '400', '*:W', 'RustStdoutStderr:V', 'Tauri:V'));
   throw e;
