@@ -8,7 +8,7 @@ import { localProfile, share, type ColumnProfile } from '../../lib/columnProfile
 import type { CellValue, ColumnMeta, Row } from '../../lib/types';
 import { errorText } from '../../store/toasts';
 import { Spinner } from '../ui';
-import { visibleBottom } from '../../store/softKeyboard';
+import { visibleBottom, visibleTop } from '../../store/softKeyboard';
 
 type Whole =
   | { status: 'idle' }
@@ -68,12 +68,15 @@ export function ColumnProfileCard({
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: anchor.left, top: anchor.bottom + 4 });
   useLayoutEffect(() => {
-    const box = ref.current?.getBoundingClientRect();
-    if (!box) return;
-    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8));
+    if (!ref.current) return;
+    // Tailles sans l'animation d'ouverture (offset*, pas getBoundingClientRect).
+    const { offsetWidth: width, offsetHeight: height } = ref.current;
+    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8));
     const below = anchor.bottom + 4;
     const top =
-      below + box.height > visibleBottom() - 8 ? Math.max(8, anchor.top - box.height - 4) : below;
+      below + height > visibleBottom() - 8
+        ? Math.max(visibleTop() + 8, anchor.top - height - 4)
+        : below;
     setPosition({ left, top });
   }, [anchor, profile]);
 

@@ -27,7 +27,7 @@
 
 ### 🐛 Corrections
 
-* Un menu plus haut que la fenêtre défile au lieu d’être coupé en bas
+* Un menu plus haut que la fenêtre défile au lieu d’être coupé en bas, et un menu ouvert près du bas reste entièrement visible
 
 ## 0.9.1 (2026-12-23)
 

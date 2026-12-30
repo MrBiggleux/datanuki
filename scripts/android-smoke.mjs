@@ -225,6 +225,17 @@ try {
   );
   await until('aide ouverte', () => shown('.help-backdrop'));
   await capture('aide');
+  const help = await app.run(() => {
+    const box = document.querySelector('.help-dialog').getBoundingClientRect();
+    const safe = (side) =>
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side}`)) ||
+      0;
+    return {
+      top: box.top - safe('top'),
+      bottom: innerHeight - safe('bottom') - box.bottom,
+    };
+  });
+  check(help.top >= 0 && help.bottom >= 0, 'fenêtre entre les barres du système');
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await until('aide fermée', async () => !(await shown('.help-backdrop')));
   check(true, 'le geste retour ferme la fenêtre du dessus');

@@ -27,7 +27,7 @@
 
 ### 🐛 Ispravke
 
-* Meni viši od prozora se pomera umesto da bude odsečen pri dnu
+* Meni viši od prozora se pomera umesto da bude odsečen pri dnu, a meni otvoren blizu dna ostaje ceo vidljiv
 
 ## 0.9.1 (2026-12-23)
 

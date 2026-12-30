@@ -10,13 +10,14 @@
 }
 .help-dialog {
   position: fixed;
-  top: 50%;
+  /* Centrée entre les barres du système (tablette). */
+  top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
   left: 50%;
   z-index: 601;
   display: grid;
   grid-template-columns: 250px 1fr;
   width: min(1060px, 94vw);
-  height: min(740px, 90vh);
+  height: min(740px, 90vh, calc(100vh - 16px - var(--safe-top) - var(--safe-bottom)));
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -421,13 +422,13 @@
 }
 .tour {
   position: fixed;
-  top: 50%;
+  top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
   left: 50%;
   z-index: 611;
   display: flex;
   flex-direction: column;
   width: min(560px, calc(100vw - 32px));
-  max-height: min(640px, 92vh);
+  max-height: min(640px, 92vh, calc(100vh - 16px - var(--safe-top) - var(--safe-bottom)));
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 14px;

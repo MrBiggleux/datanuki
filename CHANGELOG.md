@@ -27,7 +27,7 @@ versions, sections and items in the same order (checked by `src/lib/releaseNotes
 
 ### 🐛 Fixes
 
-* A menu taller than the window scrolls instead of being cut off at the bottom
+* A menu taller than the window scrolls instead of being cut off at the bottom, and one opened near the bottom stays entirely visible
 
 ## 0.9.1 (2026-12-23)
 

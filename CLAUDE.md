@@ -778,8 +778,8 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
 - Tablet, day to day (docs/TABLET.md, phase 2): `lib/drawers.ts` (tested: side zones as drawers under 900 px by
   touch, `drawers` / `drawer` of `store/layout.ts`, never saved; `DrawerVeil`, `DrawerButton` of `Dock.tsx`);
   on-screen keyboard `lib/softKeyboard.ts` (tested; `visualViewport` → `--keyboard`, `--visible-top`,
-  `data-keyboard`; place a menu or card with `visibleBottom()` of `store/softKeyboard.ts`, never
-  `window.innerHeight`), SQL keys `KeyBar` / `lib/keyBar.ts` (tested), safe areas `--safe-*`; grid handles
+  `data-keyboard`; place a menu or card with `visibleTop()` / `visibleBottom()` of `store/softKeyboard.ts`,
+  system bars included, never `window.innerHeight`; its size: `offsetHeight`, not reduced by the opening animation), SQL keys `KeyBar` / `lib/keyBar.ts` (tested), safe areas `--safe-*`; grid handles
   `GridHandles` / `lib/gridTouch.ts` (tested). Host system: `store/platform.ts` (`useMobile`, `isMobile`, told by
   `DisplayInfo.mobile`; demo: `localStorage['datanuki.demo.mobile'] = 'on'`): anything that needs a folder, a
   command-line tool, the terminal or Oracle is not offered there. Return from the background: `checkOnReturn` in
