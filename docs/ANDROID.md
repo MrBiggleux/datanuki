@@ -10,6 +10,8 @@ from the repository and installed by hand. The plan of the tablet version is in 
   does not work**: Oracle publishes no Instant Client for Android; it is greyed out and says why.
 - No terminal, no updates from GitHub, no folders (team connections, team library as files, schema
   as files, EF Core code), as on the iPad: none of these is offered.
+- DuckDB has no extensions there (none is published for Android): a tab of local data only attaches
+  other DuckDB files, and what needs `icu`, such as `SET TimeZone`, fails.
 - Passwords: encrypted (AES-256-GCM) with a key of the **Android Keystore**, which never leaves the
   system. The application is left out of backups and device transfers: the key would not follow.
 - Certificates: Mozilla's authorities, those of the system and those added by the user or the company
@@ -103,3 +105,7 @@ npx tauri android build --apk --debug --target x86_64
 ```bash
 npm run android:essai -- src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
+
+The emulator needs the processor's virtualization (KVM on Linux). Without it, Android starts but its
+WebView crashes on any page, even in Android's own HTML viewer (seen with Android 14 and 16): it says
+nothing about Datanuki.

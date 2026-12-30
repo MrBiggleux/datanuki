@@ -20,6 +20,7 @@ export const attach: Messages['attach'] = {
   download: 'Preuzmi i priključi',
   refusals: {
     provider: 'Tip baze koji DuckDB ne čita',
+    extension: 'Nije moguće na tabletu: DuckDB tamo nema ekstenzije',
     masked: 'Maskirani podaci: nikad se ne priključuje',
     encrypted: 'Šifrovan fajl: DuckDB ne ume da ga otvori',
     integrated: 'Integrisana autentifikacija nije podržana',

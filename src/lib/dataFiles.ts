@@ -133,14 +133,21 @@ export const workbenchDraft = (name: string) => duckDraft(name, WORKBENCH_FILE);
 /** Types de base que DuckDB sait attacher (extensions `postgres`, `mysql`, `sqlite`). */
 const ATTACHABLE: Provider[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'];
 
-/** Pourquoi une connexion ne s'attache pas (`null` : elle s'attache), miroir de `attach::check`. */
-export type AttachRefusal = 'provider' | 'masked' | 'encrypted' | 'integrated' | 'memory';
+/**
+ * Pourquoi une connexion ne s'attache pas (`null` : elle s'attache), miroir de `attach::check`.
+ * `extension` : tablette, où DuckDB n'a pas d'extensions (aucune publiée pour Android, code
+ * téléchargé interdit par iPadOS) ; un fichier DuckDB s'attache sans elles.
+ */
+export type AttachRefusal =
+  'provider' | 'extension' | 'masked' | 'encrypted' | 'integrated' | 'memory';
 
 export function attachRefusal(
   c: Pick<ConnectionConfig, 'provider' | 'file' | 'integrated' | 'masking' | 'encrypted'>,
   maskForced = false,
+  mobile = false,
 ): AttachRefusal | null {
   if (!ATTACHABLE.includes(c.provider)) return 'provider';
+  if (mobile && c.provider !== 'duckdb') return 'extension';
   if (maskForced || c.masking?.enabled) return 'masked';
   if (isEncryptedFile(c)) return 'encrypted';
   if (c.integrated) return 'integrated';

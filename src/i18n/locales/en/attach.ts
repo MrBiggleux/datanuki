@@ -20,6 +20,7 @@ export const attach: Messages['attach'] = {
   download: 'Download and attach',
   refusals: {
     provider: 'Database type DuckDB cannot read',
+    extension: 'Not possible on a tablet: DuckDB has no extensions there',
     masked: 'Masked data: never attached',
     encrypted: 'Encrypted file: DuckDB cannot open it',
     integrated: 'Integrated authentication not supported',
