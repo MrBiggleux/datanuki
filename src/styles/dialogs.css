@@ -6584,3 +6584,121 @@ button.modeler-change-detail {
     height: 480px;
   }
 }
+
+/* ── Licences tierces ────────────────────────────────────────────────────── */
+
+.licenses-dialog .modal-body {
+  gap: 12px;
+}
+.licenses-intro {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.licenses-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.licenses-tools .tree-filter {
+  flex: 1 1 180px;
+  height: 30px;
+}
+.licenses-body {
+  --grow-min: 220px;
+  display: flex;
+  height: min(58vh, 560px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.licenses-list {
+  flex: 0 0 300px;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+.licenses-list:focus-visible,
+.licenses-notice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.licenses-row {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.licenses-row:hover {
+  background: var(--bg-hover);
+}
+.licenses-row.active {
+  background: var(--accent-soft);
+}
+.licenses-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.licenses-name .faint {
+  flex: none;
+  font-size: 11.5px;
+}
+.licenses-notice {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 18px;
+  overflow: auto;
+}
+.licenses-notice header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.licenses-notice header strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.licenses-notice .import-tag {
+  height: auto;
+  min-height: 19px;
+  white-space: normal;
+}
+.licenses-notice h4 {
+  margin: 18px 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.licenses-notice pre {
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.licenses-empty {
+  margin: auto;
+}
+/* Fenêtre étroite : la notice sous la liste. */
+@media (max-width: 760px) {
+  .licenses-body {
+    flex-direction: column;
+  }
+  .licenses-list {
+    flex: 0 0 40%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}

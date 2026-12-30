@@ -37,6 +37,7 @@ import { share } from './share';
 import { invalid } from './invalid';
 import { objectState } from './objectState';
 import { treeCommands } from './treeCommands';
+import { licenses } from './licenses';
 import { listen } from './listen';
 import { watches } from './watches';
 import { journal } from './journal';
@@ -109,6 +110,7 @@ export const sr: Messages = {
   invalid,
   objectState,
   treeCommands,
+  licenses,
   listen,
   watches,
   journal,

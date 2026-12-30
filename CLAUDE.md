@@ -591,6 +591,14 @@ TypeScript (Vite) + Rust engine. Windows, macOS and Linux. See docs/ARCHITECTURE
   hashed, unpacked with links and modes, `libaio.so.1` link for Ubuntu 24.04+; tested, real download
   in an ignored test), commands `oracle_client_package` / `oracle_client_install` (progress channel),
   `ClientInstaller` in `PrerequisitesDialog`. New version: update `PACKAGES`.
+- Third-party licenses (Settings › About, dialog `licenses`): list built with the UI, never committed:
+  `scripts/lib/notices.ts` (tested; crates of every target through `cargo tree`, npm packages of `package-lock.json`,
+  C / C++ code, Android libraries, logos; `licensesPlugin` of `vite.config.ts`, module `virtual:licenses`), so
+  `npm run build` and `npm test` need Cargo. A component without a license or its text fails the build and the
+  test: `scripts/lib/noticesNative.ts` holds what no manifest tells (libraries embedded by DuckDB, one entry per
+  folder of its `third_party`; Maven groups; copyright of a package without any; logos), standard texts in
+  `scripts/notices/`. Code copied into the repository or a new image: an entry there. UI `lib/licenses.ts` (tested),
+  `LicensesDialog` (`React.lazy`, with the texts in its own chunk).
 - Computer prerequisites: engine `oracle_client.rs` (Instant Client folder of the settings,
   `load` before every Oracle connection, `status`), `src-tauri/src/prerequisites.rs`
   (libaio, keychain, Azure CLI, distribution; tested), Linux relaunch with the folder in

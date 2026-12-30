@@ -947,6 +947,13 @@ function About() {
       <button type="button" className="link-btn" onClick={() => openReleasePage(PRIVACY_URL)}>
         {t('dialogs.settings.privacy')}
       </button>
+      <button
+        type="button"
+        className="link-btn"
+        onClick={() => useUi.getState().open({ kind: 'licenses' })}
+      >
+        {t('licenses.title')}
+      </button>
       {/* Dossier propre à l'application sur une tablette : aucune autre ne l'ouvre. */}
       {!mobile && (
         <Setting title={t('notifications.logsTitle')} desc={t('notifications.logsDesc')}>

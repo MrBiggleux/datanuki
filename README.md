@@ -640,4 +640,5 @@ Entity Framework T4 templates (`vendor/bestiaire/packages/ef/src/edmx/templates/
 [dotnet/ef6tools](https://github.com/dotnet/ef6tools) (MIT, © .NET Foundation and Contributors);
 database logos and icons (`src/assets/`, see their README);
 [SQLCipher](https://github.com/sqlcipher/sqlcipher) (BSD-3-Clause, © ZETETIC LLC) and
-[OpenSSL](https://github.com/openssl/openssl) (Apache-2.0), compiled into the application.
+[OpenSSL](https://github.com/openssl/openssl) (Apache-2.0), compiled into the application. Settings ›
+About › **Third-party licenses** lists every component shipped, with its notice.

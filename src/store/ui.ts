@@ -111,6 +111,8 @@ export type Dialog =
   | { kind: 'prerequisites' }
   /** Mise à jour trouvée : notes, téléchargement, installation (`UpdateDialog`). */
   | { kind: 'update' }
+  /** Composants tiers livrés et leurs notices (`LicensesDialog`), depuis Réglages › À propos. */
+  | { kind: 'licenses' }
   /** Versions successives d'une ligne (voyage dans le temps). */
   | { kind: 'row-history'; tabId: string; target: EditTarget; metas: ColumnMeta[]; row: Row }
   /** Journal des modifications d'une table (feuille « Données »). */
