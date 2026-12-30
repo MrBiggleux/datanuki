@@ -752,6 +752,7 @@ export const en: HelpContent = {
           type: 'list',
           items: [
             '**Settings › About**: automatic checks on or off, “Check now”, and the page of all releases.',
+            '**Settings › About › Third-party licenses**: the components shipped with Datanuki, with their version, license and notice.',
             '“Skip this version”: it is no longer announced; the next one will be.',
             'Windows: the installer shows its progress, then starts Datanuki again. Linux: a .deb or .rpm installation asks for the administrator password; the AppImage replaces itself. macOS: the application is replaced in place.',
           ],

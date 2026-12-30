@@ -685,6 +685,19 @@
   `azureForbidden`, `azureRequest`. The dialog then retries the tab's session (or the
   connection check) every 15 s for up to five minutes. Demo: connection "Bibliothèque —
   staging" (`azureFirewall` in `demoData.ts`), refused until a rule is added.
+- **Third-party licenses** (Settings › About; `scripts/lib/notices.ts`, tested; `LicensesDialog`):
+  most licenses ask that their notice come with binary copies. The list is composed when the UI is
+  built, by a Vite plugin (module `virtual:licenses`), rather than committed: nothing to update when
+  a dependency changes, and no stale version. Crates of every shipped target (`cargo tree`, without
+  build and test dependencies; license files read in their sources, nested third-party code
+  included), npm packages (`package-lock.json`), compiled C / C++ code, Android libraries and logos.
+  A crate published without its license file takes that of a crate of the same repository, else the
+  standard text (`scripts/notices/`) with its authors. What no manifest describes is declared in
+  `scripts/lib/noticesNative.ts`; a folder of DuckDB's `third_party` or a Maven group missing there,
+  like any component without a license or its text, fails `npm run build` and `npm test`. Identical
+  texts are kept once; the dialog and its texts (1.6 MB, 180 KB compressed) are a separate chunk
+  read when the window opens. Hence Cargo is needed to build the UI, and a change of `Cargo.lock`
+  runs the UI job of the CI.
 
 ## Bestiaire kit
 

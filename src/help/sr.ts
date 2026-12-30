@@ -755,6 +755,7 @@ export const sr: HelpContent = {
           type: 'list',
           items: [
             '**Podešavanja › O programu**: automatska provera uključena ili ne, „Proveri sada” i stranica svih izdanja.',
+            '**Podešavanja › O programu › Licence trećih strana**: komponente koje se isporučuju uz Datanuki, sa verzijom, licencom i obaveštenjem.',
             '„Preskoči ovu verziju”: više se ne najavljuje; sledeća hoće.',
             'Windows: instalacioni program prikazuje napredak, zatim ponovo pokreće Datanuki. Linux: instalacija .deb ili .rpm paketom traži administratorsku lozinku; AppImage se sam zamenjuje. macOS: aplikacija se zamenjuje na mestu.',
           ],

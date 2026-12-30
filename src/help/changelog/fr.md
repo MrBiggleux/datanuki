@@ -26,6 +26,7 @@
 * Tablette Android (expérimental, à compiler depuis le dépôt) : la même application, avec les mots de passe gardés dans le Keystore d’Android, les scripts ouverts depuis le stockage de la tablette et enregistrés au même endroit, les certificats installés sur l’appareil, et un geste retour qui ferme la fenêtre ou le menu du dessus sans jamais quitter
 * Nouvelle base (accueil › Fichier, menu « + », palette de commandes) : créer une base SQLite (chiffrée si vous le souhaitez) ou DuckDB dans un fichier, ou une base PostgreSQL, SQL Server, MySQL ou MariaDB sur un serveur dont vous avez déjà une connexion ; la connexion est enregistrée et ouverte aussitôt
 * Modéliser avec l’IA (menu d’un schéma, ou juste après la création d’une base) : décrivez ce que la base doit retenir ou ce qui doit changer, et l’IA propose tables, colonnes, clés, index et contraintes. Cochez ce que vous gardez, voyez le diagramme obtenu et le script que Datanuki écrit pour votre base, puis appliquez-le, ou affinez par une autre demande. Des avertissements disent ce qui efface ou convertit des données ; seule la structure est envoyée, et rien n’est exécuté sans votre confirmation. Toutes les bases sauf Salesforce
+* Licences tierces (Réglages › À propos) : chaque composant livré avec Datanuki, crates Rust, paquets npm, bibliothèques C / C++ (SQLite, SQLCipher, OpenSSL, DuckDB) et kit du Bestiaire, avec sa version, sa licence et le texte de sa notice ; recherche par nom ou par licence
 
 ### 🐛 Corrections
 

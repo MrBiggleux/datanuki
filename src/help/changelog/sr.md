@@ -26,6 +26,7 @@
 * Android tablet (eksperimentalno, gradi se iz repozitorijuma): ista aplikacija, sa lozinkama čuvanim u Android Keystore-u, skriptama koje se otvaraju iz memorije tableta i čuvaju na istom mestu, sertifikatima instaliranim na uređaju i pokretom za nazad koji zatvara prozor ili meni na vrhu, a nikada ne zatvara aplikaciju
 * Nova baza (početna strana › Fajl, meni „+”, paleta komandi): napravite SQLite bazu (po želji šifrovanu) ili DuckDB bazu u datoteci, ili PostgreSQL, SQL Server, MySQL ili MariaDB bazu na serveru za koji već imate vezu; njena veza se odmah čuva i otvara
 * Modelovanje uz AI (meni šeme, ili odmah posle pravljenja baze): opišite šta baza treba da čuva ili šta treba da se promeni, a AI predlaže tabele, kolone, ključeve, indekse i ograničenja. Označite šta zadržavate, pogledajte dobijeni dijagram i skriptu koju Datanuki piše za vašu bazu, pa je primenite ili doterajte novim zahtevom. Upozorenja kažu šta briše ili pretvara podatke; šalje se samo struktura i ništa se ne izvršava bez vaše potvrde. Sve baze osim Salesforce-a
+* Licence trećih strana (Podešavanja › O programu): svaka komponenta koja se isporučuje uz Datanuki, Rust krejtovi, npm paketi, C / C++ biblioteke (SQLite, SQLCipher, OpenSSL, DuckDB) i Bestiaire kit, sa verzijom, licencom i tekstom obaveštenja; pretraga po nazivu ili licenci
 
 ### 🐛 Ispravke
 

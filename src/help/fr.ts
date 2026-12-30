@@ -754,6 +754,7 @@ export const fr: HelpContent = {
           type: 'list',
           items: [
             '**Réglages › À propos** : recherche automatique activée ou non, « Rechercher maintenant », et la page de toutes les versions.',
+            '**Réglages › À propos › Licences tierces** : les composants livrés avec Datanuki, leur version, leur licence et leur notice.',
             '« Ignorer cette version » : elle ne s’annonce plus ; la suivante le sera.',
             'Windows : l’installateur affiche sa progression puis relance Datanuki. Linux : une installation par paquet .deb ou .rpm demande le mot de passe administrateur ; l’AppImage se remplace d’elle-même. macOS : l’application est remplacée en place.',
           ],

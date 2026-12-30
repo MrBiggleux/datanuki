@@ -1,7 +1,7 @@
 import { AzureFirewallDialog } from './AzureFirewallDialog';
 import { PrerequisitesDialog } from './PrerequisitesDialog';
 import { FileCode2, KeyRound, Network, PenLine, TriangleAlert, Variable } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useT } from '../../i18n';
 import { connectionTarget } from '../../lib/format';
 import { isEncryptedFile, type SavedConnection } from '../../lib/types';
@@ -47,6 +47,9 @@ import { AttachDatabaseDialog } from './AttachDatabaseDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { UpdateDialog } from './UpdateDialog';
 
+// Avec les textes des licences, plus d'un mégaoctet : lue à la première ouverture.
+const LicensesDialog = lazy(() => import('./LicensesDialog'));
+
 /** Fenêtre de dialogue courante, et confirmation éventuelle par-dessus. */
 export function Dialogs() {
   const { dialog, close } = useUi();
@@ -79,6 +82,14 @@ export function Dialogs() {
       )}
       {dialog?.kind === 'prerequisites' && <PrerequisitesDialog onClose={close} />}
       {dialog?.kind === 'update' && <UpdateDialog onClose={close} />}
+      {dialog?.kind === 'licenses' && (
+        <Suspense fallback={null}>
+          {/* Ouverte depuis Réglages › À propos : on y revient. */}
+          <LicensesDialog
+            onClose={() => useUi.getState().open({ kind: 'settings', section: 'about' })}
+          />
+        </Suspense>
+      )}
       {dialog?.kind === 'azure-firewall' && (
         <AzureFirewallDialog
           connectionId={dialog.connectionId}
