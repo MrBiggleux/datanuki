@@ -235,9 +235,9 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          ARGS: ${{ steps.options.outputs.args }}
-        run: npx tauri build $ARGS
-        shell: bash
+        # Default shell of each system, never `bash` on Windows: Git Bash puts its own Perl first, which
+        # cannot configure OpenSSL (SQLCipher); tauri-action, above, is not concerned.
+        run: npx tauri build ${{ steps.options.outputs.args }}
 
       - name: Remove the Apple certificate (macOS)
         if: always() && runner.os == 'macOS'
